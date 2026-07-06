@@ -3,6 +3,8 @@ import { Pencil } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { SaleForm } from "../../sale-form";
 
 export const dynamic = "force-dynamic";
@@ -71,8 +73,11 @@ export default async function SatisDuzenlePage({
   ]);
 
   return (
-    <div className="space-y-4">
-      <PageHeader icon={Pencil} title="Satışı Düzenle" description="Satış bilgilerini güncelleyin." />
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
+        <PageHeader icon={Pencil} title="Satışı Düzenle" description="Satış bilgilerini güncelleyin." />
+      </FadeIn>
       <SaleForm
         saleId={sale.id}
         initialValues={{

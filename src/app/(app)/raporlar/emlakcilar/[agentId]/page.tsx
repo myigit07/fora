@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import {
   Table,
   TableBody,
@@ -52,8 +54,10 @@ export default async function AgentDrilldownPage({
   );
 
   return (
-    <div className="space-y-4">
-      <div className="text-sm text-muted-foreground">
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+
+      <div className="relative z-10 text-sm text-muted-foreground">
         <Link href="/raporlar" className="hover:underline">
           Raporlar
         </Link>
@@ -61,23 +65,23 @@ export default async function AgentDrilldownPage({
         <span className="text-foreground">{agent.name}</span>
       </div>
 
-      <div className="flex items-center gap-3">
+      <FadeIn className="relative z-10 flex items-center gap-3">
         <div className="icon-chip">
           <Users className="h-4.5 w-4.5 text-primary-foreground" />
         </div>
         <div>
-          <h1 className="font-heading text-xl font-semibold text-foreground sm:text-2xl">
+          <h1 className="text-gradient-gold font-heading text-xl font-semibold sm:text-2xl">
             {agent.name}
           </h1>
           {agent.firmName && (
             <p className="text-sm text-muted-foreground">{agent.firmName}</p>
           )}
         </div>
-      </div>
+      </FadeIn>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="relative z-10 grid grid-cols-3 gap-4">
         <div className="card-surface flex items-center gap-3 p-4">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
             <Building2 className="h-4 w-4" />
           </div>
           <div>
@@ -86,7 +90,7 @@ export default async function AgentDrilldownPage({
           </div>
         </div>
         <div className="card-surface flex items-center gap-3 p-4">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
             <Landmark className="h-4 w-4" />
           </div>
           <div>

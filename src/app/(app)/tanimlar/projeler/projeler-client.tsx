@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { Plus, Pencil, Trash2, FolderKanban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -106,20 +108,23 @@ export function ProjelerClient({
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        icon={FolderKanban}
-        title="Projeler"
-        description="İnşaat projelerinizi tanımlayın ve yönetin."
-        actions={
-          canEdit && (
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" />
-              Yeni Proje Ekle
-            </Button>
-          )
-        }
-      />
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
+        <PageHeader
+          icon={FolderKanban}
+          title="Projeler"
+          description="İnşaat projelerinizi tanımlayın ve yönetin."
+          actions={
+            canEdit && (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                Yeni Proje Ekle
+              </Button>
+            )
+          }
+        />
+      </FadeIn>
 
       <div className="card-surface">
         <Table>

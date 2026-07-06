@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { Building, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   Form,
@@ -74,12 +76,15 @@ export function FirmaAyarlariClient({
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        icon={Settings2}
-        title="Firma Ayarları"
-        description="Şirket adını ve logonuzu güncelleyin."
-      />
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
+        <PageHeader
+          icon={Settings2}
+          title="Firma Ayarları"
+          description="Şirket adını ve logonuzu güncelleyin."
+        />
+      </FadeIn>
 
       <div className="card-surface p-4">
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Firma Adı</h2>

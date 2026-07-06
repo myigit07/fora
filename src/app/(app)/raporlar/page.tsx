@@ -2,6 +2,8 @@ import { BarChart3 } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { RaporlarClient } from "./raporlar-client";
 import type { SaleForReports } from "./aggregations";
 
@@ -67,13 +69,18 @@ export default async function RaporlarPage() {
   }));
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        icon={BarChart3}
-        title="Raporlar"
-        description="Satış, tahsilat ve emlakçı komisyon performansına genel bakış."
-      />
-      <RaporlarClient sales={salesForReports} />
+    <div className="relative space-y-5">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
+        <PageHeader
+          icon={BarChart3}
+          title="Raporlar"
+          description="Satış, tahsilat ve emlakçı komisyon performansına genel bakış."
+        />
+      </FadeIn>
+      <div className="relative z-10">
+        <RaporlarClient sales={salesForReports} />
+      </div>
     </div>
   );
 }

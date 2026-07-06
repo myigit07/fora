@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { Plus, Layers, Pencil, Trash2, Download, FileText, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
@@ -509,7 +511,9 @@ export function DairelerClient({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
       <PageHeader
         icon={Home}
         title="Daireler"
@@ -557,6 +561,7 @@ export function DairelerClient({
           </>
         }
       />
+      </FadeIn>
 
       <div className="card-surface">
         <Table>

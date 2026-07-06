@@ -4,12 +4,14 @@ import { cn } from "@/lib/utils";
 export function PageHeader({
   icon: Icon,
   title,
+  titleClassName,
   description,
   actions,
   className,
 }: {
   icon?: LucideIcon;
   title: string;
+  titleClassName?: string;
   description?: string;
   actions?: React.ReactNode;
   className?: string;
@@ -28,7 +30,12 @@ export function PageHeader({
           </div>
         )}
         <div>
-          <h1 className="font-heading text-xl leading-tight font-semibold text-foreground sm:text-2xl">
+          <h1
+            className={cn(
+              "text-gradient-gold font-heading text-xl leading-tight font-semibold sm:text-2xl",
+              titleClassName
+            )}
+          >
             {title}
           </h1>
           {description && (

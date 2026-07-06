@@ -75,17 +75,14 @@
       linear-gradient(160deg, #0e1830 0%, var(--primary) 55%, #22335c 100%);
   }
 
-  .glass-card {
-    background-color: color-mix(in oklch, var(--card) 78%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
+  /* Aceternity/Linear-style frosted glass surface — the one card recipe used
+     everywhere in the app now that the whole product is dark-by-default. */
+  .glass-panel,
   .card-surface {
-    background-color: color-mix(in oklch, var(--card) 78%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    @apply rounded-xl border shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg;
+    background-color: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    @apply rounded-xl border border-white/10 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.5)] transition-all duration-300 hover:-translate-y-0.5 hover:border-white/20 hover:shadow-[0_0_0_1px_rgba(201,168,76,0.15),0_20px_60px_-16px_rgba(0,0,0,0.65)];
   }
 
   /* Small brand icon chip used on KPI cards, list rows, empty states */
@@ -97,6 +94,19 @@
   .icon-chip-accent {
     @apply flex size-9 shrink-0 items-center justify-center rounded-lg;
     background-image: linear-gradient(135deg, var(--accent), #e0c374);
+  }
+
+  .text-gradient-gold {
+    background-image: linear-gradient(135deg, #ffffff, var(--primary) 65%, #f5d78a);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+
+  /* On the dark canvas, primary is gold — make the default button gradient gold-forward
+     instead of reusing the light-theme navy gradient. */
+  .dark .bg-gradient-primary {
+    background-image: linear-gradient(135deg, var(--primary), #e6c878);
   }
 
   .animate-page-in {
@@ -202,11 +212,11 @@
 }
 
 .dark {
-  --background: #090d18;
+  --background: #050a14;
   --foreground: #f2eee2;
-  --card: #101a30;
+  --card: #0a0f1e;
   --card-foreground: #f2eee2;
-  --popover: #101a30;
+  --popover: #0a0f1e;
   --popover-foreground: #f2eee2;
   --primary: #c9a84c;
   --primary-foreground: #12192b;
@@ -229,11 +239,11 @@
   --chart-3: #4fd1b5;
   --chart-4: #96a0b8;
   --chart-5: #d0b98a;
-  --sidebar: #0c1424;
+  --sidebar: #03060d;
   --sidebar-foreground: #f2eee2;
   --sidebar-primary: #c9a84c;
   --sidebar-primary-foreground: #12192b;
-  --sidebar-accent: #1a2744;
+  --sidebar-accent: #10192e;
   --sidebar-accent-foreground: #f2eee2;
   --sidebar-border: color-mix(in oklch, #f2eee2 10%, transparent);
   --sidebar-ring: #c9a84c;

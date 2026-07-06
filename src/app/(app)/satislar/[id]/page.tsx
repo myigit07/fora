@@ -8,6 +8,8 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import {
   Table,
   TableBody,
@@ -83,8 +85,10 @@ export default async function SatisDetayPage({
   const commissionRemaining = commissionAmount - commissionPaid;
 
   return (
-    <div className="space-y-4">
-      <div className="text-sm text-muted-foreground">
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+
+      <div className="relative z-10 text-sm text-muted-foreground">
         <Link href="/satislar" className="hover:underline">
           Satışlar
         </Link>
@@ -94,13 +98,13 @@ export default async function SatisDetayPage({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <FadeIn className="relative z-10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="icon-chip">
             <Building2 className="h-4.5 w-4.5 text-primary-foreground" />
           </div>
           <div>
-            <h1 className="font-heading text-xl leading-tight font-semibold text-foreground sm:text-2xl">
+            <h1 className="text-gradient-gold font-heading text-xl leading-tight font-semibold sm:text-2xl">
               {sale.project.name} · Daire {sale.apartment.unitNo} ·{" "}
               {sale.customer.name}
             </h1>
@@ -128,7 +132,7 @@ export default async function SatisDetayPage({
             </>
           )}
         </div>
-      </div>
+      </FadeIn>
 
       <section className="card-surface p-4">
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">

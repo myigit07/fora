@@ -27,7 +27,10 @@
       "Read(*)",
       "PowerShell(py *)",
       "PowerShell(winget install *)",
-      "Skill(run)"
+      "Skill(run)",
+      "Skill(artifact-design)",
+      "Artifact",
+      "PowerShell(Get-CimInstance *)"
     ]
   }
 }

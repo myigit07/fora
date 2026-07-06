@@ -35,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={cn("font-sans", geistSans.variable, playfairDisplay.variable)}
+      className={cn("dark font-sans", geistSans.variable, playfairDisplay.variable)}
     >
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${playfairDisplay.variable} antialiased`}

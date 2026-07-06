@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { UserMenu } from "@/components/layout/user-menu";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { MusteriFisiClient } from "./musteri-fisi-client";
 
 export const dynamic = "force-dynamic";
@@ -43,12 +45,15 @@ export default async function MusteriFisiPage() {
         <UserMenu name={user.name} role={user.role} />
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
-        <PageHeader
-          icon={ReceiptText}
-          title="Müşteri Fişi"
-          description="Satış kayıtlarını görüntüleyin ve müşteri fişi PDF indirin."
-        />
+      <main className="relative mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+        <Spotlight className="opacity-60" />
+        <FadeIn className="relative z-10">
+          <PageHeader
+            icon={ReceiptText}
+            title="Müşteri Fişi"
+            description="Satış kayıtlarını görüntüleyin ve müşteri fişi PDF indirin."
+          />
+        </FadeIn>
         <MusteriFisiClient
           sales={sales.map((s) => ({
             id: s.id,

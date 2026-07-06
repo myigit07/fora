@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import {
   Select,
   SelectContent,
@@ -104,32 +106,36 @@ export function SatislarClient({
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        icon={Building2}
-        title="Satışlar"
-        description="Tüm proje satışlarınızı görüntüleyin ve filtreleyin."
-        actions={
-          canCreate && (
-            <>
-              <Link href="/satislar/ice-aktar">
-                <Button variant="outline">
-                  <FileSpreadsheet className="h-4 w-4" />
-                  Excel&apos;den İçe Aktar
-                </Button>
-              </Link>
-              <Link href="/satislar/yeni">
-                <Button>
-                  <Plus className="h-4 w-4" />
-                  Yeni Satış Ekle
-                </Button>
-              </Link>
-            </>
-          )
-        }
-      />
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
 
-      <div className="flex flex-wrap items-end gap-3 card-surface p-4">
+      <FadeIn>
+        <PageHeader
+          icon={Building2}
+          title="Satışlar"
+          description="Tüm proje satışlarınızı görüntüleyin ve filtreleyin."
+          actions={
+            canCreate && (
+              <>
+                <Link href="/satislar/ice-aktar">
+                  <Button variant="outline">
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Excel&apos;den İçe Aktar
+                  </Button>
+                </Link>
+                <Link href="/satislar/yeni">
+                  <Button>
+                    <Plus className="h-4 w-4" />
+                    Yeni Satış Ekle
+                  </Button>
+                </Link>
+              </>
+            )
+          }
+        />
+      </FadeIn>
+
+      <FadeIn delay={0.08} className="relative z-10 flex flex-wrap items-end gap-3 card-surface p-4">
         <div className="flex flex-col gap-1.5">
           <span className="text-xs text-muted-foreground">Proje</span>
           <Select
@@ -210,9 +216,9 @@ export function SatislarClient({
           Temizle
         </Button>
         <Button onClick={() => applyFilters(1)}>Filtrele</Button>
-      </div>
+      </FadeIn>
 
-      <div className="card-surface">
+      <FadeIn delay={0.14} className="relative z-10 card-surface">
         <Table>
           <TableHeader>
             <TableRow>
@@ -273,7 +279,7 @@ export function SatislarClient({
             })}
           </TableBody>
         </Table>
-      </div>
+      </FadeIn>
 
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">

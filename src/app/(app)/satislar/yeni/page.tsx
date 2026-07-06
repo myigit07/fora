@@ -3,6 +3,8 @@ import { PlusCircle } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
 import { SaleForm } from "../sale-form";
 
 export const dynamic = "force-dynamic";
@@ -52,15 +54,20 @@ export default async function YeniSatisPage() {
   ]);
 
   return (
-    <div className="space-y-4">
-      <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı oluşturun." />
-      <SaleForm
-        projects={projects}
-        apartments={apartments}
-        customers={customers}
-        agents={agents}
-        salesReps={salesReps}
-      />
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
+        <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı oluşturun." />
+      </FadeIn>
+      <div className="relative z-10">
+        <SaleForm
+          projects={projects}
+          apartments={apartments}
+          customers={customers}
+          agents={agents}
+          salesReps={salesReps}
+        />
+      </div>
     </div>
   );
 }

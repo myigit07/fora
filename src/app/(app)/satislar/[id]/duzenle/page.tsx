@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import { Pencil } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { PageHeader } from "@/components/layout/page-header";
 import { SaleForm } from "../../sale-form";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +72,7 @@ export default async function SatisDuzenlePage({
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold text-gradient-primary">Satışı Düzenle</h1>
+      <PageHeader icon={Pencil} title="Satışı Düzenle" description="Satış bilgilerini güncelleyin." />
       <SaleForm
         saleId={sale.id}
         initialValues={{

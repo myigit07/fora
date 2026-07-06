@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
+import { PlusCircle } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { PageHeader } from "@/components/layout/page-header";
 import { SaleForm } from "../sale-form";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +53,7 @@ export default async function YeniSatisPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold text-gradient-primary">Yeni Satış</h1>
+      <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı oluşturun." />
       <SaleForm
         projects={projects}
         apartments={apartments}

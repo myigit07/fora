@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Download, Landmark } from "lucide-react";
+import { Building2, Download, Landmark } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
@@ -95,17 +95,22 @@ export default async function SatisDetayPage({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-gradient-primary">
-            {sale.project.name} · Daire {sale.apartment.unitNo} ·{" "}
-            {sale.customer.name}
-          </h1>
-          <Badge
-            variant={sale.status === "AKTIF" ? "default" : "outline"}
-            className="mt-1"
-          >
-            {sale.status === "AKTIF" ? "Aktif" : "İptal Edildi"}
-          </Badge>
+        <div className="flex items-center gap-3">
+          <div className="icon-chip">
+            <Building2 className="h-4.5 w-4.5 text-primary-foreground" />
+          </div>
+          <div>
+            <h1 className="font-heading text-xl leading-tight font-semibold text-foreground sm:text-2xl">
+              {sale.project.name} · Daire {sale.apartment.unitNo} ·{" "}
+              {sale.customer.name}
+            </h1>
+            <Badge
+              variant={sale.status === "AKTIF" ? "default" : "outline"}
+              className="mt-1.5"
+            >
+              {sale.status === "AKTIF" ? "Aktif" : "İptal Edildi"}
+            </Badge>
+          </div>
         </div>
         <div className="flex gap-2">
           <a href={`/api/satislar/${sale.id}/musteri-fisi`}>
@@ -126,7 +131,7 @@ export default async function SatisDetayPage({
       </div>
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
           Temel Bilgiler
         </h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
@@ -183,7 +188,7 @@ export default async function SatisDetayPage({
       {extraWorksAmount > 0 && (
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-primary">Ek İşler</h2>
+            <h2 className="font-heading text-sm font-semibold text-primary">Ek İşler</h2>
             {canEdit && sale.status === "AKTIF" && (
               <ExtraWorksDialog saleId={sale.id} />
             )}
@@ -199,7 +204,7 @@ export default async function SatisDetayPage({
       {sale.agentId && (
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-primary">Komisyon</h2>
+            <h2 className="font-heading text-sm font-semibold text-primary">Komisyon</h2>
             {canEdit && sale.status === "AKTIF" && (
               <CommissionPaymentDialog saleId={sale.id} />
             )}
@@ -246,7 +251,7 @@ export default async function SatisDetayPage({
       )}
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">Notlar</h2>
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Notlar</h2>
         <p className="text-sm text-muted-foreground">
           {sale.notes || "Not eklenmemiş."}
         </p>

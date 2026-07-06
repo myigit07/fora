@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -367,15 +368,19 @@ export function KullanicilarClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gradient-primary">Kullanıcılar</h1>
-        {canEdit && (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Yeni Kullanıcı Ekle
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        icon={UserCog}
+        title="Kullanıcılar"
+        description="Şirket kullanıcılarını ve rollerini yönetin."
+        actions={
+          canEdit && (
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Yeni Kullanıcı Ekle
+            </Button>
+          )
+        }
+      />
 
       <div className="card-surface">
         <Table>

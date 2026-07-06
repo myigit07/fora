@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Building2, Landmark, Users } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
@@ -60,34 +61,56 @@ export default async function AgentDrilldownPage({
         <span className="text-foreground">{agent.name}</span>
       </div>
 
-      <div>
-        <h1 className="text-lg font-semibold text-gradient-primary">{agent.name}</h1>
-        {agent.firmName && (
-          <p className="text-sm text-muted-foreground">{agent.firmName}</p>
-        )}
+      <div className="flex items-center gap-3">
+        <div className="icon-chip">
+          <Users className="h-4.5 w-4.5 text-primary-foreground" />
+        </div>
+        <div>
+          <h1 className="font-heading text-xl font-semibold text-foreground sm:text-2xl">
+            {agent.name}
+          </h1>
+          {agent.firmName && (
+            <p className="text-sm text-muted-foreground">{agent.firmName}</p>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        <div className="card-surface p-4">
-          <p className="text-xs text-muted-foreground">Satış Adedi</p>
-          <p className="mt-1 text-lg font-semibold text-primary">{sales.length}</p>
+        <div className="card-surface flex items-center gap-3 p-4">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
+            <Building2 className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Satış Adedi</p>
+            <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{sales.length}</p>
+          </div>
         </div>
-        <div className="card-surface p-4">
-          <p className="text-xs text-muted-foreground">Toplam Satış</p>
-          <p className="mt-1 text-lg font-semibold text-primary">
-            {formatEUR(totalSales)}
-          </p>
+        <div className="card-surface flex items-center gap-3 p-4">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
+            <Landmark className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Toplam Satış</p>
+            <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+              {formatEUR(totalSales)}
+            </p>
+          </div>
         </div>
-        <div className="card-surface p-4">
-          <p className="text-xs text-muted-foreground">Toplam Komisyon</p>
-          <p className="mt-1 text-lg font-semibold text-primary">
-            {formatEUR(totalCommission)}
-          </p>
+        <div className="card-surface flex items-center gap-3 p-4">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent-foreground">
+            <Users className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Toplam Komisyon</p>
+            <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+              {formatEUR(totalCommission)}
+            </p>
+          </div>
         </div>
       </div>
 
       <div className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">Satışlar</h2>
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Satışlar</h2>
         <Table>
           <TableHeader>
             <TableRow>

@@ -1,5 +1,7 @@
+import { BarChart3 } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { PageHeader } from "@/components/layout/page-header";
 import { RaporlarClient } from "./raporlar-client";
 import type { SaleForReports } from "./aggregations";
 
@@ -66,14 +68,11 @@ export default async function RaporlarPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-heading text-xl font-semibold text-gradient-primary">
-          Raporlar
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Satış, tahsilat ve emlakçı komisyon performansına genel bakış.
-        </p>
-      </div>
+      <PageHeader
+        icon={BarChart3}
+        title="Raporlar"
+        description="Satış, tahsilat ve emlakçı komisyon performansına genel bakış."
+      />
       <RaporlarClient sales={salesForReports} />
     </div>
   );

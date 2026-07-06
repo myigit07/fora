@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Plus, Layers, Pencil, Trash2, Download, FileText, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
@@ -509,51 +510,53 @@ export function DairelerClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-lg font-semibold text-gradient-primary">Daireler</h1>
-          <Select value={selectedProjectId} onValueChange={onProjectChange}>
-            <SelectTrigger className="w-56">
-              <SelectValue>
-                {(value: string) =>
-                  projects.find((p) => p.id === value)?.name ?? value
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={handleExportExcel}>
-            <Download className="h-4 w-4" />
-            Excel&apos;e Aktar
-          </Button>
-          <a href={`/api/tanimlar/daireler/pdf?projectId=${selectedProjectId}`}>
-            <Button variant="outline">
-              <FileText className="h-4 w-4" />
-              PDF İndir
+      <PageHeader
+        icon={Home}
+        title="Daireler"
+        description="Proje bazında daire envanterini yönetin."
+        actions={
+          <>
+            <Select value={selectedProjectId} onValueChange={onProjectChange}>
+              <SelectTrigger className="w-56">
+                <SelectValue>
+                  {(value: string) =>
+                    projects.find((p) => p.id === value)?.name ?? value
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" onClick={handleExportExcel}>
+              <Download className="h-4 w-4" />
+              Excel&apos;e Aktar
             </Button>
-          </a>
-          {canEdit && (
-            <>
-              <Button variant="outline" onClick={() => setBulkOpen(true)}>
-                <Layers className="h-4 w-4" />
-                Toplu Daire Ekle
+            <a href={`/api/tanimlar/daireler/pdf?projectId=${selectedProjectId}`}>
+              <Button variant="outline">
+                <FileText className="h-4 w-4" />
+                PDF İndir
               </Button>
-              <Button onClick={openCreate}>
-                <Plus className="h-4 w-4" />
-                Yeni Daire Ekle
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+            </a>
+            {canEdit && (
+              <>
+                <Button variant="outline" onClick={() => setBulkOpen(true)}>
+                  <Layers className="h-4 w-4" />
+                  Toplu Daire Ekle
+                </Button>
+                <Button onClick={openCreate}>
+                  <Plus className="h-4 w-4" />
+                  Yeni Daire Ekle
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
 
       <div className="card-surface">
         <Table>

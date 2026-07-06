@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Building } from "lucide-react";
+import { Building, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   Form,
   FormControl,
@@ -74,10 +75,14 @@ export function FirmaAyarlariClient({
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold text-gradient-primary">Firma Ayarları</h1>
+      <PageHeader
+        icon={Settings2}
+        title="Firma Ayarları"
+        description="Şirket adını ve logonuzu güncelleyin."
+      />
 
       <div className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">Firma Adı</h2>
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Firma Adı</h2>
         {canEdit ? (
           <Form {...form}>
             <form
@@ -108,7 +113,7 @@ export function FirmaAyarlariClient({
       </div>
 
       <div className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">Firma Logosu</h2>
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Firma Logosu</h2>
         <div className="flex items-center gap-4">
           <div className="flex h-20 w-20 items-center justify-center rounded-lg border bg-muted/30">
             {logoUrl ? (

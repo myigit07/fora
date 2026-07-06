@@ -1,7 +1,8 @@
-import { Building } from "lucide-react";
+import { Building2, ReceiptText } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { UserMenu } from "@/components/layout/user-menu";
+import { PageHeader } from "@/components/layout/page-header";
 import { MusteriFisiClient } from "./musteri-fisi-client";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +32,11 @@ export default async function MusteriFisiPage() {
   return (
     <div className="min-h-screen bg-muted/20">
       <header className="flex h-14 items-center justify-between border-b bg-sidebar px-4">
-        <div className="flex items-center gap-2 text-sidebar-foreground">
-          <Building className="h-5 w-5 text-sidebar-primary" />
-          <span className="text-sm font-semibold">
+        <div className="flex items-center gap-2.5 text-sidebar-foreground">
+          <div className="icon-chip-accent shadow-sm">
+            <Building2 className="h-4 w-4 text-primary" />
+          </div>
+          <span className="font-heading text-sm font-semibold tracking-tight">
             {company?.name ?? "Müşteri Finans Portalı"}
           </span>
         </div>
@@ -41,7 +44,11 @@ export default async function MusteriFisiPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
-        <h1 className="text-lg font-semibold text-gradient-primary">Müşteri Fişi</h1>
+        <PageHeader
+          icon={ReceiptText}
+          title="Müşteri Fişi"
+          description="Satış kayıtlarını görüntüleyin ve müşteri fişi PDF indirin."
+        />
         <MusteriFisiClient
           sales={sales.map((s) => ({
             id: s.id,

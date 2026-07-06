@@ -32,10 +32,10 @@ const styles = StyleSheet.create({
   titleWrap: {
     alignItems: "center",
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderBottomWidth: 2,
+    borderBottomColor: GOLD,
   },
-  title: { fontSize: 16, fontWeight: "bold", color: NAVY, letterSpacing: 1 },
+  title: { fontSize: 17, fontWeight: "bold", color: NAVY, letterSpacing: 1.5 },
   body: { paddingHorizontal: 28, paddingTop: 16 },
   block: { marginBottom: 16 },
   blockTitle: {

@@ -26,7 +26,8 @@
       "Write(*)",
       "Read(*)",
       "PowerShell(py *)",
-      "PowerShell(winget install *)"
+      "PowerShell(winget install *)",
+      "Skill(run)"
     ]
   }
 }

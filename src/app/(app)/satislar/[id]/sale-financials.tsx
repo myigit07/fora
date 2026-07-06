@@ -109,7 +109,7 @@ export function SaleFinancials({
   return (
     <>
       <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">Fiyat Özeti</h2>
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Fiyat Özeti</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
           <Field label="Liste Fiyatı" value={formatEUR(listPriceEur)} />
           <Field label="Firma İndirimi" value={formatEUR(companyDiscountEur)} />
@@ -169,7 +169,7 @@ export function SaleFinancials({
       </section>
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">Taksit Planı</h2>
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Taksit Planı</h2>
         <Table>
           <TableHeader>
             <TableRow>
@@ -220,7 +220,7 @@ export function SaleFinancials({
 
       <section className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-primary">Tahsilatlar</h2>
+          <h2 className="font-heading text-sm font-semibold text-primary">Tahsilatlar</h2>
           {canEditCollections && (
             <CollectionDialog
               saleId={saleId}

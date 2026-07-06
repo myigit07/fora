@@ -2,10 +2,25 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { BarChart3, ReceiptText } from "lucide-react";
+import {
+  AlertTriangle,
+  BarChart3,
+  Building2,
+  Landmark,
+  LayoutDashboard,
+  Percent,
+  PiggyBank,
+  ReceiptText,
+  Tag,
+  Users,
+  Wallet,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { PageHeader } from "@/components/layout/page-header";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -65,76 +80,104 @@ export function DashboardClient({
     [filteredSales]
   );
 
-  const cards = [
-    { label: "Toplam Satış Adedi", value: totals.totalSalesCount },
-    { label: "Toplam Gelir", value: totals.totalRevenueEur, eur: true },
-    { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true },
-    { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true },
+  const cards: {
+    label: string;
+    value: number;
+    eur?: boolean;
+    destructive?: boolean;
+    icon: LucideIcon;
+  }[] = [
+    { label: "Toplam Satış Adedi", value: totals.totalSalesCount, icon: Building2 },
+    { label: "Toplam Gelir", value: totals.totalRevenueEur, eur: true, icon: Landmark },
+    { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, icon: Wallet },
+    { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, icon: ReceiptText },
     {
       label: "Vadesi Geçmiş Tutar",
       value: totals.totalOverdueEur,
       eur: true,
       destructive: totals.totalOverdueEur > 0,
+      icon: AlertTriangle,
     },
-    { label: "Toplam Liste Fiyatı", value: totals.totalListPriceEur, eur: true },
-    { label: "Toplam İndirim Tutarı", value: totals.totalDiscountEur, eur: true },
-    { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true },
-    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true },
+    { label: "Toplam Liste Fiyatı", value: totals.totalListPriceEur, eur: true, icon: Tag },
+    { label: "Toplam İndirim Tutarı", value: totals.totalDiscountEur, eur: true, icon: Percent },
+    { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, icon: Users },
+    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, icon: PiggyBank },
   ];
 
   const percent = totals.collectedPercent;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-gradient-primary">Kontrol Paneli</h1>
-        <div className="w-full sm:w-64">
-          <Select
-            value={projectId}
-            onValueChange={(v) => setProjectId(v ?? ALL_PROJECTS)}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue>
-                {(v: string | null) =>
-                  !v || v === ALL_PROJECTS
-                    ? "Tüm Projeler"
-                    : projects.find((p) => p.id === v)?.name ?? "Tüm Projeler"
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_PROJECTS}>Tüm Projeler</SelectItem>
-              {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <PageHeader
+        icon={LayoutDashboard}
+        title="Kontrol Paneli"
+        description="Projelerinize genel bakış ve finansal özet."
+        actions={
+          <div className="w-full sm:w-64">
+            <Select
+              value={projectId}
+              onValueChange={(v) => setProjectId(v ?? ALL_PROJECTS)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(v: string | null) =>
+                    !v || v === ALL_PROJECTS
+                      ? "Tüm Projeler"
+                      : projects.find((p) => p.id === v)?.name ?? "Tüm Projeler"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_PROJECTS}>Tüm Projeler</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         {cards.map((c) => (
           <div key={c.label} className="card-surface p-4">
-            <p className="text-xs text-muted-foreground">{c.label}</p>
-            <p
-              className={`mt-1 text-lg font-semibold ${
-                c.destructive ? "text-destructive" : "text-primary"
-              }`}
-            >
-              <AnimatedCounter
-                value={c.value}
-                formatter={c.eur ? formatEUR : undefined}
-              />
-            </p>
+            <div className="flex items-center gap-3">
+              <div
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                  c.destructive
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-primary/8 text-primary"
+                )}
+              >
+                <c.icon className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {c.label}
+                </p>
+                <p
+                  className={cn(
+                    "mt-0.5 text-lg font-semibold tabular-nums",
+                    c.destructive ? "text-destructive" : "text-foreground"
+                  )}
+                >
+                  <AnimatedCounter
+                    value={c.value}
+                    formatter={c.eur ? formatEUR : undefined}
+                  />
+                </p>
+              </div>
+            </div>
           </div>
         ))}
       </div>
 
       <div className="card-surface p-4">
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-sm font-semibold text-primary">
+          <span className="font-heading text-sm font-semibold text-primary">
             Tahsilat Durumu
           </span>
           <span
@@ -159,7 +202,7 @@ export function DashboardClient({
       </div>
 
       <div className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
           Proje Bazlı Özet
         </h2>
         <Table>
@@ -198,7 +241,7 @@ export function DashboardClient({
       </div>
 
       <div className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-primary">
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
           Son Yapılan Satışlar
         </h2>
         <Table>

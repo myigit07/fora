@@ -25,9 +25,11 @@ export function MobileNav() {
         <span className="sr-only">Menüyü aç</span>
       </SheetTrigger>
       <SheetContent side="left" className="flex flex-col bg-sidebar p-0">
-        <div className="flex items-center gap-2 border-b border-sidebar-border px-4 py-4">
-          <Building className="h-5 w-5 text-sidebar-primary" />
-          <SheetTitle className="text-sm font-semibold leading-tight text-sidebar-foreground">
+        <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
+          <div className="icon-chip-accent shadow-sm">
+            <Building className="h-4 w-4 text-primary" />
+          </div>
+          <SheetTitle className="text-sm leading-tight tracking-tight text-sidebar-foreground">
             Müşteri Finans Portalı
           </SheetTitle>
         </div>

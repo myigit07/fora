@@ -35,8 +35,8 @@ export function SetupForm() {
   }, [state, router]);
 
   return (
-    <Card>
-      <CardContent className="pt-6">
+    <Card className="shadow-xl">
+      <CardContent className="p-6">
         <form action={formAction} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="companyName">Şirket Adı</Label>

@@ -50,12 +50,12 @@ export function AppSidebar({
       }`}
       style={mounted ? undefined : { transitionDuration: "0ms" }}
     >
-      <div className="flex items-center gap-2 border-b border-sidebar-border px-4 py-4">
-        <div className="bg-gradient-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm">
+      <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
+        <div className="icon-chip-accent shadow-sm">
           <Building className="h-4 w-4 text-primary" />
         </div>
         {!collapsed && (
-          <span className="animate-page-in truncate text-sm font-semibold leading-tight text-sidebar-foreground">
+          <span className="animate-page-in truncate font-heading text-sm leading-tight font-semibold tracking-tight text-sidebar-foreground">
             Müşteri Finans
             <br />
             Portalı

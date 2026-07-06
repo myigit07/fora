@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-playfair);
   --font-sans: var(--font-sans);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -68,6 +68,13 @@
     background-image: linear-gradient(135deg, var(--accent), #e0c374);
   }
 
+  /* Deep navy hero surface — login/setup branding panels, PDF header parity */
+  .bg-gradient-hero {
+    background-image:
+      radial-gradient(1200px circle at 15% -10%, color-mix(in oklch, var(--accent) 20%, transparent), transparent 55%),
+      linear-gradient(160deg, #0e1830 0%, var(--primary) 55%, #22335c 100%);
+  }
+
   .glass-card {
     background-color: color-mix(in oklch, var(--card) 78%, transparent);
     backdrop-filter: blur(12px);
@@ -79,6 +86,17 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     @apply rounded-xl border shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg;
+  }
+
+  /* Small brand icon chip used on KPI cards, list rows, empty states */
+  .icon-chip {
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg;
+    background-image: linear-gradient(135deg, color-mix(in oklch, var(--primary) 92%, black), var(--primary));
+  }
+
+  .icon-chip-accent {
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg;
+    background-image: linear-gradient(135deg, var(--accent), #e0c374);
   }
 
   .animate-page-in {
@@ -145,18 +163,18 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --background: #fafaf8;
+  --foreground: #12192b;
+  --card: #ffffff;
+  --card-foreground: #12192b;
+  --popover: #ffffff;
+  --popover-foreground: #12192b;
   --primary: #1a2744;
   --primary-foreground: #ffffff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --secondary: #eef1f6;
+  --secondary-foreground: #1a2744;
+  --muted: #eef1f6;
+  --muted-foreground: #64748b;
   --accent: #c9a84c;
   --accent-foreground: #1a2744;
   --destructive: #ef4444;
@@ -164,15 +182,15 @@
   --success-foreground: #ffffff;
   --warning: #f59e0b;
   --warning-foreground: #1a2744;
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #e3e7ee;
+  --input: #e3e7ee;
   --ring: #1a2744;
   --chart-1: #1a2744;
   --chart-2: #c9a84c;
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --chart-3: #0f766e;
+  --chart-4: #64748b;
+  --chart-5: #94734f;
+  --radius: 0.75rem;
   --sidebar: #1a2744;
   --sidebar-foreground: #f5f5f5;
   --sidebar-primary: #c9a84c;
@@ -184,41 +202,41 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: #ef4444;
-  --success: #10b981;
-  --success-foreground: #ffffff;
-  --warning: #f59e0b;
-  --warning-foreground: #1a2744;
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #090d18;
+  --foreground: #f2eee2;
+  --card: #101a30;
+  --card-foreground: #f2eee2;
+  --popover: #101a30;
+  --popover-foreground: #f2eee2;
+  --primary: #c9a84c;
+  --primary-foreground: #12192b;
+  --secondary: #182238;
+  --secondary-foreground: #f2eee2;
+  --muted: #182238;
+  --muted-foreground: #96a0b8;
+  --accent: color-mix(in oklch, #c9a84c 22%, #182238);
+  --accent-foreground: #f2eee2;
+  --destructive: #f87171;
+  --success: #34d399;
+  --success-foreground: #08130f;
+  --warning: #fbbf24;
+  --warning-foreground: #12192b;
+  --border: color-mix(in oklch, #f2eee2 12%, transparent);
+  --input: color-mix(in oklch, #f2eee2 15%, transparent);
+  --ring: #c9a84c;
+  --chart-1: #c9a84c;
+  --chart-2: #8fa6d6;
+  --chart-3: #4fd1b5;
+  --chart-4: #96a0b8;
+  --chart-5: #d0b98a;
+  --sidebar: #0c1424;
+  --sidebar-foreground: #f2eee2;
+  --sidebar-primary: #c9a84c;
+  --sidebar-primary-foreground: #12192b;
+  --sidebar-accent: #1a2744;
+  --sidebar-accent-foreground: #f2eee2;
+  --sidebar-border: color-mix(in oklch, #f2eee2 10%, transparent);
+  --sidebar-ring: #c9a84c;
 }
 
 @layer base {

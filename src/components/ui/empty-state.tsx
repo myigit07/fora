@@ -22,11 +22,11 @@ export function EmptyState({
         className
       )}
     >
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-muted to-muted/50 ring-1 ring-border">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-muted to-muted/50 ring-1 ring-accent/30">
         <Icon className="h-6 w-6 text-muted-foreground" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="font-heading text-base font-medium text-foreground">{title}</p>
         {description && (
           <p className="max-w-sm text-sm text-muted-foreground">{description}</p>
         )}

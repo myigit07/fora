@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, FolderKanban } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -106,15 +107,19 @@ export function ProjelerClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gradient-primary">Projeler</h1>
-        {canEdit && (
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Yeni Proje Ekle
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        icon={FolderKanban}
+        title="Projeler"
+        description="İnşaat projelerinizi tanımlayın ve yönetin."
+        actions={
+          canEdit && (
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Yeni Proje Ekle
+            </Button>
+          )
+        }
+      />
 
       <div className="card-surface">
         <Table>

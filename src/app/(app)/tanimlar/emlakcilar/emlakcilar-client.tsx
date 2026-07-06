@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Download, FileText, Users } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, FileText, Users, Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
@@ -140,27 +141,31 @@ export function EmlakcilarClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-gradient-primary">Emlakçılar</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={handleExportExcel}>
-            <Download className="h-4 w-4" />
-            Excel&apos;e Aktar
-          </Button>
-          <a href="/api/tanimlar/emlakcilar/pdf">
-            <Button variant="outline">
-              <FileText className="h-4 w-4" />
-              PDF İndir
+      <PageHeader
+        icon={Handshake}
+        title="Emlakçılar"
+        description="İş birliği yaptığınız emlakçıları ve komisyon oranlarını yönetin."
+        actions={
+          <>
+            <Button variant="outline" onClick={handleExportExcel}>
+              <Download className="h-4 w-4" />
+              Excel&apos;e Aktar
             </Button>
-          </a>
-          {canEdit && (
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" />
-              Yeni Emlakçı Ekle
-            </Button>
-          )}
-        </div>
-      </div>
+            <a href="/api/tanimlar/emlakcilar/pdf">
+              <Button variant="outline">
+                <FileText className="h-4 w-4" />
+                PDF İndir
+              </Button>
+            </a>
+            {canEdit && (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                Yeni Emlakçı Ekle
+              </Button>
+            )}
+          </>
+        }
+      />
 
       <div className="card-surface">
         <Table>

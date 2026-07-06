@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   Select,
   SelectContent,
@@ -104,25 +105,29 @@ export function SatislarClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gradient-primary">Satışlar</h1>
-        {canCreate && (
-          <div className="flex gap-2">
-            <Link href="/satislar/ice-aktar">
-              <Button variant="outline">
-                <FileSpreadsheet className="h-4 w-4" />
-                Excel&apos;den İçe Aktar
-              </Button>
-            </Link>
-            <Link href="/satislar/yeni">
-              <Button>
-                <Plus className="h-4 w-4" />
-                Yeni Satış Ekle
-              </Button>
-            </Link>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        icon={Building2}
+        title="Satışlar"
+        description="Tüm proje satışlarınızı görüntüleyin ve filtreleyin."
+        actions={
+          canCreate && (
+            <>
+              <Link href="/satislar/ice-aktar">
+                <Button variant="outline">
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel&apos;den İçe Aktar
+                </Button>
+              </Link>
+              <Link href="/satislar/yeni">
+                <Button>
+                  <Plus className="h-4 w-4" />
+                  Yeni Satış Ekle
+                </Button>
+              </Link>
+            </>
+          )
+        }
+      />
 
       <div className="flex flex-wrap items-end gap-3 card-surface p-4">
         <div className="flex flex-col gap-1.5">

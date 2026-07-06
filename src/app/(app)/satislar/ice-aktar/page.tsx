@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
+import { FileSpreadsheet } from "lucide-react";
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { PageHeader } from "@/components/layout/page-header";
 import { ImportClient } from "./import-client";
 
 export const dynamic = "force-dynamic";
@@ -32,9 +34,11 @@ export default async function IceAktarPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold text-gradient-primary">
-        Excel&apos;den Satış İçe Aktar
-      </h1>
+      <PageHeader
+        icon={FileSpreadsheet}
+        title="Excel'den Satış İçe Aktar"
+        description="Toplu satış kayıtlarını Excel şablonuyla içe aktarın."
+      />
       <ImportClient
         projects={projects.map((p) => ({
           id: p.id,

@@ -116,7 +116,7 @@ export function ImportClient({
       <div className="card-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-primary">Adım 1: Şablonu İndirin</h2>
+            <h2 className="font-heading text-sm font-semibold text-primary">Adım 1: Şablonu İndirin</h2>
             <p className="text-sm text-muted-foreground">
               Doğru sütun başlıklarını içeren Excel şablonunu indirip doldurun.
             </p>
@@ -131,7 +131,7 @@ export function ImportClient({
       </div>
 
       <div className="card-surface p-4">
-        <h2 className="mb-1 text-sm font-semibold text-primary">Adım 2: Dosyayı Yükleyin</h2>
+        <h2 className="mb-1 font-heading text-sm font-semibold text-primary">Adım 2: Dosyayı Yükleyin</h2>
         <p className="mb-3 text-sm text-muted-foreground">
           Doldurduğunuz .xlsx dosyasını seçin. Kaydetmeden önce satırları önizleyebilirsiniz.
         </p>
@@ -153,7 +153,7 @@ export function ImportClient({
       {rows && rows.length > 0 && (
         <div className="card-surface p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-primary">Adım 3: Önizleme</h2>
+            <h2 className="font-heading text-sm font-semibold text-primary">Adım 3: Önizleme</h2>
             <div className="flex items-center gap-2">
               <Badge variant="default">{validCount} geçerli</Badge>
               {errorCount > 0 && <Badge variant="destructive">{errorCount} hatalı</Badge>}
@@ -225,7 +225,7 @@ export function ImportClient({
 
       {result && (
         <div className="card-surface p-4">
-          <h2 className="mb-2 text-sm font-semibold text-primary">Sonuç</h2>
+          <h2 className="mb-2 font-heading text-sm font-semibold text-primary">Sonuç</h2>
           <p className="text-sm">
             <span className="font-medium text-primary">{result.createdCount}</span> satış başarıyla
             içe aktarıldı.

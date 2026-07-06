@@ -4,6 +4,7 @@ import { registerPdfFonts } from "./fonts";
 registerPdfFonts();
 
 const NAVY = "#1a2744";
+const GOLD = "#c9a84c";
 const BORDER = "#d9dde3";
 
 const styles = StyleSheet.create({
@@ -23,10 +24,10 @@ const styles = StyleSheet.create({
   titleWrap: {
     alignItems: "center",
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderBottomWidth: 2,
+    borderBottomColor: GOLD,
   },
-  title: { fontSize: 16, fontWeight: "bold", color: NAVY, letterSpacing: 1 },
+  title: { fontSize: 17, fontWeight: "bold", color: NAVY, letterSpacing: 1.5 },
   body: { paddingHorizontal: 28, paddingTop: 16 },
   table: { borderWidth: 1, borderColor: BORDER, borderRadius: 2 },
   tableHeader: {

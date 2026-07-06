@@ -1,0 +1,489 @@
+import { computeInstallmentStatuses } from "@/lib/installment-status";
+
+export const MONTH_LABELS = [
+  "Ocak",
+  "Şubat",
+  "Mart",
+  "Nisan",
+  "Mayıs",
+  "Haziran",
+  "Temmuz",
+  "Ağustos",
+  "Eylül",
+  "Ekim",
+  "Kasım",
+  "Aralık",
+] as const;
+
+export type SaleForReports = {
+  id: string;
+  contractDate: Date;
+  status: "AKTIF" | "IPTAL";
+  listPriceEur: number;
+  companyDiscountEur: number;
+  agentCommissionDiscountEur: number;
+  salePriceEur: number;
+  basePriceEur: number;
+  projectId: string;
+  projectName: string;
+  apartmentType: string;
+  unitNo: string;
+  customerName: string;
+  agentId: string | null;
+  agentName: string | null;
+  agentFirmName: string | null;
+  salesRepId: string | null;
+  salesRepName: string | null;
+  commissionAmountEur: number;
+  installments: { id: string; dueDate: Date; amountEur: number }[];
+  totalCollected: number;
+  totalCommissionPaid: number;
+};
+
+export function computeMonthlySales(sales: SaleForReports[], year: number) {
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    month: i + 1,
+    label: MONTH_LABELS[i],
+    count: 0,
+    totalEur: 0,
+  }));
+
+  for (const sale of sales) {
+    if (sale.contractDate.getFullYear() !== year) continue;
+    const m = sale.contractDate.getMonth();
+    months[m].count += 1;
+    months[m].totalEur += sale.salePriceEur;
+  }
+
+  return months;
+}
+
+export function getAvailableYears(sales: SaleForReports[]) {
+  const years = new Set(sales.map((s) => s.contractDate.getFullYear()));
+  years.add(new Date().getFullYear());
+  return Array.from(years).sort((a, b) => b - a);
+}
+
+export function computeApartmentTypeBreakdown(sales: SaleForReports[]) {
+  const counts = new Map<string, number>();
+  for (const sale of sales) {
+    counts.set(sale.apartmentType, (counts.get(sale.apartmentType) ?? 0) + 1);
+  }
+  const total = sales.length;
+  return Array.from(counts.entries())
+    .map(([type, count]) => ({
+      type,
+      count,
+      percent: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function computePerProjectSalesSummary(sales: SaleForReports[]) {
+  const byProject = new Map<
+    string,
+    { projectName: string; salesCount: number; totalSalesEur: number }
+  >();
+
+  for (const sale of sales) {
+    const existing = byProject.get(sale.projectId) ?? {
+      projectName: sale.projectName,
+      salesCount: 0,
+      totalSalesEur: 0,
+    };
+    existing.salesCount += 1;
+    existing.totalSalesEur += sale.salePriceEur;
+    byProject.set(sale.projectId, existing);
+  }
+
+  return Array.from(byProject.values()).sort(
+    (a, b) => b.totalSalesEur - a.totalSalesEur
+  );
+}
+
+function saleOverdueAmount(sale: SaleForReports) {
+  const statuses = computeInstallmentStatuses(
+    sale.installments,
+    sale.totalCollected
+  );
+  return sale.installments
+    .filter((i) => statuses[i.id] === "GECIKMIS")
+    .reduce((sum, i) => sum + i.amountEur, 0);
+}
+
+export function computePerProjectReceivables(sales: SaleForReports[]) {
+  const byProject = new Map<
+    string,
+    {
+      projectName: string;
+      totalReceivable: number;
+      collected: number;
+      overdue: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    const existing = byProject.get(sale.projectId) ?? {
+      projectName: sale.projectName,
+      totalReceivable: 0,
+      collected: 0,
+      overdue: 0,
+    };
+    existing.totalReceivable += sale.salePriceEur;
+    existing.collected += sale.totalCollected;
+    existing.overdue += saleOverdueAmount(sale);
+    byProject.set(sale.projectId, existing);
+  }
+
+  return Array.from(byProject.values())
+    .map((p) => ({ ...p, remaining: p.totalReceivable - p.collected }))
+    .sort((a, b) => b.totalReceivable - a.totalReceivable);
+}
+
+function monthKey(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}`;
+}
+
+export function computeUpcomingCollections(
+  sales: SaleForReports[],
+  monthsAhead = 12
+) {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const buckets = new Map<string, number>();
+  const order: { key: string; label: string }[] = [];
+
+  for (let i = 0; i < monthsAhead; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    const key = monthKey(d);
+    buckets.set(key, 0);
+    order.push({ key, label: `${MONTH_LABELS[d.getMonth()]} ${d.getFullYear()}` });
+  }
+
+  for (const sale of sales) {
+    const statuses = computeInstallmentStatuses(
+      sale.installments,
+      sale.totalCollected
+    );
+    for (const inst of sale.installments) {
+      if (statuses[inst.id] === "ODENDI") continue;
+      const key = monthKey(inst.dueDate);
+      if (buckets.has(key)) {
+        buckets.set(key, (buckets.get(key) ?? 0) + inst.amountEur);
+      }
+    }
+  }
+
+  return order.map(({ key, label }) => ({ label, amount: buckets.get(key) ?? 0 }));
+}
+
+export function computeOverdueCustomers(
+  sales: SaleForReports[],
+  sinceDate?: Date
+) {
+  const rows: {
+    customerName: string;
+    projectName: string;
+    unitNo: string;
+    overdueAmountEur: number;
+  }[] = [];
+
+  for (const sale of sales) {
+    const statuses = computeInstallmentStatuses(
+      sale.installments,
+      sale.totalCollected
+    );
+    const amount = sale.installments
+      .filter((i) => statuses[i.id] === "GECIKMIS")
+      .filter((i) => !sinceDate || i.dueDate >= sinceDate)
+      .reduce((sum, i) => sum + i.amountEur, 0);
+    if (amount > 0) {
+      rows.push({
+        customerName: sale.customerName,
+        projectName: sale.projectName,
+        unitNo: sale.unitNo,
+        overdueAmountEur: amount,
+      });
+    }
+  }
+
+  return rows.sort((a, b) => b.overdueAmountEur - a.overdueAmountEur);
+}
+
+export function computeYearlyExpectedCollections(sales: SaleForReports[]) {
+  const buckets = new Map<number, number>();
+
+  for (const sale of sales) {
+    const statuses = computeInstallmentStatuses(
+      sale.installments,
+      sale.totalCollected
+    );
+    for (const inst of sale.installments) {
+      if (statuses[inst.id] === "ODENDI") continue;
+      const year = inst.dueDate.getFullYear();
+      buckets.set(year, (buckets.get(year) ?? 0) + inst.amountEur);
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([year, amount]) => ({ year, amount }));
+}
+
+export function computeYearEndCashFlow(sales: SaleForReports[]) {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const monthsLeft = 12 - now.getMonth();
+  const monthly = computeUpcomingCollections(sales, monthsLeft).filter((_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    return d.getFullYear() === currentYear;
+  });
+
+  let cumulative = 0;
+  return monthly.map((m) => {
+    cumulative += m.amount;
+    return { label: m.label, cumulativeAmount: cumulative };
+  });
+}
+
+export function computeDashboardTotals(sales: SaleForReports[]) {
+  const totalSalesCount = sales.length;
+  const totalRevenueEur = sales.reduce((sum, s) => sum + s.salePriceEur, 0);
+  const totalCollectedEur = sales.reduce((sum, s) => sum + s.totalCollected, 0);
+  const totalRemainingEur = totalRevenueEur - totalCollectedEur;
+  const totalOverdueEur = sales.reduce((sum, s) => sum + saleOverdueAmount(s), 0);
+  const totalListPriceEur = sales.reduce((sum, s) => sum + s.listPriceEur, 0);
+  const totalDiscountEur = sales.reduce(
+    (sum, s) => sum + s.companyDiscountEur + s.agentCommissionDiscountEur,
+    0
+  );
+  const totalCommissionEur = sales.reduce((sum, s) => sum + s.commissionAmountEur, 0);
+  const totalBasePriceEur = sales.reduce((sum, s) => sum + s.basePriceEur, 0);
+  const collectedPercent =
+    totalRevenueEur > 0
+      ? Math.min(100, Math.round((totalCollectedEur / totalRevenueEur) * 100))
+      : 0;
+
+  return {
+    totalSalesCount,
+    totalRevenueEur,
+    totalCollectedEur,
+    totalRemainingEur,
+    totalOverdueEur,
+    totalListPriceEur,
+    totalDiscountEur,
+    totalCommissionEur,
+    totalBasePriceEur,
+    collectedPercent,
+  };
+}
+
+export function computePerProjectDashboardSummary(sales: SaleForReports[]) {
+  const byProject = new Map<
+    string,
+    { projectName: string; salesCount: number; totalRevenueEur: number; collectedEur: number }
+  >();
+
+  for (const sale of sales) {
+    const existing = byProject.get(sale.projectId) ?? {
+      projectName: sale.projectName,
+      salesCount: 0,
+      totalRevenueEur: 0,
+      collectedEur: 0,
+    };
+    existing.salesCount += 1;
+    existing.totalRevenueEur += sale.salePriceEur;
+    existing.collectedEur += sale.totalCollected;
+    byProject.set(sale.projectId, existing);
+  }
+
+  return Array.from(byProject.values())
+    .map((p) => ({
+      ...p,
+      collectedPercent:
+        p.totalRevenueEur > 0 ? Math.round((p.collectedEur / p.totalRevenueEur) * 100) : 0,
+      remainingEur: p.totalRevenueEur - p.collectedEur,
+    }))
+    .sort((a, b) => b.totalRevenueEur - a.totalRevenueEur);
+}
+
+export function computePerAgentSummary(sales: SaleForReports[]) {
+  const byAgent = new Map<
+    string,
+    {
+      agentId: string;
+      agentName: string;
+      firmName: string | null;
+      salesCount: number;
+      totalSalesEur: number;
+      apartmentTypes: Set<string>;
+      totalCommission: number;
+      paidCommission: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    if (!sale.agentId || !sale.agentName) continue;
+    const existing = byAgent.get(sale.agentId) ?? {
+      agentId: sale.agentId,
+      agentName: sale.agentName,
+      firmName: sale.agentFirmName,
+      salesCount: 0,
+      totalSalesEur: 0,
+      apartmentTypes: new Set<string>(),
+      totalCommission: 0,
+      paidCommission: 0,
+    };
+    existing.salesCount += 1;
+    existing.totalSalesEur += sale.salePriceEur;
+    existing.apartmentTypes.add(sale.apartmentType);
+    existing.totalCommission += sale.commissionAmountEur;
+    existing.paidCommission += sale.totalCommissionPaid;
+    byAgent.set(sale.agentId, existing);
+  }
+
+  return Array.from(byAgent.values())
+    .map((a) => ({
+      ...a,
+      apartmentTypes: Array.from(a.apartmentTypes).sort().join(", "),
+      remainingCommission: a.totalCommission - a.paidCommission,
+    }))
+    .sort((a, b) => b.totalCommission - a.totalCommission);
+}
+
+export function computePerSalesRepSummary(sales: SaleForReports[]) {
+  const byRep = new Map<
+    string,
+    {
+      salesRepId: string;
+      salesRepName: string;
+      salesCount: number;
+      totalRevenueEur: number;
+      totalBasePriceEur: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    if (!sale.salesRepId || !sale.salesRepName) continue;
+    const existing = byRep.get(sale.salesRepId) ?? {
+      salesRepId: sale.salesRepId,
+      salesRepName: sale.salesRepName,
+      salesCount: 0,
+      totalRevenueEur: 0,
+      totalBasePriceEur: 0,
+    };
+    existing.salesCount += 1;
+    existing.totalRevenueEur += sale.salePriceEur;
+    existing.totalBasePriceEur += sale.basePriceEur;
+    byRep.set(sale.salesRepId, existing);
+  }
+
+  return Array.from(byRep.values()).sort(
+    (a, b) => b.totalRevenueEur - a.totalRevenueEur
+  );
+}
+
+function monthRange(offsetMonths: number) {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + offsetMonths + 1, 1);
+  return { start, end };
+}
+
+export function computeSalesRepMonthComparison(sales: SaleForReports[]) {
+  const thisMonth = monthRange(0);
+  const lastMonth = monthRange(-1);
+
+  const byRep = new Map<
+    string,
+    {
+      salesRepId: string;
+      salesRepName: string;
+      thisMonthCount: number;
+      thisMonthRevenue: number;
+      lastMonthCount: number;
+      lastMonthRevenue: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    if (!sale.salesRepId || !sale.salesRepName) continue;
+    const existing = byRep.get(sale.salesRepId) ?? {
+      salesRepId: sale.salesRepId,
+      salesRepName: sale.salesRepName,
+      thisMonthCount: 0,
+      thisMonthRevenue: 0,
+      lastMonthCount: 0,
+      lastMonthRevenue: 0,
+    };
+    if (sale.contractDate >= thisMonth.start && sale.contractDate < thisMonth.end) {
+      existing.thisMonthCount += 1;
+      existing.thisMonthRevenue += sale.salePriceEur;
+    } else if (
+      sale.contractDate >= lastMonth.start &&
+      sale.contractDate < lastMonth.end
+    ) {
+      existing.lastMonthCount += 1;
+      existing.lastMonthRevenue += sale.salePriceEur;
+    }
+    byRep.set(sale.salesRepId, existing);
+  }
+
+  return Array.from(byRep.values())
+    .map((r) => ({
+      ...r,
+      revenueChangePercent:
+        r.lastMonthRevenue > 0
+          ? Math.round(
+              ((r.thisMonthRevenue - r.lastMonthRevenue) / r.lastMonthRevenue) * 1000
+            ) / 10
+          : r.thisMonthRevenue > 0
+            ? 100
+            : 0,
+    }))
+    .sort((a, b) => b.thisMonthRevenue - a.thisMonthRevenue);
+}
+
+export function computeSalesRepMonthlySeries(
+  sales: SaleForReports[],
+  monthsBack = 6
+) {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - (monthsBack - 1), 1);
+  const months: { key: string; label: string }[] = [];
+  for (let i = 0; i < monthsBack; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    months.push({
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      label: `${MONTH_LABELS[d.getMonth()]} ${d.getFullYear()}`,
+    });
+  }
+  const monthIndex = new Map(months.map((m, i) => [m.key, i]));
+
+  const repNames = new Map<string, string>();
+  for (const sale of sales) {
+    if (sale.salesRepId && sale.salesRepName) {
+      repNames.set(sale.salesRepId, sale.salesRepName);
+    }
+  }
+
+  const data: Record<string, string | number>[] = months.map((m) => ({
+    label: m.label,
+  }));
+  const repIds = Array.from(repNames.keys());
+  for (const row of data) {
+    for (const repId of repIds) row[repId] = 0;
+  }
+
+  for (const sale of sales) {
+    if (!sale.salesRepId) continue;
+    const key = `${sale.contractDate.getFullYear()}-${sale.contractDate.getMonth()}`;
+    const idx = monthIndex.get(key);
+    if (idx === undefined) continue;
+    data[idx][sale.salesRepId] =
+      (Number(data[idx][sale.salesRepId]) || 0) + sale.salePriceEur;
+  }
+
+  const reps = Array.from(repNames.entries()).map(([id, name]) => ({ id, name }));
+  return { data, reps };
+}

@@ -1,0 +1,101 @@
+import { notFound, redirect } from "next/navigation";
+import { requireUser } from "@/lib/guards";
+import { prisma } from "@/lib/prisma";
+import { SaleForm } from "../../sale-form";
+
+export const dynamic = "force-dynamic";
+
+export default async function SatisDuzenlePage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const user = await requireUser();
+
+  const sale = await prisma.sale.findUnique({
+    where: { id: params.id },
+    include: { installments: { orderBy: { installmentNo: "asc" } } },
+  });
+
+  if (!sale || sale.companyId !== user.companyId) {
+    notFound();
+  }
+  if (user.role !== "FINANS") {
+    redirect(`/satislar/${sale.id}`);
+  }
+  if (sale.status !== "AKTIF") {
+    redirect(`/satislar/${sale.id}`);
+  }
+
+  const [projects, apartments, customers, agents, salesReps] = await Promise.all([
+    prisma.project.findMany({
+      where: { companyId: user.companyId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.apartment.findMany({
+      where: {
+        project: { companyId: user.companyId },
+        OR: [{ status: "MUSAIT" }, { id: sale.apartmentId }],
+      },
+      select: {
+        id: true,
+        projectId: true,
+        unitNo: true,
+        type: true,
+        floor: true,
+      },
+      orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
+    }),
+    prisma.customer.findMany({
+      where: { companyId: user.companyId },
+      select: { id: true, name: true, phone: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.agent.findMany({
+      where: { companyId: user.companyId },
+      select: {
+        id: true,
+        name: true,
+        firmName: true,
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.user.findMany({
+      where: { companyId: user.companyId, role: "SATIS" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-lg font-semibold text-gradient-primary">Satışı Düzenle</h1>
+      <SaleForm
+        saleId={sale.id}
+        initialValues={{
+          projectId: sale.projectId,
+          apartmentId: sale.apartmentId,
+          customerId: sale.customerId,
+          agentId: sale.agentId ?? undefined,
+          salesRepId: sale.salesRepId ?? "",
+          contractDate: sale.contractDate,
+          listPriceEur: Number(sale.listPriceEur),
+          companyDiscountEur: Number(sale.companyDiscountEur),
+          agentCommissionDiscountEur: Number(sale.agentCommissionDiscountEur),
+          extraWorksAmountEur: Number(sale.extraWorksAmountEur),
+          installments: sale.installments.map((inst) => ({
+            dueDate: inst.dueDate,
+            amountEur: Number(inst.amountEur),
+          })),
+          notes: sale.notes ?? "",
+        }}
+        projects={projects}
+        apartments={apartments}
+        customers={customers}
+        agents={agents}
+        salesReps={salesReps}
+      />
+    </div>
+  );
+}

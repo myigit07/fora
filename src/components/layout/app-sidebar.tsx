@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { signOut } from "next-auth/react";
+import { Building, ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ROLE_LABELS } from "@/lib/labels";
+import { SidebarNav } from "./sidebar-nav";
+
+const STORAGE_KEY = "mfp-sidebar-collapsed";
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+export function AppSidebar({
+  userName,
+  userRole,
+}: {
+  userName: string;
+  userRole: string;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (stored === "1") setCollapsed(true);
+  }, []);
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+      return next;
+    });
+  }
+
+  return (
+    <aside
+      className={`hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-300 ease-in-out md:flex ${
+        collapsed ? "w-[4.5rem]" : "w-64"
+      }`}
+      style={mounted ? undefined : { transitionDuration: "0ms" }}
+    >
+      <div className="flex items-center gap-2 border-b border-sidebar-border px-4 py-4">
+        <div className="bg-gradient-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm">
+          <Building className="h-4 w-4 text-primary" />
+        </div>
+        {!collapsed && (
+          <span className="animate-page-in truncate text-sm font-semibold leading-tight text-sidebar-foreground">
+            Müşteri Finans
+            <br />
+            Portalı
+          </span>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <SidebarNav
+          collapsed={collapsed}
+          onRequestExpand={() => {
+            if (collapsed) toggleCollapsed();
+          }}
+        />
+      </div>
+
+      <div className="border-t border-sidebar-border p-2">
+        <Button
+          variant="ghost"
+          onClick={toggleCollapsed}
+          className="w-full justify-center text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          size="sm"
+        >
+          {collapsed ? (
+            <ChevronsRight className="h-4 w-4" />
+          ) : (
+            <>
+              <ChevronsLeft className="h-4 w-4" />
+              <span className="text-xs">Daralt</span>
+            </>
+          )}
+        </Button>
+      </div>
+
+      <div className="border-t border-sidebar-border p-3">
+        <div
+          className={`flex items-center gap-2 rounded-lg px-1 py-1 ${
+            collapsed ? "justify-center" : ""
+          }`}
+        >
+          <Avatar className="h-8 w-8 shrink-0 ring-2 ring-sidebar-primary/40">
+            <AvatarFallback className="bg-gradient-accent text-xs font-semibold text-primary">
+              {initials(userName)}
+            </AvatarFallback>
+          </Avatar>
+          {!collapsed && (
+            <div className="animate-page-in flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium text-sidebar-foreground">
+                {userName}
+              </span>
+              <span className="truncate text-xs text-sidebar-foreground/60">
+                {ROLE_LABELS[userRole] ?? userRole}
+              </span>
+            </div>
+          )}
+          {!collapsed && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              onClick={() => signOut({ callbackUrl: "/login" })}
+              title="Çıkış Yap"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

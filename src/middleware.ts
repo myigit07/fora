@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
+
+const PUBLIC_PATHS = ["/login", "/setup"];
+const SATIS_HOME = "/musteri-fisi";
+const MUSTERI_FISI_API = /^\/api\/satislar\/[^/]+\/musteri-fisi$/;
+
+function isPublicPath(pathname: string) {
+  return (
+    PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
+    pathname.startsWith("/api/auth")
+  );
+}
+
+export async function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+
+  if (isPublicPath(pathname)) {
+    if (token && (pathname === "/login" || pathname === "/setup")) {
+      const home = token.role === "SATIS" ? SATIS_HOME : "/";
+      return NextResponse.redirect(new URL(home, req.url));
+    }
+    return NextResponse.next();
+  }
+
+  if (!token) {
+    const loginUrl = new URL("/login", req.url);
+    loginUrl.searchParams.set("callbackUrl", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (
+    token.role === "SATIS" &&
+    !pathname.startsWith(SATIS_HOME) &&
+    !MUSTERI_FISI_API.test(pathname)
+  ) {
+    return NextResponse.redirect(new URL(SATIS_HOME, req.url));
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

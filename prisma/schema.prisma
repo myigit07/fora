@@ -1,0 +1,228 @@
+// Prisma schema for Müşteri Finans Portalı (MFP)
+// Provider: SQLite (development). Uses driver adapters (Prisma 7) — see prisma.config.ts
+// and src/lib/prisma.ts. Field/table names are @map'ed to snake_case to match the spec.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  YONETICI
+  FINANS
+  SATIS
+}
+
+enum ApartmentStatus {
+  MUSAIT
+  SATILDI
+  REZERVE
+}
+
+enum SaleStatus {
+  AKTIF
+  IPTAL
+}
+
+enum ExchangeRateType {
+  MERKEZ_BANKASI
+  MANUEL
+}
+
+enum PaymentMethod {
+  BANKA
+  NAKIT
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  logoUrl   String?  @map("logo_url")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users     User[]
+  projects  Project[]
+  customers Customer[]
+  agents    Agent[]
+  sales     Sale[]
+
+  @@map("companies")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  companyId    String   @map("company_id")
+  company      Company  @relation(fields: [companyId], references: [id])
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  createdSales  Sale[] @relation("SaleCreatedBy")
+  salesRepSales Sale[] @relation("SaleSalesRep")
+
+  @@map("users")
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  companyId   String   @map("company_id")
+  company     Company  @relation(fields: [companyId], references: [id])
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  apartments Apartment[]
+  sales      Sale[]
+
+  @@map("projects")
+}
+
+model Apartment {
+  id          String          @id @default(cuid())
+  projectId   String          @map("project_id")
+  project     Project         @relation(fields: [projectId], references: [id])
+  unitNo      String          @map("unit_no")
+  floor       Int
+  type        String
+  orientation String?
+  areaM2      Decimal         @map("area_m2")
+  status      ApartmentStatus @default(MUSAIT)
+
+  sales Sale[]
+
+  @@unique([projectId, unitNo])
+  @@map("apartments")
+}
+
+model Customer {
+  id          String  @id @default(cuid())
+  companyId   String  @map("company_id")
+  company     Company @relation(fields: [companyId], references: [id])
+  name        String
+  nationality String?
+  phone       String?
+  email       String?
+  notes       String?
+
+  sales Sale[]
+
+  @@map("customers")
+}
+
+model Agent {
+  id        String  @id @default(cuid())
+  companyId String  @map("company_id")
+  company   Company @relation(fields: [companyId], references: [id])
+  name      String
+  firmName  String? @map("firm_name")
+  phone     String?
+  email     String?
+
+  sales              Sale[]
+  commissionPayments CommissionPayment[]
+
+  @@map("agents")
+}
+
+model Sale {
+  id          String    @id @default(cuid())
+  companyId   String    @map("company_id")
+  company     Company   @relation(fields: [companyId], references: [id])
+  projectId   String    @map("project_id")
+  project     Project   @relation(fields: [projectId], references: [id])
+  apartmentId String    @map("apartment_id")
+  apartment   Apartment @relation(fields: [apartmentId], references: [id])
+  customerId  String    @map("customer_id")
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  agentId     String?   @map("agent_id")
+  agent       Agent?    @relation(fields: [agentId], references: [id])
+  salesRepId  String?   @map("sales_rep_id")
+  salesRep    User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
+
+  contractDate DateTime @map("contract_date")
+
+  listPriceEur               Decimal @map("list_price_eur")
+  companyDiscountEur         Decimal @default(0) @map("company_discount_eur")
+  agentCommissionDiscountEur Decimal @default(0) @map("agent_commission_discount_eur")
+  salePriceEur               Decimal @map("sale_price_eur")
+  commissionRate             Decimal @default(0.15) @map("commission_rate")
+  commissionAmountEur        Decimal @map("commission_amount_eur")
+  basePriceEur               Decimal @map("base_price_eur")
+  extraWorksAmountEur        Decimal @default(0) @map("extra_works_amount_eur")
+
+  notes  String?
+  status SaleStatus @default(AKTIF)
+
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdById String   @map("created_by")
+  createdBy   User     @relation("SaleCreatedBy", fields: [createdById], references: [id])
+
+  installments           Installment[]
+  collections            Collection[]
+  extraWorksCollections  ExtraWorksCollection[]
+  commissionPayments     CommissionPayment[]
+
+  @@map("sales")
+}
+
+model Installment {
+  id            String   @id @default(cuid())
+  saleId        String   @map("sale_id")
+  sale          Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  installmentNo Int      @map("installment_no")
+  dueDate       DateTime @map("due_date")
+  amountEur     Decimal  @map("amount_eur")
+
+  @@map("installments")
+}
+
+model Collection {
+  id               String           @id @default(cuid())
+  saleId           String           @map("sale_id")
+  sale             Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  collectionDate   DateTime         @map("collection_date")
+  amountEur        Decimal          @map("amount_eur")
+  originalAmount   Decimal          @map("original_amount")
+  originalCurrency String           @map("original_currency")
+  exchangeRateType ExchangeRateType @map("exchange_rate_type")
+  exchangeRate     Decimal?         @map("exchange_rate")
+  paymentMethod    PaymentMethod    @map("payment_method")
+  notes            String?
+
+  @@map("collections")
+}
+
+model ExtraWorksCollection {
+  id               String        @id @default(cuid())
+  saleId           String        @map("sale_id")
+  sale             Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  collectionDate   DateTime      @map("collection_date")
+  amountEur        Decimal       @map("amount_eur")
+  originalAmount   Decimal       @map("original_amount")
+  originalCurrency String        @map("original_currency")
+  paymentMethod    PaymentMethod @map("payment_method")
+  notes            String?
+
+  @@map("extra_works_collections")
+}
+
+model CommissionPayment {
+  id            String        @id @default(cuid())
+  saleId        String        @map("sale_id")
+  sale          Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  agentId       String        @map("agent_id")
+  agent         Agent         @relation(fields: [agentId], references: [id])
+  paymentDate   DateTime      @map("payment_date")
+  amountEur     Decimal       @map("amount_eur")
+  paymentMethod PaymentMethod @map("payment_method")
+  notes         String?
+
+  @@map("commission_payments")
+}

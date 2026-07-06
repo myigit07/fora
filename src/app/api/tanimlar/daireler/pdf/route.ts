@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from "next/server";
+import { renderToBuffer } from "@react-pdf/renderer";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/session";
+import { DaireListDocument } from "@/lib/pdf/daireler-document";
+
+export async function GET(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return new NextResponse("Unauthorized", { status: 401 });
+  }
+
+  const projectId = req.nextUrl.searchParams.get("projectId");
+  if (!projectId) {
+    return new NextResponse("projectId gereklidir.", { status: 400 });
+  }
+
+  const [company, project, apartments] = await Promise.all([
+    prisma.company.findUnique({ where: { id: user.companyId } }),
+    prisma.project.findUnique({ where: { id: projectId } }),
+    prisma.apartment.findMany({
+      where: { projectId },
+      select: {
+        unitNo: true,
+        floor: true,
+        type: true,
+        orientation: true,
+        areaM2: true,
+        status: true,
+      },
+      orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
+    }),
+  ]);
+
+  if (!company || !project || project.companyId !== user.companyId) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+
+  const buffer = await renderToBuffer(
+    DaireListDocument({
+      data: {
+        companyName: company.name,
+        projectName: project.name,
+        generatedAt: new Date(),
+        apartments: apartments.map((a) => ({
+          ...a,
+          areaM2: a.areaM2.toString(),
+        })),
+      },
+    })
+  );
+
+  return new NextResponse(new Uint8Array(buffer), {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="daire-listesi-${project.name}.pdf"`,
+    },
+  });
+}

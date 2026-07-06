@@ -1,0 +1,302 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { DatePicker } from "@/components/ui/date-picker";
+import { formatEUR } from "@/lib/format";
+
+type SaleRow = {
+  id: string;
+  projectName: string;
+  customerName: string;
+  unitNo: string;
+  type: string;
+  floor: number;
+  contractDate: string;
+  salePriceEur: string;
+  collectedEur: number;
+  status: "AKTIF" | "IPTAL";
+};
+
+type Option = { id: string; name: string };
+
+const ALL = "__all__";
+
+function toDateInputValue(v: string) {
+  return v ? new Date(v) : undefined;
+}
+
+export function SatislarClient({
+  sales,
+  total,
+  page,
+  pageSize,
+  projects,
+  agents,
+  types,
+  canCreate,
+  filters,
+}: {
+  sales: SaleRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  projects: Option[];
+  agents: Option[];
+  types: string[];
+  canCreate: boolean;
+  filters: {
+    projectId: string;
+    agentId: string;
+    type: string;
+    from: string;
+    to: string;
+  };
+}) {
+  const router = useRouter();
+  const [projectId, setProjectId] = useState(filters.projectId);
+  const [agentId, setAgentId] = useState(filters.agentId);
+  const [type, setType] = useState(filters.type);
+  const [from, setFrom] = useState<Date | undefined>(toDateInputValue(filters.from));
+  const [to, setTo] = useState<Date | undefined>(toDateInputValue(filters.to));
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  function applyFilters(nextPage = 1) {
+    const params = new URLSearchParams();
+    if (projectId) params.set("projectId", projectId);
+    if (agentId) params.set("agentId", agentId);
+    if (type) params.set("type", type);
+    if (from) params.set("from", from.toISOString().slice(0, 10));
+    if (to) params.set("to", to.toISOString().slice(0, 10));
+    if (nextPage > 1) params.set("page", String(nextPage));
+    router.push(`/satislar?${params.toString()}`);
+  }
+
+  function clearFilters() {
+    setProjectId("");
+    setAgentId("");
+    setType("");
+    setFrom(undefined);
+    setTo(undefined);
+    router.push("/satislar");
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold text-gradient-primary">Satışlar</h1>
+        {canCreate && (
+          <div className="flex gap-2">
+            <Link href="/satislar/ice-aktar">
+              <Button variant="outline">
+                <FileSpreadsheet className="h-4 w-4" />
+                Excel&apos;den İçe Aktar
+              </Button>
+            </Link>
+            <Link href="/satislar/yeni">
+              <Button>
+                <Plus className="h-4 w-4" />
+                Yeni Satış Ekle
+              </Button>
+            </Link>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 card-surface p-4">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Proje</span>
+          <Select
+            value={projectId || ALL}
+            onValueChange={(v) => setProjectId(v && v !== ALL ? v : "")}
+          >
+            <SelectTrigger className="w-44">
+              <SelectValue>
+                {(v: string) =>
+                  v === ALL || !v
+                    ? "Tümü"
+                    : projects.find((p) => p.id === v)?.name ?? v
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tümü</SelectItem>
+              {projects.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Daire Tipi</span>
+          <Select value={type || ALL} onValueChange={(v) => setType(v && v !== ALL ? v : "")}>
+            <SelectTrigger className="w-32">
+              <SelectValue>{(v: string) => (v === ALL || !v ? "Tümü" : v)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tümü</SelectItem>
+              {types.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Emlakçı</span>
+          <Select
+            value={agentId || ALL}
+            onValueChange={(v) => setAgentId(v && v !== ALL ? v : "")}
+          >
+            <SelectTrigger className="w-44">
+              <SelectValue>
+                {(v: string) =>
+                  v === ALL || !v ? "Tümü" : agents.find((a) => a.id === v)?.name ?? v
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tümü</SelectItem>
+              {agents.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Başlangıç Tarihi</span>
+          <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Bitiş Tarihi</span>
+          <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
+        </div>
+
+        <Button variant="outline" onClick={clearFilters}>
+          Temizle
+        </Button>
+        <Button onClick={() => applyFilters(1)}>Filtrele</Button>
+      </div>
+
+      <div className="card-surface">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Proje</TableHead>
+              <TableHead>Müşteri</TableHead>
+              <TableHead>Daire No</TableHead>
+              <TableHead>Tip</TableHead>
+              <TableHead>Kat</TableHead>
+              <TableHead>Sözleşme Tarihi</TableHead>
+              <TableHead>Satış Fiyatı</TableHead>
+              <TableHead>Tahsilat %</TableHead>
+              <TableHead>Kalan Bakiye</TableHead>
+              <TableHead>Durum</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sales.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={10}>
+                  <EmptyState
+                    icon={ReceiptText}
+                    title="Kayıt bulunamadı"
+                    description="Seçili filtrelere uyan bir satış bulunmuyor."
+                  />
+                </TableCell>
+              </TableRow>
+            )}
+            {sales.map((sale) => {
+              const salePrice = Number(sale.salePriceEur);
+              const collectedPercent =
+                salePrice > 0 ? Math.round((sale.collectedEur / salePrice) * 100) : 0;
+              const remaining = salePrice - sale.collectedEur;
+              return (
+                <TableRow
+                  key={sale.id}
+                  className="cursor-pointer hover:bg-muted/50"
+                  onMouseEnter={() => router.prefetch(`/satislar/${sale.id}`)}
+                  onClick={() => router.push(`/satislar/${sale.id}`)}
+                >
+                  <TableCell>{sale.projectName}</TableCell>
+                  <TableCell className="font-medium">{sale.customerName}</TableCell>
+                  <TableCell>{sale.unitNo}</TableCell>
+                  <TableCell>{sale.type}</TableCell>
+                  <TableCell>{sale.floor}</TableCell>
+                  <TableCell>
+                    {new Date(sale.contractDate).toLocaleDateString("tr-TR")}
+                  </TableCell>
+                  <TableCell>{formatEUR(salePrice)}</TableCell>
+                  <TableCell>%{collectedPercent}</TableCell>
+                  <TableCell>{formatEUR(remaining)}</TableCell>
+                  <TableCell>
+                    <Badge variant={sale.status === "AKTIF" ? "default" : "outline"}>
+                      {sale.status === "AKTIF" ? "Aktif" : "İptal"}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            Sayfa {page} / {totalPages} — Toplam {total} kayıt
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => applyFilters(page - 1)}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Önceki
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => applyFilters(page + 1)}
+            >
+              Sonraki
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

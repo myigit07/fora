@@ -1,0 +1,158 @@
+import "dotenv/config";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import bcrypt from "bcryptjs";
+
+const adapter = new PrismaBetterSqlite3({
+  url: process.env.DATABASE_URL ?? "file:./prisma/dev.db",
+});
+const prisma = new PrismaClient({ adapter });
+
+const SEED_PASSWORD = "Deneme123!";
+
+async function main() {
+  await prisma.commissionPayment.deleteMany();
+  await prisma.extraWorksCollection.deleteMany();
+  await prisma.collection.deleteMany();
+  await prisma.installment.deleteMany();
+  await prisma.sale.deleteMany();
+  await prisma.apartment.deleteMany();
+  await prisma.agent.deleteMany();
+  await prisma.customer.deleteMany();
+  await prisma.project.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.company.deleteMany();
+
+  const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10);
+
+  const company = await prisma.company.create({
+    data: {
+      name: "Örnek İnşaat A.Ş.",
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      companyId: company.id,
+      name: "Ahmet Yönetici",
+      email: "yonetici@ornekinsaat.com",
+      passwordHash,
+      role: "YONETICI",
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      companyId: company.id,
+      name: "Ayşe Finans",
+      email: "finans@ornekinsaat.com",
+      passwordHash,
+      role: "FINANS",
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      companyId: company.id,
+      name: "Mehmet Satış",
+      email: "satis@ornekinsaat.com",
+      passwordHash,
+      role: "SATIS",
+    },
+  });
+
+  const project = await prisma.project.create({
+    data: {
+      companyId: company.id,
+      name: "Deniz Manzara Residence",
+      description: "Deniz manzaralı, 5 katlı butik konut projesi.",
+    },
+  });
+
+  await prisma.apartment.createMany({
+    data: [
+      {
+        projectId: project.id,
+        unitNo: "A1",
+        floor: 1,
+        type: "2+1",
+        orientation: "Güney",
+        areaM2: "95.5",
+        status: "SATILDI",
+      },
+      {
+        projectId: project.id,
+        unitNo: "A2",
+        floor: 1,
+        type: "3+1",
+        orientation: "Kuzey",
+        areaM2: "125.0",
+        status: "MUSAIT",
+      },
+      {
+        projectId: project.id,
+        unitNo: "A3",
+        floor: 2,
+        type: "2+1",
+        orientation: "Doğu",
+        areaM2: "95.5",
+        status: "REZERVE",
+      },
+      {
+        projectId: project.id,
+        unitNo: "A4",
+        floor: 2,
+        type: "3+1",
+        orientation: "Batı",
+        areaM2: "125.0",
+        status: "MUSAIT",
+      },
+      {
+        projectId: project.id,
+        unitNo: "A5",
+        floor: 3,
+        type: "4+1",
+        orientation: "Güney",
+        areaM2: "160.0",
+        status: "MUSAIT",
+      },
+    ],
+  });
+
+  await prisma.agent.create({
+    data: {
+      companyId: company.id,
+      name: "Emre Kaya",
+      firmName: "Kaya Emlak",
+      phone: "0532 111 22 33",
+      email: "emre@kayaemlak.com",
+    },
+  });
+
+  await prisma.agent.create({
+    data: {
+      companyId: company.id,
+      name: "Selin Demir",
+      firmName: "Demir Gayrimenkul",
+      phone: "0533 444 55 66",
+      email: "selin@demirgayrimenkul.com",
+    },
+  });
+
+  console.log("Seed tamamlandı.");
+  console.log(`Şirket: ${company.name}`);
+  console.log("Kullanıcılar (şifre hepsi için aynı):");
+  console.log("  yonetici@ornekinsaat.com (YONETICI)");
+  console.log("  finans@ornekinsaat.com (FINANS)");
+  console.log("  satis@ornekinsaat.com (SATIS)");
+  console.log(`  Şifre: ${SEED_PASSWORD}`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

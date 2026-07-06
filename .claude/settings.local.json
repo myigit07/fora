@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "PowerShell(npm *)",
+      "PowerShell(Get-Command *)",
+      "Bash(npx --yes create-next-app@14 . --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm)",
+      "Bash(rm -rf /tmp/mfp-scaffold)",
+      "Bash(npx --yes create-next-app@14 /tmp/mfp-scaffold --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm)",
+      "Bash(npm install *)",
+      "Bash(npm view *)",
+      "Bash(npx prisma *)",
+      "Bash(npm config *)",
+      "Bash(npx --yes shadcn@latest init -d)",
+      "Bash(npx --yes shadcn@latest add button input label select dialog table card badge tabs textarea dropdown-menu form sonner avatar separator sheet popover calendar progress checkbox alert -y)",
+      "Bash(npx --yes shadcn@latest add form -y)",
+      "Bash(npx --yes shadcn@latest --version)",
+      "Bash(npx --yes shadcn@latest diff form)",
+      "Bash(npx --yes shadcn@latest view form)",
+      "Bash(npm run *)",
+      "Bash(taskkill //F //IM node.exe)",
+      "Bash(npm search *)",
+      "Bash(npm approve-scripts *)",
+      "Bash(*)",
+      "Edit(*)",
+      "Write(*)",
+      "Read(*)",
+      "PowerShell(py *)",
+      "PowerShell(winget install *)"
+    ]
+  }
+}

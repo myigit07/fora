@@ -20,7 +20,7 @@ export default async function SetupPage() {
               <Building2 className="h-4 w-4 text-primary" />
             </div>
             <span className="font-heading text-base font-semibold tracking-tight text-foreground">
-              Müşteri Finans Portalı
+              FORA
             </span>
           </div>
           <h1 className="font-heading text-2xl font-semibold text-foreground">

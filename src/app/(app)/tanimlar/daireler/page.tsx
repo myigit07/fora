@@ -37,14 +37,20 @@ export default async function DairelerPage({
     );
   }
 
+  const ALL_PROJECTS = "__all__";
   const selectedProjectId =
-    searchParams.projectId &&
-    projects.some((p) => p.id === searchParams.projectId)
-      ? searchParams.projectId
-      : projects[0].id;
+    searchParams.projectId === ALL_PROJECTS
+      ? ALL_PROJECTS
+      : searchParams.projectId &&
+          projects.some((p) => p.id === searchParams.projectId)
+        ? searchParams.projectId
+        : projects[0].id;
 
   const apartments = await prisma.apartment.findMany({
-    where: { projectId: selectedProjectId },
+    where:
+      selectedProjectId === ALL_PROJECTS
+        ? { project: { companyId: user.companyId } }
+        : { projectId: selectedProjectId },
     select: {
       id: true,
       unitNo: true,
@@ -53,6 +59,7 @@ export default async function DairelerPage({
       orientation: true,
       areaM2: true,
       status: true,
+      project: { select: { name: true } },
     },
     orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
   });
@@ -62,8 +69,14 @@ export default async function DairelerPage({
       projects={projects}
       selectedProjectId={selectedProjectId}
       apartments={apartments.map((a) => ({
-        ...a,
+        id: a.id,
+        unitNo: a.unitNo,
+        floor: a.floor,
+        type: a.type,
+        orientation: a.orientation,
         areaM2: a.areaM2.toString(),
+        status: a.status,
+        projectName: a.project.name,
       }))}
       canEdit={user.role === "FINANS"}
     />

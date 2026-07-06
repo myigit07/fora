@@ -27,6 +27,13 @@ const SalesTeamReportTab = dynamic(
   () => import("./sales-team-report-tab").then((m) => m.SalesTeamReportTab),
   { ssr: false, loading: ReportTabSkeleton }
 );
+const RealizedCollectionsReportTab = dynamic(
+  () =>
+    import("./realized-collections-report-tab").then(
+      (m) => m.RealizedCollectionsReportTab
+    ),
+  { ssr: false, loading: ReportTabSkeleton }
+);
 
 export function RaporlarClient({ sales }: { sales: SaleForReports[] }) {
   return (
@@ -35,6 +42,7 @@ export function RaporlarClient({ sales }: { sales: SaleForReports[] }) {
         <TabsTrigger value="satis">Satış Raporları</TabsTrigger>
         <TabsTrigger value="tahsilat">Tahsilat &amp; Alacak Raporları</TabsTrigger>
         <TabsTrigger value="emlakci">Emlakçı &amp; Komisyon Raporları</TabsTrigger>
+        <TabsTrigger value="gerceklesen">Gerçekleşen Tahsilat Raporu</TabsTrigger>
         <TabsTrigger value="ekip">Satış Ekibi Raporu</TabsTrigger>
       </TabsList>
 
@@ -46,6 +54,9 @@ export function RaporlarClient({ sales }: { sales: SaleForReports[] }) {
       </TabsContent>
       <TabsContent value="emlakci" className="mt-4">
         <AgentsReportTab sales={sales} />
+      </TabsContent>
+      <TabsContent value="gerceklesen" className="mt-4">
+        <RealizedCollectionsReportTab sales={sales} />
       </TabsContent>
       <TabsContent value="ekip" className="mt-4">
         <SalesTeamReportTab sales={sales} />

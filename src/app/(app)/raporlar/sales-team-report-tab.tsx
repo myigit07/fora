@@ -14,6 +14,7 @@ import {
 import { formatEUR } from "@/lib/format";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { MultiSeriesToggleableChart } from "./multi-series-chart";
+import { ChartDataTable } from "./report-data-table";
 import {
   computePerSalesRepSummary,
   computeSalesRepMonthComparison,
@@ -184,11 +185,26 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
             Veri yok.
           </p>
         ) : (
-          <MultiSeriesToggleableChart
-            data={monthlySeries.data}
-            series={monthlySeries.reps.map((r) => ({ key: r.id, name: r.name }))}
-            valueFormatter={(v) => formatEUR(v)}
-          />
+          <>
+            <MultiSeriesToggleableChart
+              data={monthlySeries.data}
+              series={monthlySeries.reps.map((r) => ({ key: r.id, name: r.name }))}
+              valueFormatter={(v) => formatEUR(v)}
+            />
+            <ChartDataTable
+              columns={[
+                { key: "label", header: "Ay" },
+                ...monthlySeries.reps.map((r) => ({
+                  key: r.id,
+                  header: r.name,
+                  align: "right" as const,
+                  format: (row: Record<string, unknown>) =>
+                    formatEUR(Number(row[r.id] ?? 0)),
+                })),
+              ]}
+              rows={monthlySeries.data}
+            />
+          </>
         )}
       </div>
     </div>

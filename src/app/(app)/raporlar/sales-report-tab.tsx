@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,24 +22,36 @@ import {
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
+import { fadeInUp } from "@/lib/motion";
 import { CATEGORICAL_PALETTE, CHART_AQUA, CHART_BLUE } from "./chart-colors";
 import { ToggleableChart } from "./toggleable-chart";
+import { ChartTooltip } from "./report-tooltip";
+import { ChartDataTable } from "./report-data-table";
 import {
   computeApartmentTypeBreakdown,
   computeMonthlySales,
   computePerProjectSalesSummary,
+  computeYearlySalesTotals,
   getAvailableYears,
   type SaleForReports,
 } from "./aggregations";
 
+const ALL_TIME = "all";
+
 export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
   const availableYears = useMemo(() => getAvailableYears(sales), [sales]);
-  const [year, setYear] = useState(availableYears[0] ?? new Date().getFullYear());
+  const [yearSelection, setYearSelection] = useState<string>(
+    String(availableYears[0] ?? new Date().getFullYear())
+  );
+  const isAllTime = yearSelection === ALL_TIME;
+  const year = isAllTime ? null : Number(yearSelection);
 
   const monthlySales = useMemo(
-    () => computeMonthlySales(sales, year),
+    () => (year === null ? [] : computeMonthlySales(sales, year)),
     [sales, year]
   );
+  const yearlyTotals = useMemo(() => computeYearlySalesTotals(sales), [sales]);
+  const salesChartData = isAllTime ? yearlyTotals : monthlySales;
   const apartmentBreakdown = useMemo(
     () => computeApartmentTypeBreakdown(sales),
     [sales]
@@ -52,9 +65,9 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
     downloadWorkbook(
       [
         {
-          name: "Aylık Satışlar",
-          rows: monthlySales.map((m) => ({
-            Ay: m.label,
+          name: isAllTime ? "Yıllık Satışlar" : "Aylık Satışlar",
+          rows: salesChartData.map((m) => ({
+            [isAllTime ? "Yıl" : "Ay"]: m.label,
             Adet: m.count,
             Tutar: m.totalEur,
           })),
@@ -97,13 +110,19 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         <div className="card-surface p-5">
           <div className="mb-1 flex items-center justify-between">
             <h2 className="font-heading text-sm font-semibold text-primary">
-              Aylık Satış Adedi
+              {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
             </h2>
-            <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-              <SelectTrigger className="w-24">
-                <SelectValue>{(v: string) => v}</SelectValue>
+            <Select
+              value={yearSelection}
+              onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
+            >
+              <SelectTrigger className="w-32">
+                <SelectValue>
+                  {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
                 {availableYears.map((y) => (
                   <SelectItem key={y} value={String(y)}>
                     {y}
@@ -113,29 +132,52 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             </Select>
           </div>
           <p className="mb-3 text-xs text-muted-foreground">
-            {year} yılı için ay bazında sözleşme adedi.
+            {isAllTime
+              ? "Tüm yıllar için yıl bazında sözleşme adedi."
+              : `${year} yılı için ay bazında sözleşme adedi.`}
           </p>
           <ToggleableChart
-            data={monthlySales}
+            data={salesChartData}
             dataKey="count"
             name="Adet"
             color={CHART_BLUE}
+          />
+          <ChartDataTable
+            columns={[
+              { key: "label", header: isAllTime ? "Yıl" : "Ay" },
+              { key: "count", header: "Adet", align: "right" },
+            ]}
+            rows={salesChartData}
           />
         </div>
 
         <div className="card-surface p-5">
           <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
-            Aylık Satış Tutarı
+            {isAllTime ? "Yıllık Satış Tutarı" : "Aylık Satış Tutarı"}
           </h2>
           <p className="mb-3 text-xs text-muted-foreground">
-            {year} yılı için ay bazında toplam sözleşme tutarı (€).
+            {isAllTime
+              ? "Tüm yıllar için yıl bazında toplam sözleşme tutarı (€)."
+              : `${year} yılı için ay bazında toplam sözleşme tutarı (€).`}
           </p>
           <ToggleableChart
-            data={monthlySales}
+            data={salesChartData}
             dataKey="totalEur"
             name="Tutar"
             color={CHART_AQUA}
             valueFormatter={(v) => formatEUR(v)}
+          />
+          <ChartDataTable
+            columns={[
+              { key: "label", header: isAllTime ? "Yıl" : "Ay" },
+              {
+                key: "totalEur",
+                header: "Tutar",
+                align: "right",
+                format: (row) => formatEUR(Number(row.totalEur)),
+              },
+            ]}
+            rows={salesChartData}
           />
         </div>
       </div>
@@ -151,7 +193,12 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             </p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 sm:items-center">
-              <div style={{ width: "100%", height: 220 }}>
+              <motion.div
+                variants={fadeInUp}
+                initial="hidden"
+                animate="show"
+                style={{ width: "100%", height: 220 }}
+              >
                 <ResponsiveContainer>
                   <PieChart>
                     <Pie
@@ -161,6 +208,8 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
                       innerRadius={45}
                       outerRadius={90}
                       paddingAngle={2}
+                      isAnimationActive
+                      animationDuration={600}
                     >
                       {apartmentBreakdown.map((entry, index) => (
                         <Cell
@@ -170,14 +219,18 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
                       ))}
                     </Pie>
                     <Tooltip
-                      formatter={(value, _name, item) => [
-                        `${value} (%${item.payload.percent})`,
-                        item.payload.type,
-                      ]}
+                      content={
+                        <ChartTooltip
+                          formatter={(value, _name, entry) => [
+                            `${value} (%${entry.payload?.percent})`,
+                            String(entry.payload?.type ?? ""),
+                          ]}
+                        />
+                      }
                     />
                   </PieChart>
                 </ResponsiveContainer>
-              </div>
+              </motion.div>
               <ul className="space-y-2">
                 {apartmentBreakdown.map((a, index) => (
                   <li key={a.type} className="flex items-center gap-2.5 text-sm">
@@ -200,6 +253,19 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
               </ul>
             </div>
           )}
+          <ChartDataTable
+            columns={[
+              { key: "type", header: "Tip" },
+              { key: "count", header: "Adet", align: "right" },
+              {
+                key: "percent",
+                header: "Yüzde",
+                align: "right",
+                format: (row) => `%${Number(row.percent).toLocaleString("tr-TR")}`,
+              },
+            ]}
+            rows={apartmentBreakdown}
+          />
         </div>
 
         <div className="card-surface p-5">

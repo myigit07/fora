@@ -15,6 +15,8 @@ export default async function SatislarPage({
     type?: string;
     from?: string;
     to?: string;
+    customer?: string;
+    unitNo?: string;
     page?: string;
   };
 }) {
@@ -25,7 +27,19 @@ export default async function SatislarPage({
     companyId: user.companyId,
     ...(searchParams.projectId ? { projectId: searchParams.projectId } : {}),
     ...(searchParams.agentId ? { agentId: searchParams.agentId } : {}),
-    ...(searchParams.type ? { apartment: { type: searchParams.type } } : {}),
+    ...(searchParams.type || searchParams.unitNo
+      ? {
+          apartment: {
+            ...(searchParams.type ? { type: searchParams.type } : {}),
+            ...(searchParams.unitNo
+              ? { unitNo: { contains: searchParams.unitNo } }
+              : {}),
+          },
+        }
+      : {}),
+    ...(searchParams.customer
+      ? { customer: { name: { contains: searchParams.customer } } }
+      : {}),
     ...(searchParams.from || searchParams.to
       ? {
           contractDate: {
@@ -102,6 +116,8 @@ export default async function SatislarPage({
         type: searchParams.type ?? "",
         from: searchParams.from ?? "",
         to: searchParams.to ?? "",
+        customer: searchParams.customer ?? "",
+        unitNo: searchParams.unitNo ?? "",
       }}
     />
   );

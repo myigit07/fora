@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Bar,
   BarChart,
@@ -14,6 +15,8 @@ import {
 } from "recharts";
 import { BarChart3, LineChart as LineChartIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fadeInUp } from "@/lib/motion";
+import { ChartTooltip } from "./report-tooltip";
 
 type ChartType = "bar" | "line";
 
@@ -78,6 +81,9 @@ export function ToggleableChart({
   defaultType?: ChartType;
 }) {
   const [chartType, setChartType] = useState<ChartType>(defaultType);
+  const gradientId = useId();
+  const fillId = `toggleable-fill-${gradientId}`;
+  const strokeId = `toggleable-stroke-${gradientId}`;
 
   const xAxisProps = angledLabels
     ? {
@@ -89,49 +95,68 @@ export function ToggleableChart({
       }
     : { fontSize: 11 };
 
-  const tooltipFormatter = (value: unknown) =>
-    valueFormatter ? valueFormatter(Number(value)) : String(value);
-
   return (
     <div>
       <div className="mb-2 flex justify-end">
         <ChartTypeToggle value={chartType} onChange={setChartType} />
       </div>
-      <div style={{ width: "100%", height }}>
+      <motion.div
+        key={chartType}
+        variants={fadeInUp}
+        initial="hidden"
+        animate="show"
+        style={{ width: "100%", height }}
+      >
         <ResponsiveContainer>
           {chartType === "bar" ? (
             <BarChart data={data}>
+              <defs>
+                <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity={0.95} />
+                  <stop offset="100%" stopColor={color} stopOpacity={0.35} />
+                </linearGradient>
+              </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" {...xAxisProps} />
               <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
-              <Tooltip formatter={tooltipFormatter} />
+              <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
               <Bar
                 dataKey={dataKey}
                 name={name}
-                fill={color}
-                radius={[4, 4, 0, 0]}
+                fill={`url(#${fillId})`}
+                radius={[6, 6, 0, 0]}
                 maxBarSize={32}
+                isAnimationActive
+                animationDuration={600}
               />
             </BarChart>
           ) : (
             <LineChart data={data}>
+              <defs>
+                <linearGradient id={strokeId} x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor={color} stopOpacity={0.6} />
+                  <stop offset="100%" stopColor={color} stopOpacity={1} />
+                </linearGradient>
+              </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" {...xAxisProps} />
               <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
-              <Tooltip formatter={tooltipFormatter} />
+              <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
               <Line
                 type="monotone"
                 dataKey={dataKey}
                 name={name}
-                stroke={color}
-                strokeWidth={2}
+                stroke={`url(#${strokeId})`}
+                strokeWidth={2.5}
                 dot={{ r: 4, fill: color }}
-                activeDot={{ r: 6 }}
+                activeDot={{ r: 7 }}
+                isAnimationActive
+                animationDuration={600}
               />
             </LineChart>
           )}
         </ResponsiveContainer>
-      </div>
+      </motion.div>
     </div>
   );
 }

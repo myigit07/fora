@@ -44,6 +44,7 @@ import { formatEUR } from "@/lib/format";
 import {
   computeDashboardTotals,
   computePerProjectDashboardSummary,
+  computeRealizedCollections,
   type SaleForReports,
 } from "./raporlar/aggregations";
 
@@ -81,6 +82,10 @@ export function DashboardClient({
       [...filteredSales]
         .sort((a, b) => b.contractDate.getTime() - a.contractDate.getTime())
         .slice(0, 10),
+    [filteredSales]
+  );
+  const recentCollections = useMemo(
+    () => computeRealizedCollections(filteredSales).slice(0, 10),
     [filteredSales]
   );
 
@@ -208,11 +213,13 @@ export function DashboardClient({
               %<AnimatedCounter value={percent} />
             </span>
           </div>
-          <div className="h-3 w-full overflow-hidden rounded-full bg-white/5">
+          <div className="relative h-5 w-full overflow-hidden rounded-full border border-white/10 bg-white/5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] backdrop-blur-sm">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 transition-all duration-500"
+              className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 shadow-[0_0_14px_2px_rgba(201,168,76,0.35)] transition-all duration-700 ease-out"
               style={{ width: `${percent}%` }}
-            />
+            >
+              <div className="animate-liquid-sheen absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent mix-blend-overlay" />
+            </div>
           </div>
         </FadeIn>
 
@@ -300,6 +307,56 @@ export function DashboardClient({
                     <Badge variant={s.status === "AKTIF" ? "default" : "outline"}>
                       {s.status === "AKTIF" ? "Aktif" : "İptal"}
                     </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </FadeIn>
+
+        <FadeIn delay={0.3} className="glass-panel p-4">
+          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            Son Yapılan Tahsilatlar
+          </h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Proje</TableHead>
+                <TableHead>Daire No</TableHead>
+                <TableHead>Müşteri</TableHead>
+                <TableHead>Tutar</TableHead>
+                <TableHead>Tarih</TableHead>
+                <TableHead>Ödeme Yöntemi</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recentCollections.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <EmptyState
+                      icon={Wallet}
+                      title="Henüz tahsilat yok"
+                      description="Yeni bir tahsilat kaydedildiğinde burada listelenecek."
+                    />
+                  </TableCell>
+                </TableRow>
+              )}
+              {recentCollections.map((c) => (
+                <TableRow key={c.id} className="cursor-pointer hover:bg-white/5">
+                  <TableCell>
+                    <Link
+                      href={`/satislar/${c.saleId}`}
+                      className="text-primary hover:underline"
+                    >
+                      {c.projectName}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{c.unitNo}</TableCell>
+                  <TableCell className="font-medium">{c.customerName}</TableCell>
+                  <TableCell>{formatEUR(c.amountEur)}</TableCell>
+                  <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
+                  <TableCell>
+                    {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
                   </TableCell>
                 </TableRow>
               ))}

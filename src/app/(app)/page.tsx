@@ -27,7 +27,15 @@ export default async function DashboardPage() {
         agent: { select: { id: true, name: true, firmName: true } },
         salesRep: { select: { id: true, name: true } },
         installments: { select: { id: true, dueDate: true, amountEur: true } },
-        collections: { select: { amountEur: true } },
+        collections: {
+          select: {
+            id: true,
+            collectionDate: true,
+            amountEur: true,
+            paymentMethod: true,
+          },
+          orderBy: { collectionDate: "desc" },
+        },
         commissionPayments: { select: { amountEur: true } },
       },
     }),
@@ -62,6 +70,12 @@ export default async function DashboardPage() {
       id: i.id,
       dueDate: i.dueDate,
       amountEur: Number(i.amountEur),
+    })),
+    collections: s.collections.map((c) => ({
+      id: c.id,
+      date: c.collectionDate,
+      amountEur: Number(c.amountEur),
+      paymentMethod: c.paymentMethod,
     })),
     totalCollected: s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0),
     totalCommissionPaid: s.commissionPayments.reduce(

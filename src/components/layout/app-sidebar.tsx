@@ -56,9 +56,7 @@ export function AppSidebar({
         </div>
         {!collapsed && (
           <span className="animate-page-in truncate font-heading text-sm leading-tight font-semibold tracking-tight text-sidebar-foreground">
-            Müşteri Finans
-            <br />
-            Portalı
+            FORA
           </span>
         )}
       </div>

@@ -30,7 +30,8 @@
       "Skill(run)",
       "Skill(artifact-design)",
       "Artifact",
-      "PowerShell(Get-CimInstance *)"
+      "PowerShell(Get-CimInstance *)",
+      "Skill(update-config)"
     ]
   }
 }

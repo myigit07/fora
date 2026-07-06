@@ -42,7 +42,7 @@ export default async function LoginPage() {
             <Building2 className="h-4.5 w-4.5 text-primary" />
           </div>
           <span className="font-heading text-lg font-semibold tracking-tight">
-            Müşteri Finans Portalı
+            FORA
           </span>
         </FadeIn>
 
@@ -83,7 +83,7 @@ export default async function LoginPage() {
                 <Building2 className="h-4 w-4 text-primary" />
               </div>
               <span className="font-heading text-base font-semibold tracking-tight text-foreground">
-                Müşteri Finans Portalı
+                FORA
               </span>
             </div>
             <FadeIn delay={0.1}>

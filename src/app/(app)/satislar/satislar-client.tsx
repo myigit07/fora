@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText, Building2 } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText, Building2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -74,6 +75,8 @@ export function SatislarClient({
     type: string;
     from: string;
     to: string;
+    customer: string;
+    unitNo: string;
   };
 }) {
   const router = useRouter();
@@ -82,6 +85,8 @@ export function SatislarClient({
   const [type, setType] = useState(filters.type);
   const [from, setFrom] = useState<Date | undefined>(toDateInputValue(filters.from));
   const [to, setTo] = useState<Date | undefined>(toDateInputValue(filters.to));
+  const [customer, setCustomer] = useState(filters.customer);
+  const [unitNo, setUnitNo] = useState(filters.unitNo);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -92,6 +97,8 @@ export function SatislarClient({
     if (type) params.set("type", type);
     if (from) params.set("from", from.toISOString().slice(0, 10));
     if (to) params.set("to", to.toISOString().slice(0, 10));
+    if (customer) params.set("customer", customer);
+    if (unitNo) params.set("unitNo", unitNo);
     if (nextPage > 1) params.set("page", String(nextPage));
     router.push(`/satislar?${params.toString()}`);
   }
@@ -102,6 +109,8 @@ export function SatislarClient({
     setType("");
     setFrom(undefined);
     setTo(undefined);
+    setCustomer("");
+    setUnitNo("");
     router.push("/satislar");
   }
 
@@ -136,6 +145,34 @@ export function SatislarClient({
       </FadeIn>
 
       <FadeIn delay={0.08} className="relative z-10 flex flex-wrap items-end gap-3 card-surface p-4">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Müşteri Adı</span>
+          <div className="relative w-40">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={customer}
+              onChange={(e) => setCustomer(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+              placeholder="Ara..."
+              className="pl-8"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Daire No</span>
+          <div className="relative w-32">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={unitNo}
+              onChange={(e) => setUnitNo(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+              placeholder="Ara..."
+              className="pl-8"
+            />
+          </div>
+        </div>
+
         <div className="flex flex-col gap-1.5">
           <span className="text-xs text-muted-foreground">Proje</span>
           <Select

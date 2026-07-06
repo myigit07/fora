@@ -39,7 +39,7 @@ export default async function MusteriFisiPage() {
             <Building2 className="h-4 w-4 text-primary" />
           </div>
           <span className="font-heading text-sm font-semibold tracking-tight">
-            {company?.name ?? "Müşteri Finans Portalı"}
+            {company?.name ?? "FORA"}
           </span>
         </div>
         <UserMenu name={user.name} role={user.role} />

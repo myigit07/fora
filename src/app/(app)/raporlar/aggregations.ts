@@ -38,6 +38,14 @@ export type SaleForReports = {
   installments: { id: string; dueDate: Date; amountEur: number }[];
   totalCollected: number;
   totalCommissionPaid: number;
+  // Raw collection records — optional because only pages that need a
+  // collection-level list (dashboard, Gerçekleşen Tahsilat Raporu) fetch them.
+  collections?: {
+    id: string;
+    date: Date;
+    amountEur: number;
+    paymentMethod: "BANKA" | "NAKIT";
+  }[];
 };
 
 export function computeMonthlySales(sales: SaleForReports[], year: number) {
@@ -56,6 +64,20 @@ export function computeMonthlySales(sales: SaleForReports[], year: number) {
   }
 
   return months;
+}
+
+export function computeYearlySalesTotals(sales: SaleForReports[]) {
+  const byYear = new Map<number, { count: number; totalEur: number }>();
+  for (const sale of sales) {
+    const year = sale.contractDate.getFullYear();
+    const existing = byYear.get(year) ?? { count: 0, totalEur: 0 };
+    existing.count += 1;
+    existing.totalEur += sale.salePriceEur;
+    byYear.set(year, existing);
+  }
+  return Array.from(byYear.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([year, v]) => ({ label: String(year), ...v }));
 }
 
 export function getAvailableYears(sales: SaleForReports[]) {
@@ -144,20 +166,37 @@ function monthKey(d: Date) {
   return `${d.getFullYear()}-${d.getMonth()}`;
 }
 
-export function computeUpcomingCollections(
+// Generalizes the old fixed-12-month "upcoming collections" chart into an
+// arbitrary [start, end] month range (or fully unbounded for "Tüm Zamanlar").
+// When a range is given, every month in it is pre-seeded with 0 so gaps show
+// as flat bars instead of disappearing from the x-axis.
+export function computeExpectedCollectionsByRange(
   sales: SaleForReports[],
-  monthsAhead = 12
+  start?: Date,
+  end?: Date
 ) {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
   const buckets = new Map<string, number>();
-  const order: { key: string; label: string }[] = [];
+  const order: { key: string; label: string; sortKey: number }[] = [];
 
-  for (let i = 0; i < monthsAhead; i++) {
-    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+  function ensureBucket(d: Date) {
     const key = monthKey(d);
-    buckets.set(key, 0);
-    order.push({ key, label: `${MONTH_LABELS[d.getMonth()]} ${d.getFullYear()}` });
+    if (!buckets.has(key)) {
+      buckets.set(key, 0);
+      order.push({
+        key,
+        label: `${MONTH_LABELS[d.getMonth()]} ${d.getFullYear()}`,
+        sortKey: d.getFullYear() * 12 + d.getMonth(),
+      });
+    }
+  }
+
+  if (start && end) {
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    const last = new Date(end.getFullYear(), end.getMonth(), 1);
+    while (cursor <= last) {
+      ensureBucket(cursor);
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
   }
 
   for (const sale of sales) {
@@ -167,14 +206,17 @@ export function computeUpcomingCollections(
     );
     for (const inst of sale.installments) {
       if (statuses[inst.id] === "ODENDI") continue;
+      if (start && inst.dueDate < start) continue;
+      if (end && inst.dueDate > end) continue;
+      ensureBucket(inst.dueDate);
       const key = monthKey(inst.dueDate);
-      if (buckets.has(key)) {
-        buckets.set(key, (buckets.get(key) ?? 0) + inst.amountEur);
-      }
+      buckets.set(key, (buckets.get(key) ?? 0) + inst.amountEur);
     }
   }
 
-  return order.map(({ key, label }) => ({ label, amount: buckets.get(key) ?? 0 }));
+  return order
+    .sort((a, b) => a.sortKey - b.sortKey)
+    .map(({ key, label }) => ({ label, amount: buckets.get(key) ?? 0 }));
 }
 
 export function computeOverdueCustomers(
@@ -230,20 +272,46 @@ export function computeYearlyExpectedCollections(sales: SaleForReports[]) {
     .map(([year, amount]) => ({ year, amount }));
 }
 
-export function computeYearEndCashFlow(sales: SaleForReports[]) {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const monthsLeft = 12 - now.getMonth();
-  const monthly = computeUpcomingCollections(sales, monthsLeft).filter((_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-    return d.getFullYear() === currentYear;
-  });
+export type RealizedCollectionRow = {
+  id: string;
+  date: Date;
+  amountEur: number;
+  paymentMethod: "BANKA" | "NAKIT";
+  projectName: string;
+  unitNo: string;
+  customerName: string;
+  saleId: string;
+  overdueAmountEur: number;
+};
 
-  let cumulative = 0;
-  return monthly.map((m) => {
-    cumulative += m.amount;
-    return { label: m.label, cumulativeAmount: cumulative };
-  });
+export function computeRealizedCollections(
+  sales: SaleForReports[],
+  { projectId, start, end }: { projectId?: string; start?: Date; end?: Date } = {}
+): RealizedCollectionRow[] {
+  const rows: RealizedCollectionRow[] = [];
+
+  for (const sale of sales) {
+    if (projectId && sale.projectId !== projectId) continue;
+    if (!sale.collections) continue;
+    const overdueAmountEur = saleOverdueAmount(sale);
+    for (const c of sale.collections) {
+      if (start && c.date < start) continue;
+      if (end && c.date > end) continue;
+      rows.push({
+        id: c.id,
+        date: c.date,
+        amountEur: c.amountEur,
+        paymentMethod: c.paymentMethod,
+        projectName: sale.projectName,
+        unitNo: sale.unitNo,
+        customerName: sale.customerName,
+        saleId: sale.id,
+        overdueAmountEur,
+      });
+    }
+  }
+
+  return rows.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 export function computeDashboardTotals(sales: SaleForReports[]) {

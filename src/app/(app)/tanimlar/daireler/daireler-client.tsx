@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -67,6 +67,7 @@ type ApartmentRow = {
   orientation: string | null;
   areaM2: string;
   status: "MUSAIT" | "SATILDI" | "REZERVE";
+  projectName: string;
 };
 
 type ProjectOption = { id: string; name: string };
@@ -76,6 +77,9 @@ const STATUS_OPTIONS: ApartmentRow["status"][] = [
   "SATILDI",
   "REZERVE",
 ];
+
+const ALL_PROJECTS = "__all__";
+const ALL_STATUS = "__all__";
 
 function statusBadgeVariant(status: ApartmentRow["status"]) {
   if (status === "MUSAIT") return "default";
@@ -459,6 +463,16 @@ export function DairelerClient({
   const [editing, setEditing] = useState<ApartmentRow | null>(null);
   const [deleting, setDeleting] = useState<ApartmentRow | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUS);
+
+  const isAllProjects = selectedProjectId === ALL_PROJECTS;
+  const filteredApartments = useMemo(
+    () =>
+      statusFilter === ALL_STATUS
+        ? apartments
+        : apartments.filter((a) => a.status === statusFilter),
+    [apartments, statusFilter]
+  );
 
   function onProjectChange(projectId: string | null) {
     if (projectId) {
@@ -471,7 +485,8 @@ export function DairelerClient({
       [
         {
           name: "Daireler",
-          rows: apartments.map((a) => ({
+          rows: filteredApartments.map((a) => ({
+            ...(isAllProjects ? { Proje: a.projectName } : {}),
             "Daire No": a.unitNo,
             Kat: a.floor,
             Tip: a.type,
@@ -524,14 +539,36 @@ export function DairelerClient({
               <SelectTrigger className="w-56">
                 <SelectValue>
                   {(value: string) =>
-                    projects.find((p) => p.id === value)?.name ?? value
+                    value === ALL_PROJECTS
+                      ? "Tümü"
+                      : projects.find((p) => p.id === value)?.name ?? value
                   }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
                 {projects.map((project) => (
                   <SelectItem key={project.id} value={project.id}>
                     {project.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v ?? ALL_STATUS)}>
+              <SelectTrigger className="w-36">
+                <SelectValue>
+                  {(value: string) =>
+                    value === ALL_STATUS
+                      ? "Tümü"
+                      : APARTMENT_STATUS_LABELS[value] ?? value
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_STATUS}>Tümü</SelectItem>
+                {STATUS_OPTIONS.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {APARTMENT_STATUS_LABELS[status]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -540,13 +577,15 @@ export function DairelerClient({
               <Download className="h-4 w-4" />
               Excel&apos;e Aktar
             </Button>
-            <a href={`/api/tanimlar/daireler/pdf?projectId=${selectedProjectId}`}>
-              <Button variant="outline">
-                <FileText className="h-4 w-4" />
-                PDF İndir
-              </Button>
-            </a>
-            {canEdit && (
+            {!isAllProjects && (
+              <a href={`/api/tanimlar/daireler/pdf?projectId=${selectedProjectId}`}>
+                <Button variant="outline">
+                  <FileText className="h-4 w-4" />
+                  PDF İndir
+                </Button>
+              </a>
+            )}
+            {canEdit && !isAllProjects && (
               <>
                 <Button variant="outline" onClick={() => setBulkOpen(true)}>
                   <Layers className="h-4 w-4" />
@@ -567,6 +606,7 @@ export function DairelerClient({
         <Table>
           <TableHeader>
             <TableRow>
+              {isAllProjects && <TableHead>Proje</TableHead>}
               <TableHead>Daire No</TableHead>
               <TableHead>Kat</TableHead>
               <TableHead>Tip</TableHead>
@@ -579,19 +619,24 @@ export function DairelerClient({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {apartments.length === 0 && (
+            {filteredApartments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? 7 : 6}>
+                <TableCell colSpan={canEdit ? (isAllProjects ? 8 : 7) : (isAllProjects ? 7 : 6)}>
                   <EmptyState
                     icon={Home}
-                    title="Bu projede henüz daire eklenmemiş"
-                    description="Yeni bir daire ekleyerek listeyi oluşturmaya başlayın."
+                    title="Daire bulunamadı"
+                    description="Seçili filtrelere uyan bir daire bulunmuyor."
                   />
                 </TableCell>
               </TableRow>
             )}
-            {apartments.map((apartment) => (
+            {filteredApartments.map((apartment) => (
               <TableRow key={apartment.id}>
+                {isAllProjects && (
+                  <TableCell className="text-muted-foreground">
+                    {apartment.projectName}
+                  </TableCell>
+                )}
                 <TableCell className="font-medium">
                   {apartment.unitNo}
                 </TableCell>

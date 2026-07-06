@@ -23,7 +23,7 @@ const playfairDisplay = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Müşteri Finans Portalı",
+  title: "FORA",
   description: "Gayrimenkul geliştirici finans portalı",
 };
 

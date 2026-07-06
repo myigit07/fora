@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Bar,
   BarChart,
@@ -15,6 +16,8 @@ import {
 } from "recharts";
 import { ChartTypeToggle } from "./toggleable-chart";
 import { CATEGORICAL_PALETTE } from "./chart-colors";
+import { fadeInUp } from "@/lib/motion";
+import { ChartTooltip } from "./report-tooltip";
 
 type ChartType = "bar" | "line";
 
@@ -32,19 +35,41 @@ export function MultiSeriesToggleableChart({
   defaultType?: ChartType;
 }) {
   const [chartType, setChartType] = useState<ChartType>(defaultType);
-
-  const tooltipFormatter = (value: unknown) =>
-    valueFormatter ? valueFormatter(Number(value)) : String(value);
+  const gradientId = useId();
 
   return (
     <div>
       <div className="mb-2 flex justify-end">
         <ChartTypeToggle value={chartType} onChange={setChartType} />
       </div>
-      <div style={{ width: "100%", height }}>
+      <motion.div
+        key={chartType}
+        variants={fadeInUp}
+        initial="hidden"
+        animate="show"
+        style={{ width: "100%", height }}
+      >
         <ResponsiveContainer>
           {chartType === "bar" ? (
             <BarChart data={data}>
+              <defs>
+                {series.map((s, i) => {
+                  const color = CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length];
+                  return (
+                    <linearGradient
+                      key={s.key}
+                      id={`multi-fill-${gradientId}-${i}`}
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop offset="0%" stopColor={color} stopOpacity={0.95} />
+                      <stop offset="100%" stopColor={color} stopOpacity={0.35} />
+                    </linearGradient>
+                  );
+                })}
+              </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="label"
@@ -55,16 +80,18 @@ export function MultiSeriesToggleableChart({
                 height={50}
               />
               <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
-              <Tooltip formatter={tooltipFormatter} />
+              <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
               {series.length > 1 && <Legend />}
               {series.map((s, i) => (
                 <Bar
                   key={s.key}
                   dataKey={s.key}
                   name={s.name}
-                  fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]}
+                  fill={`url(#multi-fill-${gradientId}-${i})`}
                   radius={[4, 4, 0, 0]}
                   maxBarSize={28}
+                  isAnimationActive
+                  animationDuration={600}
                 />
               ))}
             </BarChart>
@@ -80,7 +107,7 @@ export function MultiSeriesToggleableChart({
                 height={50}
               />
               <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
-              <Tooltip formatter={tooltipFormatter} />
+              <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
               {series.length > 1 && <Legend />}
               {series.map((s, i) => (
                 <Line
@@ -89,15 +116,17 @@ export function MultiSeriesToggleableChart({
                   dataKey={s.key}
                   name={s.name}
                   stroke={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]}
-                  strokeWidth={2}
+                  strokeWidth={2.5}
                   dot={{ r: 3 }}
-                  activeDot={{ r: 5 }}
+                  activeDot={{ r: 6 }}
+                  isAnimationActive
+                  animationDuration={600}
                 />
               ))}
             </LineChart>
           )}
         </ResponsiveContainer>
-      </div>
+      </motion.div>
     </div>
   );
 }

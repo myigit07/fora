@@ -109,7 +109,14 @@ function approxEurRate(code: string, date: Date): number {
   if (code === "EUR") return 1;
   const year = date.getFullYear();
   if (code === "TRY") {
-    const eurTry = year <= 2023 ? 21 : year === 2024 ? 33 : 40;
+    const eurTry =
+      year <= 2023 ? 21 :
+      year === 2024 ? 33 :
+      year === 2025 ? 40 :
+      year === 2026 ? 45 :
+      year === 2027 ? 52 :
+      year === 2028 ? 58 :
+      65; // 2029+
     return round2(1 / eurTry * 10000) / 10000;
   }
   if (code === "USD") return 0.92;
@@ -313,7 +320,7 @@ async function main() {
       const basePriceEur = round2(salePriceEur - commissionAmountEur);
       const extraWorksAmountEur = Math.random() < 0.15 ? round2(randFloat(5000, 30000)) : 0;
 
-      const contractDate = randomDateBetween(new Date("2023-01-01"), new Date("2025-12-31"));
+      const contractDate = randomDateBetween(new Date("2023-01-01"), new Date("2026-12-31"));
       const salesRep = salesReps.length > 0 && Math.random() < 0.85 ? pick(salesReps) : null;
 
       const isCancelled = cancelledBudget > 0 && Math.random() < 0.05;
@@ -352,8 +359,11 @@ async function main() {
         continue; // no installments/collections for a cancelled sale
       }
 
-      // ---- installments (6-12, summing exactly to salePriceEur) ----
-      const installmentCount = randInt(6, 12);
+      // ---- installments (mostly short 6-12 plans; ~25% get a long-tail
+      // 24-72 installment plan so due dates spread out to 2026-2029
+      // regardless of the sale's contract year) ----
+      const installmentCount =
+        Math.random() < 0.25 ? randInt(24, 72) : randInt(6, 12);
       const base = round2(salePriceEur / installmentCount);
       let runningInstallments = 0;
       const installmentRows = Array.from({ length: installmentCount }, (_, i) => {

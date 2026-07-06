@@ -30,7 +30,7 @@ export function MobileNav() {
             <Building className="h-4 w-4 text-primary" />
           </div>
           <SheetTitle className="text-sm leading-tight tracking-tight text-sidebar-foreground">
-            Müşteri Finans Portalı
+            FORA
           </SheetTitle>
         </div>
         <SidebarNav onNavigate={() => setOpen(false)} />

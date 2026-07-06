@@ -127,6 +127,10 @@
   .animate-count-pulse {
     animation: count-pulse 0.4s ease-out;
   }
+
+  .animate-liquid-sheen {
+    animation: liquid-sheen 5s ease-in-out infinite;
+  }
 }
 
 @keyframes page-fade-in {
@@ -160,15 +164,27 @@
   }
 }
 
-@keyframes top-progress-indeterminate {
+@keyframes liquid-sheen {
   0% {
-    transform: translateX(-100%) scaleX(0.4);
-  }
-  50% {
-    transform: translateX(20%) scaleX(0.6);
+    transform: translateX(-60%);
   }
   100% {
-    transform: translateX(120%) scaleX(0.4);
+    transform: translateX(160%);
+  }
+}
+
+@keyframes top-progress-indeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.5);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateX(20%) scaleX(0.85);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(120%) scaleX(0.5);
+    opacity: 0.7;
   }
 }
 

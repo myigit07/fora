@@ -45,14 +45,16 @@ export function TopProgressBar() {
 
   return (
     <div
-      className="fixed inset-x-0 top-0 z-[100] h-0.5 overflow-hidden"
+      className="fixed inset-x-0 top-0 z-[100] flex justify-center px-3 pt-1.5"
       role="progressbar"
       aria-label="Sayfa yükleniyor"
     >
-      <div
-        className="h-full w-1/3 rounded-full bg-gradient-to-r from-primary via-accent to-primary"
-        style={{ animation: "top-progress-indeterminate 0.9s ease-in-out infinite" }}
-      />
+      <div className="h-1.5 w-full max-w-none overflow-hidden rounded-full border border-white/10 bg-white/5 backdrop-blur-sm">
+        <div
+          className="h-full w-1/3 rounded-full bg-gradient-to-r from-primary via-accent to-primary shadow-[0_0_16px_3px_rgba(201,168,76,0.55)]"
+          style={{ animation: "top-progress-indeterminate 1.4s ease-in-out infinite" }}
+        />
+      </div>
     </div>
   );
 }

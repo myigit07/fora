@@ -1,15 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,24 +18,39 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { DatePicker } from "@/components/ui/date-picker";
 import { formatEUR } from "@/lib/format";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
-import { CHART_AQUA, CHART_BLUE } from "./chart-colors";
+import { CHART_BLUE } from "./chart-colors";
 import { ToggleableChart } from "./toggleable-chart";
+import { ChartDataTable } from "./report-data-table";
 import {
+  computeExpectedCollectionsByRange,
   computeOverdueCustomers,
   computePerProjectReceivables,
-  computeUpcomingCollections,
-  computeYearEndCashFlow,
   computeYearlyExpectedCollections,
   type SaleForReports,
 } from "./aggregations";
+
+const ALL = "__all__";
 
 const OVERDUE_RANGE_OPTIONS = [
   { value: "1", label: "Son 1 Ay" },
   { value: "2", label: "Son 2 Ay" },
   { value: "6", label: "Son 6 Ay" },
   { value: "all", label: "Tüm Zamanlar" },
+] as const;
+
+const PERIOD_OPTIONS = [
+  { value: "1", label: "1 Ay" },
+  { value: "3", label: "3 Ay" },
+  { value: "6", label: "6 Ay" },
+  { value: "10", label: "10 Ay" },
+  { value: "12", label: "12 Ay" },
+  { value: "24", label: "2 Yıl" },
+  { value: "36", label: "3 Yıl" },
+  { value: "all", label: "Tüm Zamanlar" },
+  { value: "manual", label: "Manuel Aralık" },
 ] as const;
 
 function monthsAgo(months: number) {
@@ -55,20 +61,25 @@ function monthsAgo(months: number) {
 
 export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   const [overdueRange, setOverdueRange] = useState<string>("all");
+  const [expectedProjectId, setExpectedProjectId] = useState<string>(ALL);
+  const [period, setPeriod] = useState<string>("12");
+  const [manualFrom, setManualFrom] = useState<Date | undefined>();
+  const [manualTo, setManualTo] = useState<Date | undefined>();
+
+  const projectOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const s of sales) byId.set(s.projectId, s.projectName);
+    return Array.from(byId.entries()).map(([id, name]) => ({ id, name }));
+  }, [sales]);
 
   const perProjectReceivables = useMemo(
     () => computePerProjectReceivables(sales),
-    [sales]
-  );
-  const upcomingCollections = useMemo(
-    () => computeUpcomingCollections(sales, 12),
     [sales]
   );
   const yearlyExpected = useMemo(
     () => computeYearlyExpectedCollections(sales),
     [sales]
   );
-  const yearEndCashFlow = useMemo(() => computeYearEndCashFlow(sales), [sales]);
   const overdueSinceDate = useMemo(
     () => (overdueRange === "all" ? undefined : monthsAgo(Number(overdueRange))),
     [overdueRange]
@@ -76,6 +87,32 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   const overdueCustomers = useMemo(
     () => computeOverdueCustomers(sales, overdueSinceDate),
     [sales, overdueSinceDate]
+  );
+
+  const expectedSales = useMemo(
+    () =>
+      expectedProjectId === ALL
+        ? sales
+        : sales.filter((s) => s.projectId === expectedProjectId),
+    [sales, expectedProjectId]
+  );
+  const expectedRange = useMemo(() => {
+    if (period === "all") return { start: undefined, end: undefined };
+    if (period === "manual") return { start: manualFrom, end: manualTo };
+    const months = Number(period);
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + months - 1, 1);
+    return { start, end };
+  }, [period, manualFrom, manualTo]);
+  const expectedCollections = useMemo(
+    () =>
+      computeExpectedCollectionsByRange(
+        expectedSales,
+        expectedRange.start,
+        expectedRange.end
+      ),
+    [expectedSales, expectedRange]
   );
 
   function handleExport() {
@@ -92,8 +129,8 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           })),
         },
         {
-          name: "Beklenen Tahsilatlar",
-          rows: upcomingCollections.map((u) => ({ Ay: u.label, Tutar: u.amount })),
+          name: "Ay Bazlı Beklenen Tahsilatlar",
+          rows: expectedCollections.map((u) => ({ Ay: u.label, Tutar: u.amount })),
         },
         {
           name: "Yıl Bazlı Beklenen Tahsilat",
@@ -106,13 +143,6 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             Proje: c.projectName,
             Daire: c.unitNo,
             "Vadesi Geçmiş Tutar": c.overdueAmountEur,
-          })),
-        },
-        {
-          name: "Kümülatif Nakit Akışı",
-          rows: yearEndCashFlow.map((y) => ({
-            Ay: y.label,
-            "Kümülatif Tutar": y.cumulativeAmount,
           })),
         },
       ],
@@ -170,64 +200,92 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         </Table>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card-surface p-5">
-          <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
-            Önümüzdeki 12 Ay — Beklenen Tahsilatlar
+      <div className="card-surface p-5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-heading text-sm font-semibold text-primary">
+            Ay Bazlı Beklenen Tahsilatlar
           </h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Ödenmemiş taksitlerin vade ayına göre dağılımı.
-          </p>
-          <ToggleableChart
-            data={upcomingCollections}
-            dataKey="amount"
-            name="Beklenen Tahsilat"
-            color={CHART_BLUE}
-            angledLabels
-            valueFormatter={(v) => formatEUR(v)}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={expectedProjectId}
+              onValueChange={(v) => setExpectedProjectId(v ?? ALL)}
+            >
+              <SelectTrigger className="w-40">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL
+                      ? "Tümü"
+                      : projectOptions.find((p) => p.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {projectOptions.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={period} onValueChange={(v) => setPeriod(v ?? "12")}>
+              <SelectTrigger className="w-36">
+                <SelectValue>
+                  {(v: string) =>
+                    PERIOD_OPTIONS.find((o) => o.value === v)?.label ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {PERIOD_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-
-        <div className="card-surface p-5">
-          <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
-            Yıl Sonuna Kadar Kümülatif Nakit Akışı
-          </h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            {new Date().getFullYear()} yılı sonuna kadar birikmiş beklenen tahsilat.
-          </p>
-          {yearEndCashFlow.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Yıl sonuna kadar taksit bulunmuyor.
-            </p>
-          ) : (
-            <div style={{ width: "100%", height: 260 }}>
-              <ResponsiveContainer>
-                <AreaChart data={yearEndCashFlow}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    fontSize={9}
-                    interval={0}
-                    angle={-35}
-                    textAnchor="end"
-                    height={60}
-                  />
-                  <YAxis fontSize={11} tickFormatter={(v) => formatEUR(v)} width={60} />
-                  <Tooltip formatter={(value) => formatEUR(Number(value))} />
-                  <Area
-                    type="monotone"
-                    dataKey="cumulativeAmount"
-                    name="Kümülatif Tahsilat"
-                    stroke={CHART_AQUA}
-                    fill={CHART_AQUA}
-                    fillOpacity={0.12}
-                    strokeWidth={2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+        {period === "manual" && (
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Başlangıç</span>
+              <DatePicker
+                value={manualFrom}
+                onChange={setManualFrom}
+                placeholder="Başlangıç"
+              />
             </div>
-          )}
-        </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Bitiş</span>
+              <DatePicker value={manualTo} onChange={setManualTo} placeholder="Bitiş" />
+            </div>
+          </div>
+        )}
+        <p className="mb-3 text-xs text-muted-foreground">
+          Ödenmemiş taksitlerin vade ayına göre dağılımı.
+        </p>
+        <ToggleableChart
+          data={expectedCollections}
+          dataKey="amount"
+          name="Beklenen Tahsilat"
+          color={CHART_BLUE}
+          angledLabels
+          valueFormatter={(v) => formatEUR(v)}
+          height={320}
+        />
+        <ChartDataTable
+          columns={[
+            { key: "label", header: "Ay" },
+            {
+              key: "amount",
+              header: "Beklenen Tahsilat",
+              align: "right",
+              format: (row) => formatEUR(Number(row.amount)),
+            },
+          ]}
+          rows={expectedCollections}
+        />
       </div>
 
       <div className="card-surface p-5">

@@ -1,10 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, Landmark, Search, Wallet, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -17,17 +24,61 @@ import { formatEUR } from "@/lib/format";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { computePerAgentSummary, type SaleForReports } from "./aggregations";
 
+const ALL = "__all__";
+const SEARCH_DEBOUNCE_MS = 300;
+
 export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
   const [search, setSearch] = useState("");
-  const perAgentSummary = useMemo(() => computePerAgentSummary(sales), [sales]);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [projectId, setProjectId] = useState(ALL);
+  const [agentId, setAgentId] = useState(ALL);
+
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [search]);
+
+  const projectOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sales) map.set(s.projectId, s.projectName);
+    return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) =>
+      a.name.localeCompare(b.name, "tr")
+    );
+  }, [sales]);
+
+  const agentOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sales) {
+      if (s.agentId && s.agentName) map.set(s.agentId, s.agentName);
+    }
+    return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) =>
+      a.name.localeCompare(b.name, "tr")
+    );
+  }, [sales]);
+
+  const projectFilteredSales = useMemo(
+    () => (projectId === ALL ? sales : sales.filter((s) => s.projectId === projectId)),
+    [sales, projectId]
+  );
+  const perAgentSummary = useMemo(
+    () => computePerAgentSummary(projectFilteredSales),
+    [projectFilteredSales]
+  );
 
   const filteredSummary = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("tr");
-    if (!term) return perAgentSummary;
-    return perAgentSummary.filter((a) =>
-      a.agentName.toLocaleLowerCase("tr").includes(term)
-    );
-  }, [perAgentSummary, search]);
+    const term = debouncedSearch.trim().toLocaleLowerCase("tr");
+    return perAgentSummary.filter((a) => {
+      if (agentId !== ALL && a.agentId !== agentId) return false;
+      if (term && !a.agentName.toLocaleLowerCase("tr").includes(term)) return false;
+      return true;
+    });
+  }, [perAgentSummary, debouncedSearch, agentId]);
 
   const totals = useMemo(
     () =>
@@ -116,14 +167,50 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           <h2 className="font-heading text-sm font-semibold text-primary">
             Emlakçı Bazlı Komisyon Özeti
           </h2>
-          <div className="relative w-full max-w-xs">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Emlakçı adına göre ara..."
-              className="pl-8"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL)}>
+              <SelectTrigger className="w-40">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL ? "Tümü" : projectOptions.find((p) => p.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {projectOptions.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={agentId} onValueChange={(v) => setAgentId(v ?? ALL)}>
+              <SelectTrigger className="w-40">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL ? "Tümü" : agentOptions.find((a) => a.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {agentOptions.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="relative w-full max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Emlakçı adına göre ara..."
+                className="pl-8"
+              />
+            </div>
           </div>
         </div>
         <Table>

@@ -31,7 +31,8 @@
       "Skill(artifact-design)",
       "Artifact",
       "PowerShell(Get-CimInstance *)",
-      "Skill(update-config)"
+      "Skill(update-config)",
+      "PowerShell(Get-ChildItem *)"
     ]
   }
 }

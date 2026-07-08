@@ -14,12 +14,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartTypeToggle } from "./toggleable-chart";
+import { ChartTypeToggle, type ChartType } from "./toggleable-chart";
 import { CATEGORICAL_PALETTE } from "./chart-colors";
 import { fadeInUp } from "@/lib/motion";
 import { ChartTooltip } from "./report-tooltip";
-
-type ChartType = "bar" | "line";
 
 export function MultiSeriesToggleableChart({
   data,

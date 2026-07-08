@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText, Building2, Search } from "lucide-react";
@@ -45,6 +45,16 @@ type SaleRow = {
 type Option = { id: string; name: string };
 
 const ALL = "__all__";
+const DEBOUNCE_MS = 300;
+
+const TIME_RANGE_OPTIONS = [
+  { value: "1", label: "Son 1 Ay" },
+  { value: "2", label: "Son 2 Ay" },
+  { value: "3", label: "Son 3 Ay" },
+  { value: "6", label: "Son 6 Ay" },
+  { value: "12", label: "Son 12 Ay" },
+  { value: "all", label: "Tüm Zamanlar" },
+];
 
 function toDateInputValue(v: string) {
   return v ? new Date(v) : undefined;
@@ -87,6 +97,7 @@ export function SatislarClient({
   const [to, setTo] = useState<Date | undefined>(toDateInputValue(filters.to));
   const [customer, setCustomer] = useState(filters.customer);
   const [unitNo, setUnitNo] = useState(filters.unitNo);
+  const [timeRange, setTimeRange] = useState("all");
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -111,8 +122,41 @@ export function SatislarClient({
     setTo(undefined);
     setCustomer("");
     setUnitNo("");
+    setTimeRange("all");
     router.push("/satislar");
   }
+
+  function applyTimeRange(value: string) {
+    setTimeRange(value);
+    if (value === "all") {
+      setFrom(undefined);
+      setTo(undefined);
+      return;
+    }
+    const now = new Date();
+    const start = new Date(now);
+    start.setMonth(start.getMonth() - Number(value));
+    setFrom(start);
+    setTo(now);
+  }
+
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      applyFilters(1);
+    }, DEBOUNCE_MS);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer, unitNo]);
 
   return (
     <div className="relative space-y-4">
@@ -234,6 +278,26 @@ export function SatislarClient({
               {agents.map((a) => (
                 <SelectItem key={a.id} value={a.id}>
                   {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+          <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
+            <SelectTrigger className="w-36">
+              <SelectValue>
+                {(v: string) =>
+                  TIME_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? "Tümü"
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {TIME_RANGE_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
                 </SelectItem>
               ))}
             </SelectContent>

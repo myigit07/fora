@@ -27,9 +27,12 @@ yarn-error.log*
 
 # local env files
 .env
+.env.local
 .env*.local
 
 # sqlite
+dev.db
+*.db
 /prisma/*.db
 /prisma/*.db-journal
 /prisma/*.db.backup-*

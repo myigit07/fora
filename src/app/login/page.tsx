@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Building2, ShieldCheck, TrendingUp, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -38,12 +39,16 @@ export default async function LoginPage() {
 
       <div className="relative z-10 hidden w-full max-w-md flex-col justify-between p-10 lg:flex xl:max-w-lg">
         <FadeIn className="flex items-center gap-3">
-          <div className="icon-chip-accent shadow-md">
-            <Building2 className="h-4.5 w-4.5 text-primary" />
+          <div className="icon-chip-accent shrink-0 p-2 shadow-md">
+            <Image
+              src="/fora-logo.png"
+              alt="FORA"
+              width={36}
+              height={36}
+              className="h-full w-full object-contain"
+              priority
+            />
           </div>
-          <span className="font-heading text-lg font-semibold tracking-tight">
-            FORA
-          </span>
         </FadeIn>
 
         <div className="space-y-8">
@@ -79,12 +84,16 @@ export default async function LoginPage() {
         <div className="w-full max-w-sm">
           <div className="mb-8 text-center lg:text-left">
             <div className="mb-4 flex items-center justify-center gap-2 lg:hidden">
-              <div className="icon-chip-accent shadow-sm">
-                <Building2 className="h-4 w-4 text-primary" />
+              <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
+                <Image
+                  src="/fora-logo.png"
+                  alt="FORA"
+                  width={28}
+                  height={28}
+                  className="h-full w-full object-contain"
+                  priority
+                />
               </div>
-              <span className="font-heading text-base font-semibold tracking-tight text-foreground">
-                FORA
-              </span>
             </div>
             <FadeIn delay={0.1}>
               <h1 className="text-gradient-gold font-heading text-2xl font-semibold">

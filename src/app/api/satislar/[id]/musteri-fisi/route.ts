@@ -8,10 +8,11 @@ import { computeInstallmentStatuses } from "@/lib/installment-status";
 import { MusteriFisiDocument, type LogoImage } from "@/lib/pdf/musteri-fisi-document";
 
 async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
-  if (!logoUrl || !logoUrl.startsWith("/uploads/")) return null;
-  const format = logoUrl.toLowerCase().endsWith(".png") ? "png" : "jpg";
+  const relativePath =
+    logoUrl && logoUrl.startsWith("/uploads/") ? logoUrl : "/fora-logo.png";
+  const format = relativePath.toLowerCase().endsWith(".png") ? "png" : "jpg";
   try {
-    const data = await readFile(path.join(process.cwd(), "public", logoUrl));
+    const data = await readFile(path.join(process.cwd(), "public", relativePath));
     return { data, format };
   } catch {
     return null;

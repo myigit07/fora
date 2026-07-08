@@ -27,7 +27,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  logo: { width: 40, height: 40, objectFit: "contain" },
+  logoWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: GOLD,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 5,
+  },
+  logo: { width: "100%", height: "100%", objectFit: "contain" },
   companyName: { fontSize: 13, fontWeight: "bold" },
   titleWrap: {
     alignItems: "center",
@@ -167,8 +176,10 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           {data.company.logo ? (
-            // eslint-disable-next-line jsx-a11y/alt-text -- this is @react-pdf/renderer's Image (PDF primitive), not an HTML <img>
-            <Image src={data.company.logo} style={styles.logo} />
+            <View style={styles.logoWrap}>
+              {/* eslint-disable-next-line jsx-a11y/alt-text -- this is @react-pdf/renderer's Image (PDF primitive), not an HTML <img> */}
+              <Image src={data.company.logo} style={styles.logo} />
+            </View>
           ) : (
             <View />
           )}

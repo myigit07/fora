@@ -25,6 +25,13 @@ const playfairDisplay = Playfair_Display({
 export const metadata: Metadata = {
   title: "FORA",
   description: "Gayrimenkul geliştirici finans portalı",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+  },
 };
 
 export default function RootLayout({

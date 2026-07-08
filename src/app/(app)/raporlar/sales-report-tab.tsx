@@ -24,7 +24,7 @@ import { formatEUR } from "@/lib/format";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { fadeInUp } from "@/lib/motion";
 import { CATEGORICAL_PALETTE, CHART_AQUA, CHART_BLUE } from "./chart-colors";
-import { ToggleableChart } from "./toggleable-chart";
+import { ToggleableChart, type ChartType } from "./toggleable-chart";
 import { ChartTooltip } from "./report-tooltip";
 import { ChartDataTable } from "./report-data-table";
 import {
@@ -37,6 +37,7 @@ import {
 } from "./aggregations";
 
 const ALL_TIME = "all";
+const ALL_PROJECTS = "all";
 
 export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
   const availableYears = useMemo(() => getAvailableYears(sales), [sales]);
@@ -46,11 +47,33 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
   const isAllTime = yearSelection === ALL_TIME;
   const year = isAllTime ? null : Number(yearSelection);
 
-  const monthlySales = useMemo(
-    () => (year === null ? [] : computeMonthlySales(sales, year)),
-    [sales, year]
+  const projectOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sales) map.set(s.projectId, s.projectName);
+    return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) =>
+      a.name.localeCompare(b.name, "tr")
+    );
+  }, [sales]);
+  const [projectSelection, setProjectSelection] = useState<string>(ALL_PROJECTS);
+  const salesForCharts = useMemo(
+    () =>
+      projectSelection === ALL_PROJECTS
+        ? sales
+        : sales.filter((s) => s.projectId === projectSelection),
+    [sales, projectSelection]
   );
-  const yearlyTotals = useMemo(() => computeYearlySalesTotals(sales), [sales]);
+
+  const [countView, setCountView] = useState<ChartType>("bar");
+  const [amountView, setAmountView] = useState<ChartType>("bar");
+
+  const monthlySales = useMemo(
+    () => (year === null ? [] : computeMonthlySales(salesForCharts, year)),
+    [salesForCharts, year]
+  );
+  const yearlyTotals = useMemo(
+    () => computeYearlySalesTotals(salesForCharts),
+    [salesForCharts]
+  );
   const salesChartData = isAllTime ? yearlyTotals : monthlySales;
   const apartmentBreakdown = useMemo(
     () => computeApartmentTypeBreakdown(sales),
@@ -108,28 +131,52 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card-surface p-5">
-          <div className="mb-1 flex items-center justify-between">
+          <div className="mb-1 flex items-center justify-between gap-2">
             <h2 className="font-heading text-sm font-semibold text-primary">
               {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
             </h2>
-            <Select
-              value={yearSelection}
-              onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
-            >
-              <SelectTrigger className="w-32">
-                <SelectValue>
-                  {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
-                {availableYears.map((y) => (
-                  <SelectItem key={y} value={String(y)}>
-                    {y}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              <Select
+                value={projectSelection}
+                onValueChange={(v) => setProjectSelection(v ?? ALL_PROJECTS)}
+              >
+                <SelectTrigger className="w-36">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL_PROJECTS
+                        ? "Tümü"
+                        : projectOptions.find((p) => p.id === v)?.name ?? "Tümü"
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={yearSelection}
+                onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
+              >
+                <SelectTrigger className="w-32">
+                  <SelectValue>
+                    {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
+                  {availableYears.map((y) => (
+                    <SelectItem key={y} value={String(y)}>
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <p className="mb-3 text-xs text-muted-foreground">
             {isAllTime
@@ -141,14 +188,19 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             dataKey="count"
             name="Adet"
             color={CHART_BLUE}
+            allowList
+            value={countView}
+            onChange={setCountView}
           />
-          <ChartDataTable
-            columns={[
-              { key: "label", header: isAllTime ? "Yıl" : "Ay" },
-              { key: "count", header: "Adet", align: "right" },
-            ]}
-            rows={salesChartData}
-          />
+          {countView === "list" && (
+            <ChartDataTable
+              columns={[
+                { key: "label", header: isAllTime ? "Yıl" : "Ay" },
+                { key: "count", header: "Adet", align: "right" },
+              ]}
+              rows={salesChartData}
+            />
+          )}
         </div>
 
         <div className="card-surface p-5">
@@ -166,19 +218,24 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             name="Tutar"
             color={CHART_AQUA}
             valueFormatter={(v) => formatEUR(v)}
+            allowList
+            value={amountView}
+            onChange={setAmountView}
           />
-          <ChartDataTable
-            columns={[
-              { key: "label", header: isAllTime ? "Yıl" : "Ay" },
-              {
-                key: "totalEur",
-                header: "Tutar",
-                align: "right",
-                format: (row) => formatEUR(Number(row.totalEur)),
-              },
-            ]}
-            rows={salesChartData}
-          />
+          {amountView === "list" && (
+            <ChartDataTable
+              columns={[
+                { key: "label", header: isAllTime ? "Yıl" : "Ay" },
+                {
+                  key: "totalEur",
+                  header: "Tutar",
+                  align: "right",
+                  format: (row) => formatEUR(Number(row.totalEur)),
+                },
+              ]}
+              rows={salesChartData}
+            />
+          )}
         </div>
       </div>
 

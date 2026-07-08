@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { signOut } from "next-auth/react";
-import { Building, ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ROLE_LABELS } from "@/lib/labels";
@@ -51,14 +52,16 @@ export function AppSidebar({
       style={mounted ? undefined : { transitionDuration: "0ms" }}
     >
       <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
-        <div className="icon-chip-accent shadow-sm">
-          <Building className="h-4 w-4 text-primary" />
+        <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
+          <Image
+            src="/fora-logo.png"
+            alt="FORA"
+            width={28}
+            height={28}
+            className="h-full w-full object-contain"
+            priority
+          />
         </div>
-        {!collapsed && (
-          <span className="animate-page-in truncate font-heading text-sm leading-tight font-semibold tracking-tight text-sidebar-foreground">
-            FORA
-          </span>
-        )}
       </div>
 
       <div className="flex-1 overflow-y-auto">

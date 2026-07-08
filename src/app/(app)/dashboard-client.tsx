@@ -20,6 +20,7 @@ import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { CollectionProgressBar } from "@/components/ui/collection-progress-bar";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -175,12 +176,12 @@ export function DashboardClient({
                   <c.icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  <p className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                     {c.label}
                   </p>
                   <p
                     className={cn(
-                      "mt-0.5 text-lg font-semibold tabular-nums",
+                      "mt-0.5 text-base font-semibold tabular-nums",
                       c.destructive ? "text-destructive" : "text-primary"
                     )}
                   >
@@ -202,32 +203,25 @@ export function DashboardClient({
             </span>
             <span
               className={
-                "text-2xl font-bold tabular-nums " +
+                "text-xl font-bold tabular-nums " +
                 (percent >= 75
-                  ? "text-emerald-400"
+                  ? "text-teal-300"
                   : percent >= 40
-                    ? "text-amber-400"
-                    : "text-red-400")
+                    ? "text-amber-200"
+                    : "text-rose-300")
               }
             >
               %<AnimatedCounter value={percent} />
             </span>
           </div>
-          <div className="relative h-5 w-full overflow-hidden rounded-full border border-white/10 bg-white/5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] backdrop-blur-sm">
-            <div
-              className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 shadow-[0_0_14px_2px_rgba(201,168,76,0.35)] transition-all duration-700 ease-out"
-              style={{ width: `${percent}%` }}
-            >
-              <div className="animate-liquid-sheen absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent mix-blend-overlay" />
-            </div>
-          </div>
+          <CollectionProgressBar percent={percent} />
         </FadeIn>
 
         <FadeIn delay={0.2} className="glass-panel p-4">
           <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
             Proje Bazlı Özet
           </h2>
-          <Table>
+          <Table className="text-xs [&_th]:text-[11px]">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -266,7 +260,7 @@ export function DashboardClient({
           <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
             Son Yapılan Satışlar
           </h2>
-          <Table>
+          <Table className="text-xs [&_th]:text-[11px]">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -318,7 +312,7 @@ export function DashboardClient({
           <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
             Son Yapılan Tahsilatlar
           </h2>
-          <Table>
+          <Table className="text-xs [&_th]:text-[11px]">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>

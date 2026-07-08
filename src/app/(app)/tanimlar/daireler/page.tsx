@@ -39,12 +39,11 @@ export default async function DairelerPage({
 
   const ALL_PROJECTS = "__all__";
   const selectedProjectId =
-    searchParams.projectId === ALL_PROJECTS
-      ? ALL_PROJECTS
-      : searchParams.projectId &&
-          projects.some((p) => p.id === searchParams.projectId)
-        ? searchParams.projectId
-        : projects[0].id;
+    searchParams.projectId &&
+    (searchParams.projectId === ALL_PROJECTS ||
+      projects.some((p) => p.id === searchParams.projectId))
+      ? searchParams.projectId
+      : ALL_PROJECTS;
 
   const apartments = await prisma.apartment.findMany({
     where:

@@ -22,7 +22,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { formatEUR } from "@/lib/format";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { CHART_BLUE } from "./chart-colors";
-import { ToggleableChart } from "./toggleable-chart";
+import { ToggleableChart, type ChartType } from "./toggleable-chart";
 import { ChartDataTable } from "./report-data-table";
 import {
   computeExpectedCollectionsByRange,
@@ -61,10 +61,12 @@ function monthsAgo(months: number) {
 
 export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   const [overdueRange, setOverdueRange] = useState<string>("all");
+  const [overdueProjectId, setOverdueProjectId] = useState<string>(ALL);
   const [expectedProjectId, setExpectedProjectId] = useState<string>(ALL);
   const [period, setPeriod] = useState<string>("12");
   const [manualFrom, setManualFrom] = useState<Date | undefined>();
   const [manualTo, setManualTo] = useState<Date | undefined>();
+  const [expectedView, setExpectedView] = useState<ChartType>("bar");
 
   const projectOptions = useMemo(() => {
     const byId = new Map<string, string>();
@@ -84,9 +86,16 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
     () => (overdueRange === "all" ? undefined : monthsAgo(Number(overdueRange))),
     [overdueRange]
   );
+  const overdueSales = useMemo(
+    () =>
+      overdueProjectId === ALL
+        ? sales
+        : sales.filter((s) => s.projectId === overdueProjectId),
+    [sales, overdueProjectId]
+  );
   const overdueCustomers = useMemo(
-    () => computeOverdueCustomers(sales, overdueSinceDate),
-    [sales, overdueSinceDate]
+    () => computeOverdueCustomers(overdueSales, overdueSinceDate),
+    [overdueSales, overdueSinceDate]
   );
 
   const expectedSales = useMemo(
@@ -273,19 +282,24 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           angledLabels
           valueFormatter={(v) => formatEUR(v)}
           height={320}
+          allowList
+          value={expectedView}
+          onChange={setExpectedView}
         />
-        <ChartDataTable
-          columns={[
-            { key: "label", header: "Ay" },
-            {
-              key: "amount",
-              header: "Beklenen Tahsilat",
-              align: "right",
-              format: (row) => formatEUR(Number(row.amount)),
-            },
-          ]}
-          rows={expectedCollections}
-        />
+        {expectedView === "list" && (
+          <ChartDataTable
+            columns={[
+              { key: "label", header: "Ay" },
+              {
+                key: "amount",
+                header: "Beklenen Tahsilat",
+                align: "right",
+                format: (row) => formatEUR(Number(row.amount)),
+              },
+            ]}
+            rows={expectedCollections}
+          />
+        )}
       </div>
 
       <div className="card-surface p-5">
@@ -322,25 +336,49 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           <h2 className="font-heading text-sm font-semibold text-primary">
             Tahsilat Vadesi Geçmiş Müşteriler
           </h2>
-          <Select
-            value={overdueRange}
-            onValueChange={(v) => setOverdueRange(v ?? "all")}
-          >
-            <SelectTrigger className="w-36">
-              <SelectValue>
-                {(v: string) =>
-                  OVERDUE_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? v
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {OVERDUE_RANGE_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={overdueProjectId}
+              onValueChange={(v) => setOverdueProjectId(v ?? ALL)}
+            >
+              <SelectTrigger className="w-40">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL
+                      ? "Tümü"
+                      : projectOptions.find((p) => p.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {projectOptions.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={overdueRange}
+              onValueChange={(v) => setOverdueRange(v ?? "all")}
+            >
+              <SelectTrigger className="w-36">
+                <SelectValue>
+                  {(v: string) =>
+                    OVERDUE_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {OVERDUE_RANGE_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <Table>
           <TableHeader>

@@ -9,7 +9,10 @@ const MUSTERI_FISI_API = /^\/api\/satislar\/[^/]+\/musteri-fisi$/;
 function isPublicPath(pathname: string) {
   return (
     PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
-    pathname.startsWith("/api/auth")
+    pathname.startsWith("/api/auth") ||
+    // Twilio webhook — has no NextAuth session; authenticated via its own
+    // X-Twilio-Signature check in src/app/api/whatsapp/route.ts.
+    pathname.startsWith("/api/whatsapp")
   );
 }
 

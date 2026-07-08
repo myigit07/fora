@@ -53,11 +53,30 @@ const styles = StyleSheet.create({
     color: NAVY,
     marginBottom: 6,
   },
-  twoCol: { flexDirection: "row", gap: 24 },
-  col: { flex: 1 },
-  fieldRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
-  fieldLabel: { color: "#5b6472" },
-  fieldValue: { fontWeight: "bold" },
+  infoTableWrap: { alignItems: "center" },
+  infoTable: {
+    width: "85%",
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 2,
+  },
+  infoRow: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+  },
+  infoLabelCell: {
+    width: "45%",
+    padding: 6,
+    backgroundColor: "#f7f8fa",
+    borderRightWidth: 1,
+    borderRightColor: BORDER,
+  },
+  infoValueCell: { width: "55%", padding: 6 },
+  infoLabel: { fontSize: 8.5, color: "#5b6472" },
+  infoValue: { fontSize: 8.5, fontWeight: "bold", textAlign: "right" },
+  twoColBlocksRow: { flexDirection: "row", gap: 16, marginBottom: 16 },
+  twoColBlocksCol: { flex: 1 },
   priceRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -129,6 +148,153 @@ function fmtDate(d: Date) {
   return d.toLocaleDateString("tr-TR");
 }
 
+function InstallmentsBlock({
+  installments,
+}: {
+  installments: MusteriFisiData["installments"];
+}) {
+  return (
+    <>
+      <Text style={styles.blockTitle}>TAKSİT PLANI</Text>
+      <View style={styles.table}>
+        <View style={styles.tableHeader}>
+          <Text style={[styles.th, { width: "10%" }]}>#</Text>
+          <Text style={[styles.th, { width: "30%" }]}>Vade Tarihi</Text>
+          <Text style={[styles.th, { width: "30%" }]}>Taksit Tutarı</Text>
+          <Text style={[styles.th, { width: "30%" }]}>Durum</Text>
+        </View>
+        {installments.length === 0 ? (
+          <View style={styles.tableRow}>
+            <Text style={[styles.td, { width: "100%", textAlign: "center" }]}>
+              Taksit planı yok.
+            </Text>
+          </View>
+        ) : (
+          installments.map((inst) => (
+            <View
+              key={inst.installmentNo}
+              style={[
+                styles.tableRow,
+                { backgroundColor: STATUS_ROW_COLOR[inst.status] },
+              ]}
+            >
+              <Text style={[styles.td, { width: "10%" }]}>
+                {inst.installmentNo}
+              </Text>
+              <Text style={[styles.td, { width: "30%" }]}>
+                {fmtDate(inst.dueDate)}
+              </Text>
+              <Text style={[styles.td, { width: "30%" }]}>
+                {formatEUR(inst.amountEur)}
+              </Text>
+              <Text style={[styles.td, { width: "30%" }]}>
+                {STATUS_LABEL[inst.status]}
+              </Text>
+            </View>
+          ))
+        )}
+      </View>
+    </>
+  );
+}
+
+function CollectionsBlock({
+  collections,
+  totalCollected,
+  remainingBalance,
+  overdueAmount,
+  cashCollected,
+  bankCollected,
+}: {
+  collections: MusteriFisiData["collections"];
+  totalCollected: number;
+  remainingBalance: number;
+  overdueAmount: number;
+  cashCollected: number;
+  bankCollected: number;
+}) {
+  return (
+    <>
+      <Text style={styles.blockTitle}>TAHSİLAT ÖZETİ</Text>
+      <View style={styles.table}>
+        <View style={styles.tableHeader}>
+          <Text style={[styles.th, { width: "26%" }]}>Tarih</Text>
+          <Text style={[styles.th, { width: "46%" }]}>Tutar</Text>
+          <Text style={[styles.th, { width: "28%" }]}>Ödeme Yöntemi</Text>
+        </View>
+        {collections.length === 0 ? (
+          <View style={styles.tableRow}>
+            <Text style={[styles.td, { width: "100%", textAlign: "center" }]}>
+              Henüz tahsilat yok.
+            </Text>
+          </View>
+        ) : (
+          collections.map((c, i) => (
+            <View key={i} style={styles.tableRow}>
+              <Text style={[styles.td, { width: "26%" }]}>
+                {fmtDate(c.collectionDate)}
+              </Text>
+              <Text style={[styles.td, { width: "46%" }]}>
+                {collectionAmountLabel(c)}
+              </Text>
+              <Text style={[styles.td, { width: "28%" }]}>
+                {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
+              </Text>
+            </View>
+          ))
+        )}
+      </View>
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>Toplam Tahsilat</Text>
+          <Text style={styles.summaryValue}>{formatEUR(totalCollected)}</Text>
+        </View>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>Kalan Borç</Text>
+          <Text style={styles.summaryValue}>{formatEUR(remainingBalance)}</Text>
+        </View>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>Vadesi Geçmiş Borç</Text>
+          <Text style={styles.summaryValue}>{formatEUR(overdueAmount)}</Text>
+        </View>
+      </View>
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>Toplam Nakit Tahsilat</Text>
+          <Text style={styles.summaryValue}>{formatEUR(cashCollected)}</Text>
+        </View>
+        <View style={styles.summaryItem}>
+          <Text style={styles.summaryLabel}>Toplam Banka Tahsilatı</Text>
+          <Text style={styles.summaryValue}>{formatEUR(bankCollected)}</Text>
+        </View>
+      </View>
+    </>
+  );
+}
+
+const CURRENCY_DISPLAY: Record<string, string> = {
+  TRY: "TL",
+  USD: "USD",
+  GBP: "GBP",
+  RUB: "RUB",
+};
+
+function formatOriginalAmount(amount: number | string, currency: string) {
+  const n = typeof amount === "string" ? Number(amount) : amount;
+  const formatted = new Intl.NumberFormat("tr-TR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.round(n));
+  return `${formatted} ${CURRENCY_DISPLAY[currency] ?? currency}`;
+}
+
+function collectionAmountLabel(c: { amountEur: string; originalAmount: string; originalCurrency: string }) {
+  if (c.originalCurrency === "EUR") {
+    return formatEUR(c.amountEur);
+  }
+  return `${formatOriginalAmount(c.originalAmount, c.originalCurrency)} = ${formatEUR(c.amountEur)}`;
+}
+
 export type LogoImage = { data: Buffer; format: "png" | "jpg" } | null;
 
 export type MusteriFisiData = {
@@ -156,6 +322,8 @@ export type MusteriFisiData = {
   collections: {
     collectionDate: Date;
     amountEur: string;
+    originalAmount: string;
+    originalCurrency: string;
     paymentMethod: "BANKA" | "NAKIT";
   }[];
   totalCollected: number;
@@ -170,6 +338,27 @@ export type MusteriFisiData = {
 export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
   const totalDiscount =
     Number(data.companyDiscountEur) + Number(data.agentCommissionDiscountEur);
+
+  const infoFields: [string, string][] = [
+    ["Proje Adı", data.project.name],
+    ["Daire No", data.apartment.unitNo],
+    ["Daire Tipi", data.apartment.type],
+    ["Kat", String(data.apartment.floor)],
+    ["M²", data.apartment.areaM2],
+    ["Cephe", data.apartment.orientation ?? "—"],
+    ["Sözleşme Tarihi", fmtDate(data.contractDate)],
+    ["Müşteri Adı", data.customer.name],
+    ["Uyruğu", data.customer.nationality ?? "—"],
+  ];
+
+  const cashCollected = data.collections
+    .filter((c) => c.paymentMethod === "NAKIT")
+    .reduce((sum, c) => sum + Number(c.amountEur), 0);
+  const bankCollected = data.collections
+    .filter((c) => c.paymentMethod === "BANKA")
+    .reduce((sum, c) => sum + Number(c.amountEur), 0);
+
+  const sideBySide = data.installments.length <= 8 && data.collections.length <= 8;
 
   return (
     <Document>
@@ -193,50 +382,24 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
         <View style={styles.body}>
           <View style={styles.block}>
             <Text style={styles.blockTitle}>DAİRE VE SÖZLEŞME BİLGİLERİ</Text>
-            <View style={styles.twoCol}>
-              <View style={styles.col}>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Proje Adı</Text>
-                  <Text style={styles.fieldValue}>{data.project.name}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Daire No</Text>
-                  <Text style={styles.fieldValue}>{data.apartment.unitNo}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Daire Tipi</Text>
-                  <Text style={styles.fieldValue}>{data.apartment.type}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Kat</Text>
-                  <Text style={styles.fieldValue}>{data.apartment.floor}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>M²</Text>
-                  <Text style={styles.fieldValue}>{data.apartment.areaM2}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Cephe</Text>
-                  <Text style={styles.fieldValue}>
-                    {data.apartment.orientation ?? "—"}
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.col}>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Sözleşme Tarihi</Text>
-                  <Text style={styles.fieldValue}>{fmtDate(data.contractDate)}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Müşteri Adı</Text>
-                  <Text style={styles.fieldValue}>{data.customer.name}</Text>
-                </View>
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Uyruğu</Text>
-                  <Text style={styles.fieldValue}>
-                    {data.customer.nationality ?? "—"}
-                  </Text>
-                </View>
+            <View style={styles.infoTableWrap}>
+              <View style={styles.infoTable}>
+                {infoFields.map(([label, value], i) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.infoRow,
+                      i === infoFields.length - 1 ? { borderBottomWidth: 0 } : {},
+                    ]}
+                  >
+                    <View style={styles.infoLabelCell}>
+                      <Text style={styles.infoLabel}>{label}</Text>
+                    </View>
+                    <View style={styles.infoValueCell}>
+                      <Text style={styles.infoValue}>{value}</Text>
+                    </View>
+                  </View>
+                ))}
               </View>
             </View>
           </View>
@@ -259,99 +422,39 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
             </View>
           </View>
 
-          <View style={styles.block}>
-            <Text style={styles.blockTitle}>TAKSİT PLANI</Text>
-            <View style={styles.table}>
-              <View style={styles.tableHeader}>
-                <Text style={[styles.th, { width: "10%" }]}>#</Text>
-                <Text style={[styles.th, { width: "30%" }]}>Vade Tarihi</Text>
-                <Text style={[styles.th, { width: "30%" }]}>Taksit Tutarı</Text>
-                <Text style={[styles.th, { width: "30%" }]}>Durum</Text>
+          {sideBySide ? (
+            <View style={styles.twoColBlocksRow}>
+              <View style={styles.twoColBlocksCol}>
+                <InstallmentsBlock installments={data.installments} />
               </View>
-              {data.installments.length === 0 ? (
-                <View style={styles.tableRow}>
-                  <Text style={[styles.td, { width: "100%", textAlign: "center" }]}>
-                    Taksit planı yok.
-                  </Text>
-                </View>
-              ) : (
-                data.installments.map((inst) => (
-                  <View
-                    key={inst.installmentNo}
-                    style={[
-                      styles.tableRow,
-                      { backgroundColor: STATUS_ROW_COLOR[inst.status] },
-                    ]}
-                  >
-                    <Text style={[styles.td, { width: "10%" }]}>
-                      {inst.installmentNo}
-                    </Text>
-                    <Text style={[styles.td, { width: "30%" }]}>
-                      {fmtDate(inst.dueDate)}
-                    </Text>
-                    <Text style={[styles.td, { width: "30%" }]}>
-                      {formatEUR(inst.amountEur)}
-                    </Text>
-                    <Text style={[styles.td, { width: "30%" }]}>
-                      {STATUS_LABEL[inst.status]}
-                    </Text>
-                  </View>
-                ))
-              )}
-            </View>
-          </View>
-
-          <View style={styles.block}>
-            <Text style={styles.blockTitle}>TAHSİLAT ÖZETİ</Text>
-            <View style={styles.table}>
-              <View style={styles.tableHeader}>
-                <Text style={[styles.th, { width: "34%" }]}>Tarih</Text>
-                <Text style={[styles.th, { width: "33%" }]}>Tutar (EUR)</Text>
-                <Text style={[styles.th, { width: "33%" }]}>Ödeme Yöntemi</Text>
-              </View>
-              {data.collections.length === 0 ? (
-                <View style={styles.tableRow}>
-                  <Text style={[styles.td, { width: "100%", textAlign: "center" }]}>
-                    Henüz tahsilat yok.
-                  </Text>
-                </View>
-              ) : (
-                data.collections.map((c, i) => (
-                  <View key={i} style={styles.tableRow}>
-                    <Text style={[styles.td, { width: "34%" }]}>
-                      {fmtDate(c.collectionDate)}
-                    </Text>
-                    <Text style={[styles.td, { width: "33%" }]}>
-                      {formatEUR(c.amountEur)}
-                    </Text>
-                    <Text style={[styles.td, { width: "33%" }]}>
-                      {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
-                    </Text>
-                  </View>
-                ))
-              )}
-            </View>
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>Toplam Tahsilat</Text>
-                <Text style={styles.summaryValue}>
-                  {formatEUR(data.totalCollected)}
-                </Text>
-              </View>
-              <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>Kalan Borç</Text>
-                <Text style={styles.summaryValue}>
-                  {formatEUR(data.remainingBalance)}
-                </Text>
-              </View>
-              <View style={styles.summaryItem}>
-                <Text style={styles.summaryLabel}>Vadesi Geçmiş Borç</Text>
-                <Text style={styles.summaryValue}>
-                  {formatEUR(data.overdueAmount)}
-                </Text>
+              <View style={styles.twoColBlocksCol}>
+                <CollectionsBlock
+                  collections={data.collections}
+                  totalCollected={data.totalCollected}
+                  remainingBalance={data.remainingBalance}
+                  overdueAmount={data.overdueAmount}
+                  cashCollected={cashCollected}
+                  bankCollected={bankCollected}
+                />
               </View>
             </View>
-          </View>
+          ) : (
+            <>
+              <View style={styles.block}>
+                <InstallmentsBlock installments={data.installments} />
+              </View>
+              <View style={styles.block}>
+                <CollectionsBlock
+                  collections={data.collections}
+                  totalCollected={data.totalCollected}
+                  remainingBalance={data.remainingBalance}
+                  overdueAmount={data.overdueAmount}
+                  cashCollected={cashCollected}
+                  bankCollected={bankCollected}
+                />
+              </View>
+            </>
+          )}
 
           {data.extraWorksAmountEur > 0 && (
             <View style={styles.block}>

@@ -49,6 +49,11 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
+// /uploads/* (company logos, see uploadCompanyLogo in tanimlar/firma-ayarlari/actions.ts)
+// is public/static content meant to be shown on customer-facing documents — it must stay
+// reachable without a session, same as fora-logo.png below.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|fora-logo.png|icon.png).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|fora-logo.png|icon.png|uploads/).*)",
+  ],
 };

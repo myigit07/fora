@@ -103,6 +103,8 @@ export async function GET(
         collections: sale.collections.map((c) => ({
           collectionDate: c.collectionDate,
           amountEur: c.amountEur.toString(),
+          originalAmount: c.originalAmount.toString(),
+          originalCurrency: c.originalCurrency,
           paymentMethod: c.paymentMethod,
         })),
         totalCollected,

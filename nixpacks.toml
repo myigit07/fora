@@ -1,0 +1,7 @@
+# better-sqlite3 ships prebuilt binaries via prebuild-install, but none match
+# Railway's Nixpacks build environment (glibc/arch combo), so npm install falls
+# back to `node-gyp rebuild`, which needs Python + a C/C++ toolchain that the
+# default Node provider doesn't include. "..." extends the provider's own
+# nixPkgs list instead of replacing it (dropping it would remove Node itself).
+[phases.setup]
+nixPkgs = ["...", "python3", "gcc", "gnumake", "pkg-config"]

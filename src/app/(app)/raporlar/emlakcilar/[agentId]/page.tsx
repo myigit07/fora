@@ -79,7 +79,7 @@ export default async function AgentDrilldownPage({
         </div>
       </FadeIn>
 
-      <div className="relative z-10 grid grid-cols-3 gap-4">
+      <div className="relative z-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="card-surface flex items-center gap-3 p-4">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
             <Building2 className="h-4 w-4" />

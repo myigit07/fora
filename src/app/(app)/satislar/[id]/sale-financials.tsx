@@ -309,7 +309,7 @@ export function SaleFinancials({
             ))}
           </TableBody>
         </Table>
-        <div className="mt-3 grid grid-cols-3 gap-3 border-t pt-3 text-sm">
+        <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 text-sm sm:grid-cols-3">
           <Field label="Toplam Tahsilat" value={formatEUR(totalCollected)} />
           <Field label="Kalan Borç" value={formatEUR(remainingBalance)} />
           <Field label="Vadesi Geçmiş Tutar" value={formatEUR(overdueAmount)} />

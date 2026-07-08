@@ -15,6 +15,13 @@ function isPublicPath(pathname: string) {
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // /admin is a standalone ops panel gated by its own ADMIN_SECRET query param
+  // (see src/app/admin/page.tsx) — it isn't tied to a company/user session at all.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return NextResponse.next();
+  }
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
   if (isPublicPath(pathname)) {

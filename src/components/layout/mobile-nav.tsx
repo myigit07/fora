@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Menu, Building } from "lucide-react";
+import Image from "next/image";
+import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -26,8 +27,14 @@ export function MobileNav() {
       </SheetTrigger>
       <SheetContent side="left" className="flex flex-col bg-sidebar p-0">
         <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
-          <div className="icon-chip-accent shadow-sm">
-            <Building className="h-4 w-4 text-primary" />
+          <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
+            <Image
+              src="/fora-logo.png"
+              alt="FORA"
+              width={28}
+              height={28}
+              className="h-full w-full object-contain"
+            />
           </div>
           <SheetTitle className="text-sm leading-tight tracking-tight text-sidebar-foreground">
             FORA

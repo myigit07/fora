@@ -131,7 +131,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card-surface p-5">
-          <div className="mb-1 flex items-center justify-between gap-2">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-heading text-sm font-semibold text-primary">
               {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
             </h2>

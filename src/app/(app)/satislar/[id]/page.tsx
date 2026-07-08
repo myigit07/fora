@@ -197,7 +197,7 @@ export default async function SatisDetayPage({
               <ExtraWorksDialog saleId={sale.id} />
             )}
           </div>
-          <dl className="grid grid-cols-3 gap-3 text-sm">
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
             <Field label="Ek İşler Tutarı" value={formatEUR(extraWorksAmount)} />
             <Field label="Tahsil Edilen" value={formatEUR(extraWorksCollected)} />
             <Field label="Kalan" value={formatEUR(extraWorksRemaining)} />
@@ -213,7 +213,7 @@ export default async function SatisDetayPage({
               <CommissionPaymentDialog saleId={sale.id} />
             )}
           </div>
-          <dl className="mb-3 grid grid-cols-3 gap-3 text-sm">
+          <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
             <Field label="Toplam Komisyon" value={formatEUR(commissionAmount)} />
             <Field label="Ödenen" value={formatEUR(commissionPaid)} />
             <Field label="Kalan" value={formatEUR(commissionRemaining)} />

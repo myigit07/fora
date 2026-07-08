@@ -126,7 +126,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         </Button>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="card-surface flex items-center gap-3 p-5">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
             <Landmark className="h-4 w-4" />

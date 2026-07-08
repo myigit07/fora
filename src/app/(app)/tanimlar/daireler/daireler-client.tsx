@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -92,15 +92,21 @@ function ApartmentFormDialog({
   onOpenChange,
   editing,
   projectId,
+  projects,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: ApartmentRow | null;
   projectId: string;
+  projects: ProjectOption[];
   onSaved: () => void;
 }) {
+  const isAllProjects = projectId === ALL_PROJECTS;
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [targetProjectId, setTargetProjectId] = useState(
+    isAllProjects ? "" : projectId
+  );
   const form = useForm<ApartmentFormValues>({
     resolver: zodResolver(apartmentSchema),
     values: editing
@@ -122,11 +128,22 @@ function ApartmentFormDialog({
         },
   });
 
+  useEffect(() => {
+    if (open && !editing) {
+      setTargetProjectId(isAllProjects ? "" : projectId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing, isAllProjects, projectId]);
+
   async function onSubmit(values: ApartmentFormValues) {
+    if (!editing && !targetProjectId) {
+      toast.error("Lütfen bir proje seçin.");
+      return;
+    }
     setIsSubmitting(true);
     const result = editing
       ? await updateApartment(editing.id, values)
-      : await createApartment(projectId, values);
+      : await createApartment(targetProjectId, values);
     setIsSubmitting(false);
 
     if (result.error) {
@@ -148,6 +165,31 @@ function ApartmentFormDialog({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {!editing && isAllProjects && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Proje</label>
+                <Select
+                  value={targetProjectId}
+                  onValueChange={(v) => setTargetProjectId(v ?? "")}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>
+                      {(value: string) =>
+                        projects.find((p) => p.id === value)?.name ??
+                        "Proje seçin"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projects.map((project) => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FormField
                 control={form.control}
@@ -267,14 +309,20 @@ function BulkApartmentDialog({
   open,
   onOpenChange,
   projectId,
+  projects,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  projects: ProjectOption[];
   onSaved: () => void;
 }) {
+  const isAllProjects = projectId === ALL_PROJECTS;
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [targetProjectId, setTargetProjectId] = useState(
+    isAllProjects ? "" : projectId
+  );
   const form = useForm<BulkApartmentFormValues>({
     resolver: zodResolver(bulkApartmentSchema),
     defaultValues: {
@@ -288,9 +336,20 @@ function BulkApartmentDialog({
     },
   });
 
+  useEffect(() => {
+    if (open) {
+      setTargetProjectId(isAllProjects ? "" : projectId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isAllProjects, projectId]);
+
   async function onSubmit(values: BulkApartmentFormValues) {
+    if (!targetProjectId) {
+      toast.error("Lütfen bir proje seçin.");
+      return;
+    }
     setIsSubmitting(true);
-    const result = await bulkCreateApartments(projectId, values);
+    const result = await bulkCreateApartments(targetProjectId, values);
     setIsSubmitting(false);
 
     if (result.error) {
@@ -319,6 +378,31 @@ function BulkApartmentDialog({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {isAllProjects && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Proje</label>
+                <Select
+                  value={targetProjectId}
+                  onValueChange={(v) => setTargetProjectId(v ?? "")}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>
+                      {(value: string) =>
+                        projects.find((p) => p.id === value)?.name ??
+                        "Proje seçin"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projects.map((project) => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <FormField
                 control={form.control}
@@ -585,7 +669,7 @@ export function DairelerClient({
                 </Button>
               </a>
             )}
-            {canEdit && !isAllProjects && (
+            {canEdit && (
               <>
                 <Button variant="outline" onClick={() => setBulkOpen(true)}>
                   <Layers className="h-4 w-4" />
@@ -682,12 +766,14 @@ export function DairelerClient({
             onOpenChange={setFormOpen}
             editing={editing}
             projectId={selectedProjectId}
+            projects={projects}
             onSaved={() => router.refresh()}
           />
           <BulkApartmentDialog
             open={bulkOpen}
             onOpenChange={setBulkOpen}
             projectId={selectedProjectId}
+            projects={projects}
             onSaved={() => router.refresh()}
           />
         </>

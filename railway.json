@@ -1,5 +1,11 @@
 {
-  "build": { "builder": "NIXPACKS" },
+  "build": {
+    "builder": "NIXPACKS",
+    "nixpacksPlan": {
+      "providers": ["node"],
+      "variables": { "NIXPACKS_NODE_VERSION": "20" }
+    }
+  },
   "deploy": {
     "startCommand": "prisma migrate deploy && npm run start",
     "healthcheckPath": "/"

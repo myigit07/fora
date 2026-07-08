@@ -7,27 +7,241 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { ROLE_LABELS } from "@/lib/labels";
 import {
   createCompanyAction,
-  createYoneticiAction,
+  updateCompanyAction,
+  createUserAction,
+  updateUserAction,
   type AdminActionState,
 } from "./actions";
 
-type CompanyRow = {
+const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
+type Role = (typeof ROLE_OPTIONS)[number];
+
+type UserRowData = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  isActive: boolean;
+};
+
+type CompanyRowData = {
   id: string;
   name: string;
   createdAt: string;
-  userCount: number;
+  users: UserRowData[];
 };
 
 const initialState: AdminActionState = {};
+const selectClassName =
+  "border-input flex h-8 rounded-md border bg-transparent px-2 text-sm shadow-xs";
 
-function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
+function SubmitButton({
+  label,
+  pendingLabel,
+  size,
+}: {
+  label: string;
+  pendingLabel: string;
+  size?: "sm" | "default";
+}) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending}>
+    <Button type="submit" size={size} disabled={pending}>
       {pending ? pendingLabel : label}
     </Button>
+  );
+}
+
+function CompanyNameEditor({
+  company,
+  secret,
+  onSaved,
+  onCancel,
+}: {
+  company: CompanyRowData;
+  secret: string;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const [state, action] = useFormState(updateCompanyAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Şirket adı güncellendi.");
+      onSaved();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="secret" value={secret} />
+      <input type="hidden" name="companyId" value={company.id} />
+      <Input name="name" defaultValue={company.name} className="h-8 max-w-xs" required />
+      <SubmitButton label="Kaydet" pendingLabel="Kaydediliyor..." size="sm" />
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        İptal
+      </Button>
+    </form>
+  );
+}
+
+function UserRowItem({
+  user,
+  secret,
+  onChanged,
+}: {
+  user: UserRowData;
+  secret: string;
+  onChanged: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [state, action] = useFormState(updateUserAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Kullanıcı güncellendi.");
+      setEditing(false);
+      onChanged();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  if (editing) {
+    return (
+      <tr className="border-t">
+        <td className="p-2" colSpan={5}>
+          <form action={action} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="secret" value={secret} />
+            <input type="hidden" name="userId" value={user.id} />
+            <span className="text-sm font-medium">{user.name}</span>
+            <select name="role" defaultValue={user.role} className={selectClassName}>
+              {ROLE_OPTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1.5 text-sm">
+              <input type="checkbox" name="isActive" defaultChecked={user.isActive} />
+              Aktif
+            </label>
+            <SubmitButton label="Kaydet" pendingLabel="Kaydediliyor..." size="sm" />
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>
+              İptal
+            </Button>
+          </form>
+        </td>
+      </tr>
+    );
+  }
+
+  return (
+    <tr className="border-t">
+      <td className="p-2">{user.name}</td>
+      <td className="p-2">{user.email}</td>
+      <td className="p-2">{ROLE_LABELS[user.role]}</td>
+      <td className="p-2">
+        <Badge variant={user.isActive ? "default" : "outline"}>
+          {user.isActive ? "Aktif" : "Pasif"}
+        </Badge>
+      </td>
+      <td className="p-2 text-right">
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
+          Düzenle
+        </Button>
+      </td>
+    </tr>
+  );
+}
+
+function UsersTable({
+  users,
+  secret,
+  onChanged,
+}: {
+  users: UserRowData[];
+  secret: string;
+  onChanged: () => void;
+}) {
+  return (
+    <div className="overflow-x-auto rounded border">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-muted/50">
+          <tr>
+            <th className="p-2 font-medium">Ad</th>
+            <th className="p-2 font-medium">E-posta</th>
+            <th className="p-2 font-medium">Rol</th>
+            <th className="p-2 font-medium">Durum</th>
+            <th className="p-2 font-medium" />
+          </tr>
+        </thead>
+        <tbody>
+          {users.length === 0 && (
+            <tr>
+              <td colSpan={5} className="p-3 text-center text-muted-foreground">
+                Henüz kullanıcı yok.
+              </td>
+            </tr>
+          )}
+          {users.map((u) => (
+            <UserRowItem key={u.id} user={u} secret={secret} onChanged={onChanged} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CompanySection({ company, secret }: { company: CompanyRowData; secret: string }) {
+  const router = useRouter();
+  const [editingName, setEditingName] = useState(false);
+
+  return (
+    <div className="rounded border p-4">
+      <div className="mb-3">
+        {editingName ? (
+          <CompanyNameEditor
+            company={company}
+            secret={secret}
+            onSaved={() => {
+              setEditingName(false);
+              router.refresh();
+            }}
+            onCancel={() => setEditingName(false)}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold">{company.name}</h3>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditingName(true)}
+            >
+              Düzenle
+            </Button>
+          </div>
+        )}
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Oluşturulma: {new Date(company.createdAt).toLocaleDateString("tr-TR")} ·{" "}
+          {company.users.length} kullanıcı
+        </p>
+      </div>
+      <UsersTable
+        users={company.users}
+        secret={secret}
+        onChanged={() => router.refresh()}
+      />
+    </div>
   );
 }
 
@@ -36,11 +250,11 @@ export function AdminClient({
   companies,
 }: {
   secret: string;
-  companies: CompanyRow[];
+  companies: CompanyRowData[];
 }) {
   const router = useRouter();
   const [companyState, companyAction] = useFormState(createCompanyAction, initialState);
-  const [userState, userAction] = useFormState(createYoneticiAction, initialState);
+  const [userState, userAction] = useFormState(createUserAction, initialState);
   const [selectedCompanyId, setSelectedCompanyId] = useState(companies[0]?.id ?? "");
 
   useEffect(() => {
@@ -63,40 +277,17 @@ export function AdminClient({
 
   return (
     <div className="min-h-screen bg-background p-6 text-foreground">
-      <div className="mx-auto max-w-3xl space-y-8">
+      <div className="mx-auto max-w-4xl space-y-8">
         <h1 className="text-xl font-bold">FORA Admin</h1>
 
-        <section>
-          <h2 className="mb-2 text-base font-semibold">Şirketler ({companies.length})</h2>
-          <div className="overflow-x-auto rounded border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="p-2 font-medium">Ad</th>
-                  <th className="p-2 font-medium">Kullanıcı Sayısı</th>
-                  <th className="p-2 font-medium">Oluşturulma Tarihi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {companies.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="p-3 text-center text-muted-foreground">
-                      Henüz şirket yok.
-                    </td>
-                  </tr>
-                )}
-                {companies.map((c) => (
-                  <tr key={c.id} className="border-t">
-                    <td className="p-2">{c.name}</td>
-                    <td className="p-2">{c.userCount}</td>
-                    <td className="p-2">
-                      {new Date(c.createdAt).toLocaleDateString("tr-TR")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold">Şirketler ({companies.length})</h2>
+          {companies.length === 0 && (
+            <p className="text-sm text-muted-foreground">Henüz şirket yok.</p>
+          )}
+          {companies.map((c) => (
+            <CompanySection key={c.id} company={c} secret={secret} />
+          ))}
         </section>
 
         <section className="max-w-sm">
@@ -112,7 +303,7 @@ export function AdminClient({
         </section>
 
         <section className="max-w-sm">
-          <h2 className="mb-2 text-base font-semibold">İlk Yönetici Kullanıcı Oluştur</h2>
+          <h2 className="mb-2 text-base font-semibold">Yeni Kullanıcı Oluştur</h2>
           <form action={userAction} className="space-y-3">
             <input type="hidden" name="secret" value={secret} />
             <div className="space-y-1.5">
@@ -136,21 +327,37 @@ export function AdminClient({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="adminName">Ad Soyad</Label>
-              <Input id="adminName" name="name" required />
+              <Label htmlFor="newUserRole">Rol</Label>
+              <select
+                id="newUserRole"
+                name="role"
+                defaultValue="YONETICI"
+                required
+                className="border-input flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-xs"
+              >
+                {ROLE_OPTIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="adminEmail">E-posta</Label>
-              <Input id="adminEmail" name="email" type="email" required />
+              <Label htmlFor="newUserName">Ad Soyad</Label>
+              <Input id="newUserName" name="name" required />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="adminPassword">Şifre</Label>
-              <Input id="adminPassword" name="password" type="password" required />
+              <Label htmlFor="newUserEmail">E-posta</Label>
+              <Input id="newUserEmail" name="email" type="email" required />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="adminPasswordConfirm">Şifre (Tekrar)</Label>
+              <Label htmlFor="newUserPassword">Şifre</Label>
+              <Input id="newUserPassword" name="password" type="password" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="newUserPasswordConfirm">Şifre (Tekrar)</Label>
               <Input
-                id="adminPasswordConfirm"
+                id="newUserPasswordConfirm"
                 name="passwordConfirm"
                 type="password"
                 required

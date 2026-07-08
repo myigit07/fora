@@ -30,7 +30,10 @@ export default async function AdminPage({
       id: true,
       name: true,
       createdAt: true,
-      _count: { select: { users: true } },
+      users: {
+        select: { id: true, name: true, email: true, role: true, isActive: true },
+        orderBy: { name: "asc" },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -42,7 +45,7 @@ export default async function AdminPage({
         id: c.id,
         name: c.name,
         createdAt: c.createdAt.toISOString(),
-        userCount: c._count.users,
+        users: c.users,
       }))}
     />
   );

@@ -232,6 +232,7 @@ function CompanySection({ company, secret }: { company: CompanyRowData; secret: 
           </div>
         )}
         <p className="mt-0.5 text-xs text-muted-foreground">
+          ID: <span className="font-mono">{company.id}</span> ·{" "}
           Oluşturulma: {new Date(company.createdAt).toLocaleDateString("tr-TR")} ·{" "}
           {company.users.length} kullanıcı
         </p>

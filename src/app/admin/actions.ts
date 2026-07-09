@@ -4,6 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { sendWhatsAppWelcomeMessage } from "@/lib/whatsapp-welcome";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -213,6 +214,12 @@ export async function addWhatsAppNumberAction(
   }
 
   await prisma.whatsAppAuthorization.create({ data: { companyId, phoneNumber } });
+
+  try {
+    await sendWhatsAppWelcomeMessage(phoneNumber);
+  } catch (e) {
+    console.error("WhatsApp karşılama mesajı gönderilemedi:", e);
+  }
 
   return { success: true };
 }

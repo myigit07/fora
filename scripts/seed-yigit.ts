@@ -19,13 +19,43 @@
 //
 // Run with: npx tsx scripts/seed-yigit.ts
 // Optional env overrides: YIGIT_SALES_COUNT (default 200)
+//
+// IMPORTANT for production (Railway): `railway run <cmd>` executes <cmd> on
+// YOUR machine with the linked environment's variables injected — it does
+// NOT run inside the deployed container. If DATABASE_URL points at a volume
+// path that only exists inside the container (e.g. /app/data/dev.db),
+// `railway run` will fail to open it locally. To seed the real production
+// database, get a shell inside the running container first — `railway ssh`
+// (or the "Shell" tab in the Railway dashboard) — and run this script there.
 import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 
-const adapter = new PrismaBetterSqlite3({
-  url: process.env.DATABASE_URL ?? "file:./prisma/dev.db",
-});
+function assertDatabasePathIsReachable(databaseUrl: string) {
+  if (!databaseUrl.startsWith("file:")) return; // not sqlite (e.g. a future postgresql:// URL)
+  const filePath = databaseUrl.slice("file:".length);
+  const resolved = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
+  const dir = path.dirname(resolved);
+  if (!fs.existsSync(dir)) {
+    throw new Error(
+      `Veritabanı dizini bulunamadı: ${dir}\n` +
+        `DATABASE_URL="${databaseUrl}" bu makinede geçerli bir yol değil.\n\n` +
+        `Bu genelde "railway run" komutunun, bağlı Railway ortamının DATABASE_URL ` +
+        `değerini YEREL makinenize enjekte edip komutu yerel olarak çalıştırmasından ` +
+        `kaynaklanır — komut Railway konteynerinin İÇİNDE çalışmaz. Eğer DATABASE_URL ` +
+        `bir Railway volume'una (örn. /app/data/dev.db) işaret ediyorsa, bu script'i ` +
+        `"railway run" yerine konteynerin içinde bir kabuk açarak ("railway ssh" veya ` +
+        `Railway panelindeki "Shell" sekmesi) çalıştırın.`
+    );
+  }
+}
+
+const databaseUrl = process.env.DATABASE_URL ?? "file:./prisma/dev.db";
+assertDatabasePathIsReachable(databaseUrl);
+
+const adapter = new PrismaBetterSqlite3({ url: databaseUrl });
 const prisma = new PrismaClient({ adapter });
 
 const COMPANY_NAME = "Yiğit İnşaat";

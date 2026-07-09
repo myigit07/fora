@@ -1,6 +1,6 @@
-// Standalone, production-safe seed for "Yiğit İnşaat" — adds 200 realistic
-// sales under the company found by NAME (never a hardcoded id), so this can
-// be run as-is via `railway run npx tsx scripts/seed-yigit.ts` (or locally).
+// Standalone, production-safe seed for "Yiğit İnşaat" — adds sales under the
+// company found by NAME (never a hardcoded id), so this can be run as-is via
+// `railway ssh` then `npx tsx scripts/seed-yigit.ts` (or locally).
 //
 // Safety rules this script follows, unlike prisma/seed-yigit-insaat.ts (which
 // is a local/dev-only fixture generator):
@@ -9,13 +9,14 @@
 //     ever reuses whichever users already exist for the company.
 //   - Never deletes or overwrites anything. Existing companies, projects,
 //     apartments, agents, users, sales are left untouched; this only adds
-//     new customers/agents(if none exist)/apartments(if inventory is short)/
-//     sales/installments/collections/commission payments/extra works.
-//   - Requires the company and at least one project + one user to already
-//     exist (via /setup or the admin panel) — it will not invent a project
-//     name for a real company. If apartment inventory in existing projects
-//     is short of what's needed, it tops up plain "EK<n>" (ek = extra) units
-//     in those same projects rather than fabricating new developments.
+//     new customers/apartments(if inventory is short)/sales/installments/
+//     collections/commission payments/extra works, plus the small fixed
+//     lists of extra projects/agents below.
+//   - Requires the company and at least one user to already exist (via
+//     /setup or the admin panel). The only project/agent names it will ever
+//     create are EXTRA_PROJECT_DEFS / EXTRA_AGENT_DEFS below — each is
+//     looked up by name first, so re-running never duplicates them. It will
+//     not invent any other arbitrary projects or agents.
 //
 // Run with: npx tsx scripts/seed-yigit.ts
 // Optional env overrides: YIGIT_SALES_COUNT (default 200)
@@ -203,6 +204,71 @@ const TYPE_AREA: Record<string, [number, number]> = {
   "4+1": [160, 210],
 };
 
+// ---------- fixed extra projects/agents (idempotent: looked up by name first) ----------
+const EXTRA_PROJECT_DEFS = [
+  { name: "YİĞİT Residence", description: "Şehir merkezinde, yüksek katlı modern rezidans projesi.", unitCount: 45 },
+  { name: "YİĞİT Marina", description: "Marina kıyısında, deniz manzaralı prestij konut projesi.", unitCount: 45 },
+];
+
+const EXTRA_AGENT_DEFS = [
+  { name: "Yeliz Korkmaz", firmName: "Korkmaz Gayrimenkul", phone: "0536 551 22 33", email: "yeliz@korkmazgayrimenkul.com", rate: 0.09 },
+  { name: "Tolga Şen", firmName: "Şen Emlak Danışmanlık", phone: "0537 662 33 44", email: "tolga@senemlak.com", rate: 0.14 },
+  { name: "Ayça Bilgin", firmName: "Bilgin Gayrimenkul", phone: "0538 773 44 55", email: "ayca@bilgingayrimenkul.com", rate: 0.2 },
+];
+
+async function ensureExtraProjects(companyId: string) {
+  for (const def of EXTRA_PROJECT_DEFS) {
+    const existing = await prisma.project.findFirst({ where: { companyId, name: def.name } });
+    if (existing) {
+      console.log(`  proje zaten mevcut, atlanıyor: ${def.name}`);
+      continue;
+    }
+    const project = await prisma.project.create({
+      data: { companyId, name: def.name, description: def.description },
+    });
+    const rows = [];
+    let seq = 1;
+    while (rows.length < def.unitCount) {
+      const unitNo = `D${seq}`;
+      seq += 1;
+      const type = pick(TYPES);
+      const [minArea, maxArea] = TYPE_AREA[type];
+      rows.push({
+        projectId: project.id,
+        unitNo,
+        floor: randInt(1, 14),
+        type,
+        orientation: pick(ORIENTATIONS),
+        areaM2: round2(randFloat(minArea, maxArea)),
+        status: "MUSAIT" as const,
+      });
+    }
+    await prisma.apartment.createMany({ data: rows });
+    console.log(`  + yeni proje: ${def.name} (${rows.length} daire)`);
+  }
+}
+
+// Returns a map of agentId -> fixed commission rate for the EXTRA_AGENT_DEFS
+// agents (whether just-created or already existing from a prior run), so
+// sales assigned to one of them use its intended rate instead of the random
+// range used for pre-existing agents that have no stored rate.
+async function ensureExtraAgents(companyId: string): Promise<Record<string, number>> {
+  const rateOverrides: Record<string, number> = {};
+  for (const def of EXTRA_AGENT_DEFS) {
+    let agent = await prisma.agent.findFirst({ where: { companyId, name: def.name } });
+    if (agent) {
+      console.log(`  emlakçı zaten mevcut, atlanıyor: ${def.name}`);
+    } else {
+      agent = await prisma.agent.create({
+        data: { companyId, name: def.name, firmName: def.firmName, phone: def.phone, email: def.email },
+      });
+      console.log(`  + yeni emlakçı: ${def.name} (%${round2(def.rate * 100)} komisyon)`);
+    }
+    rateOverrides[agent.id] = def.rate;
+  }
+  return rateOverrides;
+}
+
 async function main() {
   const now = new Date();
 
@@ -217,13 +283,18 @@ async function main() {
   const existingSaleCount = await prisma.sale.count({ where: { companyId: company.id } });
   console.log(`Mevcut satış sayısı: ${existingSaleCount} (bu script üzerine ${TARGET_SALES} yeni satış ekleyecek)`);
 
+  console.log("Ek proje kontrolü:");
+  await ensureExtraProjects(company.id);
+  console.log("Ek emlakçı kontrolü:");
+  const agentRateOverrides = await ensureExtraAgents(company.id);
+
   const projects = await prisma.project.findMany({
     where: { companyId: company.id },
     include: { apartments: true },
   });
   if (projects.length === 0) {
     throw new Error(
-      `"${COMPANY_NAME}" için hiç proje bulunamadı. Önce en az bir proje ve daire ekleyin (bu script yeni proje oluşturmaz).`
+      `"${COMPANY_NAME}" için hiç proje bulunamadı ve ek projeler oluşturulamadı — beklenmeyen bir durum.`
     );
   }
 
@@ -235,13 +306,8 @@ async function main() {
   const createdByPool = finansUsers.length > 0 ? finansUsers : users;
   const salesReps = users.filter((u) => u.role === "SATIS");
 
-  // ---------- agents: reuse existing only; never invent business identities ----------
   const agents = await prisma.agent.findMany({ where: { companyId: company.id } });
-  if (agents.length === 0) {
-    console.log("  (uyarı) Şirkete kayıtlı emlakçı yok — satışların hiçbiri emlakçıya bağlanmayacak.");
-  } else {
-    console.log(`  ${agents.length} emlakçı bulundu, satışlara rastgele dağıtılacak.`);
-  }
+  console.log(`  ${agents.length} emlakçı toplam, satışlara rastgele dağıtılacak.`);
 
   // ---------- top up apartment inventory in EXISTING projects only, if short ----------
   let available: { id: string; projectId: string; type: string; unitNo: string }[] = projects.flatMap((p) =>
@@ -333,7 +399,7 @@ async function main() {
     const agentCommissionDiscountEur = agent && Math.random() < 0.3 ? round2(listPriceEur * randFloat(0, 0.02)) : 0;
 
     const salePriceEur = round2(listPriceEur - companyDiscountEur - agentCommissionDiscountEur);
-    const commissionRate = agent ? round2(randFloat(0.08, 0.18)) : 0;
+    const commissionRate = agent ? agentRateOverrides[agent.id] ?? round2(randFloat(0.08, 0.18)) : 0;
     const commissionAmountEur = agent ? round2(salePriceEur * commissionRate) : 0;
     const basePriceEur = round2(salePriceEur - commissionAmountEur);
     const extraWorksAmountEur = Math.random() < 0.2 ? round2(randFloat(5000, 35000)) : 0;

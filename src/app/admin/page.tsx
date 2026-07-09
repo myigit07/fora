@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { getCompanyMapEntries } from "@/lib/whatsapp-ai";
 import { AdminClient } from "./admin-client";
 
 export const dynamic = "force-dynamic";
@@ -43,18 +42,6 @@ export default async function AdminPage({
     orderBy: { createdAt: "desc" },
   });
 
-  const companyNameById = new Map(companies.map((c) => [c.id, c.name]));
-  const existingPhones = new Set(
-    companies.flatMap((c) => c.whatsAppAuthorizations.map((a) => a.phoneNumber))
-  );
-  const pendingImport = getCompanyMapEntries()
-    .filter((entry) => !existingPhones.has(entry.phone))
-    .map((entry) => ({
-      phone: entry.phone,
-      companyId: entry.companyId,
-      companyName: companyNameById.get(entry.companyId) ?? null,
-    }));
-
   return (
     <AdminClient
       secret={searchParams.secret!}
@@ -69,7 +56,6 @@ export default async function AdminPage({
           createdAt: a.createdAt.toISOString(),
         })),
       }))}
-      pendingImport={pendingImport}
     />
   );
 }

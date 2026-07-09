@@ -4,7 +4,6 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { getCompanyMapEntries } from "@/lib/whatsapp-ai";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -241,40 +240,6 @@ export async function removeWhatsAppNumberAction(
   }
 
   await prisma.whatsAppAuthorization.delete({ where: { id: parsed.data.id } });
-
-  return { success: true };
-}
-
-export async function importWhatsAppCompanyMapAction(
-  _prevState: AdminActionState,
-  formData: FormData
-): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
-    return { error: "Yetkisiz erişim." };
-  }
-
-  const entries = getCompanyMapEntries();
-  if (entries.length === 0) {
-    return { error: "WHATSAPP_COMPANY_MAP ortam değişkeni boş veya tanımlı değil." };
-  }
-
-  let imported = 0;
-  for (const entry of entries) {
-    const company = await prisma.company.findUnique({ where: { id: entry.companyId } });
-    if (!company) continue;
-    const existing = await prisma.whatsAppAuthorization.findUnique({
-      where: { phoneNumber: entry.phone },
-    });
-    if (existing) continue;
-    await prisma.whatsAppAuthorization.create({
-      data: { companyId: entry.companyId, phoneNumber: entry.phone },
-    });
-    imported += 1;
-  }
-
-  if (imported === 0) {
-    return { error: "Aktarılacak yeni numara bulunamadı (hepsi zaten mevcut veya şirket bulunamadı)." };
-  }
 
   return { success: true };
 }

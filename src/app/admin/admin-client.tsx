@@ -16,7 +16,6 @@ import {
   updateUserAction,
   addWhatsAppNumberAction,
   removeWhatsAppNumberAction,
-  importWhatsAppCompanyMapAction,
   type AdminActionState,
 } from "./actions";
 
@@ -43,12 +42,6 @@ type CompanyRowData = {
   createdAt: string;
   users: UserRowData[];
   whatsAppNumbers: WhatsAppNumberData[];
-};
-
-type PendingImportEntry = {
-  phone: string;
-  companyId: string;
-  companyName: string | null;
 };
 
 const initialState: AdminActionState = {};
@@ -351,47 +344,6 @@ function WhatsAppSection({
   );
 }
 
-function ImportCompanyMapBanner({
-  entries,
-  secret,
-}: {
-  entries: PendingImportEntry[];
-  secret: string;
-}) {
-  const router = useRouter();
-  const [state, action] = useFormState(importWhatsAppCompanyMapAction, initialState);
-
-  useEffect(() => {
-    if (state.success) {
-      toast.success("Numaralar veritabanına aktarıldı.");
-      router.refresh();
-    } else if (state.error) {
-      toast.error(state.error);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
-
-  return (
-    <div className="rounded border border-amber-500/50 bg-amber-500/10 p-4">
-      <p className="text-sm">
-        <strong>WHATSAPP_COMPANY_MAP</strong> ortam değişkeninde veritabanına henüz
-        aktarılmamış {entries.length} numara bulundu:
-      </p>
-      <ul className="my-2 space-y-0.5 text-xs text-muted-foreground">
-        {entries.map((e) => (
-          <li key={e.phone} className="font-mono">
-            {e.phone} → {e.companyName ?? `bilinmeyen şirket (${e.companyId})`}
-          </li>
-        ))}
-      </ul>
-      <form action={action}>
-        <input type="hidden" name="secret" value={secret} />
-        <SubmitButton label="Veritabanına Aktar" pendingLabel="Aktarılıyor..." size="sm" />
-      </form>
-    </div>
-  );
-}
-
 function CompanySection({ company, secret }: { company: CompanyRowData; secret: string }) {
   const router = useRouter();
   const [editingName, setEditingName] = useState(false);
@@ -445,11 +397,9 @@ function CompanySection({ company, secret }: { company: CompanyRowData; secret: 
 export function AdminClient({
   secret,
   companies,
-  pendingImport,
 }: {
   secret: string;
   companies: CompanyRowData[];
-  pendingImport: PendingImportEntry[];
 }) {
   const router = useRouter();
   const [companyState, companyAction] = useFormState(createCompanyAction, initialState);
@@ -478,10 +428,6 @@ export function AdminClient({
     <div className="min-h-screen bg-background p-6 text-foreground">
       <div className="mx-auto max-w-4xl space-y-8">
         <h1 className="text-xl font-bold">FORA Admin</h1>
-
-        {pendingImport.length > 0 && (
-          <ImportCompanyMapBanner entries={pendingImport} secret={secret} />
-        )}
 
         <section className="space-y-4">
           <h2 className="text-base font-semibold">Şirketler ({companies.length})</h2>

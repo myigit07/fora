@@ -22,45 +22,14 @@ Sadece yetkili kullanıcıların sorularını yanıtla.
 Veritabanından bilgi çek ve Türkçe cevap ver.`;
 
 /**
- * Phone-to-company mapping for multi-tenant WhatsApp support, in priority
- * order:
- *   1. The `whatsapp_authorizations` table (managed from the /admin panel) —
- *      the primary, current source of truth.
- *   2. WHATSAPP_COMPANY_MAP env var — kept only as a fallback for
- *      deployments that set it before the DB-backed admin UI existed.
- *      Format: WHATSAPP_COMPANY_MAP=+90xxxxxxxxx:companyId1,+90yyy:companyId2
- *      Parsed once at module load. The /admin panel offers a one-click
- *      import of any of these entries into the DB table.
- *   3. If neither is configured at all, the bot falls back to the original
- *      single-tenant behavior (resolveCompany() picks the first company),
- *      gated solely by WHATSAPP_AUTHORIZED_NUMBERS.
+ * Phone-to-company mapping for multi-tenant WhatsApp support. The
+ * `whatsapp_authorizations` table (managed from the /admin panel) is the
+ * only mapping mechanism — if it has any rows at all, an unmapped phone is
+ * unauthorized. If it's empty (nothing has been added via /admin yet), the
+ * bot falls back to the original single-tenant behavior (resolveCompany()
+ * picks the first company), gated solely by WHATSAPP_AUTHORIZED_NUMBERS.
  */
-function parseCompanyMap(raw: string | undefined): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const entry of (raw ?? "").split(",")) {
-    const trimmed = entry.trim();
-    if (!trimmed) continue;
-    const [phone, companyId] = trimmed.split(":").map((s) => s.trim());
-    if (phone && companyId) map.set(phone, companyId);
-  }
-  return map;
-}
-
-const COMPANY_MAP = parseCompanyMap(process.env.WHATSAPP_COMPANY_MAP);
-
-/** Whether the WHATSAPP_COMPANY_MAP env var fallback is configured. */
-export function hasCompanyMap(): boolean {
-  return COMPANY_MAP.size > 0;
-}
-
-/** WHATSAPP_COMPANY_MAP entries, for the /admin panel's one-click DB import. */
-export function getCompanyMapEntries(): { phone: string; companyId: string }[] {
-  return Array.from(COMPANY_MAP.entries()).map(([phone, companyId]) => ({ phone, companyId }));
-}
-
-/** Whether ANY multi-tenant mapping mechanism (DB or env) is configured. */
 export async function hasAnyCompanyMapping(): Promise<boolean> {
-  if (hasCompanyMap()) return true;
   return (await prisma.whatsAppAuthorization.count()) > 0;
 }
 
@@ -78,14 +47,8 @@ async function resolveCompanyForPhone(phone: string) {
   });
   if (dbAuth) return dbAuth.company;
 
-  if (hasCompanyMap()) {
-    const companyId = COMPANY_MAP.get(phone);
-    if (!companyId) return null;
-    return prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true } });
-  }
-
-  if (await prisma.whatsAppAuthorization.count()) {
-    // The DB table is in use (other numbers are mapped) but this one isn't.
+  if (await hasAnyCompanyMapping()) {
+    // The table is in use (other numbers are mapped) but this one isn't.
     return null;
   }
 

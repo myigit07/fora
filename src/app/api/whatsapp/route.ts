@@ -49,13 +49,13 @@ export async function POST(req: Request) {
 
   const twiml = new twilio.twiml.MessagingResponse();
 
-  // Legacy single-tenant gate: only applies when no multi-tenant mapping
-  // (DB table or WHATSAPP_COMPANY_MAP env var) is configured at all.
-  // Unauthorized senders get an empty TwiML response (no reply), rather than
-  // an error that would confirm the bot's existence to unknown numbers. Once
-  // any multi-tenant mapping exists, whatsapp-ai.ts's own "number not found"
-  // check takes over (it replies with an explicit unauthorized message
-  // instead), so every number reaches it here.
+  // Legacy single-tenant gate: only applies when no numbers have been added
+  // via the /admin panel yet. Unauthorized senders get an empty TwiML
+  // response (no reply), rather than an error that would confirm the bot's
+  // existence to unknown numbers. Once any number is mapped in the DB,
+  // whatsapp-ai.ts's own "number not found" check takes over (it replies
+  // with an explicit unauthorized message instead), so every number reaches
+  // it here.
   if (!(await hasAnyCompanyMapping()) && !authorizedNumbers().has(from)) {
     return xmlResponse(twiml);
   }

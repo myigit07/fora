@@ -22,14 +22,18 @@ Sadece yetkili kullanıcıların sorularını yanıtla.
 Veritabanından bilgi çek ve Türkçe cevap ver.`;
 
 /**
- * WHATSAPP_COMPANY_MAP maps WhatsApp sender numbers to a specific companyId,
- * so one bot deployment can serve multiple tenants (multiple companies, each
- * with its own WhatsApp number). Format:
- *   WHATSAPP_COMPANY_MAP=+90xxxxxxxxx:companyId1,+90yyyyyyyyy:companyId2
- * Parsed once at module load. When unset/empty, the bot falls back to the
- * original single-tenant behavior (resolveCompany() picks the first company),
- * gated solely by WHATSAPP_AUTHORIZED_NUMBERS — kept for backward
- * compatibility with existing single-company deployments.
+ * Phone-to-company mapping for multi-tenant WhatsApp support, in priority
+ * order:
+ *   1. The `whatsapp_authorizations` table (managed from the /admin panel) —
+ *      the primary, current source of truth.
+ *   2. WHATSAPP_COMPANY_MAP env var — kept only as a fallback for
+ *      deployments that set it before the DB-backed admin UI existed.
+ *      Format: WHATSAPP_COMPANY_MAP=+90xxxxxxxxx:companyId1,+90yyy:companyId2
+ *      Parsed once at module load. The /admin panel offers a one-click
+ *      import of any of these entries into the DB table.
+ *   3. If neither is configured at all, the bot falls back to the original
+ *      single-tenant behavior (resolveCompany() picks the first company),
+ *      gated solely by WHATSAPP_AUTHORIZED_NUMBERS.
  */
 function parseCompanyMap(raw: string | undefined): Map<string, string> {
   const map = new Map<string, string>();
@@ -44,14 +48,20 @@ function parseCompanyMap(raw: string | undefined): Map<string, string> {
 
 const COMPANY_MAP = parseCompanyMap(process.env.WHATSAPP_COMPANY_MAP);
 
-/** Whether WHATSAPP_COMPANY_MAP is configured (multi-tenant mode). */
+/** Whether the WHATSAPP_COMPANY_MAP env var fallback is configured. */
 export function hasCompanyMap(): boolean {
   return COMPANY_MAP.size > 0;
 }
 
-/** Whether the given WhatsApp sender number has a companyId mapping. */
-export function isMappedNumber(phone: string): boolean {
-  return COMPANY_MAP.has(phone);
+/** WHATSAPP_COMPANY_MAP entries, for the /admin panel's one-click DB import. */
+export function getCompanyMapEntries(): { phone: string; companyId: string }[] {
+  return Array.from(COMPANY_MAP.entries()).map(([phone, companyId]) => ({ phone, companyId }));
+}
+
+/** Whether ANY multi-tenant mapping mechanism (DB or env) is configured. */
+export async function hasAnyCompanyMapping(): Promise<boolean> {
+  if (hasCompanyMap()) return true;
+  return (await prisma.whatsAppAuthorization.count()) > 0;
 }
 
 export async function resolveCompany() {
@@ -62,14 +72,26 @@ export async function resolveCompany() {
 }
 
 async function resolveCompanyForPhone(phone: string) {
-  if (!hasCompanyMap()) {
-    // Legacy single-tenant mode: WHATSAPP_AUTHORIZED_NUMBERS already gated
-    // this sender in route.ts, so just serve the one company on record.
-    return resolveCompany();
+  const dbAuth = await prisma.whatsAppAuthorization.findUnique({
+    where: { phoneNumber: phone },
+    select: { company: { select: { id: true, name: true } } },
+  });
+  if (dbAuth) return dbAuth.company;
+
+  if (hasCompanyMap()) {
+    const companyId = COMPANY_MAP.get(phone);
+    if (!companyId) return null;
+    return prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true } });
   }
-  const companyId = COMPANY_MAP.get(phone);
-  if (!companyId) return null;
-  return prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true } });
+
+  if (await prisma.whatsAppAuthorization.count()) {
+    // The DB table is in use (other numbers are mapped) but this one isn't.
+    return null;
+  }
+
+  // Legacy single-tenant mode: WHATSAPP_AUTHORIZED_NUMBERS already gated
+  // this sender in route.ts, so just serve the one company on record.
+  return resolveCompany();
 }
 
 async function fetchSalesForReports(
@@ -459,7 +481,7 @@ export async function answerWhatsAppQuestion(question: string, phone: string): P
   try {
     const company = await resolveCompanyForPhone(phone);
     if (!company) {
-      return hasCompanyMap()
+      return (await hasAnyCompanyMapping())
         ? "Bu numara için yetkili bir şirket bulunamadı."
         : "Şu anda kayıtlı bir şirket bulunamadı.";
     }

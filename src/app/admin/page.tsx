@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { getCompanyMapEntries } from "@/lib/whatsapp-ai";
 import { AdminClient } from "./admin-client";
 
 export const dynamic = "force-dynamic";
@@ -34,9 +35,25 @@ export default async function AdminPage({
         select: { id: true, name: true, email: true, role: true, isActive: true },
         orderBy: { name: "asc" },
       },
+      whatsAppAuthorizations: {
+        select: { id: true, phoneNumber: true, createdAt: true },
+        orderBy: { createdAt: "asc" },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
+
+  const companyNameById = new Map(companies.map((c) => [c.id, c.name]));
+  const existingPhones = new Set(
+    companies.flatMap((c) => c.whatsAppAuthorizations.map((a) => a.phoneNumber))
+  );
+  const pendingImport = getCompanyMapEntries()
+    .filter((entry) => !existingPhones.has(entry.phone))
+    .map((entry) => ({
+      phone: entry.phone,
+      companyId: entry.companyId,
+      companyName: companyNameById.get(entry.companyId) ?? null,
+    }));
 
   return (
     <AdminClient
@@ -46,7 +63,13 @@ export default async function AdminPage({
         name: c.name,
         createdAt: c.createdAt.toISOString(),
         users: c.users,
+        whatsAppNumbers: c.whatsAppAuthorizations.map((a) => ({
+          id: a.id,
+          phoneNumber: a.phoneNumber,
+          createdAt: a.createdAt.toISOString(),
+        })),
       }))}
+      pendingImport={pendingImport}
     />
   );
 }

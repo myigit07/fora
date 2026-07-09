@@ -14,6 +14,9 @@ import {
   updateCompanyAction,
   createUserAction,
   updateUserAction,
+  addWhatsAppNumberAction,
+  removeWhatsAppNumberAction,
+  importWhatsAppCompanyMapAction,
   type AdminActionState,
 } from "./actions";
 
@@ -28,11 +31,24 @@ type UserRowData = {
   isActive: boolean;
 };
 
+type WhatsAppNumberData = {
+  id: string;
+  phoneNumber: string;
+  createdAt: string;
+};
+
 type CompanyRowData = {
   id: string;
   name: string;
   createdAt: string;
   users: UserRowData[];
+  whatsAppNumbers: WhatsAppNumberData[];
+};
+
+type PendingImportEntry = {
+  phone: string;
+  companyId: string;
+  companyName: string | null;
 };
 
 const initialState: AdminActionState = {};
@@ -201,6 +217,181 @@ function UsersTable({
   );
 }
 
+function WhatsAppNumberRow({
+  companyId,
+  entry,
+  secret,
+  onChanged,
+}: {
+  companyId: string;
+  entry: WhatsAppNumberData;
+  secret: string;
+  onChanged: () => void;
+}) {
+  const [state, action] = useFormState(removeWhatsAppNumberAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Numara kaldırıldı.");
+      onChanged();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <tr className="border-t" data-company-id={companyId}>
+      <td className="p-2 font-mono">{entry.phoneNumber}</td>
+      <td className="p-2 text-muted-foreground">
+        {new Date(entry.createdAt).toLocaleDateString("tr-TR")}
+      </td>
+      <td className="p-2 text-right">
+        <form action={action}>
+          <input type="hidden" name="secret" value={secret} />
+          <input type="hidden" name="id" value={entry.id} />
+          <SubmitButton label="Sil" pendingLabel="Siliniyor..." size="sm" />
+        </form>
+      </td>
+    </tr>
+  );
+}
+
+function AddWhatsAppNumberForm({
+  companyId,
+  secret,
+  onAdded,
+}: {
+  companyId: string;
+  secret: string;
+  onAdded: () => void;
+}) {
+  const [state, action] = useFormState(addWhatsAppNumberAction, initialState);
+  const [phoneNumber, setPhoneNumber] = useState("");
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Numara eklendi.");
+      setPhoneNumber("");
+      onAdded();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="secret" value={secret} />
+      <input type="hidden" name="companyId" value={companyId} />
+      <Input
+        name="phoneNumber"
+        placeholder="+905551112233"
+        value={phoneNumber}
+        onChange={(e) => setPhoneNumber(e.target.value)}
+        className="h-8 max-w-[180px]"
+        required
+      />
+      <SubmitButton label="Ekle" pendingLabel="Ekleniyor..." size="sm" />
+    </form>
+  );
+}
+
+function WhatsAppSection({
+  companyId,
+  numbers,
+  secret,
+}: {
+  companyId: string;
+  numbers: WhatsAppNumberData[];
+  secret: string;
+}) {
+  const router = useRouter();
+
+  return (
+    <div className="mt-4">
+      <h4 className="mb-2 text-sm font-medium">WhatsApp Numaraları</h4>
+      <div className="overflow-x-auto rounded border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-muted/50">
+            <tr>
+              <th className="p-2 font-medium">Numara</th>
+              <th className="p-2 font-medium">Eklenme</th>
+              <th className="p-2 font-medium" />
+            </tr>
+          </thead>
+          <tbody>
+            {numbers.length === 0 && (
+              <tr>
+                <td colSpan={3} className="p-3 text-center text-muted-foreground">
+                  Henüz numara yok.
+                </td>
+              </tr>
+            )}
+            {numbers.map((n) => (
+              <WhatsAppNumberRow
+                key={n.id}
+                companyId={companyId}
+                entry={n}
+                secret={secret}
+                onChanged={() => router.refresh()}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-2">
+        <AddWhatsAppNumberForm
+          companyId={companyId}
+          secret={secret}
+          onAdded={() => router.refresh()}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ImportCompanyMapBanner({
+  entries,
+  secret,
+}: {
+  entries: PendingImportEntry[];
+  secret: string;
+}) {
+  const router = useRouter();
+  const [state, action] = useFormState(importWhatsAppCompanyMapAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Numaralar veritabanına aktarıldı.");
+      router.refresh();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <div className="rounded border border-amber-500/50 bg-amber-500/10 p-4">
+      <p className="text-sm">
+        <strong>WHATSAPP_COMPANY_MAP</strong> ortam değişkeninde veritabanına henüz
+        aktarılmamış {entries.length} numara bulundu:
+      </p>
+      <ul className="my-2 space-y-0.5 text-xs text-muted-foreground">
+        {entries.map((e) => (
+          <li key={e.phone} className="font-mono">
+            {e.phone} → {e.companyName ?? `bilinmeyen şirket (${e.companyId})`}
+          </li>
+        ))}
+      </ul>
+      <form action={action}>
+        <input type="hidden" name="secret" value={secret} />
+        <SubmitButton label="Veritabanına Aktar" pendingLabel="Aktarılıyor..." size="sm" />
+      </form>
+    </div>
+  );
+}
+
 function CompanySection({ company, secret }: { company: CompanyRowData; secret: string }) {
   const router = useRouter();
   const [editingName, setEditingName] = useState(false);
@@ -242,6 +433,11 @@ function CompanySection({ company, secret }: { company: CompanyRowData; secret: 
         secret={secret}
         onChanged={() => router.refresh()}
       />
+      <WhatsAppSection
+        companyId={company.id}
+        numbers={company.whatsAppNumbers}
+        secret={secret}
+      />
     </div>
   );
 }
@@ -249,9 +445,11 @@ function CompanySection({ company, secret }: { company: CompanyRowData; secret: 
 export function AdminClient({
   secret,
   companies,
+  pendingImport,
 }: {
   secret: string;
   companies: CompanyRowData[];
+  pendingImport: PendingImportEntry[];
 }) {
   const router = useRouter();
   const [companyState, companyAction] = useFormState(createCompanyAction, initialState);
@@ -280,6 +478,10 @@ export function AdminClient({
     <div className="min-h-screen bg-background p-6 text-foreground">
       <div className="mx-auto max-w-4xl space-y-8">
         <h1 className="text-xl font-bold">FORA Admin</h1>
+
+        {pendingImport.length > 0 && (
+          <ImportCompanyMapBanner entries={pendingImport} secret={secret} />
+        )}
 
         <section className="space-y-4">
           <h2 className="text-base font-semibold">Şirketler ({companies.length})</h2>

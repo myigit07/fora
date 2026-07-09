@@ -44,11 +44,12 @@ model Company {
   logoUrl   String?  @map("logo_url")
   createdAt DateTime @default(now()) @map("created_at")
 
-  users     User[]
-  projects  Project[]
-  customers Customer[]
-  agents    Agent[]
-  sales     Sale[]
+  users                  User[]
+  projects               Project[]
+  customers              Customer[]
+  agents                 Agent[]
+  sales                  Sale[]
+  whatsAppAuthorizations WhatsAppAuthorization[]
 
   @@map("companies")
 }
@@ -225,4 +226,16 @@ model CommissionPayment {
   notes         String?
 
   @@map("commission_payments")
+}
+
+// Maps a WhatsApp sender number to the company it may query via the bot
+// (src/lib/whatsapp-ai.ts). One phone number belongs to at most one company.
+model WhatsAppAuthorization {
+  id          String   @id @default(cuid())
+  companyId   String   @map("company_id")
+  company     Company  @relation(fields: [companyId], references: [id])
+  phoneNumber String   @unique @map("phone_number")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("whatsapp_authorizations")
 }

@@ -4,6 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { getCompanyMapEntries } from "@/lib/whatsapp-ai";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -165,6 +166,115 @@ export async function updateUserAction(
     where: { id: parsed.data.userId },
     data: { role: parsed.data.role, isActive },
   });
+
+  return { success: true };
+}
+
+const phoneNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^\+\d{8,15}$/, "Telefon numarası +90xxxxxxxxx formatında olmalıdır.");
+
+const addWhatsAppNumberSchema = z.object({
+  companyId: z.string().min(1, "Şirket bulunamadı."),
+  phoneNumber: phoneNumberSchema,
+});
+
+export async function addWhatsAppNumberAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!isValidSecret(formData.get("secret"))) {
+    return { error: "Yetkisiz erişim." };
+  }
+
+  const parsed = addWhatsAppNumberSchema.safeParse({
+    companyId: formData.get("companyId"),
+    phoneNumber: formData.get("phoneNumber"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+  }
+
+  const { companyId, phoneNumber } = parsed.data;
+
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) {
+    return { error: "Şirket bulunamadı." };
+  }
+
+  const existing = await prisma.whatsAppAuthorization.findUnique({ where: { phoneNumber } });
+  if (existing) {
+    return {
+      error:
+        existing.companyId === companyId
+          ? "Bu numara zaten bu şirkete tanımlı."
+          : "Bu numara başka bir şirkete tanımlı.",
+    };
+  }
+
+  await prisma.whatsAppAuthorization.create({ data: { companyId, phoneNumber } });
+
+  return { success: true };
+}
+
+const removeWhatsAppNumberSchema = z.object({
+  id: z.string().min(1, "Kayıt bulunamadı."),
+});
+
+export async function removeWhatsAppNumberAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!isValidSecret(formData.get("secret"))) {
+    return { error: "Yetkisiz erişim." };
+  }
+
+  const parsed = removeWhatsAppNumberSchema.safeParse({ id: formData.get("id") });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+  }
+
+  const existing = await prisma.whatsAppAuthorization.findUnique({ where: { id: parsed.data.id } });
+  if (!existing) {
+    return { error: "Kayıt bulunamadı." };
+  }
+
+  await prisma.whatsAppAuthorization.delete({ where: { id: parsed.data.id } });
+
+  return { success: true };
+}
+
+export async function importWhatsAppCompanyMapAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!isValidSecret(formData.get("secret"))) {
+    return { error: "Yetkisiz erişim." };
+  }
+
+  const entries = getCompanyMapEntries();
+  if (entries.length === 0) {
+    return { error: "WHATSAPP_COMPANY_MAP ortam değişkeni boş veya tanımlı değil." };
+  }
+
+  let imported = 0;
+  for (const entry of entries) {
+    const company = await prisma.company.findUnique({ where: { id: entry.companyId } });
+    if (!company) continue;
+    const existing = await prisma.whatsAppAuthorization.findUnique({
+      where: { phoneNumber: entry.phone },
+    });
+    if (existing) continue;
+    await prisma.whatsAppAuthorization.create({
+      data: { companyId: entry.companyId, phoneNumber: entry.phone },
+    });
+    imported += 1;
+  }
+
+  if (imported === 0) {
+    return { error: "Aktarılacak yeni numara bulunamadı (hepsi zaten mevcut veya şirket bulunamadı)." };
+  }
 
   return { success: true };
 }

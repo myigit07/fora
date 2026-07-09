@@ -22,16 +22,54 @@ Sadece yetkili kullanıcıların sorularını yanıtla.
 Veritabanından bilgi çek ve Türkçe cevap ver.`;
 
 /**
- * WHATSAPP_AUTHORIZED_NUMBERS gates access by phone number only — there is no
- * phone-to-company mapping in the schema. This assistant therefore answers
- * against a single company (the first one found), matching how each FORA
- * deployment in practice serves one construction company's WhatsApp number.
+ * WHATSAPP_COMPANY_MAP maps WhatsApp sender numbers to a specific companyId,
+ * so one bot deployment can serve multiple tenants (multiple companies, each
+ * with its own WhatsApp number). Format:
+ *   WHATSAPP_COMPANY_MAP=+90xxxxxxxxx:companyId1,+90yyyyyyyyy:companyId2
+ * Parsed once at module load. When unset/empty, the bot falls back to the
+ * original single-tenant behavior (resolveCompany() picks the first company),
+ * gated solely by WHATSAPP_AUTHORIZED_NUMBERS — kept for backward
+ * compatibility with existing single-company deployments.
  */
+function parseCompanyMap(raw: string | undefined): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const entry of (raw ?? "").split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const [phone, companyId] = trimmed.split(":").map((s) => s.trim());
+    if (phone && companyId) map.set(phone, companyId);
+  }
+  return map;
+}
+
+const COMPANY_MAP = parseCompanyMap(process.env.WHATSAPP_COMPANY_MAP);
+
+/** Whether WHATSAPP_COMPANY_MAP is configured (multi-tenant mode). */
+export function hasCompanyMap(): boolean {
+  return COMPANY_MAP.size > 0;
+}
+
+/** Whether the given WhatsApp sender number has a companyId mapping. */
+export function isMappedNumber(phone: string): boolean {
+  return COMPANY_MAP.has(phone);
+}
+
 export async function resolveCompany() {
   return prisma.company.findFirst({
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true },
   });
+}
+
+async function resolveCompanyForPhone(phone: string) {
+  if (!hasCompanyMap()) {
+    // Legacy single-tenant mode: WHATSAPP_AUTHORIZED_NUMBERS already gated
+    // this sender in route.ts, so just serve the one company on record.
+    return resolveCompany();
+  }
+  const companyId = COMPANY_MAP.get(phone);
+  if (!companyId) return null;
+  return prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true } });
 }
 
 async function fetchSalesForReports(
@@ -417,11 +455,13 @@ function buildTools(companyId: string) {
   ];
 }
 
-export async function answerWhatsAppQuestion(question: string): Promise<string> {
+export async function answerWhatsAppQuestion(question: string, phone: string): Promise<string> {
   try {
-    const company = await resolveCompany();
+    const company = await resolveCompanyForPhone(phone);
     if (!company) {
-      return "Şu anda kayıtlı bir şirket bulunamadı.";
+      return hasCompanyMap()
+        ? "Bu numara için yetkili bir şirket bulunamadı."
+        : "Şu anda kayıtlı bir şirket bulunamadı.";
     }
 
     const today = new Date().toISOString().slice(0, 10);

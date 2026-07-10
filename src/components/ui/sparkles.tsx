@@ -89,8 +89,8 @@ export const SparklesCore = (props: ParticlesProps) => {
                   quantity: 4,
                 },
                 repulse: {
-                  distance: 200,
-                  duration: 0.4,
+                  distance: 40,
+                  duration: 0.3,
                 },
               },
             },

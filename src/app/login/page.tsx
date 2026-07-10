@@ -20,16 +20,16 @@ export default async function LoginPage() {
       <HeroWave />
 
       <div className="relative z-10 hidden w-full max-w-md flex-col items-center justify-center gap-6 p-10 lg:flex xl:max-w-lg">
-        <FadeIn className="flex flex-col items-center gap-5">
+        <FadeIn className="flex flex-col items-center gap-3">
           <Image
             src="/fora-logo.png"
             alt="FORA"
-            width={112}
-            height={112}
-            className="h-24 w-24 object-contain xl:h-28 xl:w-28"
+            width={72}
+            height={72}
+            className="h-14 w-14 object-contain xl:h-16 xl:w-16"
             priority
           />
-          <h1 className="font-heading text-6xl font-bold tracking-tight text-foreground xl:text-7xl">
+          <h1 className="font-heading text-4xl font-bold tracking-tight text-foreground xl:text-5xl">
             FORA
           </h1>
         </FadeIn>
@@ -44,12 +44,11 @@ export default async function LoginPage() {
             background="transparent"
             minSize={0.4}
             maxSize={1.2}
-            particleDensity={260}
+            particleDensity={80}
             particleColor="#4dbfa8"
             speed={1}
             className="h-full w-full"
           />
-          <div className="pointer-events-none absolute inset-0 bg-background [mask-image:radial-gradient(220px_120px_at_center,transparent_20%,white)]" />
         </FadeIn>
       </div>
 

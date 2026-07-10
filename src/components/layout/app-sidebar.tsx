@@ -46,7 +46,7 @@ export function AppSidebar({
 
   return (
     <aside
-      className={`hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-300 ease-in-out md:flex ${
+      className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-300 ease-in-out md:flex ${
         collapsed ? "w-[4.5rem]" : "w-64"
       }`}
       style={mounted ? undefined : { transitionDuration: "0ms" }}

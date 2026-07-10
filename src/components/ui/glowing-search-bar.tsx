@@ -4,9 +4,12 @@ import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Presentational search input with a rotating conic-gradient glow border
- * (animated via the CSS `--angle` custom property), intensifying on
- * hover/focus. No query state or results wiring — visual only.
+ * Presentational search input with a rotating rainbow conic-gradient glow
+ * border (animated via the CSS `--angle` custom property). The rotation is
+ * paused at rest and only plays on hover/focus; `overflow-hidden` on the
+ * wrapper clips the blurred glow layer to the bar's own rounded rect so it
+ * never bleeds past the bar's dimensions. No query state or results wiring —
+ * visual only.
  */
 export function GlowingSearchBar({
   placeholder = "Ara…",
@@ -16,19 +19,22 @@ export function GlowingSearchBar({
   className?: string;
 }) {
   return (
-    <div className={cn("group/search relative rounded-lg p-px", className)}>
+    <div className={cn("group/search relative overflow-hidden rounded-lg p-px", className)}>
       <div
         aria-hidden="true"
-        className="animate-border-rotate absolute inset-0 rounded-lg opacity-50 transition-opacity duration-300 group-hover/search:opacity-80 group-focus-within/search:opacity-100"
+        className="animate-border-rotate absolute inset-0 rounded-lg opacity-0 [animation-play-state:paused] transition-opacity duration-300 group-hover/search:opacity-90 group-hover/search:[animation-play-state:running] group-focus-within/search:opacity-100 group-focus-within/search:[animation-play-state:running]"
         style={{
           background:
-            "conic-gradient(from var(--angle), transparent 0%, var(--primary) 12%, transparent 28%)",
+            "conic-gradient(from var(--angle), #ff2d55, #ff9f0a, #ffd60a, #34c759, #30d5c8, #0a84ff, #bf5af2, #ff2d55)",
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-lg opacity-0 blur-md transition-opacity duration-300 group-focus-within/search:opacity-60"
-        style={{ backgroundColor: "color-mix(in oklch, var(--primary) 45%, transparent)" }}
+        className="pointer-events-none absolute inset-0 rounded-lg opacity-0 blur-md transition-opacity duration-300 group-hover/search:opacity-40 group-focus-within/search:opacity-60"
+        style={{
+          background:
+            "conic-gradient(from var(--angle), #ff2d55, #ff9f0a, #ffd60a, #34c759, #30d5c8, #0a84ff, #bf5af2, #ff2d55)",
+        }}
       />
       <div className="relative flex items-center gap-2 rounded-[7px] bg-card px-3 py-1.5">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within/search:text-primary" />

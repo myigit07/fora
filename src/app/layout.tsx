@@ -1,19 +1,20 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
-import { Playfair_Display } from "next/font/google";
+import { Inter, DM_Mono, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/sonner";
 
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
+const inter = Inter({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
-  weight: "100 900",
+  display: "swap",
 });
-const geistMono = localFont({
-  src: "./fonts/GeistMonoVF.woff",
-  variable: "--font-geist-mono",
-  weight: "100 900",
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-dm-mono",
+  display: "swap",
 });
 const playfairDisplay = Playfair_Display({
   subsets: ["latin", "latin-ext"],
@@ -42,10 +43,10 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={cn("dark font-sans", geistSans.variable, playfairDisplay.variable)}
+      className={cn("dark font-sans", inter.variable, playfairDisplay.variable)}
     >
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${playfairDisplay.variable} antialiased`}
+        className={`${inter.variable} ${dmMono.variable} ${playfairDisplay.variable} antialiased`}
       >
         {children}
         <Toaster richColors position="top-center" />

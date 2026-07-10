@@ -3,7 +3,9 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Building2, ShieldCheck, TrendingUp, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { Spotlight } from "@/components/ui/spotlight";
+import { WaveCanvasBackground } from "@/components/ui/wave-canvas-background";
+import { WovenLightHero } from "@/components/ui/woven-light-hero";
+import { Sparkles } from "@/components/ui/sparkles";
 import { FadeIn } from "@/components/ui/fade-in";
 import { LoginForm } from "./login-form";
 
@@ -35,20 +37,24 @@ export default async function LoginPage() {
 
   return (
     <div className="dark relative flex min-h-screen overflow-hidden bg-background text-foreground">
-      <Spotlight />
+      <WaveCanvasBackground />
+      <WovenLightHero />
 
       <div className="relative z-10 hidden w-full max-w-md flex-col justify-between p-10 lg:flex xl:max-w-lg">
-        <FadeIn className="flex items-center gap-3">
-          <div className="icon-chip-accent shrink-0 p-2 shadow-md">
-            <Image
-              src="/fora-logo.png"
-              alt="FORA"
-              width={36}
-              height={36}
-              className="h-full w-full object-contain"
-              priority
-            />
+        <FadeIn>
+          <div className="flex items-center gap-3">
+            <div className="icon-chip-accent shrink-0 p-2 shadow-md">
+              <Image
+                src="/fora-logo.png"
+                alt="FORA"
+                width={36}
+                height={36}
+                className="h-full w-full object-contain"
+                priority
+              />
+            </div>
           </div>
+          <Sparkles />
         </FadeIn>
 
         <div className="space-y-8">

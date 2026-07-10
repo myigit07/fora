@@ -7,6 +7,7 @@
 @theme inline {
   --font-heading: var(--font-playfair);
   --font-sans: var(--font-sans);
+  --font-mono: var(--font-dm-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -54,59 +55,46 @@
   }
 
   .text-gradient-primary {
-    background-image: linear-gradient(135deg, var(--primary), var(--accent));
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
+    color: var(--primary);
   }
 
   .bg-gradient-primary {
-    background-image: linear-gradient(135deg, var(--primary), #2a3a63);
+    background-color: var(--primary);
   }
 
   .bg-gradient-accent {
-    background-image: linear-gradient(135deg, var(--accent), #e0c374);
+    background-color: var(--accent);
   }
 
-  /* Deep navy hero surface — login/setup branding panels, PDF header parity */
+  /* Beast Insights hero surface — login/setup branding panels, flat (no gradients) */
   .bg-gradient-hero {
-    background-image:
-      radial-gradient(1200px circle at 15% -10%, color-mix(in oklch, var(--accent) 20%, transparent), transparent 55%),
-      linear-gradient(160deg, #0e1830 0%, var(--primary) 55%, #22335c 100%);
+    background-color: var(--background);
   }
 
-  /* Aceternity/Linear-style frosted glass surface — the one card recipe used
-     everywhere in the app now that the whole product is dark-by-default. */
+  /* Beast Insights flat card recipe — the one card surface used everywhere in the
+     app now that the whole product is dark-by-default. No blur, no gradient. */
   .glass-panel,
   .card-surface {
-    background-color: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    @apply rounded-xl border border-white/10 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.5)] transition-all duration-300 hover:-translate-y-0.5 hover:border-white/20 hover:shadow-[0_0_0_1px_rgba(201,168,76,0.15),0_20px_60px_-16px_rgba(0,0,0,0.65)];
+    background-color: var(--card);
+    @apply rounded-xl border border-[#222222] transition-colors duration-150 hover:border-[#2c2c2c];
   }
 
   /* Small brand icon chip used on KPI cards, list rows, empty states */
   .icon-chip {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-lg;
-    background-image: linear-gradient(135deg, color-mix(in oklch, var(--primary) 92%, black), var(--primary));
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#222222] bg-card;
   }
 
   .icon-chip-accent {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-lg;
-    background-image: linear-gradient(135deg, var(--accent), #e0c374);
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#222222] bg-card;
   }
 
   .text-gradient-gold {
-    background-image: linear-gradient(135deg, #ffffff, var(--primary) 65%, #f5d78a);
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
+    color: var(--foreground);
   }
 
-  /* On the dark canvas, primary is gold — make the default button gradient gold-forward
-     instead of reusing the light-theme navy gradient. */
+  /* On the dark canvas, primary is teal — flat solid fill, no gradient. */
   .dark .bg-gradient-primary {
-    background-image: linear-gradient(135deg, var(--primary), #e6c878);
+    background-color: var(--primary);
   }
 
   .animate-page-in {
@@ -201,7 +189,7 @@
   left: 0;
   width: 100%;
   height: 2.5px;
-  background: linear-gradient(90deg, var(--primary), var(--accent), var(--primary));
+  background-color: var(--primary);
   box-shadow: 0 0 10px 1px color-mix(in oklch, var(--accent) 70%, transparent);
 }
 
@@ -258,41 +246,41 @@
 }
 
 .dark {
-  --background: #050a14;
-  --foreground: #f2eee2;
-  --card: #0a0f1e;
-  --card-foreground: #f2eee2;
-  --popover: #0a0f1e;
-  --popover-foreground: #f2eee2;
-  --primary: #c9a84c;
-  --primary-foreground: #12192b;
-  --secondary: #182238;
-  --secondary-foreground: #f2eee2;
-  --muted: #182238;
-  --muted-foreground: #96a0b8;
-  --accent: color-mix(in oklch, #c9a84c 22%, #182238);
-  --accent-foreground: #f2eee2;
+  --background: #0a0a0a;
+  --foreground: #f2f2f2;
+  --card: #141414;
+  --card-foreground: #f2f2f2;
+  --popover: #141414;
+  --popover-foreground: #f2f2f2;
+  --primary: #4dbfa8;
+  --primary-foreground: #06110d;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #f2f2f2;
+  --muted: #1a1a1a;
+  --muted-foreground: #9a9a9a;
+  --accent: #4dbfa8;
+  --accent-foreground: #06110d;
   --destructive: #f87171;
   --success: #34d399;
   --success-foreground: #08130f;
   --warning: #fbbf24;
   --warning-foreground: #12192b;
-  --border: color-mix(in oklch, #f2eee2 12%, transparent);
-  --input: color-mix(in oklch, #f2eee2 15%, transparent);
-  --ring: #c9a84c;
-  --chart-1: #c9a84c;
+  --border: #222222;
+  --input: #222222;
+  --ring: #4dbfa8;
+  --chart-1: #4dbfa8;
   --chart-2: #8fa6d6;
   --chart-3: #4fd1b5;
   --chart-4: #96a0b8;
   --chart-5: #d0b98a;
-  --sidebar: #03060d;
-  --sidebar-foreground: #f2eee2;
-  --sidebar-primary: #c9a84c;
-  --sidebar-primary-foreground: #12192b;
-  --sidebar-accent: #10192e;
-  --sidebar-accent-foreground: #f2eee2;
-  --sidebar-border: color-mix(in oklch, #f2eee2 10%, transparent);
-  --sidebar-ring: #c9a84c;
+  --sidebar: #0f0f0f;
+  --sidebar-foreground: #f2f2f2;
+  --sidebar-primary: #4dbfa8;
+  --sidebar-primary-foreground: #06110d;
+  --sidebar-accent: #1e1e1e;
+  --sidebar-accent-foreground: #f2f2f2;
+  --sidebar-border: #222222;
+  --sidebar-ring: #4dbfa8;
 }
 
 @layer base {
@@ -302,11 +290,6 @@
   body {
     @apply text-foreground;
     background-color: var(--background);
-    background-image:
-      radial-gradient(1100px circle at 0% 0%, color-mix(in oklch, var(--primary) 10%, transparent), transparent 55%),
-      radial-gradient(900px circle at 100% 0%, color-mix(in oklch, var(--accent) 14%, transparent), transparent 50%),
-      radial-gradient(700px circle at 50% 100%, color-mix(in oklch, var(--primary) 6%, transparent), transparent 60%);
-    background-attachment: fixed;
   }
   html {
     @apply font-sans;

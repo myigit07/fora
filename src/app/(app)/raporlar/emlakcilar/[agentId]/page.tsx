@@ -67,7 +67,7 @@ export default async function AgentDrilldownPage({
 
       <FadeIn className="relative z-10 flex items-center gap-3">
         <div className="icon-chip">
-          <Users className="h-4.5 w-4.5 text-primary-foreground" />
+          <Users className="h-4.5 w-4.5 text-primary" />
         </div>
         <div>
           <h1 className="text-gradient-gold font-heading text-xl font-semibold sm:text-2xl">

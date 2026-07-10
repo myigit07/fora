@@ -23,6 +23,7 @@ import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { CollectionProgressBar } from "@/components/ui/collection-progress-bar";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { FadeIn } from "@/components/ui/fade-in";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -163,35 +164,37 @@ export function DashboardClient({
           className="grid grid-cols-2 gap-4 lg:grid-cols-5"
         >
           {cards.map((c) => (
-            <motion.div key={c.label} variants={staggerItem} className="glass-panel p-4">
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-lg",
-                    c.destructive
-                      ? "bg-destructive/15 text-destructive"
-                      : "bg-primary/15 text-primary"
-                  )}
-                >
-                  <c.icon className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                    {c.label}
-                  </p>
-                  <p
+            <motion.div key={c.label} variants={staggerItem}>
+              <SpotlightCard className="p-4">
+                <div className="flex items-center gap-3">
+                  <div
                     className={cn(
-                      "mt-0.5 text-base font-semibold tabular-nums",
-                      c.destructive ? "text-destructive" : "text-primary"
+                      "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                      c.destructive
+                        ? "bg-destructive/15 text-destructive"
+                        : "bg-primary/15 text-primary"
                     )}
                   >
-                    <AnimatedCounter
-                      value={c.value}
-                      formatter={c.eur ? formatEUR : undefined}
-                    />
-                  </p>
+                    <c.icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                      {c.label}
+                    </p>
+                    <p
+                      className={cn(
+                        "mt-0.5 text-base font-semibold tabular-nums",
+                        c.destructive ? "text-destructive" : "text-foreground"
+                      )}
+                    >
+                      <AnimatedCounter
+                        value={c.value}
+                        formatter={c.eur ? formatEUR : undefined}
+                      />
+                    </p>
+                  </div>
                 </div>
-              </div>
+              </SpotlightCard>
             </motion.div>
           ))}
         </motion.div>

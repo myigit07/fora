@@ -101,7 +101,7 @@ export default async function SatisDetayPage({
       <FadeIn className="relative z-10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="icon-chip">
-            <Building2 className="h-4.5 w-4.5 text-primary-foreground" />
+            <Building2 className="h-4.5 w-4.5 text-primary" />
           </div>
           <div>
             <h1 className="text-gradient-gold font-heading text-xl leading-tight font-semibold sm:text-2xl">

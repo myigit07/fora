@@ -41,7 +41,7 @@ export function AnimatedCounter({
   const rounded = Math.round(display);
 
   return (
-    <span className="tabular-nums">
+    <span className="font-mono tabular-nums">
       {formatter ? formatter(rounded) : rounded.toLocaleString("tr-TR")}
     </span>
   );

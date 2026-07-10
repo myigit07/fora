@@ -3,7 +3,6 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import HeroWave from "@/components/ui/dynamic-wave-canvas-background";
-import { SparklesCore } from "@/components/ui/sparkles";
 import { FadeIn } from "@/components/ui/fade-in";
 import { LoginForm } from "./login-form";
 
@@ -37,18 +36,6 @@ export default async function LoginPage() {
         <FadeIn delay={0.12} className="relative h-px w-full">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent via-blue-500 to-transparent blur-sm" />
           <div className="absolute inset-0 bg-gradient-to-r from-transparent via-blue-400 to-transparent" />
-        </FadeIn>
-
-        <FadeIn delay={0.2} className="relative h-32 w-full">
-          <SparklesCore
-            background="transparent"
-            minSize={0.4}
-            maxSize={1.2}
-            particleDensity={80}
-            particleColor="#4dbfa8"
-            speed={1}
-            className="h-full w-full"
-          />
         </FadeIn>
       </div>
 

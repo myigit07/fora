@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import HeroWave from "@/components/ui/dynamic-wave-canvas-background";
+import { SparklesCore } from "@/components/ui/sparkles";
 import { FadeIn } from "@/components/ui/fade-in";
 import { LoginForm } from "./login-form";
 
@@ -16,7 +16,18 @@ export default async function LoginPage() {
 
   return (
     <div className="dark relative flex min-h-screen overflow-hidden bg-background text-foreground">
-      <HeroWave />
+      <div className="absolute inset-0 h-full w-full">
+        <SparklesCore
+          id="tsparticlesfullpage"
+          background="transparent"
+          minSize={0.4}
+          maxSize={1.2}
+          particleDensity={60}
+          particleColor="#4dbfa8"
+          speed={1}
+          className="h-full w-full"
+        />
+      </div>
 
       <div className="relative z-10 hidden w-full max-w-md flex-col items-center justify-center gap-6 p-10 lg:flex xl:max-w-lg">
         <FadeIn className="flex flex-col items-center gap-3">

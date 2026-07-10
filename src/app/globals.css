@@ -4,6 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@property --angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 @theme inline {
   --font-heading: var(--font-playfair);
   --font-sans: var(--font-sans);
@@ -123,6 +129,10 @@
   .animate-sparkle {
     animation: sparkle-fade 3s ease-in-out infinite;
   }
+
+  .animate-border-rotate {
+    animation: border-rotate 3s linear infinite;
+  }
 }
 
 @keyframes page-fade-in {
@@ -175,6 +185,12 @@
   50% {
     opacity: 0.9;
     transform: scale(1);
+  }
+}
+
+@keyframes border-rotate {
+  to {
+    --angle: 360deg;
   }
 }
 

@@ -1,25 +1,13 @@
 import type { Metadata } from "next";
-import { Inter, DM_Mono, Playfair_Display } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/sonner";
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-sans",
-  display: "swap",
-});
-const dmMono = DM_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-dm-mono",
-  display: "swap",
-});
-const playfairDisplay = Playfair_Display({
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600", "700"],
-  variable: "--font-playfair",
   display: "swap",
 });
 
@@ -41,13 +29,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="tr"
-      className={cn("dark font-sans", inter.variable, playfairDisplay.variable)}
-    >
-      <body
-        className={`${inter.variable} ${dmMono.variable} ${playfairDisplay.variable} antialiased`}
-      >
+    <html lang="tr" className={cn("dark font-sans", plusJakartaSans.variable)}>
+      <body className={`${plusJakartaSans.variable} antialiased`}>
         {children}
         <Toaster richColors position="top-center" />
       </body>

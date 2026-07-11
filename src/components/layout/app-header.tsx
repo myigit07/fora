@@ -1,6 +1,6 @@
 import { MobileNav } from "./mobile-nav";
 import { UserMenu } from "./user-menu";
-import { GlowingSearchBar } from "@/components/ui/glowing-search-bar";
+import { HeaderSearch } from "./header-search";
 
 export function AppHeader({
   userName,
@@ -14,7 +14,7 @@ export function AppHeader({
       <div className="flex items-center gap-2">
         <MobileNav />
       </div>
-      <GlowingSearchBar className="hidden max-w-sm flex-1 md:flex" />
+      <HeaderSearch className="hidden max-w-sm flex-1 md:flex" />
       <UserMenu name={userName} role={userRole} />
     </header>
   );

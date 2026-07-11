@@ -32,7 +32,12 @@
       "Artifact",
       "PowerShell(Get-CimInstance *)",
       "Skill(update-config)",
-      "PowerShell(Get-ChildItem *)"
+      "PowerShell(Get-ChildItem *)",
+      "WebFetch(domain:animation-svelte.vercel.app)",
+      "WebFetch(domain:github.com)",
+      "PowerShell(gh api *)",
+      "WebFetch(domain:api.github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)"
     ]
   }
 }

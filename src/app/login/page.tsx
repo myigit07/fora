@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { SparklesCore } from "@/components/ui/sparkles";
+import { VantaNetBackground } from "@/components/ui/vanta-net-background";
 import { FadeIn } from "@/components/ui/fade-in";
 import { LoginForm } from "./login-form";
 
@@ -15,71 +15,40 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className="dark relative flex min-h-screen overflow-hidden bg-background text-foreground">
+    <div className="dark relative flex min-h-screen items-center justify-center overflow-hidden bg-background text-foreground">
       <div className="absolute inset-0 h-full w-full">
-        <SparklesCore
-          id="tsparticlesfullpage"
-          background="transparent"
-          minSize={0.4}
-          maxSize={1.2}
-          particleDensity={60}
-          particleColor="#4dbfa8"
-          speed={1}
-          className="h-full w-full"
-        />
+        <VantaNetBackground className="h-full w-full" />
       </div>
 
-      <div className="relative z-10 hidden w-full max-w-md flex-col items-center justify-center gap-6 p-10 lg:flex xl:max-w-lg">
+      <div className="relative z-10 flex w-full flex-col items-center gap-6 px-4">
         <FadeIn className="flex flex-col items-center gap-3">
           <Image
             src="/fora-logo.png"
             alt="FORA"
             width={72}
             height={72}
-            className="h-14 w-14 object-contain xl:h-16 xl:w-16"
+            className="h-14 w-14 object-contain"
             priority
           />
-          <h1 className="font-heading text-4xl font-bold tracking-tight text-foreground xl:text-5xl">
+          <h1 className="font-heading text-4xl font-bold tracking-tight text-foreground">
             FORA
           </h1>
         </FadeIn>
 
-        <FadeIn delay={0.12} className="relative h-px w-full">
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-blue-500 to-transparent blur-sm" />
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-blue-400 to-transparent" />
+        <FadeIn delay={0.1} className="text-center">
+          <h2 className="text-gradient-gold font-heading text-2xl font-semibold">
+            Tekrar hoş geldiniz
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Devam etmek için hesabınızla giriş yapın.
+          </p>
         </FadeIn>
-      </div>
 
-      <div className="relative z-10 flex min-h-screen w-full flex-1 items-center justify-center px-4">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 text-center lg:text-left">
-            <div className="mb-4 flex items-center justify-center gap-2 lg:hidden">
-              <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
-                <Image
-                  src="/fora-logo.png"
-                  alt="FORA"
-                  width={28}
-                  height={28}
-                  className="h-full w-full object-contain"
-                  priority
-                />
-              </div>
-            </div>
-            <FadeIn delay={0.1}>
-              <h1 className="text-gradient-gold font-heading text-2xl font-semibold">
-                Tekrar hoş geldiniz
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Devam etmek için hesabınızla giriş yapın.
-              </p>
-            </FadeIn>
-          </div>
-          <FadeIn delay={0.18}>
-            <Suspense fallback={null}>
-              <LoginForm />
-            </Suspense>
-          </FadeIn>
-        </div>
+        <FadeIn delay={0.18}>
+          <Suspense fallback={null}>
+            <LoginForm />
+          </Suspense>
+        </FadeIn>
       </div>
     </div>
   );

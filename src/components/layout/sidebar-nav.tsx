@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { QuickCollectionDialog } from "@/components/quick-collection-dialog";
 import { NAV_ITEMS } from "./nav-items";
 
 function isActive(pathname: string, href: string) {
@@ -26,10 +27,12 @@ export function SidebarNav({
   onNavigate,
   collapsed = false,
   onRequestExpand,
+  userRole,
 }: {
   onNavigate?: () => void;
   collapsed?: boolean;
   onRequestExpand?: () => void;
+  userRole?: string;
 }) {
   const pathname = usePathname();
   const [openLabel, setOpenLabel] = useState<string | null>(() => {
@@ -39,10 +42,36 @@ export function SidebarNav({
     return match?.label ?? null;
   });
 
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.roles || (!!userRole && item.roles.includes(userRole))
+  );
+
   return (
     <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
-      {NAV_ITEMS.map((item) => {
+      {visibleItems.map((item) => {
         const Icon = item.icon;
+
+        if (item.action === "quick-collection") {
+          return (
+            <QuickCollectionDialog
+              key={item.label}
+              trigger={
+                <button
+                  type="button"
+                  title={collapsed ? item.label : undefined}
+                  onClick={onNavigate}
+                  className={cn(
+                    "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    collapsed && "justify-center"
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {!collapsed && item.label}
+                </button>
+              }
+            />
+          );
+        }
 
         if (item.children) {
           const isOpen = openLabel === item.label && !collapsed;

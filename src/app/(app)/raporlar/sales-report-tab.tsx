@@ -75,9 +75,18 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
     [salesForCharts]
   );
   const salesChartData = isAllTime ? yearlyTotals : monthlySales;
+  const [apartmentTypeProjectId, setApartmentTypeProjectId] =
+    useState<string>(ALL_PROJECTS);
+  const apartmentBreakdownSales = useMemo(
+    () =>
+      apartmentTypeProjectId === ALL_PROJECTS
+        ? sales
+        : sales.filter((s) => s.projectId === apartmentTypeProjectId),
+    [sales, apartmentTypeProjectId]
+  );
   const apartmentBreakdown = useMemo(
-    () => computeApartmentTypeBreakdown(sales),
-    [sales]
+    () => computeApartmentTypeBreakdown(apartmentBreakdownSales),
+    [apartmentBreakdownSales]
   );
   const perProjectSummary = useMemo(
     () => computePerProjectSalesSummary(sales),
@@ -135,47 +144,53 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             <h2 className="font-heading text-sm font-semibold text-primary">
               {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
             </h2>
-            <div className="flex items-center gap-2">
-              <Select
-                value={projectSelection}
-                onValueChange={(v) => setProjectSelection(v ?? ALL_PROJECTS)}
-              >
-                <SelectTrigger className="w-36">
-                  <SelectValue>
-                    {(v: string) =>
-                      v === ALL_PROJECTS
-                        ? "Tümü"
-                        : projectOptions.find((p) => p.id === v)?.name ?? "Tümü"
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
-                  {projectOptions.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={yearSelection}
-                onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
-              >
-                <SelectTrigger className="w-32">
-                  <SelectValue>
-                    {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
-                  {availableYears.map((y) => (
-                    <SelectItem key={y} value={String(y)}>
-                      {y}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex items-end gap-3">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs text-muted-foreground">Proje</span>
+                <Select
+                  value={projectSelection}
+                  onValueChange={(v) => setProjectSelection(v ?? ALL_PROJECTS)}
+                >
+                  <SelectTrigger className="w-36">
+                    <SelectValue>
+                      {(v: string) =>
+                        v === ALL_PROJECTS
+                          ? "Tümü"
+                          : projectOptions.find((p) => p.id === v)?.name ?? "Tümü"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
+                    {projectOptions.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+                <Select
+                  value={yearSelection}
+                  onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
+                >
+                  <SelectTrigger className="w-32">
+                    <SelectValue>
+                      {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
+                    {availableYears.map((y) => (
+                      <SelectItem key={y} value={String(y)}>
+                        {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
           <p className="mb-3 text-xs text-muted-foreground">
@@ -241,9 +256,36 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card-surface p-5">
-          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
-            Daire Tipi Dağılımı
-          </h2>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <h2 className="font-heading text-sm font-semibold text-primary">
+              Daire Tipi Dağılımı
+            </h2>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select
+                value={apartmentTypeProjectId}
+                onValueChange={(v) => setApartmentTypeProjectId(v ?? ALL_PROJECTS)}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL_PROJECTS
+                        ? "Tümü"
+                        : projectOptions.find((p) => p.id === v)?.name ?? "Tümü"
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
           {apartmentBreakdown.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               Veri yok.

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/sheet";
 import { SidebarNav } from "./sidebar-nav";
 
-export function MobileNav() {
+export function MobileNav({ userRole }: { userRole?: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -40,7 +40,7 @@ export function MobileNav() {
             FORA
           </SheetTitle>
         </div>
-        <SidebarNav onNavigate={() => setOpen(false)} />
+        <SidebarNav onNavigate={() => setOpen(false)} userRole={userRole} />
       </SheetContent>
     </Sheet>
   );

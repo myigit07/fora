@@ -167,49 +167,58 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           <h2 className="font-heading text-sm font-semibold text-primary">
             Emlakçı Bazlı Komisyon Özeti
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL)}>
-              <SelectTrigger className="w-40">
-                <SelectValue>
-                  {(v: string) =>
-                    v === ALL ? "Tümü" : projectOptions.find((p) => p.id === v)?.name ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tümü</SelectItem>
-                {projectOptions.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={agentId} onValueChange={(v) => setAgentId(v ?? ALL)}>
-              <SelectTrigger className="w-40">
-                <SelectValue>
-                  {(v: string) =>
-                    v === ALL ? "Tümü" : agentOptions.find((a) => a.id === v)?.name ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tümü</SelectItem>
-                {agentOptions.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="relative w-full max-w-xs">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Emlakçı adına göre ara..."
-                className="pl-8"
-              />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL)}>
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL ? "Tümü" : projectOptions.find((p) => p.id === v)?.name ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tümü</SelectItem>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Emlakçı</span>
+              <Select value={agentId} onValueChange={(v) => setAgentId(v ?? ALL)}>
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL ? "Tümü" : agentOptions.find((a) => a.id === v)?.name ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tümü</SelectItem>
+                  {agentOptions.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Ara</span>
+              <div className="relative w-56">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Emlakçı adına göre ara..."
+                  className="pl-8"
+                />
+              </div>
             </div>
           </div>
         </div>

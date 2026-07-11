@@ -214,45 +214,51 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           <h2 className="font-heading text-sm font-semibold text-primary">
             Ay Bazlı Beklenen Tahsilatlar
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={expectedProjectId}
-              onValueChange={(v) => setExpectedProjectId(v ?? ALL)}
-            >
-              <SelectTrigger className="w-40">
-                <SelectValue>
-                  {(v: string) =>
-                    v === ALL
-                      ? "Tümü"
-                      : projectOptions.find((p) => p.id === v)?.name ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tümü</SelectItem>
-                {projectOptions.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={period} onValueChange={(v) => setPeriod(v ?? "12")}>
-              <SelectTrigger className="w-36">
-                <SelectValue>
-                  {(v: string) =>
-                    PERIOD_OPTIONS.find((o) => o.value === v)?.label ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {PERIOD_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select
+                value={expectedProjectId}
+                onValueChange={(v) => setExpectedProjectId(v ?? ALL)}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL
+                        ? "Tümü"
+                        : projectOptions.find((p) => p.id === v)?.name ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tümü</SelectItem>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+              <Select value={period} onValueChange={(v) => setPeriod(v ?? "12")}>
+                <SelectTrigger className="w-36">
+                  <SelectValue>
+                    {(v: string) =>
+                      PERIOD_OPTIONS.find((o) => o.value === v)?.label ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {PERIOD_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
         {period === "manual" && (
@@ -336,48 +342,54 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           <h2 className="font-heading text-sm font-semibold text-primary">
             Tahsilat Vadesi Geçmiş Müşteriler
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={overdueProjectId}
-              onValueChange={(v) => setOverdueProjectId(v ?? ALL)}
-            >
-              <SelectTrigger className="w-40">
-                <SelectValue>
-                  {(v: string) =>
-                    v === ALL
-                      ? "Tümü"
-                      : projectOptions.find((p) => p.id === v)?.name ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tümü</SelectItem>
-                {projectOptions.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={overdueRange}
-              onValueChange={(v) => setOverdueRange(v ?? "all")}
-            >
-              <SelectTrigger className="w-36">
-                <SelectValue>
-                  {(v: string) =>
-                    OVERDUE_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {OVERDUE_RANGE_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select
+                value={overdueProjectId}
+                onValueChange={(v) => setOverdueProjectId(v ?? ALL)}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL
+                        ? "Tümü"
+                        : projectOptions.find((p) => p.id === v)?.name ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tümü</SelectItem>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+              <Select
+                value={overdueRange}
+                onValueChange={(v) => setOverdueRange(v ?? "all")}
+              >
+                <SelectTrigger className="w-36">
+                  <SelectValue>
+                    {(v: string) =>
+                      OVERDUE_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {OVERDUE_RANGE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
         <Table>

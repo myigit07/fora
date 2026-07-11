@@ -192,42 +192,48 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
           <h2 className="font-heading text-sm font-semibold text-primary">
             Son Tahsilatlar
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL)}>
-              <SelectTrigger className="w-40">
-                <SelectValue>
-                  {(v: string) =>
-                    v === ALL
-                      ? "Tümü"
-                      : projectOptions.find((p) => p.id === v)?.name ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Tümü</SelectItem>
-                {projectOptions.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={dateRange} onValueChange={(v) => setDateRange(v ?? "6")}>
-              <SelectTrigger className="w-36">
-                <SelectValue>
-                  {(v: string) =>
-                    DATE_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? v
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {DATE_RANGE_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL)}>
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === ALL
+                        ? "Tümü"
+                        : projectOptions.find((p) => p.id === v)?.name ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Tümü</SelectItem>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+              <Select value={dateRange} onValueChange={(v) => setDateRange(v ?? "6")}>
+                <SelectTrigger className="w-36">
+                  <SelectValue>
+                    {(v: string) =>
+                      DATE_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {DATE_RANGE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
 

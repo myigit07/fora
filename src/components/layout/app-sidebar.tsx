@@ -67,6 +67,7 @@ export function AppSidebar({
       <div className="flex-1 overflow-y-auto">
         <SidebarNav
           collapsed={collapsed}
+          userRole={userRole}
           onRequestExpand={() => {
             if (collapsed) toggleCollapsed();
           }}

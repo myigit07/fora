@@ -188,135 +188,139 @@ export function SatislarClient({
         />
       </FadeIn>
 
-      <FadeIn delay={0.08} className="relative z-10 flex flex-wrap items-end gap-3 card-surface p-4">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Müşteri Adı</span>
-          <div className="relative w-40">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={customer}
-              onChange={(e) => setCustomer(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
-              placeholder="Ara..."
-              className="pl-8"
-            />
+      <FadeIn delay={0.08} className="relative z-10 card-surface p-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Müşteri Adı</span>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={customer}
+                onChange={(e) => setCustomer(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+                placeholder="Ara..."
+                className="w-full pl-8"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Daire No</span>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={unitNo}
+                onChange={(e) => setUnitNo(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+                placeholder="Ara..."
+                className="w-full pl-8"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Proje</span>
+            <Select
+              value={projectId || ALL}
+              onValueChange={(v) => setProjectId(v && v !== ALL ? v : "")}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL || !v
+                      ? "Tümü"
+                      : projects.find((p) => p.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Daire Tipi</span>
+            <Select value={type || ALL} onValueChange={(v) => setType(v && v !== ALL ? v : "")}>
+              <SelectTrigger className="w-full">
+                <SelectValue>{(v: string) => (v === ALL || !v ? "Tümü" : v)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {types.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {t}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Emlakçı</span>
+            <Select
+              value={agentId || ALL}
+              onValueChange={(v) => setAgentId(v && v !== ALL ? v : "")}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL || !v ? "Tümü" : agents.find((a) => a.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {agents.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+            <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(v: string) =>
+                    TIME_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? "Tümü"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {TIME_RANGE_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Başlangıç Tarihi</span>
+            <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Bitiş Tarihi</span>
+            <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Daire No</span>
-          <div className="relative w-32">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={unitNo}
-              onChange={(e) => setUnitNo(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
-              placeholder="Ara..."
-              className="pl-8"
-            />
-          </div>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="outline" onClick={clearFilters}>
+            Temizle
+          </Button>
+          <Button onClick={() => applyFilters(1)}>Filtrele</Button>
         </div>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Proje</span>
-          <Select
-            value={projectId || ALL}
-            onValueChange={(v) => setProjectId(v && v !== ALL ? v : "")}
-          >
-            <SelectTrigger className="w-44">
-              <SelectValue>
-                {(v: string) =>
-                  v === ALL || !v
-                    ? "Tümü"
-                    : projects.find((p) => p.id === v)?.name ?? v
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Tümü</SelectItem>
-              {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Daire Tipi</span>
-          <Select value={type || ALL} onValueChange={(v) => setType(v && v !== ALL ? v : "")}>
-            <SelectTrigger className="w-32">
-              <SelectValue>{(v: string) => (v === ALL || !v ? "Tümü" : v)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Tümü</SelectItem>
-              {types.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Emlakçı</span>
-          <Select
-            value={agentId || ALL}
-            onValueChange={(v) => setAgentId(v && v !== ALL ? v : "")}
-          >
-            <SelectTrigger className="w-44">
-              <SelectValue>
-                {(v: string) =>
-                  v === ALL || !v ? "Tümü" : agents.find((a) => a.id === v)?.name ?? v
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Tümü</SelectItem>
-              {agents.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
-          <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
-            <SelectTrigger className="w-36">
-              <SelectValue>
-                {(v: string) =>
-                  TIME_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? "Tümü"
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {TIME_RANGE_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Başlangıç Tarihi</span>
-          <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Bitiş Tarihi</span>
-          <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
-        </div>
-
-        <Button variant="outline" onClick={clearFilters}>
-          Temizle
-        </Button>
-        <Button onClick={() => applyFilters(1)}>Filtrele</Button>
       </FadeIn>
 
       <FadeIn delay={0.14} className="relative z-10 card-surface">

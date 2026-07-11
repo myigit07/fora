@@ -22,7 +22,7 @@ export function VantaNetBackground({ className }: { className?: string }) {
           minHeight: 200.0,
           minWidth: 200.0,
           scale: 1.0,
-          scaleMobile: 1.0,
+          scaleMobile: 0.5,
           color: 0xffffff,
           backgroundColor: 0x0,
           points: 6.0,

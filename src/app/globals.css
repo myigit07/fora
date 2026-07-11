@@ -150,7 +150,12 @@
 .glass-card {
   width: 280px;
   height: 360px;
-  background: rgba(255, 255, 255, 0.08);
+  /* Dark, mostly-opaque base so the card reads clearly even on devices where
+     backdrop-filter doesn't blur a WebGL canvas backdrop (common on Android
+     Chrome — the canvas is promoted to its own hardware overlay and bypasses
+     the compositor's blur pass). The blur below is a progressive enhancement
+     for browsers/GPUs where it does work; readability never depends on it. */
+  background: rgba(15, 15, 18, 0.78);
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
   border-radius: 20px;

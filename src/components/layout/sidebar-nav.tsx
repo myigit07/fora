@@ -59,7 +59,6 @@ export function SidebarNav({
                 <button
                   type="button"
                   title={collapsed ? item.label : undefined}
-                  onClick={onNavigate}
                   className={cn(
                     "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     collapsed && "justify-center"

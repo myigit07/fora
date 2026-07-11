@@ -15,12 +15,12 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className="dark relative flex min-h-screen items-center justify-center overflow-hidden bg-background text-foreground">
+    <div className="dark relative flex h-dvh items-center justify-center overflow-hidden bg-background text-foreground sm:min-h-screen sm:h-auto">
       <div className="absolute inset-0 h-full w-full">
         <VantaNetBackground className="h-full w-full" />
       </div>
 
-      <div className="relative z-10 flex w-full flex-col items-center gap-6 px-4">
+      <div className="relative z-10 flex w-full flex-col items-center gap-4 px-4 sm:gap-6">
         <FadeIn className="flex flex-col items-center gap-3">
           <Image
             src="/fora-logo.png"
@@ -39,7 +39,7 @@ export default async function LoginPage() {
           <h2 className="text-gradient-gold font-heading text-2xl font-semibold">
             Tekrar hoş geldiniz
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground sm:mt-2">
             Devam etmek için hesabınızla giriş yapın.
           </p>
         </FadeIn>

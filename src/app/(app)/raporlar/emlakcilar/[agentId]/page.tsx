@@ -21,12 +21,13 @@ export const dynamic = "force-dynamic";
 export default async function AgentDrilldownPage({
   params,
 }: {
-  params: { agentId: string };
+  params: Promise<{ agentId: string }>;
 }) {
   const user = await requireUser();
+  const { agentId } = await params;
 
   const agent = await prisma.agent.findUnique({
-    where: { id: params.agentId },
+    where: { id: agentId },
   });
   if (!agent || agent.companyId !== user.companyId) {
     notFound();

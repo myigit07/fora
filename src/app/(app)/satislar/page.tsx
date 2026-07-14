@@ -10,7 +10,7 @@ const PAGE_SIZE = 25;
 export default async function SatislarPage({
   searchParams,
 }: {
-  searchParams: {
+  searchParams: Promise<{
     projectId?: string;
     agentId?: string;
     type?: string;
@@ -21,14 +21,15 @@ export default async function SatislarPage({
     page?: string;
     showCancelled?: string;
     percentRange?: string;
-  };
+  }>;
 }) {
   const user = await requireUser();
-  const page = Math.max(1, Number(searchParams.page) || 1);
-  const showCancelled = searchParams.showCancelled === "1";
+  const resolvedSearchParams = await searchParams;
+  const page = Math.max(1, Number(resolvedSearchParams.page) || 1);
+  const showCancelled = resolvedSearchParams.showCancelled === "1";
 
   const [allSales, projects, agents, apartmentTypes] = await Promise.all([
-    fetchFilteredSales(user.companyId, searchParams),
+    fetchFilteredSales(user.companyId, resolvedSearchParams),
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -72,15 +73,15 @@ export default async function SatislarPage({
       types={apartmentTypes.map((t) => t.type)}
       canCreate={user.role === "FINANS"}
       filters={{
-        projectId: searchParams.projectId ?? "",
-        agentId: searchParams.agentId ?? "",
-        type: searchParams.type ?? "",
-        from: searchParams.from ?? "",
-        to: searchParams.to ?? "",
-        customer: searchParams.customer ?? "",
-        unitNo: searchParams.unitNo ?? "",
+        projectId: resolvedSearchParams.projectId ?? "",
+        agentId: resolvedSearchParams.agentId ?? "",
+        type: resolvedSearchParams.type ?? "",
+        from: resolvedSearchParams.from ?? "",
+        to: resolvedSearchParams.to ?? "",
+        customer: resolvedSearchParams.customer ?? "",
+        unitNo: resolvedSearchParams.unitNo ?? "",
         showCancelled,
-        percentRange: searchParams.percentRange ?? "",
+        percentRange: resolvedSearchParams.percentRange ?? "",
       }}
     />
   );

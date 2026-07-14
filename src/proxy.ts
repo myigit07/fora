@@ -16,7 +16,7 @@ function isPublicPath(pathname: string) {
   );
 }
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // /admin is a standalone ops panel gated by its own ADMIN_SECRET query param

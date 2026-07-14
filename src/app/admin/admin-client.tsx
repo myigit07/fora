@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState, useEffect, useState } from "react";
+import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -76,7 +76,7 @@ function CompanyNameEditor({
   onSaved: () => void;
   onCancel: () => void;
 }) {
-  const [state, action] = useFormState(updateCompanyAction, initialState);
+  const [state, action] = useActionState(updateCompanyAction, initialState);
 
   useEffect(() => {
     if (state.success) {
@@ -111,7 +111,7 @@ function UserRowItem({
   onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [state, action] = useFormState(updateUserAction, initialState);
+  const [state, action] = useActionState(updateUserAction, initialState);
 
   useEffect(() => {
     if (state.success) {
@@ -221,7 +221,7 @@ function WhatsAppNumberRow({
   secret: string;
   onChanged: () => void;
 }) {
-  const [state, action] = useFormState(removeWhatsAppNumberAction, initialState);
+  const [state, action] = useActionState(removeWhatsAppNumberAction, initialState);
 
   useEffect(() => {
     if (state.success) {
@@ -259,7 +259,7 @@ function AddWhatsAppNumberForm({
   secret: string;
   onAdded: () => void;
 }) {
-  const [state, action] = useFormState(addWhatsAppNumberAction, initialState);
+  const [state, action] = useActionState(addWhatsAppNumberAction, initialState);
   const [phoneNumber, setPhoneNumber] = useState("");
 
   useEffect(() => {
@@ -402,8 +402,8 @@ export function AdminClient({
   companies: CompanyRowData[];
 }) {
   const router = useRouter();
-  const [companyState, companyAction] = useFormState(createCompanyAction, initialState);
-  const [userState, userAction] = useFormState(createUserAction, initialState);
+  const [companyState, companyAction] = useActionState(createCompanyAction, initialState);
+  const [userState, userAction] = useActionState(createUserAction, initialState);
   const [selectedCompanyId, setSelectedCompanyId] = useState(companies[0]?.id ?? "");
 
   useEffect(() => {

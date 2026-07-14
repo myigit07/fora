@@ -12,12 +12,13 @@ export const dynamic = "force-dynamic";
 export default async function SatisDuzenlePage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
+  const { id } = await params;
 
   const sale = await prisma.sale.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: { installments: { orderBy: { installmentNo: "asc" } } },
   });
 

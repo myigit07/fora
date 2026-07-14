@@ -15,9 +15,10 @@ function isValidSecret(provided: string | undefined) {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: { secret?: string };
+  searchParams: Promise<{ secret?: string }>;
 }) {
-  if (!isValidSecret(searchParams.secret)) {
+  const resolvedSearchParams = await searchParams;
+  if (!isValidSecret(resolvedSearchParams.secret)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
         <p className="text-sm text-muted-foreground">404 — Bu sayfa bulunamadı.</p>
@@ -44,7 +45,7 @@ export default async function AdminPage({
 
   return (
     <AdminClient
-      secret={searchParams.secret!}
+      secret={resolvedSearchParams.secret!}
       companies={companies.map((c) => ({
         id: c.id,
         name: c.name,

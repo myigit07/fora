@@ -27,15 +27,16 @@ async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
 
 export async function GET(
   _req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const user = await getCurrentUser();
   if (!user) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
+  const { id } = await params;
   const sale = await prisma.sale.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: {
       company: true,
       project: true,

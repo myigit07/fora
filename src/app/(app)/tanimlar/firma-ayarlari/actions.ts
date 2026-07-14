@@ -1,8 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { companyNameSchema, type CompanyNameValues } from "./schema";
@@ -50,14 +48,13 @@ export async function uploadCompanyLogo(formData: FormData) {
       return { error: "Logo dosyası 2 MB'den küçük olmalıdır." };
     }
 
-    const dir = path.join(process.cwd(), "public", "uploads", "logos");
-    await mkdir(dir, { recursive: true });
-
-    const filename = `${user.companyId}-${Date.now()}.${ext}`;
+    // Stored as a data URI directly on the row rather than written to disk —
+    // Railway's filesystem is ephemeral per-deploy, so a file written to
+    // public/uploads at runtime disappears on the next deploy/restart while
+    // the DB (which is on a persistent volume) still points at it, leaving a
+    // broken image. The DB is the only storage guaranteed to persist here.
     const buffer = Buffer.from(await file.arrayBuffer());
-    await writeFile(path.join(dir, filename), buffer);
-
-    const logoUrl = `/uploads/logos/${filename}`;
+    const logoUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
     await prisma.company.update({
       where: { id: user.companyId },
       data: { logoUrl },

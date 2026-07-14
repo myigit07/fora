@@ -40,9 +40,6 @@ dev.db
 # vercel
 .vercel
 
-# user-uploaded company logos
-/public/uploads
-
 # claude code agent worktrees
 /.claude/worktrees/
 

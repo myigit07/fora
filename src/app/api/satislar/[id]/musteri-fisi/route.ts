@@ -8,12 +8,18 @@ import { computeInstallmentStatuses } from "@/lib/installment-status";
 import { MusteriFisiDocument, type LogoImage } from "@/lib/pdf/musteri-fisi-document";
 
 async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
-  const relativePath =
-    logoUrl && logoUrl.startsWith("/uploads/") ? logoUrl : "/fora-logo.png";
-  const format = relativePath.toLowerCase().endsWith(".png") ? "png" : "jpg";
+  // Uploaded logos are stored as data URIs on the Company row (see
+  // uploadCompanyLogo in tanimlar/firma-ayarlari/actions.ts) — decode
+  // directly instead of hitting the filesystem.
+  const dataUriMatch = logoUrl?.match(/^data:image\/(png|jpeg);base64,(.+)$/);
+  if (dataUriMatch) {
+    const format = dataUriMatch[1] === "png" ? "png" : "jpg";
+    return { data: Buffer.from(dataUriMatch[2], "base64"), format };
+  }
+
   try {
-    const data = await readFile(path.join(process.cwd(), "public", relativePath));
-    return { data, format };
+    const data = await readFile(path.join(process.cwd(), "public", "fora-logo.png"));
+    return { data, format: "png" };
   } catch {
     return null;
   }

@@ -53,7 +53,11 @@ export function DatePicker({
   );
 
   React.useEffect(() => {
+    // Syncs the display text to the `value` prop except while the user is
+    // actively typing — an escape hatch that a render-time derivation can't
+    // express as cleanly as this effect does.
     if (!editing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTextValue(value ? formatDisplayDate(value) : "");
     }
   }, [value, editing]);

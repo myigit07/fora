@@ -11,9 +11,10 @@ export const dynamic = "force-dynamic";
 export default async function DairelerPage({
   searchParams,
 }: {
-  searchParams: { projectId?: string };
+  searchParams: Promise<{ projectId?: string }>;
 }) {
   const user = await requireUser();
+  const resolvedSearchParams = await searchParams;
   const projects = await prisma.project.findMany({
     where: { companyId: user.companyId },
     select: { id: true, name: true },
@@ -39,10 +40,10 @@ export default async function DairelerPage({
 
   const ALL_PROJECTS = "__all__";
   const selectedProjectId =
-    searchParams.projectId &&
-    (searchParams.projectId === ALL_PROJECTS ||
-      projects.some((p) => p.id === searchParams.projectId))
-      ? searchParams.projectId
+    resolvedSearchParams.projectId &&
+    (resolvedSearchParams.projectId === ALL_PROJECTS ||
+      projects.some((p) => p.id === resolvedSearchParams.projectId))
+      ? resolvedSearchParams.projectId
       : ALL_PROJECTS;
 
   const apartments = await prisma.apartment.findMany({

@@ -130,9 +130,9 @@ function ApartmentFormDialog({
 
   useEffect(() => {
     if (open && !editing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTargetProjectId(isAllProjects ? "" : projectId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing, isAllProjects, projectId]);
 
   async function onSubmit(values: ApartmentFormValues) {
@@ -338,9 +338,9 @@ function BulkApartmentDialog({
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTargetProjectId(isAllProjects ? "" : projectId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, isAllProjects, projectId]);
 
   async function onSubmit(values: BulkApartmentFormValues) {

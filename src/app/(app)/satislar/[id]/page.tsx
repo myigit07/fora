@@ -45,11 +45,12 @@ function Field({
 export default async function SatisDetayPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
+  const { id } = await params;
   const sale = await prisma.sale.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: {
       project: true,
       apartment: true,

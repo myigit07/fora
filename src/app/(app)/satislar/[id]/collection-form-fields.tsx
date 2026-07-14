@@ -50,6 +50,9 @@ export function useCollectionRatePreview(form: UseFormReturn<CollectionFormValue
 
   useEffect(() => {
     if (isEur || exchangeRateType !== "MERKEZ_BANKASI" || !originalCurrency || !collectionDate) {
+      // Clears any stale preview from a previous field combination before
+      // the (possibly skipped) TCMB fetch below runs.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPreviewRate(null);
       setPreviewError(null);
       return;

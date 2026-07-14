@@ -77,6 +77,10 @@ export function QuickCollectionDialog({
   useEffect(() => {
     if (!open) return;
     form.reset(defaultFormValues());
+    // Must reset synchronously before the async fetch below starts, so the
+    // stale selection from the previous time the dialog was open never
+    // flashes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setProjectId("");
     setSelectedSaleId("");
     if (needsPicker) {

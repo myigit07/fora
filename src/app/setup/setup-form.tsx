@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState, useEffect } from "react";
+import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ function SubmitButton() {
 
 export function SetupForm() {
   const router = useRouter();
-  const [state, formAction] = useFormState(createCompanyAndAdmin, initialState);
+  const [state, formAction] = useActionState(createCompanyAndAdmin, initialState);
 
   useEffect(() => {
     if (state.success) {

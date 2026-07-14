@@ -34,6 +34,9 @@ export function AppSidebar({
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    // Standard SSR-hydration-safe "client has mounted" flag, plus reading
+    // the collapsed preference from localStorage (a browser-only API).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "1") setCollapsed(true);

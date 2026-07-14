@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
+import { AetherHero } from "@/components/ui/aether-hero";
 import { EASE_OUT } from "@/lib/motion";
 
 const TAGLINES = ["Her şey bir arada.", "Temiz.", "Şeffaf.", "Anlık."];
@@ -38,8 +39,15 @@ export function HakkindaClient() {
         Mehmethan tarafından kuruldu.
       </Line>
 
-      {/* Reserved for a future animation between the brand statement and taglines */}
-      <div className="h-48 w-full max-w-md sm:h-56" />
+      <AetherHero
+        title=""
+        subtitle=""
+        ctaLabel=""
+        align="center"
+        overlayGradient="transparent"
+        height="300px"
+        className="w-full max-w-md"
+      />
 
       <div className="flex flex-col items-center gap-2">
         {TAGLINES.map((tagline, i) => (

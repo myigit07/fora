@@ -10,9 +10,11 @@ import { HeaderSearch } from "./header-search";
 export function AppHeader({
   userName,
   userRole,
+  companyLogoUrl,
 }: {
   userName: string;
   userRole: string;
+  companyLogoUrl?: string | null;
 }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
@@ -35,7 +37,7 @@ export function AppHeader({
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-background px-4">
       <div className="flex items-center gap-2">
-        <MobileNav userRole={userRole} />
+        <MobileNav userRole={userRole} companyLogoUrl={companyLogoUrl} />
       </div>
       <HeaderSearch className="hidden max-w-sm flex-1 md:flex" userRole={userRole} />
       <div className="flex items-center gap-1">

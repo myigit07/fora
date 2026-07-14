@@ -12,7 +12,13 @@ import {
 } from "@/components/ui/sheet";
 import { SidebarNav } from "./sidebar-nav";
 
-export function MobileNav({ userRole }: { userRole?: string }) {
+export function MobileNav({
+  userRole,
+  companyLogoUrl,
+}: {
+  userRole?: string;
+  companyLogoUrl?: string | null;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -29,7 +35,7 @@ export function MobileNav({ userRole }: { userRole?: string }) {
         <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
           <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
             <Image
-              src="/fora-logo.png"
+              src={companyLogoUrl || "/fora-logo.png"}
               alt="FORA"
               width={28}
               height={28}

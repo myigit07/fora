@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, ChevronLeft, ChevronRight, FileSpreadsheet, ReceiptText, Building2, Search } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, ReceiptText, Building2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
 import { formatEUR } from "@/lib/format";
+import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 
 type SaleRow = {
   id: string;
@@ -89,6 +90,7 @@ export function SatislarClient({
     customer: string;
     unitNo: string;
     showCancelled: boolean;
+    percentRange: string;
   };
 }) {
   const router = useRouter();
@@ -101,6 +103,7 @@ export function SatislarClient({
   const [unitNo, setUnitNo] = useState(filters.unitNo);
   const [timeRange, setTimeRange] = useState("all");
   const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
+  const [percentRange, setPercentRange] = useState(filters.percentRange);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -114,6 +117,7 @@ export function SatislarClient({
     if (customer) params.set("customer", customer);
     if (unitNo) params.set("unitNo", unitNo);
     if (showCancelled) params.set("showCancelled", "1");
+    if (percentRange) params.set("percentRange", percentRange);
     if (nextPage > 1) params.set("page", String(nextPage));
     router.push(`/satislar?${params.toString()}`);
   }
@@ -128,7 +132,22 @@ export function SatislarClient({
     setUnitNo("");
     setTimeRange("all");
     setShowCancelled(false);
+    setPercentRange("");
     router.push("/satislar");
+  }
+
+  function buildExportQuery() {
+    const params = new URLSearchParams();
+    if (filters.projectId) params.set("projectId", filters.projectId);
+    if (filters.agentId) params.set("agentId", filters.agentId);
+    if (filters.type) params.set("type", filters.type);
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+    if (filters.customer) params.set("customer", filters.customer);
+    if (filters.unitNo) params.set("unitNo", filters.unitNo);
+    if (filters.showCancelled) params.set("showCancelled", "1");
+    if (filters.percentRange) params.set("percentRange", filters.percentRange);
+    return params.toString();
   }
 
   function applyTimeRange(value: string) {
@@ -173,29 +192,37 @@ export function SatislarClient({
           title="Satışlar"
           description="Tüm proje satışlarınızı görüntüleyin ve filtreleyin."
           actions={
-            canCreate && (
-              <>
-                <Link href="/satislar/ice-aktar">
-                  <Button variant="outline">
-                    <FileSpreadsheet className="h-4 w-4" />
-                    Excel&apos;den İçe Aktar
-                  </Button>
-                </Link>
-                <Link href="/satislar/yeni">
-                  <Button>
-                    <Plus className="h-4 w-4" />
-                    Yeni Satış Ekle
-                  </Button>
-                </Link>
-              </>
-            )
+            <>
+              <a href={`/api/satislar/disa-aktar?${buildExportQuery()}`}>
+                <Button variant="outline">
+                  <Download className="h-4 w-4" />
+                  Excel İle Dışarı Aktar
+                </Button>
+              </a>
+              {canCreate && (
+                <>
+                  <Link href="/satislar/ice-aktar">
+                    <Button variant="outline">
+                      <FileSpreadsheet className="h-4 w-4" />
+                      Excel&apos;den İçe Aktar
+                    </Button>
+                  </Link>
+                  <Link href="/satislar/yeni">
+                    <Button>
+                      <Plus className="h-4 w-4" />
+                      Yeni Satış Ekle
+                    </Button>
+                  </Link>
+                </>
+              )}
+            </>
           }
         />
       </FadeIn>
 
       <FadeIn delay={0.08} className="relative z-10 card-surface p-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
-          <div className="flex flex-col gap-1.5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-9">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Müşteri Adı</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -209,7 +236,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Daire No</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -223,7 +250,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Proje</span>
             <Select
               value={projectId || ALL}
@@ -249,7 +276,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Daire Tipi</span>
             <Select value={type || ALL} onValueChange={(v) => setType(v && v !== ALL ? v : "")}>
               <SelectTrigger className="w-full">
@@ -266,7 +293,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Emlakçı</span>
             <Select
               value={agentId || ALL}
@@ -290,7 +317,33 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Tahsilat Yüzdesi</span>
+            <Select
+              value={percentRange || ALL}
+              onValueChange={(v) => setPercentRange(v && v !== ALL ? v : "")}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL || !v
+                      ? "Tümü"
+                      : PERCENT_RANGE_OPTIONS.find((o) => o.value === v)?.label ?? "Tümü"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {PERCENT_RANGE_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
             <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
               <SelectTrigger className="w-full">
@@ -310,11 +363,11 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Başlangıç Tarihi</span>
             <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Bitiş Tarihi</span>
             <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
           </div>

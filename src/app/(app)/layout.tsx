@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppHeader } from "@/components/layout/app-header";
 import { NProgressBar } from "@/components/layout/nprogress-bar";
@@ -17,12 +18,25 @@ export default async function AppLayout({
     redirect("/login");
   }
 
+  const company = await prisma.company.findUnique({
+    where: { id: user.companyId },
+    select: { logoUrl: true },
+  });
+
   return (
     <div className="flex min-h-screen">
       <NProgressBar />
-      <AppSidebar userName={user.name} userRole={user.role} />
+      <AppSidebar
+        userName={user.name}
+        userRole={user.role}
+        companyLogoUrl={company?.logoUrl ?? null}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader userName={user.name} userRole={user.role} />
+        <AppHeader
+          userName={user.name}
+          userRole={user.role}
+          companyLogoUrl={company?.logoUrl ?? null}
+        />
         <main className="flex-1 overflow-y-auto bg-muted/20 p-4 sm:p-6">
           <PageTransition>{children}</PageTransition>
         </main>

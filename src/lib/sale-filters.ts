@@ -1,0 +1,122 @@
+import { prisma } from "@/lib/prisma";
+import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
+
+export type SalesFilterParams = {
+  projectId?: string;
+  agentId?: string;
+  type?: string;
+  from?: string;
+  to?: string;
+  customer?: string;
+  unitNo?: string;
+  showCancelled?: string;
+  percentRange?: string;
+};
+
+export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
+  const showCancelled = params.showCancelled === "1";
+
+  return {
+    companyId,
+    status: showCancelled ? ("IPTAL" as const) : ("AKTIF" as const),
+    ...(params.projectId ? { projectId: params.projectId } : {}),
+    ...(params.agentId ? { agentId: params.agentId } : {}),
+    ...(params.type || params.unitNo
+      ? {
+          apartment: {
+            ...(params.type ? { type: params.type } : {}),
+            ...(params.unitNo ? { unitNo: { contains: params.unitNo } } : {}),
+          },
+        }
+      : {}),
+    ...(params.customer
+      ? { customer: { name: { contains: params.customer } } }
+      : {}),
+    ...(params.from || params.to
+      ? {
+          contractDate: {
+            ...(params.from ? { gte: new Date(params.from) } : {}),
+            ...(params.to ? { lte: new Date(params.to) } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+export type FilteredSaleRow = {
+  id: string;
+  projectName: string;
+  customerName: string;
+  unitNo: string;
+  type: string;
+  floor: number;
+  contractDate: Date;
+  listPriceEur: number;
+  salePriceEur: number;
+  collectedEur: number;
+  collectedPercent: number;
+  status: "AKTIF" | "IPTAL";
+};
+
+// Fetches every sale matching the filters (no pagination) so percent-based
+// filtering and full exports can operate on the complete result set — the
+// collected percentage is derived from collections, not a stored/indexable
+// column, so it can't be expressed as a Prisma `where` clause.
+export async function fetchFilteredSales(
+  companyId: string,
+  params: SalesFilterParams
+): Promise<FilteredSaleRow[]> {
+  const where = buildSalesWhere(companyId, params);
+
+  const sales = await prisma.sale.findMany({
+    where,
+    select: {
+      id: true,
+      contractDate: true,
+      listPriceEur: true,
+      salePriceEur: true,
+      status: true,
+      project: { select: { name: true } },
+      apartment: { select: { unitNo: true, type: true, floor: true } },
+      customer: { select: { name: true } },
+      collections: { select: { amountEur: true } },
+    },
+    orderBy: { contractDate: "desc" },
+  });
+
+  const rows: FilteredSaleRow[] = sales.map((s) => {
+    const salePriceEur = Number(s.salePriceEur);
+    const collectedEur = s.collections.reduce(
+      (sum, c) => sum + Number(c.amountEur),
+      0
+    );
+    const collectedPercent =
+      salePriceEur > 0 ? Math.round((collectedEur / salePriceEur) * 100) : 0;
+
+    return {
+      id: s.id,
+      projectName: s.project.name,
+      customerName: s.customer.name,
+      unitNo: s.apartment.unitNo,
+      type: s.apartment.type,
+      floor: s.apartment.floor,
+      contractDate: s.contractDate,
+      listPriceEur: Number(s.listPriceEur),
+      salePriceEur,
+      collectedEur,
+      collectedPercent,
+      status: s.status,
+    };
+  });
+
+  if (!params.percentRange) return rows;
+
+  const bucket = PERCENT_RANGE_OPTIONS.find(
+    (o) => o.value === params.percentRange
+  );
+  if (!bucket) return rows;
+
+  return rows.filter(
+    (r) => r.collectedPercent >= bucket.min && r.collectedPercent <= bucket.max
+  );
+}

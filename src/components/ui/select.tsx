@@ -63,7 +63,11 @@ function SelectContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  // Overlaps the popup over the trigger by default, which also disables the
+  // open/close animation (see the `data-[align-trigger=true]:animate-none`
+  // rule below) — keep it off so the popup always animates in cleanly below
+  // the trigger instead of covering it.
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -78,6 +82,7 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
+        collisionAvoidance={{ side: "shift" }}
         className="isolate z-50"
       >
         <SelectPrimitive.Popup

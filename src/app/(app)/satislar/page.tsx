@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { fetchFilteredSales } from "@/lib/sale-filters";
 import { SatislarClient } from "./satislar-client";
 
 export const dynamic = "force-dynamic";
@@ -19,59 +20,15 @@ export default async function SatislarPage({
     unitNo?: string;
     page?: string;
     showCancelled?: string;
+    percentRange?: string;
   };
 }) {
   const user = await requireUser();
   const page = Math.max(1, Number(searchParams.page) || 1);
-
   const showCancelled = searchParams.showCancelled === "1";
 
-  const where = {
-    companyId: user.companyId,
-    ...(showCancelled ? {} : { status: "AKTIF" as const }),
-    ...(searchParams.projectId ? { projectId: searchParams.projectId } : {}),
-    ...(searchParams.agentId ? { agentId: searchParams.agentId } : {}),
-    ...(searchParams.type || searchParams.unitNo
-      ? {
-          apartment: {
-            ...(searchParams.type ? { type: searchParams.type } : {}),
-            ...(searchParams.unitNo
-              ? { unitNo: { contains: searchParams.unitNo } }
-              : {}),
-          },
-        }
-      : {}),
-    ...(searchParams.customer
-      ? { customer: { name: { contains: searchParams.customer } } }
-      : {}),
-    ...(searchParams.from || searchParams.to
-      ? {
-          contractDate: {
-            ...(searchParams.from ? { gte: new Date(searchParams.from) } : {}),
-            ...(searchParams.to ? { lte: new Date(searchParams.to) } : {}),
-          },
-        }
-      : {}),
-  };
-
-  const [sales, total, projects, agents, apartmentTypes] = await Promise.all([
-    prisma.sale.findMany({
-      where,
-      select: {
-        id: true,
-        contractDate: true,
-        salePriceEur: true,
-        status: true,
-        project: { select: { name: true } },
-        apartment: { select: { unitNo: true, type: true, floor: true } },
-        customer: { select: { name: true } },
-        collections: { select: { amountEur: true } },
-      },
-      orderBy: { contractDate: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    prisma.sale.count({ where }),
+  const [allSales, projects, agents, apartmentTypes] = await Promise.all([
+    fetchFilteredSales(user.companyId, searchParams),
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -90,21 +47,21 @@ export default async function SatislarPage({
     }),
   ]);
 
+  const total = allSales.length;
+  const pageSales = allSales.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   return (
     <SatislarClient
-      sales={sales.map((s) => ({
+      sales={pageSales.map((s) => ({
         id: s.id,
-        projectName: s.project.name,
-        customerName: s.customer.name,
-        unitNo: s.apartment.unitNo,
-        type: s.apartment.type,
-        floor: s.apartment.floor,
+        projectName: s.projectName,
+        customerName: s.customerName,
+        unitNo: s.unitNo,
+        type: s.type,
+        floor: s.floor,
         contractDate: s.contractDate.toISOString(),
         salePriceEur: s.salePriceEur.toString(),
-        collectedEur: s.collections.reduce(
-          (sum, c) => sum + Number(c.amountEur),
-          0
-        ),
+        collectedEur: s.collectedEur,
         status: s.status,
       }))}
       total={total}
@@ -123,6 +80,7 @@ export default async function SatislarPage({
         customer: searchParams.customer ?? "",
         unitNo: searchParams.unitNo ?? "",
         showCancelled,
+        percentRange: searchParams.percentRange ?? "",
       }}
     />
   );

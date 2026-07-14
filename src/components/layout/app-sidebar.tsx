@@ -23,9 +23,11 @@ function initials(name: string) {
 export function AppSidebar({
   userName,
   userRole,
+  companyLogoUrl,
 }: {
   userName: string;
   userRole: string;
+  companyLogoUrl?: string | null;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -54,7 +56,7 @@ export function AppSidebar({
       <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
         <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
           <Image
-            src="/fora-logo.png"
+            src={companyLogoUrl || "/fora-logo.png"}
             alt="FORA"
             width={28}
             height={28}

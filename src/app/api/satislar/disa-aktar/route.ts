@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from "next/server";
+import * as XLSX from "xlsx";
+import { getCurrentUser } from "@/lib/session";
+import { fetchFilteredSales } from "@/lib/sale-filters";
+
+export async function GET(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return new NextResponse("Unauthorized", { status: 401 });
+  }
+
+  const sp = req.nextUrl.searchParams;
+  const sales = await fetchFilteredSales(user.companyId, {
+    projectId: sp.get("projectId") ?? undefined,
+    agentId: sp.get("agentId") ?? undefined,
+    type: sp.get("type") ?? undefined,
+    from: sp.get("from") ?? undefined,
+    to: sp.get("to") ?? undefined,
+    customer: sp.get("customer") ?? undefined,
+    unitNo: sp.get("unitNo") ?? undefined,
+    showCancelled: sp.get("showCancelled") ?? undefined,
+    percentRange: sp.get("percentRange") ?? undefined,
+  });
+
+  const rows = sales.map((s) => ({
+    Proje: s.projectName,
+    Müşteri: s.customerName,
+    "Daire No": s.unitNo,
+    Tip: s.type,
+    Kat: s.floor,
+    "Sözleşme Tarihi": s.contractDate.toLocaleDateString("tr-TR"),
+    "Liste Fiyatı": s.listPriceEur,
+    "Satış Fiyatı": s.salePriceEur,
+    "Tahsilat %": s.collectedPercent,
+    "Kalan Borç": s.salePriceEur - s.collectedEur,
+    Durum: s.status === "AKTIF" ? "Aktif" : "İptal",
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Satışlar");
+  const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+
+  return new NextResponse(new Uint8Array(buffer), {
+    headers: {
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="satislar.xlsx"`,
+    },
+  });
+}

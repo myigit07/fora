@@ -15,6 +15,7 @@ import {
   Tag,
   Users,
   Wallet,
+  XCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +76,10 @@ export function DashboardClient({
     [filteredSales]
   );
   const totals = useMemo(() => computeDashboardTotals(aktifSales), [aktifSales]);
+  const cancelledSalesCount = useMemo(
+    () => filteredSales.filter((s) => s.status === "IPTAL").length,
+    [filteredSales]
+  );
   const perProject = useMemo(
     () => computePerProjectDashboardSummary(aktifSales),
     [aktifSales]
@@ -99,6 +104,12 @@ export function DashboardClient({
     icon: LucideIcon;
   }[] = [
     { label: "Toplam Satış Adedi", value: totals.totalSalesCount, icon: Building2 },
+    {
+      label: "İptal Edilen Satış Adedi",
+      value: cancelledSalesCount,
+      destructive: cancelledSalesCount > 0,
+      icon: XCircle,
+    },
     { label: "Toplam Gelir", value: totals.totalRevenueEur, eur: true, icon: Landmark },
     { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, icon: Wallet },
     { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, icon: ReceiptText },

@@ -17,7 +17,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
-import { SATISLAR_SHEET, TAKSITLER_SHEET } from "@/lib/excel/sale-import-columns";
+import {
+  MAX_IMPORT_FILE_BYTES,
+  SATISLAR_SHEET,
+  TAKSITLER_SHEET,
+} from "@/lib/excel/sale-import-columns";
 import {
   validateImportRows,
   type ReferenceAgent,
@@ -50,9 +54,17 @@ export function ImportClient({
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0];
     if (!selected) return;
-    setFile(selected);
     setResult(null);
     setParseError(null);
+
+    if (selected.size > MAX_IMPORT_FILE_BYTES) {
+      setFile(null);
+      setRows(null);
+      setParseError("Dosya 5 MB'den küçük olmalıdır.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    setFile(selected);
 
     try {
       const buffer = await selected.arrayBuffer();
@@ -138,7 +150,7 @@ export function ImportClient({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,.xls"
+          accept=".xlsx"
           onChange={handleFileChange}
           className="block text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
         />

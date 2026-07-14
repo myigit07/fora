@@ -4,20 +4,71 @@ import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
-import { SATISLAR_SHEET, TAKSITLER_SHEET } from "@/lib/excel/sale-import-columns";
+import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  MAX_IMPORT_FILE_BYTES,
+  SATISLAR_SHEET,
+  TAKSITLER_SHEET,
+} from "@/lib/excel/sale-import-columns";
 import { validateImportRows } from "./import-parser";
+
+// .xlsx is a zip archive — every real one starts with the ZIP local file
+// header signature "PK\x03\x04". Rejecting anything else before it reaches
+// XLSX.read() blocks disguised/malformed files from being parsed at all.
+const XLSX_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
+
+function hasXlsxSignature(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < XLSX_SIGNATURE.length) return false;
+  const header = new Uint8Array(buffer, 0, XLSX_SIGNATURE.length);
+  return XLSX_SIGNATURE.every((byte, i) => header[i] === byte);
+}
+
+const XLSX_PARSE_TIMEOUT_MS = 15_000;
+
+// XLSX.read() is synchronous/CPU-bound, so Node's single-threaded event loop
+// can't preempt it mid-parse — this timeout can't kill in-flight work, but it
+// bounds how long a caller waits and turns a pathological parse (the known
+// SheetJS ReDoS class of issue) into a clear error instead of a silent hang.
+// The size cap and signature check above are the primary defenses; this is a
+// second layer on top of them.
+function parseWorkbookWithTimeout(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
+  return Promise.race([
+    Promise.resolve().then(() => XLSX.read(buffer, { type: "array", cellDates: true })),
+    new Promise<XLSX.WorkBook>((_, reject) =>
+      setTimeout(
+        () => reject(new Error("Dosya işlenirken zaman aşımına uğradı.")),
+        XLSX_PARSE_TIMEOUT_MS
+      )
+    ),
+  ]);
+}
 
 export async function importSales(formData: FormData) {
   try {
+    // requireFinans() throws for YONETICI/SATIS — Excel import is FINANS-only.
     const user = await requireFinans();
+
+    checkRateLimit(`import-sales:${user.id}`, { max: 5, windowMs: 10 * 60 * 1000 });
 
     const file = formData.get("file");
     if (!(file instanceof File)) {
       return { error: "Dosya bulunamadı." };
     }
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      return { error: "Dosya 5 MB'den küçük olmalıdır." };
+    }
 
     const buffer = await file.arrayBuffer();
-    const wb = XLSX.read(buffer, { type: "array", cellDates: true });
+    if (!hasXlsxSignature(buffer)) {
+      return { error: "Geçersiz dosya formatı. Lütfen geçerli bir .xlsx dosyası yükleyin." };
+    }
+
+    let wb: XLSX.WorkBook;
+    try {
+      wb = await parseWorkbookWithTimeout(buffer);
+    } catch {
+      return { error: "Dosya okunamadı. Lütfen geçerli bir .xlsx dosyası yükleyin." };
+    }
 
     const salesSheet = wb.Sheets[SATISLAR_SHEET];
     const installmentsSheet = wb.Sheets[TAKSITLER_SHEET];

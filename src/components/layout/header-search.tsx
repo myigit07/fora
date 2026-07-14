@@ -30,6 +30,9 @@ export function HeaderSearch({
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
+      // Clears stale results from the previous query before the debounced
+      // search below runs (or is skipped entirely for an empty query).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setResults([]);
       setIsLoading(false);
       return;

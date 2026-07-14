@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
@@ -65,19 +65,14 @@
     "@types/react-dom": "^19.2.3",
     "@types/three": "^0.134.0",
     "dotenv": "^17.4.2",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.35",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.2.10",
     "playwright": "^1.61.1",
     "postcss": "^8",
     "sharp": "^0.35.3",
     "tailwindcss": "^4.3.2",
     "tsx": "^4.22.4",
     "typescript": "^5"
-  },
-  "overrides": {
-    "@next/eslint-plugin-next": {
-      "glob": "^10.5.0"
-    }
   },
   "allowScripts": {
     "@prisma/engines@7.8.0": true,

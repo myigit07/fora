@@ -62,7 +62,6 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
       if (!focused) {
         setDisplay(formatForDisplay(value, decimals))
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [value, decimals, focused])
 
     return (

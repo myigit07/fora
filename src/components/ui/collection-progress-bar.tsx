@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 const SPARKLE_COUNT = 6;
@@ -12,16 +12,16 @@ export function CollectionProgressBar({
   percent: number;
   className?: string;
 }) {
-  const sparkles = useMemo(
-    () =>
-      Array.from({ length: SPARKLE_COUNT }, () => ({
-        left: Math.random() * 90 + 3,
-        top: Math.random() * 55 + 20,
-        size: Math.random() * 2 + 2,
-        duration: Math.random() * 2.5 + 2.5,
-        delay: Math.random() * 4,
-      })),
-    []
+  // useState's lazy initializer (not useMemo) guarantees this random layout
+  // is computed exactly once per mount — useMemo offers no such guarantee.
+  const [sparkles] = useState(() =>
+    Array.from({ length: SPARKLE_COUNT }, () => ({
+      left: Math.random() * 90 + 3,
+      top: Math.random() * 55 + 20,
+      size: Math.random() * 2 + 2,
+      duration: Math.random() * 2.5 + 2.5,
+      delay: Math.random() * 4,
+    }))
   );
 
   return (

@@ -116,6 +116,7 @@ function UserRowItem({
   useEffect(() => {
     if (state.success) {
       toast.success("Kullanıcı güncellendi.");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEditing(false);
       onChanged();
     } else if (state.error) {
@@ -265,6 +266,7 @@ function AddWhatsAppNumberForm({
   useEffect(() => {
     if (state.success) {
       toast.success("Numara eklendi.");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhoneNumber("");
       onAdded();
     } else if (state.error) {

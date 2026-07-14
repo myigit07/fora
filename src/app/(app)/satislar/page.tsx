@@ -18,13 +18,17 @@ export default async function SatislarPage({
     customer?: string;
     unitNo?: string;
     page?: string;
+    showCancelled?: string;
   };
 }) {
   const user = await requireUser();
   const page = Math.max(1, Number(searchParams.page) || 1);
 
+  const showCancelled = searchParams.showCancelled === "1";
+
   const where = {
     companyId: user.companyId,
+    ...(showCancelled ? {} : { status: "AKTIF" as const }),
     ...(searchParams.projectId ? { projectId: searchParams.projectId } : {}),
     ...(searchParams.agentId ? { agentId: searchParams.agentId } : {}),
     ...(searchParams.type || searchParams.unitNo
@@ -118,6 +122,7 @@ export default async function SatislarPage({
         to: searchParams.to ?? "",
         customer: searchParams.customer ?? "",
         unitNo: searchParams.unitNo ?? "",
+        showCancelled,
       }}
     />
   );

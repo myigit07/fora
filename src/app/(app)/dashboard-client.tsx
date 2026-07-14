@@ -81,14 +81,14 @@ export function DashboardClient({
   );
   const recentSales = useMemo(
     () =>
-      [...filteredSales]
+      [...aktifSales]
         .sort((a, b) => b.contractDate.getTime() - a.contractDate.getTime())
         .slice(0, 10),
-    [filteredSales]
+    [aktifSales]
   );
   const recentCollections = useMemo(
-    () => computeRealizedCollections(filteredSales).slice(0, 10),
-    [filteredSales]
+    () => computeRealizedCollections(aktifSales).slice(0, 10),
+    [aktifSales]
   );
 
   const cards: {

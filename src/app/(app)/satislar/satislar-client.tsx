@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -87,6 +88,7 @@ export function SatislarClient({
     to: string;
     customer: string;
     unitNo: string;
+    showCancelled: boolean;
   };
 }) {
   const router = useRouter();
@@ -98,6 +100,7 @@ export function SatislarClient({
   const [customer, setCustomer] = useState(filters.customer);
   const [unitNo, setUnitNo] = useState(filters.unitNo);
   const [timeRange, setTimeRange] = useState("all");
+  const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -110,6 +113,7 @@ export function SatislarClient({
     if (to) params.set("to", to.toISOString().slice(0, 10));
     if (customer) params.set("customer", customer);
     if (unitNo) params.set("unitNo", unitNo);
+    if (showCancelled) params.set("showCancelled", "1");
     if (nextPage > 1) params.set("page", String(nextPage));
     router.push(`/satislar?${params.toString()}`);
   }
@@ -123,6 +127,7 @@ export function SatislarClient({
     setCustomer("");
     setUnitNo("");
     setTimeRange("all");
+    setShowCancelled(false);
     router.push("/satislar");
   }
 
@@ -315,11 +320,20 @@ export function SatislarClient({
           </div>
         </div>
 
-        <div className="mt-3 flex justify-end gap-2">
-          <Button variant="outline" onClick={clearFilters}>
-            Temizle
-          </Button>
-          <Button onClick={() => applyFilters(1)}>Filtrele</Button>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Checkbox
+              checked={showCancelled}
+              onCheckedChange={(v) => setShowCancelled(v === true)}
+            />
+            İptal Edilenleri Göster
+          </label>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={clearFilters}>
+              Temizle
+            </Button>
+            <Button onClick={() => applyFilters(1)}>Filtrele</Button>
+          </div>
         </div>
       </FadeIn>
 

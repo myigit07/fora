@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -128,6 +129,17 @@ export function AppSidebar({
           )}
         </div>
       </div>
+
+      {!collapsed && (
+        <div className="border-t border-sidebar-border py-2 text-center">
+          <Link
+            href="/hakkinda"
+            className="text-[11px] text-sidebar-foreground/40 transition-colors hover:text-sidebar-foreground/70"
+          >
+            Hakkında
+          </Link>
+        </div>
+      )}
     </aside>
   );
 }

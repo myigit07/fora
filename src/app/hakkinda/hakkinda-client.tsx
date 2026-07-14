@@ -39,15 +39,18 @@ export function HakkindaClient() {
         Mehmethan tarafından kuruldu.
       </Line>
 
-      <AetherHero
-        title=""
-        subtitle=""
-        ctaLabel=""
-        align="center"
-        overlayGradient="transparent"
-        height="300px"
-        className="w-full max-w-md"
-      />
+      {/* Breaks out of the centered/padded column so the shader canvas spans
+          the full viewport width instead of shrink-wrapping to the text. */}
+      <div className="relative left-1/2 w-screen -translate-x-1/2">
+        <AetherHero
+          title=""
+          subtitle=""
+          ctaLabel=""
+          align="center"
+          overlayGradient="transparent"
+          height="400px"
+        />
+      </div>
 
       <div className="flex flex-col items-center gap-2">
         {TAGLINES.map((tagline, i) => (

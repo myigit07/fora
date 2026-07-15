@@ -20,9 +20,15 @@ function isPublicPath(pathname: string) {
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // /admin is a standalone ops panel gated by its own ADMIN_SECRET query param
-  // (see src/app/admin/page.tsx) — it isn't tied to a company/user session at all.
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+  // /admin (page) and /api/admin (e.g. the logs export route) are a standalone
+  // ops panel gated by its own ADMIN_SECRET query param (see
+  // src/app/admin/page.tsx, src/lib/admin-secret.ts) — not tied to a
+  // company/user session at all.
+  if (
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname.startsWith("/api/admin/")
+  ) {
     return NextResponse.next();
   }
 

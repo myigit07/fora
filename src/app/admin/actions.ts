@@ -1,21 +1,14 @@
 "use server";
 
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsAppWelcomeMessage } from "@/lib/whatsapp-welcome";
+import { isValidAdminSecret } from "@/lib/admin-secret";
+import { createAuditLog } from "@/lib/audit-log";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
-
-function isValidSecret(secret: FormDataEntryValue | null) {
-  const expected = process.env.ADMIN_SECRET;
-  if (!expected || typeof secret !== "string" || secret.length !== expected.length) {
-    return false;
-  }
-  return timingSafeEqual(Buffer.from(secret), Buffer.from(expected));
-}
 
 export type AdminActionState = {
   error?: string;
@@ -30,7 +23,7 @@ export async function createCompanyAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -39,7 +32,17 @@ export async function createCompanyAction(
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
-  await prisma.company.create({ data: { name: parsed.data.name } });
+  const company = await prisma.company.create({ data: { name: parsed.data.name } });
+
+  await createAuditLog({
+    companyId: company.id,
+    action: "CREATE",
+    entityType: "COMPANY",
+    entityId: company.id,
+    entityName: company.name,
+    newValues: { name: company.name },
+    metadata: { source: "admin_panel" },
+  });
 
   return { success: true };
 }
@@ -53,7 +56,7 @@ export async function updateCompanyAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -98,7 +101,7 @@ export async function createUserAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -127,8 +130,19 @@ export async function createUserAction(
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  await prisma.user.create({
+  const created = await prisma.user.create({
     data: { companyId, name, email, passwordHash, role },
+  });
+
+  await createAuditLog({
+    companyId,
+    action: "USER_CREATED",
+    entityType: "USER",
+    entityId: created.id,
+    entityName: `${created.name} (${created.email})`,
+    // passwordHash is intentionally never included in audit log values.
+    newValues: { name: created.name, email: created.email, role: created.role },
+    metadata: { source: "admin_panel" },
   });
 
   return { success: true };
@@ -143,7 +157,7 @@ export async function updateUserAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -162,9 +176,22 @@ export async function updateUserAction(
     return { error: "Kullanıcı bulunamadı." };
   }
 
-  await prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id: parsed.data.userId },
     data: { role: parsed.data.role, isActive },
+  });
+
+  const wasDeactivated = user.isActive && !updated.isActive;
+
+  await createAuditLog({
+    companyId: updated.companyId,
+    action: wasDeactivated ? "USER_DEACTIVATED" : "UPDATE",
+    entityType: "USER",
+    entityId: updated.id,
+    entityName: `${updated.name} (${updated.email})`,
+    oldValues: { role: user.role, isActive: user.isActive },
+    newValues: { role: updated.role, isActive: updated.isActive },
+    metadata: { source: "admin_panel" },
   });
 
   return { success: true };
@@ -190,7 +217,7 @@ export async function addWhatsAppNumberAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -220,7 +247,19 @@ export async function addWhatsAppNumberAction(
     };
   }
 
-  await prisma.whatsAppAuthorization.create({ data: { companyId, phoneNumber, role } });
+  const created = await prisma.whatsAppAuthorization.create({
+    data: { companyId, phoneNumber, role },
+  });
+
+  await createAuditLog({
+    companyId,
+    action: "WHATSAPP_NUMBER_ADDED",
+    entityType: "COMPANY",
+    entityId: created.id,
+    entityName: phoneNumber,
+    newValues: { phoneNumber, role },
+    metadata: { source: "admin_panel" },
+  });
 
   try {
     await sendWhatsAppWelcomeMessage(phoneNumber);
@@ -239,7 +278,7 @@ export async function removeWhatsAppNumberAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidSecret(formData.get("secret"))) {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -254,6 +293,16 @@ export async function removeWhatsAppNumberAction(
   }
 
   await prisma.whatsAppAuthorization.delete({ where: { id: parsed.data.id } });
+
+  await createAuditLog({
+    companyId: existing.companyId,
+    action: "DELETE",
+    entityType: "COMPANY",
+    entityId: existing.id,
+    entityName: existing.phoneNumber,
+    oldValues: { phoneNumber: existing.phoneNumber, role: existing.role },
+    metadata: { source: "admin_panel" },
+  });
 
   return { success: true };
 }

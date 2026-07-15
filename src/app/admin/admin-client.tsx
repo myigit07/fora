@@ -447,7 +447,14 @@ export function AdminClient({
   return (
     <div className="min-h-screen bg-background p-6 text-foreground">
       <div className="mx-auto max-w-4xl space-y-8">
-        <h1 className="text-xl font-bold">FORA Admin</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-bold">FORA Admin</h1>
+          <a href={`/admin/logs?secret=${encodeURIComponent(secret)}`}>
+            <Button type="button" variant="outline" size="sm">
+              Denetim Kayıtları
+            </Button>
+          </a>
+        </div>
 
         <section className="space-y-4">
           <h2 className="text-base font-semibold">Şirketler ({companies.length})</h2>

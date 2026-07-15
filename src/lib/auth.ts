@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { createAuditLog } from "@/lib/audit-log";
 
 // NextAuth silently falls back to a hash of public, non-secret config
 // (sha256 of the URL + authOptions shape) when no secret is configured —
@@ -42,7 +43,17 @@ export const authOptions: NextAuthOptions = {
         }
 
         const email = credentials.email.toLowerCase();
-        checkRateLimit(`login:${email}`, { max: 5, windowMs: 15 * 60 * 1000 });
+        try {
+          checkRateLimit(`login:${email}`, { max: 5, windowMs: 15 * 60 * 1000 });
+        } catch (e) {
+          await createAuditLog({
+            userEmail: email,
+            action: "LOGIN",
+            entityType: "USER",
+            metadata: { success: false, reason: "rate_limited" },
+          });
+          throw e;
+        }
 
         const user = await prisma.user.findUnique({
           where: { email: credentials.email },
@@ -54,8 +65,33 @@ export const authOptions: NextAuthOptions = {
         );
 
         if (!user || !user.isActive || !isValidPassword) {
+          await createAuditLog({
+            companyId: user?.companyId ?? null,
+            userId: user?.id ?? null,
+            userEmail: email,
+            userRole: user?.role ?? null,
+            action: "LOGIN",
+            entityType: "USER",
+            entityId: user?.id ?? null,
+            metadata: {
+              success: false,
+              reason: !user ? "user_not_found" : !user.isActive ? "inactive" : "invalid_password",
+            },
+          });
           return null;
         }
+
+        await createAuditLog({
+          companyId: user.companyId,
+          userId: user.id,
+          userEmail: user.email,
+          userRole: user.role,
+          action: "LOGIN",
+          entityType: "USER",
+          entityId: user.id,
+          entityName: user.name,
+          metadata: { success: true },
+        });
 
         return {
           id: user.id,
@@ -81,6 +117,20 @@ export const authOptions: NextAuthOptions = {
       session.user.companyId = token.companyId;
       session.user.role = token.role;
       return session;
+    },
+  },
+  events: {
+    async signOut({ token }) {
+      await createAuditLog({
+        companyId: token?.companyId ?? null,
+        userId: token?.id ?? null,
+        userEmail: token?.email ?? null,
+        userRole: token?.role ?? null,
+        action: "LOGOUT",
+        entityType: "USER",
+        entityId: token?.id ?? null,
+        entityName: token?.name ?? null,
+      });
     },
   },
 };

@@ -21,3 +21,36 @@ export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {
 };
 
 export const CURRENCY_OPTIONS = ["EUR", "TRY", "USD", "GBP", "RUB"] as const;
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  CREATE: "Oluşturuldu",
+  UPDATE: "Güncellendi",
+  DELETE: "Silindi",
+  LOGIN: "Giriş",
+  LOGOUT: "Çıkış",
+  EXPORT: "Dışa Aktarma",
+  IMPORT: "İçe Aktarma",
+  PDF_GENERATED: "PDF Oluşturuldu",
+  COLLECTION_ADDED: "Tahsilat Eklendi",
+  COMMISSION_PAID: "Komisyon Ödendi",
+  SALE_CANCELLED: "Satış İptal Edildi",
+  LOGO_UPLOADED: "Logo Yüklendi",
+  USER_CREATED: "Kullanıcı Oluşturuldu",
+  USER_DEACTIVATED: "Kullanıcı Pasifleştirildi",
+  PASSWORD_CHANGED: "Şifre Değiştirildi",
+  WHATSAPP_NUMBER_ADDED: "WhatsApp Numarası Eklendi",
+};
+
+export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
+  SALE: "Satış",
+  CUSTOMER: "Müşteri",
+  APARTMENT: "Daire",
+  PROJECT: "Proje",
+  AGENT: "Emlakçı",
+  USER: "Kullanıcı",
+  COLLECTION: "Tahsilat",
+  INSTALLMENT: "Taksit",
+  COMMISSION: "Komisyon",
+  COMPANY: "Şirket",
+  EXTRA_WORKS: "Ek İşler",
+};

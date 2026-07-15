@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { createAuditLog } from "@/lib/audit-log";
 import {
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
@@ -185,6 +186,22 @@ export async function importSales(formData: FormData) {
       revalidatePath("/satislar");
       revalidatePath("/tanimlar/daireler");
     }
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "IMPORT",
+      entityType: "SALE",
+      entityName: `Excel içe aktarma (${createdCount} satış)`,
+      metadata: {
+        fileName: file.name,
+        totalRows: rows.length,
+        createdCount,
+        skippedCount: skipped.length,
+      },
+    });
 
     return {
       success: true as const,

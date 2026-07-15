@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { getTcmbEurRate } from "@/lib/tcmb";
+import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import {
   collectionSchema,
   extraWorksCollectionSchema,
@@ -14,11 +15,21 @@ import {
 } from "./schema";
 
 async function getOwnedSale(saleId: string, companyId: string) {
-  const sale = await prisma.sale.findUnique({ where: { id: saleId } });
+  const sale = await prisma.sale.findUnique({
+    where: { id: saleId },
+    include: {
+      customer: { select: { name: true } },
+      apartment: { select: { unitNo: true } },
+    },
+  });
   if (!sale || sale.companyId !== companyId) {
     return null;
   }
   return sale;
+}
+
+function saleAuditLabel(sale: { customer: { name: string }; apartment: { unitNo: string } }) {
+  return `${sale.customer.name} - ${sale.apartment.unitNo}`;
 }
 
 function serializeCollection(collection: {
@@ -57,7 +68,7 @@ async function getOwnedCollection(saleId: string, collectionId: string, companyI
     where: { id: collectionId },
   });
   if (!collection || collection.saleId !== saleId) return null;
-  return collection;
+  return { sale, collection };
 }
 
 export async function previewTcmbRate(date: Date, currencyCode: string) {
@@ -110,6 +121,19 @@ export async function createCollection(
 
     revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "COLLECTION_ADDED",
+      entityType: "COLLECTION",
+      entityId: created.id,
+      entityName: saleAuditLabel(sale),
+      newValues: toAuditJson(created),
+    });
+
     return { success: true as const, collection: serializeCollection(created) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -123,8 +147,9 @@ export async function updateCollection(
 ) {
   try {
     const user = await requireFinans();
-    const existing = await getOwnedCollection(saleId, collectionId, user.companyId);
-    if (!existing) return { error: "Tahsilat bulunamadı." };
+    const owned = await getOwnedCollection(saleId, collectionId, user.companyId);
+    if (!owned) return { error: "Tahsilat bulunamadı." };
+    const { sale, collection: existing } = owned;
 
     const parsed = collectionSchema.safeParse(input);
     if (!parsed.success) {
@@ -158,6 +183,20 @@ export async function updateCollection(
 
     revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "COLLECTION",
+      entityId: collectionId,
+      entityName: saleAuditLabel(sale),
+      oldValues: toAuditJson(existing),
+      newValues: toAuditJson(updated),
+    });
+
     return { success: true as const, collection: serializeCollection(updated) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -167,13 +206,27 @@ export async function updateCollection(
 export async function deleteCollection(saleId: string, collectionId: string) {
   try {
     const user = await requireFinans();
-    const existing = await getOwnedCollection(saleId, collectionId, user.companyId);
-    if (!existing) return { error: "Tahsilat bulunamadı." };
+    const owned = await getOwnedCollection(saleId, collectionId, user.companyId);
+    if (!owned) return { error: "Tahsilat bulunamadı." };
+    const { sale, collection: existing } = owned;
 
     await prisma.collection.delete({ where: { id: collectionId } });
 
     revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "DELETE",
+      entityType: "COLLECTION",
+      entityId: collectionId,
+      entityName: saleAuditLabel(sale),
+      oldValues: toAuditJson(existing),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -195,7 +248,7 @@ export async function createExtraWorksCollection(
     }
     const data = parsed.data;
 
-    await prisma.extraWorksCollection.create({
+    const created = await prisma.extraWorksCollection.create({
       data: {
         saleId,
         collectionDate: data.collectionDate,
@@ -208,6 +261,19 @@ export async function createExtraWorksCollection(
     });
 
     revalidatePath(`/satislar/${saleId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "EXTRA_WORKS",
+      entityId: created.id,
+      entityName: saleAuditLabel(sale),
+      newValues: toAuditJson(created),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -230,7 +296,7 @@ export async function createCommissionPayment(
     }
     const data = parsed.data;
 
-    await prisma.commissionPayment.create({
+    const created = await prisma.commissionPayment.create({
       data: {
         saleId,
         agentId: sale.agentId,
@@ -242,6 +308,19 @@ export async function createCommissionPayment(
     });
 
     revalidatePath(`/satislar/${saleId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "COMMISSION_PAID",
+      entityType: "COMMISSION",
+      entityId: created.id,
+      entityName: saleAuditLabel(sale),
+      newValues: toAuditJson(created),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

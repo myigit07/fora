@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import {
   apartmentSchema,
   bulkApartmentSchema,
@@ -36,7 +37,7 @@ export async function createApartment(
       return { error: "Bu daire numarası bu projede zaten kullanılıyor." };
     }
 
-    await prisma.apartment.create({
+    const created = await prisma.apartment.create({
       data: {
         projectId,
         unitNo: parsed.data.unitNo,
@@ -48,6 +49,19 @@ export async function createApartment(
       },
     });
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "APARTMENT",
+      entityId: created.id,
+      entityName: created.unitNo,
+      newValues: toAuditJson(created),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -79,7 +93,7 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
       }
     }
 
-    await prisma.apartment.update({
+    const updated = await prisma.apartment.update({
       where: { id },
       data: {
         unitNo: parsed.data.unitNo,
@@ -91,6 +105,20 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
       },
     });
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "APARTMENT",
+      entityId: id,
+      entityName: updated.unitNo,
+      oldValues: toAuditJson(existing),
+      newValues: toAuditJson(updated),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -113,6 +141,19 @@ export async function deleteApartment(id: string) {
 
     await prisma.apartment.delete({ where: { id } });
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "DELETE",
+      entityType: "APARTMENT",
+      entityId: id,
+      entityName: existing.unitNo,
+      oldValues: toAuditJson(existing),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -169,6 +210,19 @@ export async function bulkCreateApartments(
       })),
     });
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "APARTMENT",
+      entityName: `${unitNos.length} daire (${unitNos[0]}-${unitNos[unitNos.length - 1]})`,
+      newValues: { floor, type, orientation: orientation || null, areaM2 },
+      metadata: { count: unitNos.length, unitNos, bulk: true },
+    });
+
     return { success: true as const, count: unitNos.length };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

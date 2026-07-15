@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { agentSchema, type AgentFormValues } from "./schema";
 
 export async function createAgent(input: AgentFormValues) {
@@ -23,6 +24,19 @@ export async function createAgent(input: AgentFormValues) {
       },
     });
     revalidatePath("/tanimlar/emlakcilar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "AGENT",
+      entityId: agent.id,
+      entityName: agent.name,
+      newValues: toAuditJson(agent),
+    });
+
     return {
       success: true as const,
       agent: {
@@ -49,7 +63,7 @@ export async function updateAgent(id: string, input: AgentFormValues) {
       return { error: "Emlakçı bulunamadı." };
     }
 
-    await prisma.agent.update({
+    const updated = await prisma.agent.update({
       where: { id },
       data: {
         name: parsed.data.name,
@@ -59,6 +73,20 @@ export async function updateAgent(id: string, input: AgentFormValues) {
       },
     });
     revalidatePath("/tanimlar/emlakcilar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: id,
+      entityName: updated.name,
+      oldValues: toAuditJson(existing),
+      newValues: toAuditJson(updated),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -83,6 +111,19 @@ export async function deleteAgent(id: string) {
 
     await prisma.agent.delete({ where: { id } });
     revalidatePath("/tanimlar/emlakcilar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "DELETE",
+      entityType: "AGENT",
+      entityId: id,
+      entityName: existing.name,
+      oldValues: toAuditJson(existing),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

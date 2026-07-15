@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { projectSchema, type ProjectFormValues } from "./schema";
 
 export async function createProject(input: ProjectFormValues) {
@@ -13,7 +14,7 @@ export async function createProject(input: ProjectFormValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
 
-    await prisma.project.create({
+    const created = await prisma.project.create({
       data: {
         companyId: user.companyId,
         name: parsed.data.name,
@@ -21,6 +22,19 @@ export async function createProject(input: ProjectFormValues) {
       },
     });
     revalidatePath("/tanimlar/projeler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "PROJECT",
+      entityId: created.id,
+      entityName: created.name,
+      newValues: toAuditJson(created),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -40,7 +54,7 @@ export async function updateProject(id: string, input: ProjectFormValues) {
       return { error: "Proje bulunamadı." };
     }
 
-    await prisma.project.update({
+    const updated = await prisma.project.update({
       where: { id },
       data: {
         name: parsed.data.name,
@@ -48,6 +62,20 @@ export async function updateProject(id: string, input: ProjectFormValues) {
       },
     });
     revalidatePath("/tanimlar/projeler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "PROJECT",
+      entityId: id,
+      entityName: updated.name,
+      oldValues: toAuditJson(existing),
+      newValues: toAuditJson(updated),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -73,6 +101,19 @@ export async function deleteProject(id: string) {
 
     await prisma.project.delete({ where: { id } });
     revalidatePath("/tanimlar/projeler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "DELETE",
+      entityType: "PROJECT",
+      entityId: id,
+      entityName: existing.name,
+      oldValues: toAuditJson(existing),
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

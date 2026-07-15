@@ -1,16 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { isValidAdminSecret } from "@/lib/admin-secret";
 import { AdminClient } from "./admin-client";
 
 export const dynamic = "force-dynamic";
-
-function isValidSecret(provided: string | undefined) {
-  const expected = process.env.ADMIN_SECRET;
-  if (!expected || !provided || provided.length !== expected.length) {
-    return false;
-  }
-  return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-}
 
 export default async function AdminPage({
   searchParams,
@@ -18,7 +10,7 @@ export default async function AdminPage({
   searchParams: Promise<{ secret?: string }>;
 }) {
   const resolvedSearchParams = await searchParams;
-  if (!isValidSecret(resolvedSearchParams.secret)) {
+  if (!isValidAdminSecret(resolvedSearchParams.secret)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
         <p className="text-sm text-muted-foreground">404 — Bu sayfa bulunamadı.</p>

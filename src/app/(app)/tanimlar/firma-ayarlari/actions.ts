@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { createAuditLog } from "@/lib/audit-log";
 import { companyNameSchema, type CompanyNameValues } from "./schema";
 
 const ALLOWED_TYPES: Record<string, string> = {
@@ -33,6 +34,11 @@ export async function updateCompanyName(input: CompanyNameValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
 
+    const existing = await prisma.company.findUnique({
+      where: { id: user.companyId },
+      select: { name: true },
+    });
+
     await prisma.company.update({
       where: { id: user.companyId },
       data: { name: parsed.data.name },
@@ -40,6 +46,20 @@ export async function updateCompanyName(input: CompanyNameValues) {
 
     revalidatePath("/tanimlar/firma-ayarlari");
     revalidatePath("/musteri-fisi");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "COMPANY",
+      entityId: user.companyId,
+      entityName: parsed.data.name,
+      oldValues: { name: existing?.name ?? null },
+      newValues: { name: parsed.data.name },
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -79,6 +99,18 @@ export async function uploadCompanyLogo(formData: FormData) {
 
     revalidatePath("/tanimlar/firma-ayarlari");
     revalidatePath("/musteri-fisi");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "LOGO_UPLOADED",
+      entityType: "COMPANY",
+      entityId: user.companyId,
+      metadata: { fileSizeBytes: buffer.length, mimeType: file.type },
+    });
+
     return { success: true as const, logoUrl };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

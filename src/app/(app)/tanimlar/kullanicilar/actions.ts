@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { createAuditLog } from "@/lib/audit-log";
 import {
   createUserSchema,
   editUserSchema,
@@ -27,7 +28,7 @@ export async function createUser(input: CreateUserValues) {
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.password, 10);
-    await prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         companyId: user.companyId,
         name: parsed.data.name,
@@ -38,6 +39,20 @@ export async function createUser(input: CreateUserValues) {
       },
     });
     revalidatePath("/tanimlar/kullanicilar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "USER_CREATED",
+      entityType: "USER",
+      entityId: created.id,
+      entityName: `${created.name} (${created.email})`,
+      // passwordHash is intentionally never included in audit log values.
+      newValues: { name: created.name, email: created.email, role: created.role, isActive: created.isActive },
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -70,11 +85,12 @@ export async function updateUser(id: string, input: EditUserValues) {
       }
     }
 
-    const passwordHash = parsed.data.password
-      ? await bcrypt.hash(parsed.data.password, 10)
+    const passwordChanged = !!parsed.data.password;
+    const passwordHash = passwordChanged
+      ? await bcrypt.hash(parsed.data.password!, 10)
       : undefined;
 
-    await prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id },
       data: {
         name: parsed.data.name,
@@ -85,6 +101,37 @@ export async function updateUser(id: string, input: EditUserValues) {
       },
     });
     revalidatePath("/tanimlar/kullanicilar");
+
+    const entityName = `${updated.name} (${updated.email})`;
+    const wasDeactivated = existing.isActive && !updated.isActive;
+
+    await createAuditLog({
+      companyId: currentUser.companyId,
+      userId: currentUser.id,
+      userEmail: currentUser.email,
+      userRole: currentUser.role,
+      action: wasDeactivated ? "USER_DEACTIVATED" : "UPDATE",
+      entityType: "USER",
+      entityId: id,
+      entityName,
+      // passwordHash is intentionally never included in audit log values.
+      oldValues: { name: existing.name, email: existing.email, role: existing.role, isActive: existing.isActive },
+      newValues: { name: updated.name, email: updated.email, role: updated.role, isActive: updated.isActive },
+    });
+
+    if (passwordChanged) {
+      await createAuditLog({
+        companyId: currentUser.companyId,
+        userId: currentUser.id,
+        userEmail: currentUser.email,
+        userRole: currentUser.role,
+        action: "PASSWORD_CHANGED",
+        entityType: "USER",
+        entityId: id,
+        entityName,
+      });
+    }
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

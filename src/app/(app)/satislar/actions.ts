@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { createAuditLog, getSaleAuditLabel, toAuditJson } from "@/lib/audit-log";
 import {
   saleFormSchema,
   customerQuickSchema,
@@ -161,6 +162,19 @@ export async function createSale(input: SaleFormValues) {
 
     revalidatePath("/satislar");
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "SALE",
+      entityId: sale.id,
+      entityName: `${refs.customer.name} - ${refs.apartment.unitNo}`,
+      newValues: toAuditJson(sale),
+    });
+
     return { success: true as const, saleId: sale.id };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -194,7 +208,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       agentCommissionDiscountEur,
     } = computeSalePricing(data);
 
-    await prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       if (existingSale.apartmentId !== data.apartmentId) {
         await tx.apartment.update({
           where: { id: existingSale.apartmentId },
@@ -208,7 +222,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
 
       await tx.installment.deleteMany({ where: { saleId } });
 
-      await tx.sale.update({
+      return tx.sale.update({
         where: { id: saleId },
         data: {
           projectId: data.projectId,
@@ -240,6 +254,20 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "SALE",
+      entityId: saleId,
+      entityName: `${refs.customer.name} - ${refs.apartment.unitNo}`,
+      oldValues: toAuditJson(existingSale),
+      newValues: toAuditJson(updated),
+    });
+
     return { success: true as const, saleId };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -271,6 +299,20 @@ export async function cancelSale(saleId: string) {
     revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
     revalidatePath("/tanimlar/daireler");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "SALE_CANCELLED",
+      entityType: "SALE",
+      entityId: saleId,
+      entityName: await getSaleAuditLabel(saleId),
+      oldValues: { status: sale.status },
+      newValues: { status: "IPTAL" },
+    });
+
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

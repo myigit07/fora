@@ -38,6 +38,39 @@ enum PaymentMethod {
   NAKIT
 }
 
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  EXPORT
+  IMPORT
+  PDF_GENERATED
+  COLLECTION_ADDED
+  COMMISSION_PAID
+  SALE_CANCELLED
+  LOGO_UPLOADED
+  USER_CREATED
+  USER_DEACTIVATED
+  PASSWORD_CHANGED
+  WHATSAPP_NUMBER_ADDED
+}
+
+enum AuditEntityType {
+  SALE
+  CUSTOMER
+  APARTMENT
+  PROJECT
+  AGENT
+  USER
+  COLLECTION
+  INSTALLMENT
+  COMMISSION
+  COMPANY
+  EXTRA_WORKS
+}
+
 model Company {
   id        String   @id @default(cuid())
   name      String
@@ -50,6 +83,7 @@ model Company {
   agents                 Agent[]
   sales                  Sale[]
   whatsAppAuthorizations WhatsAppAuthorization[]
+  auditLogs              AuditLog[]
 
   @@map("companies")
 }
@@ -67,6 +101,7 @@ model User {
 
   createdSales  Sale[] @relation("SaleCreatedBy")
   salesRepSales Sale[] @relation("SaleSalesRep")
+  auditLogs     AuditLog[]
 
   @@map("users")
 }
@@ -242,4 +277,37 @@ model WhatsAppAuthorization {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("whatsapp_authorizations")
+}
+
+// companyId/userId are nullable because a failed login (unknown email) or an
+// /admin-panel action (no session at all, gated by ADMIN_SECRET instead) has
+// no resolvable user/company to attach to. entityId/entityType are a loose
+// polymorphic reference (not a real FK — Prisma can't FK across many target
+// tables), so entityId is just a bare id string, validated only at the
+// application layer in src/lib/audit-log.ts.
+model AuditLog {
+  id         String           @id @default(cuid())
+  companyId  String?          @map("company_id")
+  company    Company?         @relation(fields: [companyId], references: [id])
+  userId     String?          @map("user_id")
+  user       User?            @relation(fields: [userId], references: [id])
+  userEmail  String?          @map("user_email")
+  userRole   Role?            @map("user_role")
+  action     AuditAction
+  entityType AuditEntityType  @map("entity_type")
+  entityId   String?          @map("entity_id")
+  entityName String?          @map("entity_name")
+  oldValues  Json?            @map("old_values")
+  newValues  Json?            @map("new_values")
+  ipAddress  String?          @map("ip_address")
+  userAgent  String?          @map("user_agent")
+  metadata   Json?
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  @@index([companyId])
+  @@index([userId])
+  @@index([action])
+  @@index([entityType])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

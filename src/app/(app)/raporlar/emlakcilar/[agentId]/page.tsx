@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Building2, Landmark, Users } from "lucide-react";
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +23,7 @@ export default async function AgentDrilldownPage({
 }: {
   params: Promise<{ agentId: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireUserPage();
   const { agentId } = await params;
 
   const agent = await prisma.agent.findUnique({

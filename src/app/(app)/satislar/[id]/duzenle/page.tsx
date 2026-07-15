@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Pencil } from "lucide-react";
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -14,7 +14,7 @@ export default async function SatisDuzenlePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireUserPage();
   const { id } = await params;
 
   const sale = await prisma.sale.findUnique({

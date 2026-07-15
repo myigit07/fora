@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { prisma } from "@/lib/prisma";
 
 const PUBLIC_PATHS = ["/login", "/setup"];
 const SATIS_HOME = "/musteri-fisi";
@@ -29,8 +30,20 @@ export async function proxy(req: NextRequest) {
 
   if (isPublicPath(pathname)) {
     if (token && (pathname === "/login" || pathname === "/setup")) {
-      const home = token.role === "SATIS" ? SATIS_HOME : "/";
-      return NextResponse.redirect(new URL(home, req.url));
+      // A deactivated (revoked) session must not bounce back home here —
+      // without this check, getCurrentUser()'s DB-verified rejection would
+      // send the page to /login (see requireUserPage in guards.ts) only for
+      // this branch to immediately redirect it right back, since the JWT
+      // itself stays structurally valid until it expires. Only bounce away
+      // from /login when the account is still active.
+      const dbUser = await prisma.user.findUnique({
+        where: { id: token.id },
+        select: { isActive: true },
+      });
+      if (dbUser?.isActive) {
+        const home = token.role === "SATIS" ? SATIS_HOME : "/";
+        return NextResponse.redirect(new URL(home, req.url));
+      }
     }
     return NextResponse.next();
   }

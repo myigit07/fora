@@ -1,5 +1,5 @@
 import { BarChart3 } from "lucide-react";
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -10,7 +10,7 @@ import type { SaleForReports } from "./aggregations";
 export const dynamic = "force-dynamic";
 
 export default async function RaporlarPage() {
-  const user = await requireUser();
+  const user = await requireUserPage();
 
   const sales = await prisma.sale.findMany({
     where: { companyId: user.companyId, status: "AKTIF" },

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PlusCircle } from "lucide-react";
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -10,7 +10,7 @@ import { SaleForm } from "../sale-form";
 export const dynamic = "force-dynamic";
 
 export default async function YeniSatisPage() {
-  const user = await requireUser();
+  const user = await requireUserPage();
   if (user.role !== "FINANS") {
     redirect("/");
   }

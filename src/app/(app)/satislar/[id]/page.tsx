@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Building2, Download, Landmark } from "lucide-react";
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
@@ -47,7 +47,7 @@ export default async function SatisDetayPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireUserPage();
   const { id } = await params;
   const sale = await prisma.sale.findUnique({
     where: { id },

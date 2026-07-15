@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { DashboardClient } from "./dashboard-client";
 import type { SaleForReports } from "./raporlar/aggregations";
@@ -6,7 +6,7 @@ import type { SaleForReports } from "./raporlar/aggregations";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const user = await requireUser();
+  const user = await requireUserPage();
 
   const [sales, projects] = await Promise.all([
     prisma.sale.findMany({

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Building2 } from "lucide-react";
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,7 +13,7 @@ export default async function DairelerPage({
 }: {
   searchParams: Promise<{ projectId?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireUserPage();
   const resolvedSearchParams = await searchParams;
   const projects = await prisma.project.findMany({
     where: { companyId: user.companyId },

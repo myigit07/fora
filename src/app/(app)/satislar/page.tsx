@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { fetchFilteredSales } from "@/lib/sale-filters";
 import { SatislarClient } from "./satislar-client";
@@ -23,7 +23,7 @@ export default async function SatislarPage({
     percentRange?: string;
   }>;
 }) {
-  const user = await requireUser();
+  const user = await requireUserPage();
   const resolvedSearchParams = await searchParams;
   const page = Math.max(1, Number(resolvedSearchParams.page) || 1);
   const showCancelled = resolvedSearchParams.showCancelled === "1";

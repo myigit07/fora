@@ -1,11 +1,11 @@
-import { requireUser } from "@/lib/guards";
+import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { EmlakcilarClient } from "./emlakcilar-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function EmlakcilarPage() {
-  const user = await requireUser();
+  const user = await requireUserPage();
   const agents = await prisma.agent.findMany({
     where: { companyId: user.companyId },
     select: {

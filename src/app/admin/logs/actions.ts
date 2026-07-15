@@ -6,8 +6,6 @@ import { buildAuditLogWhere, type AuditLogFilters } from "@/lib/audit-log-filter
 
 const PAGE_SIZE = 50;
 
-export type { AuditLogFilters };
-
 export type AuditLogRow = {
   id: string;
   createdAt: string;

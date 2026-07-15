@@ -22,6 +22,10 @@ import {
 const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
 type Role = (typeof ROLE_OPTIONS)[number];
 
+// WhatsApp numbers are restricted to FINANS/YONETICI (see admin/actions.ts) —
+// SATIS is intentionally excluded from this select, unlike ROLE_OPTIONS above.
+const WHATSAPP_ROLE_OPTIONS = ["FINANS", "YONETICI"] as const;
+
 type UserRowData = {
   id: string;
   name: string;
@@ -33,6 +37,7 @@ type UserRowData = {
 type WhatsAppNumberData = {
   id: string;
   phoneNumber: string;
+  role: Role;
   createdAt: string;
 };
 
@@ -237,6 +242,11 @@ function WhatsAppNumberRow({
   return (
     <tr className="border-t" data-company-id={companyId}>
       <td className="p-2 font-mono">{entry.phoneNumber}</td>
+      <td className="p-2">
+        <Badge variant={entry.role === "FINANS" ? "default" : "outline"}>
+          {ROLE_LABELS[entry.role]}
+        </Badge>
+      </td>
       <td className="p-2 text-muted-foreground">
         {new Date(entry.createdAt).toLocaleDateString("tr-TR")}
       </td>
@@ -287,6 +297,13 @@ function AddWhatsAppNumberForm({
         className="h-8 max-w-[180px]"
         required
       />
+      <select name="role" defaultValue="FINANS" className={selectClassName}>
+        {WHATSAPP_ROLE_OPTIONS.map((r) => (
+          <option key={r} value={r}>
+            {ROLE_LABELS[r]}
+          </option>
+        ))}
+      </select>
       <SubmitButton label="Ekle" pendingLabel="Ekleniyor..." size="sm" />
     </form>
   );
@@ -311,6 +328,7 @@ function WhatsAppSection({
           <thead className="bg-muted/50">
             <tr>
               <th className="p-2 font-medium">Numara</th>
+              <th className="p-2 font-medium">Rol</th>
               <th className="p-2 font-medium">Eklenme</th>
               <th className="p-2 font-medium" />
             </tr>
@@ -318,7 +336,7 @@ function WhatsAppSection({
           <tbody>
             {numbers.length === 0 && (
               <tr>
-                <td colSpan={3} className="p-3 text-center text-muted-foreground">
+                <td colSpan={4} className="p-3 text-center text-muted-foreground">
                   Henüz numara yok.
                 </td>
               </tr>

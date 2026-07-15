@@ -36,7 +36,7 @@ export default async function AdminPage({
         orderBy: { name: "asc" },
       },
       whatsAppAuthorizations: {
-        select: { id: true, phoneNumber: true, createdAt: true },
+        select: { id: true, phoneNumber: true, role: true, createdAt: true },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -54,6 +54,7 @@ export default async function AdminPage({
         whatsAppNumbers: c.whatsAppAuthorizations.map((a) => ({
           id: a.id,
           phoneNumber: a.phoneNumber,
+          role: a.role,
           createdAt: a.createdAt.toISOString(),
         })),
       }))}

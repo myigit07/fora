@@ -21,7 +21,9 @@ export const saleFormSchema = z
     agentCommissionDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
     extraWorksAmountEur: z.number().min(0, "Tutar negatif olamaz."),
 
-    installments: z.array(installmentSchema),
+    installments: z
+      .array(installmentSchema)
+      .max(200, "Tek seferde en fazla 200 taksit eklenebilir."),
 
     notes: z.string().optional(),
   })

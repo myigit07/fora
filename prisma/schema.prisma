@@ -235,6 +235,10 @@ model WhatsAppAuthorization {
   companyId   String   @map("company_id")
   company     Company  @relation(fields: [companyId], references: [id])
   phoneNumber String   @unique @map("phone_number")
+  // Access level granted to this number's WhatsApp questions. Restricted to
+  // FINANS/YONETICI at the application layer (see admin/actions.ts) — never
+  // SATIS, since SATIS must never see commission data (see CLAUDE.md).
+  role        Role     @default(FINANS)
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("whatsapp_authorizations")

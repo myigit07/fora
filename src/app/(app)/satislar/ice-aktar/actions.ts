@@ -7,6 +7,7 @@ import { requireFinans } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   MAX_IMPORT_FILE_BYTES,
+  MAX_IMPORT_ROWS,
   SATISLAR_SHEET,
   TAKSITLER_SHEET,
 } from "@/lib/excel/sale-import-columns";
@@ -79,6 +80,10 @@ export async function importSales(formData: FormData) {
     const saleRawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(salesSheet, {
       defval: null,
     });
+    if (saleRawRows.length > MAX_IMPORT_ROWS) {
+      return { error: `Tek seferde en fazla ${MAX_IMPORT_ROWS} satır içe aktarılabilir.` };
+    }
+
     const installmentRawRows = installmentsSheet
       ? XLSX.utils.sheet_to_json<Record<string, unknown>>(installmentsSheet, {
           defval: null,

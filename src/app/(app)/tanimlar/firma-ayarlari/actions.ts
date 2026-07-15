@@ -11,6 +11,20 @@ const ALLOWED_TYPES: Record<string, string> = {
 };
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
+// The browser-supplied file.type is trivially spoofable (it's just the
+// multipart part's declared content-type) — verify the actual bytes match
+// before trusting it, the same principle as the .xlsx signature check in
+// ice-aktar/actions.ts. This data URI is later decoded server-side by
+// @react-pdf/renderer on every Müşteri Fişi PDF download.
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
+
+function hasImageSignature(buffer: Buffer, mimeType: string): boolean {
+  const signature = mimeType === "image/png" ? PNG_SIGNATURE : JPEG_SIGNATURE;
+  if (buffer.length < signature.length) return false;
+  return signature.every((byte, i) => buffer[i] === byte);
+}
+
 export async function updateCompanyName(input: CompanyNameValues) {
   try {
     const user = await requireFinans();
@@ -54,6 +68,9 @@ export async function uploadCompanyLogo(formData: FormData) {
     // the DB (which is on a persistent volume) still points at it, leaving a
     // broken image. The DB is the only storage guaranteed to persist here.
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (!hasImageSignature(buffer, file.type)) {
+      return { error: "Dosya içeriği belirtilen görsel türüyle eşleşmiyor." };
+    }
     const logoUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
     await prisma.company.update({
       where: { id: user.companyId },

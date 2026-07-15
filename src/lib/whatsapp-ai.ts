@@ -4,7 +4,15 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
 import { computeInstallmentStatuses } from "@/lib/installment-status";
-import { Prisma } from "@/generated/prisma/client";
+import { Prisma, type Role } from "@/generated/prisma/client";
+
+// Commission data is only exposed to numbers explicitly registered at
+// FINANS/YONETICI level (see admin/actions.ts) — never to a bare legacy
+// mapping (role: null below), since that predates per-number role
+// assignment and defaults to the least-privileged behavior.
+function canSeeCommissionData(role: Role | null): boolean {
+  return role === "FINANS" || role === "YONETICI";
+}
 import {
   computeDashboardTotals,
   computePerProjectDashboardSummary,
@@ -40,12 +48,14 @@ export async function resolveCompany() {
   });
 }
 
-async function resolveCompanyForPhone(phone: string) {
+async function resolveCompanyForPhone(
+  phone: string
+): Promise<{ company: { id: string; name: string }; role: Role | null } | null> {
   const dbAuth = await prisma.whatsAppAuthorization.findUnique({
     where: { phoneNumber: phone },
-    select: { company: { select: { id: true, name: true } } },
+    select: { role: true, company: { select: { id: true, name: true } } },
   });
-  if (dbAuth) return dbAuth.company;
+  if (dbAuth) return { company: dbAuth.company, role: dbAuth.role };
 
   if (await hasAnyCompanyMapping()) {
     // The table is in use (other numbers are mapped) but this one isn't.
@@ -53,8 +63,12 @@ async function resolveCompanyForPhone(phone: string) {
   }
 
   // Legacy single-tenant mode: WHATSAPP_AUTHORIZED_NUMBERS already gated
-  // this sender in route.ts, so just serve the one company on record.
-  return resolveCompany();
+  // this sender in route.ts, so just serve the one company on record. No
+  // per-number role was ever assigned here, so role stays null (least
+  // privilege — no commission tool) until the number is migrated to an
+  // explicit /admin registration.
+  const company = await resolveCompany();
+  return company ? { company, role: null } : null;
 }
 
 async function fetchSalesForReports(
@@ -349,7 +363,7 @@ async function toolResult(fn: () => Promise<unknown>): Promise<string> {
   }
 }
 
-function buildTools(companyId: string) {
+function buildTools(companyId: string, role: Role | null) {
   const get_sales_summary = betaZodTool({
     name: "get_sales_summary",
     description:
@@ -435,19 +449,20 @@ function buildTools(companyId: string) {
     get_installments_schedule,
     get_overdue_customers,
     get_collection_summary,
-    get_agent_commission_summary,
     get_customer_balance,
+    ...(canSeeCommissionData(role) ? [get_agent_commission_summary] : []),
   ];
 }
 
 export async function answerWhatsAppQuestion(question: string, phone: string): Promise<string> {
   try {
-    const company = await resolveCompanyForPhone(phone);
-    if (!company) {
+    const resolved = await resolveCompanyForPhone(phone);
+    if (!resolved) {
       return (await hasAnyCompanyMapping())
         ? "Bu numara için yetkili bir şirket bulunamadı."
         : "Şu anda kayıtlı bir şirket bulunamadı.";
     }
+    const { company, role } = resolved;
 
     const today = new Date().toISOString().slice(0, 10);
 
@@ -457,7 +472,7 @@ export async function answerWhatsAppQuestion(question: string, phone: string): P
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },
       system: SYSTEM_PROMPT,
-      tools: buildTools(company.id),
+      tools: buildTools(company.id, role),
       messages: [
         {
           role: "user",

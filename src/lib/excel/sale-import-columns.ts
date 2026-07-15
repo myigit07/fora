@@ -2,6 +2,7 @@ export const SATISLAR_SHEET = "Satışlar";
 export const TAKSITLER_SHEET = "Taksitler";
 
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 1000;
 
 export const SALE_COLUMNS = {
   siraNo: "Sıra No",

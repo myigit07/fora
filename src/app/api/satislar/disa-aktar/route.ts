@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { getCurrentUser } from "@/lib/session";
 import { fetchFilteredSales } from "@/lib/sale-filters";
+import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -22,19 +23,21 @@ export async function GET(req: NextRequest) {
     percentRange: sp.get("percentRange") ?? undefined,
   });
 
-  const rows = sales.map((s) => ({
-    Proje: s.projectName,
-    Müşteri: s.customerName,
-    "Daire No": s.unitNo,
-    Tip: s.type,
-    Kat: s.floor,
-    "Sözleşme Tarihi": s.contractDate.toLocaleDateString("tr-TR"),
-    "Liste Fiyatı": s.listPriceEur,
-    "Satış Fiyatı": s.salePriceEur,
-    "Tahsilat %": s.collectedPercent,
-    "Kalan Borç": s.salePriceEur - s.collectedEur,
-    Durum: s.status === "AKTIF" ? "Aktif" : "İptal",
-  }));
+  const rows = sales.map((s) =>
+    sanitizeRow({
+      Proje: s.projectName,
+      Müşteri: s.customerName,
+      "Daire No": s.unitNo,
+      Tip: s.type,
+      Kat: s.floor,
+      "Sözleşme Tarihi": s.contractDate.toLocaleDateString("tr-TR"),
+      "Liste Fiyatı": s.listPriceEur,
+      "Satış Fiyatı": s.salePriceEur,
+      "Tahsilat %": s.collectedPercent,
+      "Kalan Borç": s.salePriceEur - s.collectedEur,
+      Durum: s.status === "AKTIF" ? "Aktif" : "İptal",
+    })
+  );
 
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();

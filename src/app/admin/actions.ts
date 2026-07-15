@@ -175,9 +175,15 @@ const phoneNumberSchema = z
   .trim()
   .regex(/^\+\d{8,15}$/, "Telefon numarası +90xxxxxxxxx formatında olmalıdır.");
 
+// WhatsApp numbers are intentionally restricted to FINANS/YONETICI — never
+// SATIS, since SATIS must never see commission data and the bot's tools can
+// surface it (see whatsapp-ai.ts's canSeeCommissionData).
+const whatsAppRoleEnum = z.enum(["FINANS", "YONETICI"]);
+
 const addWhatsAppNumberSchema = z.object({
   companyId: z.string().min(1, "Şirket bulunamadı."),
   phoneNumber: phoneNumberSchema,
+  role: whatsAppRoleEnum,
 });
 
 export async function addWhatsAppNumberAction(
@@ -191,12 +197,13 @@ export async function addWhatsAppNumberAction(
   const parsed = addWhatsAppNumberSchema.safeParse({
     companyId: formData.get("companyId"),
     phoneNumber: formData.get("phoneNumber"),
+    role: formData.get("role"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
-  const { companyId, phoneNumber } = parsed.data;
+  const { companyId, phoneNumber, role } = parsed.data;
 
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) {
@@ -213,7 +220,7 @@ export async function addWhatsAppNumberAction(
     };
   }
 
-  await prisma.whatsAppAuthorization.create({ data: { companyId, phoneNumber } });
+  await prisma.whatsAppAuthorization.create({ data: { companyId, phoneNumber, role } });
 
   try {
     await sendWhatsAppWelcomeMessage(phoneNumber);

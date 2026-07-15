@@ -123,7 +123,7 @@ export function computePerProjectSalesSummary(sales: SaleForReports[]) {
   );
 }
 
-function saleOverdueAmount(sale: SaleForReports) {
+export function saleOverdueAmount(sale: SaleForReports) {
   const statuses = computeInstallmentStatuses(
     sale.installments,
     sale.totalCollected

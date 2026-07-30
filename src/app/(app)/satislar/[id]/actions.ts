@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { getTcmbEurRate } from "@/lib/tcmb";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
+import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
+import { tahsilatEklendi, komisyonOdendi } from "@/lib/notification-templates";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import {
   collectionSchema,
   extraWorksCollectionSchema,
@@ -20,6 +23,8 @@ async function getOwnedSale(saleId: string, companyId: string) {
     include: {
       customer: { select: { name: true } },
       apartment: { select: { unitNo: true } },
+      project: { select: { name: true } },
+      agent: { select: { name: true } },
     },
   });
   if (!sale || sale.companyId !== companyId) {
@@ -133,6 +138,19 @@ export async function createCollection(
       entityName: saleAuditLabel(sale),
       newValues: toAuditJson(created),
     });
+
+    await sendWhatsAppNotification(
+      user.companyId,
+      "TAHSILAT_EKLENDI",
+      tahsilatEklendi({
+        project: sale.project.name,
+        unit: sale.apartment.unitNo,
+        customer: sale.customer.name,
+        amountEur,
+        method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
+        date: data.collectionDate,
+      })
+    );
 
     return { success: true as const, collection: serializeCollection(created) };
   } catch (e) {
@@ -320,6 +338,18 @@ export async function createCommissionPayment(
       entityName: saleAuditLabel(sale),
       newValues: toAuditJson(created),
     });
+
+    await sendWhatsAppNotification(
+      user.companyId,
+      "KOMISYON_ODENDI",
+      komisyonOdendi({
+        agent: sale.agent?.name ?? "-",
+        amountEur: data.amountEur,
+        unit: sale.apartment.unitNo,
+        customer: sale.customer.name,
+        date: data.paymentDate,
+      })
+    );
 
     return { success: true as const };
   } catch (e) {

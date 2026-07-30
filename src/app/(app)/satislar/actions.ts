@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, getSaleAuditLabel, toAuditJson } from "@/lib/audit-log";
+import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
+import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
 import {
   saleFormSchema,
   customerQuickSchema,
@@ -175,6 +177,21 @@ export async function createSale(input: SaleFormValues) {
       newValues: toAuditJson(sale),
     });
 
+    await sendWhatsAppNotification(
+      user.companyId,
+      "YENI_SATIS",
+      yeniSatis({
+        project: refs.project.name,
+        unit: refs.apartment.unitNo,
+        type: refs.apartment.type,
+        floor: refs.apartment.floor,
+        customer: refs.customer.name,
+        priceEur: salePriceEur,
+        rep: refs.salesRep?.name ?? null,
+        date: data.contractDate,
+      })
+    );
+
     return { success: true as const, saleId: sale.id };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -277,7 +294,14 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
 export async function cancelSale(saleId: string) {
   try {
     const user = await requireFinans();
-    const sale = await prisma.sale.findUnique({ where: { id: saleId } });
+    const sale = await prisma.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        project: { select: { name: true } },
+        apartment: { select: { unitNo: true } },
+        customer: { select: { name: true } },
+      },
+    });
     if (!sale || sale.companyId !== user.companyId) {
       return { error: "Satış bulunamadı." };
     }
@@ -312,6 +336,17 @@ export async function cancelSale(saleId: string) {
       oldValues: { status: sale.status },
       newValues: { status: "IPTAL" },
     });
+
+    await sendWhatsAppNotification(
+      user.companyId,
+      "SATIS_IPTAL_EDILDI",
+      satisIptalEdildi({
+        project: sale.project.name,
+        unit: sale.apartment.unitNo,
+        customer: sale.customer.name,
+        date: new Date(),
+      })
+    );
 
     return { success: true as const };
   } catch (e) {

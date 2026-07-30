@@ -22,6 +22,13 @@ export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {
 
 export const CURRENCY_OPTIONS = ["EUR", "TRY", "USD", "GBP", "RUB"] as const;
 
+export const NOTIFICATION_EVENT_LABELS: Record<string, string> = {
+  YENI_SATIS: "Yeni Satış",
+  TAHSILAT_EKLENDI: "Tahsilat Alındı",
+  SATIS_IPTAL_EDILDI: "Satış İptal Edildi",
+  KOMISYON_ODENDI: "Komisyon Ödendi",
+};
+
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CREATE: "Oluşturuldu",
   UPDATE: "Güncellendi",

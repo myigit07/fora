@@ -270,6 +270,62 @@ export async function addWhatsAppNumberAction(
   return { success: true };
 }
 
+const NOTIFICATION_EVENT_TYPES = [
+  "YENI_SATIS",
+  "TAHSILAT_EKLENDI",
+  "SATIS_IPTAL_EDILDI",
+  "KOMISYON_ODENDI",
+] as const;
+
+const toggleNotificationSettingSchema = z.object({
+  companyId: z.string().min(1, "Şirket bulunamadı."),
+  eventType: z.enum(NOTIFICATION_EVENT_TYPES),
+  enabled: z.enum(["true", "false"]).transform((v) => v === "true"),
+});
+
+export async function toggleNotificationSettingAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+    return { error: "Yetkisiz erişim." };
+  }
+
+  const parsed = toggleNotificationSettingSchema.safeParse({
+    companyId: formData.get("companyId"),
+    eventType: formData.get("eventType"),
+    enabled: formData.get("enabled"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+  }
+
+  const { companyId, eventType, enabled } = parsed.data;
+
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) {
+    return { error: "Şirket bulunamadı." };
+  }
+
+  await prisma.notificationSetting.upsert({
+    where: { companyId_eventType: { companyId, eventType } },
+    create: { companyId, eventType, enabled },
+    update: { enabled },
+  });
+
+  await createAuditLog({
+    companyId,
+    action: "UPDATE",
+    entityType: "COMPANY",
+    entityId: companyId,
+    entityName: company.name,
+    newValues: { notificationEventType: eventType, enabled },
+    metadata: { source: "admin_panel" },
+  });
+
+  return { success: true };
+}
+
 const removeWhatsAppNumberSchema = z.object({
   id: z.string().min(1, "Kayıt bulunamadı."),
 });

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { ROLE_LABELS } from "@/lib/labels";
+import { ROLE_LABELS, NOTIFICATION_EVENT_LABELS } from "@/lib/labels";
 import {
   createCompanyAction,
   updateCompanyAction,
@@ -16,6 +16,7 @@ import {
   updateUserAction,
   addWhatsAppNumberAction,
   removeWhatsAppNumberAction,
+  toggleNotificationSettingAction,
   type AdminActionState,
 } from "./actions";
 
@@ -25,6 +26,16 @@ type Role = (typeof ROLE_OPTIONS)[number];
 // WhatsApp numbers are restricted to FINANS/YONETICI (see admin/actions.ts) —
 // SATIS is intentionally excluded from this select, unlike ROLE_OPTIONS above.
 const WHATSAPP_ROLE_OPTIONS = ["FINANS", "YONETICI"] as const;
+
+// Must stay in sync with NotificationEventType in prisma/schema.prisma and
+// NOTIFICATION_EVENT_TYPES in admin/actions.ts.
+const NOTIFICATION_EVENT_TYPES = [
+  "YENI_SATIS",
+  "TAHSILAT_EKLENDI",
+  "SATIS_IPTAL_EDILDI",
+  "KOMISYON_ODENDI",
+] as const;
+type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
 
 type UserRowData = {
   id: string;
@@ -41,12 +52,18 @@ type WhatsAppNumberData = {
   createdAt: string;
 };
 
+type NotificationSettingData = {
+  eventType: string;
+  enabled: boolean;
+};
+
 type CompanyRowData = {
   id: string;
   name: string;
   createdAt: string;
   users: UserRowData[];
   whatsAppNumbers: WhatsAppNumberData[];
+  notificationSettings: NotificationSettingData[];
 };
 
 const initialState: AdminActionState = {};
@@ -364,6 +381,96 @@ function WhatsAppSection({
   );
 }
 
+function NotificationToggleButton({ enabled }: { enabled: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="submit"
+      size="sm"
+      variant={enabled ? "default" : "outline"}
+      disabled={pending}
+    >
+      {pending ? "Kaydediliyor..." : enabled ? "Açık" : "Kapalı"}
+    </Button>
+  );
+}
+
+function NotificationToggleRow({
+  companyId,
+  eventType,
+  enabled,
+  secret,
+  onChanged,
+}: {
+  companyId: string;
+  eventType: NotificationEventType;
+  enabled: boolean;
+  secret: string;
+  onChanged: () => void;
+}) {
+  const [state, action] = useActionState(toggleNotificationSettingAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Bildirim ayarı güncellendi.");
+      onChanged();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form action={action} className="flex items-center justify-between gap-2 p-2">
+      <input type="hidden" name="secret" value={secret} />
+      <input type="hidden" name="companyId" value={companyId} />
+      <input type="hidden" name="eventType" value={eventType} />
+      {/* Submitting toggles to the opposite of the current state. */}
+      <input type="hidden" name="enabled" value={(!enabled).toString()} />
+      <span className="text-sm">{NOTIFICATION_EVENT_LABELS[eventType]}</span>
+      <NotificationToggleButton enabled={enabled} />
+    </form>
+  );
+}
+
+function NotificationSettingsSection({
+  companyId,
+  settings,
+  secret,
+}: {
+  companyId: string;
+  settings: NotificationSettingData[];
+  secret: string;
+}) {
+  const router = useRouter();
+
+  // A missing row means the event is enabled (default on) — rows are only
+  // created the first time an event is toggled (see prisma/schema.prisma).
+  const isEnabled = (eventType: NotificationEventType) =>
+    settings.find((s) => s.eventType === eventType)?.enabled ?? true;
+
+  return (
+    <div className="mt-4">
+      <h4 className="mb-2 text-sm font-medium">Bildirim Ayarları</h4>
+      <div className="divide-y rounded border">
+        {NOTIFICATION_EVENT_TYPES.map((eventType) => (
+          <NotificationToggleRow
+            key={eventType}
+            companyId={companyId}
+            eventType={eventType}
+            enabled={isEnabled(eventType)}
+            secret={secret}
+            onChanged={() => router.refresh()}
+          />
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Açık olan olaylar şirketin WhatsApp numaralarına bildirim gönderir.
+      </p>
+    </div>
+  );
+}
+
 function CompanySection({ company, secret }: { company: CompanyRowData; secret: string }) {
   const router = useRouter();
   const [editingName, setEditingName] = useState(false);
@@ -408,6 +515,11 @@ function CompanySection({ company, secret }: { company: CompanyRowData; secret: 
       <WhatsAppSection
         companyId={company.id}
         numbers={company.whatsAppNumbers}
+        secret={secret}
+      />
+      <NotificationSettingsSection
+        companyId={company.id}
+        settings={company.notificationSettings}
         secret={secret}
       />
     </div>

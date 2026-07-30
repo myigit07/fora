@@ -31,6 +31,9 @@ export default async function AdminPage({
         select: { id: true, phoneNumber: true, role: true, createdAt: true },
         orderBy: { createdAt: "asc" },
       },
+      notificationSettings: {
+        select: { eventType: true, enabled: true },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -49,6 +52,7 @@ export default async function AdminPage({
           role: a.role,
           createdAt: a.createdAt.toISOString(),
         })),
+        notificationSettings: c.notificationSettings,
       }))}
     />
   );

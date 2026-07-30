@@ -38,6 +38,13 @@ enum PaymentMethod {
   NAKIT
 }
 
+enum NotificationEventType {
+  YENI_SATIS
+  TAHSILAT_EKLENDI
+  SATIS_IPTAL_EDILDI
+  KOMISYON_ODENDI
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -84,6 +91,7 @@ model Company {
   sales                  Sale[]
   whatsAppAuthorizations WhatsAppAuthorization[]
   auditLogs              AuditLog[]
+  notificationSettings   NotificationSetting[]
 
   @@map("companies")
 }
@@ -277,6 +285,22 @@ model WhatsAppAuthorization {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("whatsapp_authorizations")
+}
+
+// Per-company on/off switch for each WhatsApp notification event type
+// (src/lib/whatsapp-notify.ts). A missing row means the event is ENABLED —
+// rows are only created the first time an admin toggles an event, so
+// notifications work out of the box for existing companies.
+model NotificationSetting {
+  id        String                @id @default(cuid())
+  companyId String                @map("company_id")
+  company   Company               @relation(fields: [companyId], references: [id])
+  eventType NotificationEventType @map("event_type")
+  enabled   Boolean               @default(true)
+  createdAt DateTime              @default(now()) @map("created_at")
+
+  @@unique([companyId, eventType])
+  @@map("notification_settings")
 }
 
 // companyId/userId are nullable because a failed login (unknown email) or an

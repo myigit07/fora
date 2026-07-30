@@ -23,15 +23,23 @@ export async function sendWhatsAppNotification(
   message: string
 ): Promise<void> {
   try {
+    // TODO: temporary debug tracing ([whatsapp-notify] lines) — remove once
+    // the "notifications not arriving" issue is confirmed fixed in production.
+    console.log(`[whatsapp-notify] ${eventType} companyId=${companyId}: başladı`);
+
     const setting = await prisma.notificationSetting.findUnique({
       where: { companyId_eventType: { companyId, eventType } },
     });
+    console.log(
+      `[whatsapp-notify] ayar: ${setting ? `enabled=${setting.enabled}` : "kayıt yok (varsayılan: açık)"}`
+    );
     if (setting && !setting.enabled) return;
 
     const recipients = await prisma.whatsAppAuthorization.findMany({
       where: { companyId, role: { in: ["YONETICI", "FINANS"] } },
       select: { phoneNumber: true },
     });
+    console.log(`[whatsapp-notify] alıcı sayısı: ${recipients.length}`);
     if (recipients.length === 0) return;
 
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
@@ -54,11 +62,20 @@ export async function sendWhatsAppNotification(
         })
       )
     );
-    for (const result of results) {
+    results.forEach((result, i) => {
       if (result.status === "rejected") {
-        console.error("WhatsApp bildirimi gönderilemedi:", result.reason);
+        console.error(
+          `[whatsapp-notify] gönderilemedi (${recipients[i].phoneNumber}):`,
+          result.reason
+        );
+      } else {
+        // Twilio accepted the message — delivery can still fail async (see
+        // Twilio Console > Monitor > Logs > Messaging for the final status).
+        console.log(
+          `[whatsapp-notify] Twilio kabul etti (${recipients[i].phoneNumber}): sid=${result.value.sid} status=${result.value.status}`
+        );
       }
-    }
+    });
   } catch (e) {
     console.error("WhatsApp bildirimi gönderilemedi:", e);
   }

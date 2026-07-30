@@ -344,6 +344,7 @@ export async function cancelSale(saleId: string) {
         project: sale.project.name,
         unit: sale.apartment.unitNo,
         customer: sale.customer.name,
+        amountEur: Number(sale.salePriceEur),
         date: new Date(),
       })
     );

@@ -22,7 +22,6 @@ export function yeniSatis(data: {
   date: Date;
 }): string {
   return (
-    "🏢 *FORA Bildirimi*\n" +
     "📋 *Yeni Satış*\n" +
     `Proje: ${data.project}\n` +
     `Daire: ${data.unit} (${data.type}, Kat ${data.floor})\n` +
@@ -42,7 +41,6 @@ export function tahsilatEklendi(data: {
   date: Date;
 }): string {
   return (
-    "💰 *FORA Bildirimi*\n" +
     "✅ *Tahsilat Alındı*\n" +
     `Proje: ${data.project}\n` +
     `Daire: ${data.unit}\n` +
@@ -57,14 +55,15 @@ export function satisIptalEdildi(data: {
   project: string;
   unit: string;
   customer: string;
+  amountEur: number;
   date: Date;
 }): string {
   return (
-    "🏢 *FORA Bildirimi*\n" +
     "❌ *Satış İptal Edildi*\n" +
     `Proje: ${data.project}\n` +
     `Daire: ${data.unit}\n` +
     `Müşteri: ${data.customer}\n` +
+    `Tutar: ${formatEUR(data.amountEur)}\n` +
     `Tarih: ${formatDate(data.date)}`
   );
 }
@@ -77,7 +76,6 @@ export function komisyonOdendi(data: {
   date: Date;
 }): string {
   return (
-    "🤝 *FORA Bildirimi*\n" +
     "💼 *Komisyon Ödendi*\n" +
     `Emlakçı: ${data.agent}\n` +
     `Tutar: ${formatEUR(data.amountEur)}\n` +

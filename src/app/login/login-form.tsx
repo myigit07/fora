@@ -8,7 +8,7 @@ import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { ShimmerButton } from "@/components/ui/shimmer-button";
+import { LightBeamButton } from "@/components/ui/light-beam-button";
 import { Input } from "@/components/ui/input";
 import {
   Form,
@@ -89,14 +89,14 @@ export function LoginForm() {
               </FormItem>
             )}
           />
-          <ShimmerButton
+          <LightBeamButton
             type="submit"
-            className="mx-auto h-8 w-[200px] gap-1.5 px-2.5 text-sm font-medium"
+            className="mx-auto h-8 w-[200px] px-2.5 text-sm font-medium"
             disabled={isSubmitting}
           >
             {isSubmitting && <Loader2 className="size-4 animate-spin" />}
             {isSubmitting ? "Giriş yapılıyor..." : "Giriş Yap"}
-          </ShimmerButton>
+          </LightBeamButton>
         </form>
       </Form>
     </div>

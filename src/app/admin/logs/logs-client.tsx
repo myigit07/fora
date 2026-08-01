@@ -12,6 +12,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
+import { describeAuditRow } from "@/lib/audit-log-display";
+import { AuditLogChanges } from "@/components/audit-log-changes";
 import { fetchAuditLogs, type AuditLogRow } from "./actions";
 
 const ACTION_OPTIONS = Object.keys(AUDIT_ACTION_LABELS);
@@ -26,18 +28,6 @@ function summaryFor(row: AuditLogRow): string {
   const actionLabel = AUDIT_ACTION_LABELS[row.action] ?? row.action;
   const entityLabel = AUDIT_ENTITY_TYPE_LABELS[row.entityType] ?? row.entityType;
   return row.entityName ? `${entityLabel} "${row.entityName}" — ${actionLabel}` : `${entityLabel} — ${actionLabel}`;
-}
-
-function DiffBlock({ title, value }: { title: string; value: unknown }) {
-  if (value === null || value === undefined) return null;
-  return (
-    <div>
-      <p className="mb-1 text-xs font-medium text-muted-foreground">{title}</p>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-background p-2 text-xs">
-        {JSON.stringify(value, null, 2)}
-      </pre>
-    </div>
-  );
 }
 
 export function LogsClient({
@@ -219,12 +209,13 @@ export function LogsClient({
                 <TableHead>İşlem</TableHead>
                 <TableHead>Varlık</TableHead>
                 <TableHead>Özet</TableHead>
+                <TableHead>İşlem Detayı</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center text-muted-foreground">
                     {isPending ? "Yükleniyor..." : "Kayıt bulunamadı."}
                   </TableCell>
                 </TableRow>
@@ -246,16 +237,21 @@ export function LogsClient({
                     <TableCell className="whitespace-normal text-muted-foreground">
                       {summaryFor(row)}
                     </TableCell>
+                    <TableCell className="whitespace-normal text-muted-foreground">
+                      {describeAuditRow(row)}
+                    </TableCell>
                   </TableRow>
                   {expandedId === row.id && (
                     <TableRow>
-                      <TableCell colSpan={6}>
-                        <div className="grid grid-cols-1 gap-3 rounded bg-muted/30 p-3 sm:grid-cols-2">
-                          <DiffBlock title="Önceki Değerler" value={row.oldValues} />
-                          <DiffBlock title="Yeni Değerler" value={row.newValues} />
-                          <DiffBlock title="Ek Bilgi" value={row.metadata} />
+                      <TableCell colSpan={7}>
+                        <div className="space-y-3 rounded bg-muted/30 p-3">
+                          <AuditLogChanges
+                            oldValues={row.oldValues}
+                            newValues={row.newValues}
+                            metadata={row.metadata}
+                          />
                           {row.ipAddress && (
-                            <p className="text-xs text-muted-foreground sm:col-span-2">
+                            <p className="text-xs text-muted-foreground">
                               IP: {row.ipAddress}
                             </p>
                           )}

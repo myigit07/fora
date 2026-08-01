@@ -35,6 +35,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
+import { describeAuditRow } from "@/lib/audit-log-display";
+import { AuditLogChanges } from "@/components/audit-log-changes";
 import { fetchCompanyAuditLogs, type CompanyAuditLogRow } from "./actions";
 
 type UserOption = { id: string; name: string };
@@ -64,18 +66,6 @@ function actionBadgeClass(action: string) {
 
 function toDateParam(d: Date | undefined) {
   return d ? d.toISOString().slice(0, 10) : "";
-}
-
-function DiffBlock({ title, value }: { title: string; value: unknown }) {
-  if (value === null || value === undefined) return null;
-  return (
-    <div>
-      <p className="mb-1 text-xs font-medium text-muted-foreground">{title}</p>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-background p-2 text-xs">
-        {JSON.stringify(value, null, 2)}
-      </pre>
-    </div>
-  );
 }
 
 function SummaryCard({
@@ -279,12 +269,13 @@ export function LogKayitlariClient({
               <TableHead>İşlem</TableHead>
               <TableHead>Kayıt Türü</TableHead>
               <TableHead>Detay</TableHead>
+              <TableHead>İşlem Detayı</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={7}>
                   {isPending ? (
                     <p className="py-6 text-center text-sm text-muted-foreground">
                       Yükleniyor...
@@ -325,21 +316,19 @@ export function LogKayitlariClient({
                   <TableCell className="whitespace-normal text-muted-foreground">
                     {row.entityName ?? "—"}
                   </TableCell>
+                  <TableCell className="whitespace-normal text-muted-foreground">
+                    {describeAuditRow(row)}
+                  </TableCell>
                 </TableRow>
                 {expandedId === row.id && (
                   <TableRow>
-                    <TableCell colSpan={6}>
-                      <div className="grid grid-cols-1 gap-3 rounded bg-muted/30 p-3 sm:grid-cols-2">
-                        <DiffBlock title="Önceki Değerler" value={row.oldValues} />
-                        <DiffBlock title="Yeni Değerler" value={row.newValues} />
-                        <DiffBlock title="Ek Bilgi" value={row.metadata} />
-                        {row.oldValues == null &&
-                          row.newValues == null &&
-                          row.metadata == null && (
-                            <p className="text-xs text-muted-foreground sm:col-span-2">
-                              Bu kayıt için detay bilgisi bulunmuyor.
-                            </p>
-                          )}
+                    <TableCell colSpan={7}>
+                      <div className="rounded bg-muted/30 p-3">
+                        <AuditLogChanges
+                          oldValues={row.oldValues}
+                          newValues={row.newValues}
+                          metadata={row.metadata}
+                        />
                       </div>
                     </TableCell>
                   </TableRow>

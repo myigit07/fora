@@ -55,6 +55,7 @@ export type FilteredSaleRow = {
   salePriceEur: number;
   collectedEur: number;
   collectedPercent: number;
+  salesManagerName: string | null;
   status: "AKTIF" | "IPTAL";
 };
 
@@ -79,6 +80,7 @@ export async function fetchFilteredSales(
       project: { select: { name: true } },
       apartment: { select: { unitNo: true, type: true, floor: true } },
       customer: { select: { name: true } },
+      salesManager: { select: { name: true } },
       collections: { select: { amountEur: true } },
     },
     orderBy: { contractDate: "desc" },
@@ -105,6 +107,7 @@ export async function fetchFilteredSales(
       salePriceEur,
       collectedEur,
       collectedPercent,
+      salesManagerName: s.salesManager?.name ?? null,
       status: s.status,
     };
   });

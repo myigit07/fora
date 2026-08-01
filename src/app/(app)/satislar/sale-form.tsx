@@ -75,6 +75,7 @@ const TAB_FIELDS: Record<TabKey, string[]> = {
     "customerId",
     "agentId",
     "salesRepId",
+    "salesManagerId",
     "contractDate",
   ],
   fiyat: [
@@ -99,6 +100,7 @@ export function SaleForm({
   customers: initialCustomers,
   agents: initialAgents,
   salesReps,
+  salesManagers,
 }: {
   saleId?: string;
   initialValues?: SaleFormValues;
@@ -107,6 +109,7 @@ export function SaleForm({
   customers: CustomerOption[];
   agents: AgentOption[];
   salesReps: SalesRepOption[];
+  salesManagers: SalesRepOption[];
 }) {
   const router = useRouter();
   const isEditing = !!saleId;
@@ -125,6 +128,7 @@ export function SaleForm({
       customerId: "",
       agentId: undefined,
       salesRepId: "",
+      salesManagerId: "",
       contractDate: new Date(),
       listPriceEur: 0,
       companyDiscountEur: 0,
@@ -379,6 +383,28 @@ export function SaleForm({
                         placeholder="Satış temsilcisi seçin"
                         searchPlaceholder="Temsilci ara..."
                         emptyText="Satış rolünde kullanıcı yok."
+                      />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="salesManagerId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Satış Sorumlusu (opsiyonel)</FormLabel>
+                      <Combobox
+                        options={salesManagers.map((u) => ({
+                          value: u.id,
+                          label: u.name,
+                        }))}
+                        value={field.value}
+                        onChange={field.onChange}
+                        placeholder="Satış sorumlusu seçin"
+                        searchPlaceholder="Sorumlu ara..."
+                        emptyText="Aktif kullanıcı yok."
                       />
                       <FormMessage />
                     </FormItem>

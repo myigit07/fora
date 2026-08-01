@@ -15,7 +15,7 @@ export default async function YeniSatisPage() {
     redirect("/");
   }
 
-  const [projects, apartments, customers, agents, salesReps] = await Promise.all([
+  const [projects, apartments, customers, agents, salesReps, salesManagers] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -51,6 +51,11 @@ export default async function YeniSatisPage() {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    prisma.user.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   return (
@@ -66,6 +71,7 @@ export default async function YeniSatisPage() {
           customers={customers}
           agents={agents}
           salesReps={salesReps}
+          salesManagers={salesManagers}
         />
       </div>
     </div>

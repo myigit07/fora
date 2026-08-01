@@ -32,7 +32,7 @@ export default async function SatisDuzenlePage({
     redirect(`/satislar/${sale.id}`);
   }
 
-  const [projects, apartments, customers, agents, salesReps] = await Promise.all([
+  const [projects, apartments, customers, agents, salesReps, salesManagers] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -71,6 +71,16 @@ export default async function SatisDuzenlePage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Aktif tüm kullanıcılar (rol kısıtı yok) + pasifleşmiş olsa bile satışın
+    // mevcut sorumlusu, ki düzenlemede seçili değer kaybolmasın.
+    prisma.user.findMany({
+      where: {
+        companyId: user.companyId,
+        OR: [{ isActive: true }, ...(sale.salesManagerId ? [{ id: sale.salesManagerId }] : [])],
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   return (
@@ -87,6 +97,7 @@ export default async function SatisDuzenlePage({
           customerId: sale.customerId,
           agentId: sale.agentId ?? undefined,
           salesRepId: sale.salesRepId ?? "",
+          salesManagerId: sale.salesManagerId ?? "",
           contractDate: sale.contractDate,
           listPriceEur: Number(sale.listPriceEur),
           companyDiscountEur: Number(sale.companyDiscountEur),
@@ -103,6 +114,7 @@ export default async function SatisDuzenlePage({
         customers={customers}
         agents={agents}
         salesReps={salesReps}
+        salesManagers={salesManagers}
       />
     </div>
   );

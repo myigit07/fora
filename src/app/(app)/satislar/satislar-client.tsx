@@ -41,6 +41,7 @@ type SaleRow = {
   contractDate: string;
   salePriceEur: string;
   collectedEur: number;
+  salesManagerName: string | null;
   status: "AKTIF" | "IPTAL";
 };
 
@@ -104,6 +105,7 @@ export function SatislarClient({
   const [timeRange, setTimeRange] = useState("all");
   const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
   const [percentRange, setPercentRange] = useState(filters.percentRange);
+  const [showSalesManager, setShowSalesManager] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -374,13 +376,22 @@ export function SatislarClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Checkbox
-              checked={showCancelled}
-              onCheckedChange={(v) => setShowCancelled(v === true)}
-            />
-            İptal Edilenleri Göster
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox
+                checked={showCancelled}
+                onCheckedChange={(v) => setShowCancelled(v === true)}
+              />
+              İptal Edilenleri Göster
+            </label>
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox
+                checked={showSalesManager}
+                onCheckedChange={(v) => setShowSalesManager(v === true)}
+              />
+              Satış Sorumlusu Sütununu Göster
+            </label>
+          </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={clearFilters}>
               Temizle
@@ -396,6 +407,7 @@ export function SatislarClient({
             <TableRow>
               <TableHead>Proje</TableHead>
               <TableHead>Müşteri</TableHead>
+              {showSalesManager && <TableHead>Satış Sorumlusu</TableHead>}
               <TableHead>Daire No</TableHead>
               <TableHead>Tip</TableHead>
               <TableHead>Kat</TableHead>
@@ -409,7 +421,7 @@ export function SatislarClient({
           <TableBody>
             {sales.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10}>
+                <TableCell colSpan={showSalesManager ? 11 : 10}>
                   <EmptyState
                     icon={ReceiptText}
                     title="Kayıt bulunamadı"
@@ -432,6 +444,9 @@ export function SatislarClient({
                 >
                   <TableCell>{sale.projectName}</TableCell>
                   <TableCell className="font-medium">{sale.customerName}</TableCell>
+                  {showSalesManager && (
+                    <TableCell>{sale.salesManagerName ?? "—"}</TableCell>
+                  )}
                   <TableCell>{sale.unitNo}</TableCell>
                   <TableCell>{sale.type}</TableCell>
                   <TableCell>{sale.floor}</TableCell>

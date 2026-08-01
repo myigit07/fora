@@ -66,7 +66,7 @@ async function validateSaleReferences(
   companyId: string,
   options: { allowApartmentId?: string } = {}
 ) {
-  const [project, apartment, customer, agent, salesRep] = await Promise.all([
+  const [project, apartment, customer, agent, salesRep, salesManager] = await Promise.all([
     prisma.project.findUnique({ where: { id: data.projectId } }),
     prisma.apartment.findUnique({ where: { id: data.apartmentId } }),
     prisma.customer.findUnique({ where: { id: data.customerId } }),
@@ -75,6 +75,9 @@ async function validateSaleReferences(
       : Promise.resolve(null),
     data.salesRepId
       ? prisma.user.findUnique({ where: { id: data.salesRepId } })
+      : Promise.resolve(null),
+    data.salesManagerId
+      ? prisma.user.findUnique({ where: { id: data.salesManagerId } })
       : Promise.resolve(null),
   ]);
 
@@ -99,8 +102,12 @@ async function validateSaleReferences(
   ) {
     return { error: "Satış temsilcisi bulunamadı." } as const;
   }
+  // Satış sorumlusu her rolden olabilir — yalnızca varlık + şirket doğrulanır.
+  if (data.salesManagerId && (!salesManager || salesManager.companyId !== companyId)) {
+    return { error: "Satış sorumlusu bulunamadı." } as const;
+  }
 
-  return { project, apartment, customer, agent, salesRep } as const;
+  return { project, apartment, customer, agent, salesRep, salesManager } as const;
 }
 
 export async function createSale(input: SaleFormValues) {
@@ -133,6 +140,7 @@ export async function createSale(input: SaleFormValues) {
           customerId: data.customerId,
           agentId: data.agentId || null,
           salesRepId: data.salesRepId || null,
+          salesManagerId: data.salesManagerId || null,
           contractDate: data.contractDate,
           listPriceEur: data.listPriceEur,
           companyDiscountEur: data.companyDiscountEur,
@@ -247,6 +255,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           customerId: data.customerId,
           agentId: data.agentId || null,
           salesRepId: data.salesRepId || null,
+          salesManagerId: data.salesManagerId || null,
           contractDate: data.contractDate,
           listPriceEur: data.listPriceEur,
           companyDiscountEur: data.companyDiscountEur,

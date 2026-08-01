@@ -29,6 +29,7 @@ export default async function RaporlarPage() {
       customer: { select: { name: true } },
       agent: { select: { id: true, name: true, firmName: true } },
       salesRep: { select: { id: true, name: true } },
+      salesManager: { select: { id: true, name: true } },
       installments: { select: { id: true, dueDate: true, amountEur: true } },
       collections: {
         select: {
@@ -63,6 +64,8 @@ export default async function RaporlarPage() {
     agentFirmName: s.agent?.firmName ?? null,
     salesRepId: s.salesRep?.id ?? null,
     salesRepName: s.salesRep?.name ?? null,
+    salesManagerId: s.salesManager?.id ?? null,
+    salesManagerName: s.salesManager?.name ?? null,
     commissionAmountEur: Number(s.commissionAmountEur),
     installments: s.installments.map((i) => ({
       id: i.id,

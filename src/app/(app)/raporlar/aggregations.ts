@@ -34,6 +34,10 @@ export type SaleForReports = {
   agentFirmName: string | null;
   salesRepId: string | null;
   salesRepName: string | null;
+  // Optional because only the Satış Ekibi tab needs them — other
+  // SaleForReports producers (dashboard, WhatsApp bot) don't fetch them.
+  salesManagerId?: string | null;
+  salesManagerName?: string | null;
   commissionAmountEur: number;
   installments: { id: string; dueDate: Date; amountEur: number }[];
   totalCollected: number;
@@ -419,12 +423,33 @@ export function computePerAgentSummary(sales: SaleForReports[]) {
     .sort((a, b) => b.totalCommission - a.totalCommission);
 }
 
-export function computePerSalesRepSummary(sales: SaleForReports[]) {
-  const byRep = new Map<
+// The Satış Ekibi report breaks sales down by two different people fields
+// (Satış Temsilcisi and Satış Sorumlusu), so the aggregations are keyed on a
+// selector instead of hardcoding salesRepId/Name.
+export type PersonRef = { id: string; name: string };
+export type PersonSelector = (sale: SaleForReports) => PersonRef | null;
+
+export function getSalesRep(sale: SaleForReports): PersonRef | null {
+  return sale.salesRepId && sale.salesRepName
+    ? { id: sale.salesRepId, name: sale.salesRepName }
+    : null;
+}
+
+export function getSalesManager(sale: SaleForReports): PersonRef | null {
+  return sale.salesManagerId && sale.salesManagerName
+    ? { id: sale.salesManagerId, name: sale.salesManagerName }
+    : null;
+}
+
+export function computePerPersonSummary(
+  sales: SaleForReports[],
+  getPerson: PersonSelector
+) {
+  const byPerson = new Map<
     string,
     {
-      salesRepId: string;
-      salesRepName: string;
+      personId: string;
+      personName: string;
       salesCount: number;
       totalRevenueEur: number;
       totalBasePriceEur: number;
@@ -432,10 +457,11 @@ export function computePerSalesRepSummary(sales: SaleForReports[]) {
   >();
 
   for (const sale of sales) {
-    if (!sale.salesRepId || !sale.salesRepName) continue;
-    const existing = byRep.get(sale.salesRepId) ?? {
-      salesRepId: sale.salesRepId,
-      salesRepName: sale.salesRepName,
+    const person = getPerson(sale);
+    if (!person) continue;
+    const existing = byPerson.get(person.id) ?? {
+      personId: person.id,
+      personName: person.name,
       salesCount: 0,
       totalRevenueEur: 0,
       totalBasePriceEur: 0,
@@ -443,10 +469,10 @@ export function computePerSalesRepSummary(sales: SaleForReports[]) {
     existing.salesCount += 1;
     existing.totalRevenueEur += sale.salePriceEur;
     existing.totalBasePriceEur += sale.basePriceEur;
-    byRep.set(sale.salesRepId, existing);
+    byPerson.set(person.id, existing);
   }
 
-  return Array.from(byRep.values()).sort(
+  return Array.from(byPerson.values()).sort(
     (a, b) => b.totalRevenueEur - a.totalRevenueEur
   );
 }
@@ -458,15 +484,18 @@ function monthRange(offsetMonths: number) {
   return { start, end };
 }
 
-export function computeSalesRepMonthComparison(sales: SaleForReports[]) {
+export function computePersonMonthComparison(
+  sales: SaleForReports[],
+  getPerson: PersonSelector
+) {
   const thisMonth = monthRange(0);
   const lastMonth = monthRange(-1);
 
-  const byRep = new Map<
+  const byPerson = new Map<
     string,
     {
-      salesRepId: string;
-      salesRepName: string;
+      personId: string;
+      personName: string;
       thisMonthCount: number;
       thisMonthRevenue: number;
       lastMonthCount: number;
@@ -475,10 +504,11 @@ export function computeSalesRepMonthComparison(sales: SaleForReports[]) {
   >();
 
   for (const sale of sales) {
-    if (!sale.salesRepId || !sale.salesRepName) continue;
-    const existing = byRep.get(sale.salesRepId) ?? {
-      salesRepId: sale.salesRepId,
-      salesRepName: sale.salesRepName,
+    const person = getPerson(sale);
+    if (!person) continue;
+    const existing = byPerson.get(person.id) ?? {
+      personId: person.id,
+      personName: person.name,
       thisMonthCount: 0,
       thisMonthRevenue: 0,
       lastMonthCount: 0,
@@ -494,10 +524,10 @@ export function computeSalesRepMonthComparison(sales: SaleForReports[]) {
       existing.lastMonthCount += 1;
       existing.lastMonthRevenue += sale.salePriceEur;
     }
-    byRep.set(sale.salesRepId, existing);
+    byPerson.set(person.id, existing);
   }
 
-  return Array.from(byRep.values())
+  return Array.from(byPerson.values())
     .map((r) => ({
       ...r,
       revenueChangePercent:
@@ -512,8 +542,9 @@ export function computeSalesRepMonthComparison(sales: SaleForReports[]) {
     .sort((a, b) => b.thisMonthRevenue - a.thisMonthRevenue);
 }
 
-export function computeSalesRepMonthlySeries(
+export function computePersonMonthlySeries(
   sales: SaleForReports[],
+  getPerson: PersonSelector,
   monthsBack = 6
 ) {
   const now = new Date();
@@ -528,30 +559,29 @@ export function computeSalesRepMonthlySeries(
   }
   const monthIndex = new Map(months.map((m, i) => [m.key, i]));
 
-  const repNames = new Map<string, string>();
+  const personNames = new Map<string, string>();
   for (const sale of sales) {
-    if (sale.salesRepId && sale.salesRepName) {
-      repNames.set(sale.salesRepId, sale.salesRepName);
-    }
+    const person = getPerson(sale);
+    if (person) personNames.set(person.id, person.name);
   }
 
   const data: Record<string, string | number>[] = months.map((m) => ({
     label: m.label,
   }));
-  const repIds = Array.from(repNames.keys());
+  const personIds = Array.from(personNames.keys());
   for (const row of data) {
-    for (const repId of repIds) row[repId] = 0;
+    for (const personId of personIds) row[personId] = 0;
   }
 
   for (const sale of sales) {
-    if (!sale.salesRepId) continue;
+    const person = getPerson(sale);
+    if (!person) continue;
     const key = `${sale.contractDate.getFullYear()}-${sale.contractDate.getMonth()}`;
     const idx = monthIndex.get(key);
     if (idx === undefined) continue;
-    data[idx][sale.salesRepId] =
-      (Number(data[idx][sale.salesRepId]) || 0) + sale.salePriceEur;
+    data[idx][person.id] = (Number(data[idx][person.id]) || 0) + sale.salePriceEur;
   }
 
-  const reps = Array.from(repNames.entries()).map(([id, name]) => ({ id, name }));
-  return { data, reps };
+  const people = Array.from(personNames.entries()).map(([id, name]) => ({ id, name }));
+  return { data, people };
 }

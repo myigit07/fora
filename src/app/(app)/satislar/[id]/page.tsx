@@ -57,6 +57,7 @@ export default async function SatisDetayPage({
       customer: true,
       agent: true,
       salesRep: true,
+      salesManager: true,
       installments: { orderBy: { installmentNo: "asc" } },
       collections: { orderBy: { collectionDate: "desc" } },
       extraWorksCollections: { orderBy: { collectionDate: "desc" } },
@@ -150,6 +151,10 @@ export default async function SatisDetayPage({
           <Field
             label="Satış Temsilcisi"
             value={sale.salesRep?.name ?? "—"}
+          />
+          <Field
+            label="Satış Sorumlusu"
+            value={sale.salesManager?.name ?? "—"}
           />
           <Field
             label="Sözleşme Tarihi"

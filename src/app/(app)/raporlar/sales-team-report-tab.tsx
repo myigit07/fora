@@ -16,9 +16,11 @@ import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { MultiSeriesToggleableChart } from "./multi-series-chart";
 import { ChartDataTable } from "./report-data-table";
 import {
-  computePerSalesRepSummary,
-  computeSalesRepMonthComparison,
-  computeSalesRepMonthlySeries,
+  computePerPersonSummary,
+  computePersonMonthComparison,
+  computePersonMonthlySeries,
+  getSalesRep,
+  getSalesManager,
   type SaleForReports,
 } from "./aggregations";
 
@@ -47,81 +49,47 @@ function ChangeBadge({ percent }: { percent: number }) {
   );
 }
 
-export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
-  const perRepSummary = useMemo(() => computePerSalesRepSummary(sales), [sales]);
-  const monthComparison = useMemo(
-    () => computeSalesRepMonthComparison(sales),
-    [sales]
-  );
-  const monthlySeries = useMemo(
-    () => computeSalesRepMonthlySeries(sales, 6),
-    [sales]
-  );
-
-  function handleExport() {
-    downloadWorkbook(
-      [
-        {
-          name: "Temsilci Özeti",
-          rows: perRepSummary.map((r) => ({
-            Temsilci: r.salesRepName,
-            "Satış Adedi": r.salesCount,
-            "Toplam Ciro": r.totalRevenueEur,
-            "Baz Fiyat Toplamı": r.totalBasePriceEur,
-          })),
-        },
-        {
-          name: "Ay Karşılaştırma",
-          rows: monthComparison.map((r) => ({
-            Temsilci: r.salesRepName,
-            "Bu Ay Adet": r.thisMonthCount,
-            "Bu Ay Ciro": r.thisMonthRevenue,
-            "Geçen Ay Adet": r.lastMonthCount,
-            "Geçen Ay Ciro": r.lastMonthRevenue,
-            "Değişim (%)": r.revenueChangePercent,
-          })),
-        },
-      ],
-      "satis-ekibi-raporu.xlsx"
-    );
-  }
-
+// One full breakdown (summary + month comparison + monthly chart) for a
+// person dimension: Satış Temsilcisi or Satış Sorumlusu.
+function PersonBreakdown({
+  heading,
+  personLabel,
+  summary,
+  monthComparison,
+  monthlySeries,
+}: {
+  heading: string;
+  personLabel: string;
+  summary: ReturnType<typeof computePerPersonSummary>;
+  monthComparison: ReturnType<typeof computePersonMonthComparison>;
+  monthlySeries: ReturnType<typeof computePersonMonthlySeries>;
+}) {
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Satış temsilcisi bazında sözleşme hacmi ve aylık performans trendi.
-        </p>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4" />
-          Excel&apos;e Aktar
-        </Button>
-      </div>
-
+    <>
       <div className="card-surface p-5">
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
-          Temsilci Bazlı Özet
+          {heading} Bazlı Özet
         </h2>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Temsilci</TableHead>
+              <TableHead>{personLabel}</TableHead>
               <TableHead>Toplam Satış Adedi</TableHead>
               <TableHead>Toplam Ciro</TableHead>
               <TableHead>Baz Fiyat Toplamı</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {perRepSummary.length === 0 && (
+            {summary.length === 0 && (
               <TableRow>
                 <TableCell colSpan={4} className="text-center text-muted-foreground">
                   Veri yok.
                 </TableCell>
               </TableRow>
             )}
-            {perRepSummary.map((r) => (
-              <TableRow key={r.salesRepId}>
-                <TableCell className="font-medium">{r.salesRepName}</TableCell>
+            {summary.map((r) => (
+              <TableRow key={r.personId}>
+                <TableCell className="font-medium">{r.personName}</TableCell>
                 <TableCell>{r.salesCount}</TableCell>
                 <TableCell>{formatEUR(r.totalRevenueEur)}</TableCell>
                 <TableCell>{formatEUR(r.totalBasePriceEur)}</TableCell>
@@ -133,15 +101,15 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="card-surface p-5">
         <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
-          Geçen Ay — Bu Ay Karşılaştırması
+          {heading} — Geçen Ay / Bu Ay Karşılaştırması
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
-          Sözleşme tarihine göre temsilci başına aylık değişim.
+          Sözleşme tarihine göre kişi başına aylık değişim.
         </p>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Temsilci</TableHead>
+              <TableHead>{personLabel}</TableHead>
               <TableHead>Bu Ay Adet</TableHead>
               <TableHead>Bu Ay Ciro</TableHead>
               <TableHead>Geçen Ay Adet</TableHead>
@@ -158,8 +126,8 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
               </TableRow>
             )}
             {monthComparison.map((r) => (
-              <TableRow key={r.salesRepId}>
-                <TableCell className="font-medium">{r.salesRepName}</TableCell>
+              <TableRow key={r.personId}>
+                <TableCell className="font-medium">{r.personName}</TableCell>
                 <TableCell>{r.thisMonthCount}</TableCell>
                 <TableCell>{formatEUR(r.thisMonthRevenue)}</TableCell>
                 <TableCell>{r.lastMonthCount}</TableCell>
@@ -175,12 +143,12 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="card-surface p-5">
         <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
-          Temsilci Bazlı Aylık Performans
+          {heading} Bazlı Aylık Performans
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
-          Son 6 ayda temsilci başına sözleşme cirosu (€).
+          Son 6 ayda kişi başına sözleşme cirosu (€).
         </p>
-        {monthlySeries.reps.length === 0 ? (
+        {monthlySeries.people.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             Veri yok.
           </p>
@@ -188,18 +156,18 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
           <>
             <MultiSeriesToggleableChart
               data={monthlySeries.data}
-              series={monthlySeries.reps.map((r) => ({ key: r.id, name: r.name }))}
+              series={monthlySeries.people.map((p) => ({ key: p.id, name: p.name }))}
               valueFormatter={(v) => formatEUR(v)}
             />
             <ChartDataTable
               columns={[
                 { key: "label", header: "Ay" },
-                ...monthlySeries.reps.map((r) => ({
-                  key: r.id,
-                  header: r.name,
+                ...monthlySeries.people.map((p) => ({
+                  key: p.id,
+                  header: p.name,
                   align: "right" as const,
                   format: (row: Record<string, unknown>) =>
-                    formatEUR(Number(row[r.id] ?? 0)),
+                    formatEUR(Number(row[p.id] ?? 0)),
                 })),
               ]}
               rows={monthlySeries.data}
@@ -207,6 +175,110 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
           </>
         )}
       </div>
+    </>
+  );
+}
+
+export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
+  const repSummary = useMemo(() => computePerPersonSummary(sales, getSalesRep), [sales]);
+  const repComparison = useMemo(
+    () => computePersonMonthComparison(sales, getSalesRep),
+    [sales]
+  );
+  const repSeries = useMemo(
+    () => computePersonMonthlySeries(sales, getSalesRep, 6),
+    [sales]
+  );
+
+  const managerSummary = useMemo(
+    () => computePerPersonSummary(sales, getSalesManager),
+    [sales]
+  );
+  const managerComparison = useMemo(
+    () => computePersonMonthComparison(sales, getSalesManager),
+    [sales]
+  );
+  const managerSeries = useMemo(
+    () => computePersonMonthlySeries(sales, getSalesManager, 6),
+    [sales]
+  );
+
+  function handleExport() {
+    downloadWorkbook(
+      [
+        {
+          name: "Temsilci Özeti",
+          rows: repSummary.map((r) => ({
+            Temsilci: r.personName,
+            "Satış Adedi": r.salesCount,
+            "Toplam Ciro": r.totalRevenueEur,
+            "Baz Fiyat Toplamı": r.totalBasePriceEur,
+          })),
+        },
+        {
+          name: "Temsilci Ay Karşılaştırma",
+          rows: repComparison.map((r) => ({
+            Temsilci: r.personName,
+            "Bu Ay Adet": r.thisMonthCount,
+            "Bu Ay Ciro": r.thisMonthRevenue,
+            "Geçen Ay Adet": r.lastMonthCount,
+            "Geçen Ay Ciro": r.lastMonthRevenue,
+            "Değişim (%)": r.revenueChangePercent,
+          })),
+        },
+        {
+          name: "Sorumlu Özeti",
+          rows: managerSummary.map((r) => ({
+            Sorumlu: r.personName,
+            "Satış Adedi": r.salesCount,
+            "Toplam Ciro": r.totalRevenueEur,
+            "Baz Fiyat Toplamı": r.totalBasePriceEur,
+          })),
+        },
+        {
+          name: "Sorumlu Ay Karşılaştırma",
+          rows: managerComparison.map((r) => ({
+            Sorumlu: r.personName,
+            "Bu Ay Adet": r.thisMonthCount,
+            "Bu Ay Ciro": r.thisMonthRevenue,
+            "Geçen Ay Adet": r.lastMonthCount,
+            "Geçen Ay Ciro": r.lastMonthRevenue,
+            "Değişim (%)": r.revenueChangePercent,
+          })),
+        },
+      ],
+      "satis-ekibi-raporu.xlsx"
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Satış temsilcisi ve satış sorumlusu bazında sözleşme hacmi ve aylık
+          performans trendi.
+        </p>
+        <Button variant="outline" onClick={handleExport}>
+          <Download className="h-4 w-4" />
+          Excel&apos;e Aktar
+        </Button>
+      </div>
+
+      <PersonBreakdown
+        heading="Satış Temsilcisi"
+        personLabel="Temsilci"
+        summary={repSummary}
+        monthComparison={repComparison}
+        monthlySeries={repSeries}
+      />
+
+      <PersonBreakdown
+        heading="Satış Sorumlusu"
+        personLabel="Sorumlu"
+        summary={managerSummary}
+        monthComparison={managerComparison}
+        monthlySeries={managerSeries}
+      />
     </div>
   );
 }

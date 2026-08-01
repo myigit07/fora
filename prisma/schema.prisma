@@ -107,9 +107,10 @@ model User {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  createdSales  Sale[] @relation("SaleCreatedBy")
-  salesRepSales Sale[] @relation("SaleSalesRep")
-  auditLogs     AuditLog[]
+  createdSales      Sale[] @relation("SaleCreatedBy")
+  salesRepSales     Sale[] @relation("SaleSalesRep")
+  salesManagerSales Sale[] @relation("SaleSalesManager")
+  auditLogs         AuditLog[]
 
   @@map("users")
 }
@@ -189,6 +190,10 @@ model Sale {
   agent       Agent?    @relation(fields: [agentId], references: [id])
   salesRepId  String?   @map("sales_rep_id")
   salesRep    User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
+  // Satış Sorumlusu — any user of the company (not restricted to SATIS role
+  // like salesRep), optional.
+  salesManagerId String? @map("sales_manager_id")
+  salesManager   User?   @relation("SaleSalesManager", fields: [salesManagerId], references: [id])
 
   contractDate DateTime @map("contract_date")
 

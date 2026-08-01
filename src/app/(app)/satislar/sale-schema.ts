@@ -14,6 +14,7 @@ export const saleFormSchema = z
     customerId: z.string().min(1, "Müşteri seçiniz."),
     agentId: z.string().optional(),
     salesRepId: z.string().optional(),
+    salesManagerId: z.string().optional(),
     contractDate: z.date({ message: "Sözleşme tarihi gereklidir." }),
 
     listPriceEur: z.number().positive("Liste fiyatı pozitif olmalıdır."),

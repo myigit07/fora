@@ -63,6 +63,7 @@ export default async function SatislarPage({
         contractDate: s.contractDate.toISOString(),
         salePriceEur: s.salePriceEur.toString(),
         collectedEur: s.collectedEur,
+        salesManagerName: s.salesManagerName,
         status: s.status,
       }))}
       total={total}

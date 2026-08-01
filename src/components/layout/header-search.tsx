@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Search } from "lucide-react";
-import { GlowingSearchBar } from "@/components/ui/glowing-search-bar";
+import { LightBeamSearchBar } from "@/components/ui/light-beam-search-bar";
 import { Button } from "@/components/ui/button";
 import { QuickCollectionDialog } from "@/components/quick-collection-dialog";
 import { cn } from "@/lib/utils";
@@ -81,7 +81,7 @@ export function HeaderSearch({
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
-      <GlowingSearchBar className="w-full">
+      <LightBeamSearchBar className="w-full">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within/search:text-primary" />
         <input
           type="search"
@@ -95,7 +95,7 @@ export function HeaderSearch({
         {isLoading && (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
-      </GlowingSearchBar>
+      </LightBeamSearchBar>
 
       {hasQuery && (
         <div

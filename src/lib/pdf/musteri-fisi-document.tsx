@@ -9,6 +9,13 @@ const NAVY = "#1a2744";
 const GOLD = "#c9a84c";
 const BORDER = "#d9dde3";
 
+// Tek sayfa hedefi: taksit tablosu satır bütçesini aşarsa kısaltılır
+// (ilk satırlar + ara toplamlı "..." satırı + son taksit). Tahsilat listesi
+// hiçbir zaman kısaltılmaz. Ek İşler bloğu gibi ilave bloklar sayfaya
+// girdiğinde satır bütçesi azaltılır (MusteriFisiDocument içinde hesaplanır).
+const MAX_INSTALLMENT_ROWS = 14;
+const EXTRA_WORKS_ROW_COST = 3;
+
 const styles = StyleSheet.create({
   page: {
     fontFamily: "Roboto",
@@ -37,25 +44,42 @@ const styles = StyleSheet.create({
     padding: 5,
   },
   logo: { width: "100%", height: "100%", objectFit: "contain" },
+  headerRight: { alignItems: "flex-end" },
   companyName: { fontSize: 13, fontWeight: "bold" },
+  requestDate: { fontSize: 6.5, color: "#c8cfdd", marginTop: 3 },
   titleWrap: {
     alignItems: "center",
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderBottomWidth: 2,
     borderBottomColor: GOLD,
   },
-  title: { fontSize: 17, fontWeight: "bold", color: NAVY, letterSpacing: 1.5 },
-  body: { paddingHorizontal: 28, paddingTop: 16 },
-  block: { marginBottom: 16 },
+  title: { fontSize: 15, fontWeight: "bold", color: NAVY, letterSpacing: 1.2 },
+  body: { paddingHorizontal: 28, paddingTop: 14 },
+  block: { marginBottom: 14 },
   blockTitle: {
     fontSize: 10,
     fontWeight: "bold",
     color: NAVY,
     marginBottom: 6,
   },
-  infoTableWrap: { alignItems: "center" },
+  highlightBand: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#f7f8fa",
+    borderLeftWidth: 3,
+    borderLeftColor: GOLD,
+    borderWidth: 1,
+    borderColor: BORDER,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 14,
+  },
+  highlightCustomer: { fontSize: 13, fontWeight: "bold", color: NAVY },
+  highlightUnit: { fontSize: 11, fontWeight: "bold", color: NAVY },
+  centeredTableWrap: { alignItems: "center" },
   infoTable: {
-    width: "85%",
+    width: "60%",
     borderWidth: 1,
     borderColor: BORDER,
     borderRadius: 2,
@@ -75,24 +99,49 @@ const styles = StyleSheet.create({
   infoValueCell: { width: "55%", padding: 6 },
   infoLabel: { fontSize: 8.5, color: "#5b6472" },
   infoValue: { fontSize: 8.5, fontWeight: "bold", textAlign: "right" },
-  twoColBlocksRow: { flexDirection: "row", gap: 16, marginBottom: 16 },
+  twoColBlocksRow: { flexDirection: "row", gap: 16, marginBottom: 14 },
   twoColBlocksCol: { flex: 1 },
-  priceRow: {
+  sideTablesRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 3,
+    gap: 16,
+    marginBottom: 14,
+    alignItems: "flex-start",
   },
-  priceRowFinal: {
+  sideTablesCol: { flex: 1 },
+  priceTable: {
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 2,
+  },
+  priceTableRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    paddingTop: 6,
-    marginTop: 3,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+  },
+  priceTableRowFinal: {
+    flexDirection: "row",
     borderTopWidth: 1.5,
     borderTopColor: GOLD,
   },
-  priceLabel: { fontSize: 10 },
-  priceValue: { fontSize: 10 },
-  priceValueBold: { fontSize: 12, fontWeight: "bold", color: NAVY },
+  priceLabelCell: {
+    width: "50%",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    backgroundColor: "#f7f8fa",
+    borderRightWidth: 1,
+    borderRightColor: BORDER,
+    justifyContent: "center",
+  },
+  priceValueCell: {
+    width: "50%",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  priceLabel: { fontSize: 8.5, color: "#5b6472" },
+  priceValue: { fontSize: 9, fontWeight: "bold" },
+  priceValueBold: { fontSize: 10.5, fontWeight: "bold", color: NAVY },
   table: { borderWidth: 1, borderColor: BORDER, borderRadius: 2 },
   tableHeader: {
     flexDirection: "row",
@@ -107,6 +156,17 @@ const styles = StyleSheet.create({
   },
   th: { padding: 5, fontSize: 8, fontWeight: "bold", color: NAVY },
   td: { padding: 5, fontSize: 8.5 },
+  ellipsisRow: {
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+    backgroundColor: "#f4f5f7",
+  },
+  ellipsisText: {
+    padding: 4,
+    fontSize: 8,
+    color: "#5b6472",
+    textAlign: "center",
+  },
   summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -148,11 +208,63 @@ function fmtDate(d: Date) {
   return d.toLocaleDateString("tr-TR");
 }
 
+function fmtDateTime(d: Date) {
+  return d.toLocaleString("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function InstallmentRow({
+  installment,
+}: {
+  installment: MusteriFisiData["installments"][number];
+}) {
+  return (
+    <View
+      style={[
+        styles.tableRow,
+        { backgroundColor: STATUS_ROW_COLOR[installment.status] },
+      ]}
+    >
+      <Text style={[styles.td, { width: "10%" }]}>
+        {installment.installmentNo}
+      </Text>
+      <Text style={[styles.td, { width: "30%" }]}>
+        {fmtDate(installment.dueDate)}
+      </Text>
+      <Text style={[styles.td, { width: "30%" }]}>
+        {formatEUR(installment.amountEur)}
+      </Text>
+      <Text style={[styles.td, { width: "30%" }]}>
+        {STATUS_LABEL[installment.status]}
+      </Text>
+    </View>
+  );
+}
+
 function InstallmentsBlock({
   installments,
+  maxRows,
 }: {
   installments: MusteriFisiData["installments"];
+  maxRows: number;
 }) {
+  const headCount = maxRows - 2;
+  const isTruncated = installments.length > maxRows;
+  const visibleHead = isTruncated
+    ? installments.slice(0, headCount)
+    : installments;
+  const lastInstallment = isTruncated
+    ? installments[installments.length - 1]
+    : null;
+  const hidden = isTruncated ? installments.slice(headCount, -1) : [];
+  const hiddenTotal = hidden.reduce((sum, i) => sum + Number(i.amountEur), 0);
+
   return (
     <>
       <Text style={styles.blockTitle}>TAKSİT PLANI</Text>
@@ -170,28 +282,21 @@ function InstallmentsBlock({
             </Text>
           </View>
         ) : (
-          installments.map((inst) => (
-            <View
-              key={inst.installmentNo}
-              style={[
-                styles.tableRow,
-                { backgroundColor: STATUS_ROW_COLOR[inst.status] },
-              ]}
-            >
-              <Text style={[styles.td, { width: "10%" }]}>
-                {inst.installmentNo}
-              </Text>
-              <Text style={[styles.td, { width: "30%" }]}>
-                {fmtDate(inst.dueDate)}
-              </Text>
-              <Text style={[styles.td, { width: "30%" }]}>
-                {formatEUR(inst.amountEur)}
-              </Text>
-              <Text style={[styles.td, { width: "30%" }]}>
-                {STATUS_LABEL[inst.status]}
-              </Text>
-            </View>
-          ))
+          <>
+            {visibleHead.map((inst) => (
+              <InstallmentRow key={inst.installmentNo} installment={inst} />
+            ))}
+            {isTruncated && lastInstallment && (
+              <>
+                <View style={styles.ellipsisRow}>
+                  <Text style={styles.ellipsisText}>
+                    ... ({hidden.length} taksit, {formatEUR(hiddenTotal)})
+                  </Text>
+                </View>
+                <InstallmentRow installment={lastInstallment} />
+              </>
+            )}
+          </>
         )}
       </View>
     </>
@@ -200,16 +305,10 @@ function InstallmentsBlock({
 
 function CollectionsBlock({
   collections,
-  totalCollected,
-  remainingBalance,
-  overdueAmount,
   cashCollected,
   bankCollected,
 }: {
   collections: MusteriFisiData["collections"];
-  totalCollected: number;
-  remainingBalance: number;
-  overdueAmount: number;
   cashCollected: number;
   bankCollected: number;
 }) {
@@ -244,21 +343,8 @@ function CollectionsBlock({
           ))
         )}
       </View>
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>Toplam Tahsilat</Text>
-          <Text style={styles.summaryValue}>{formatEUR(totalCollected)}</Text>
-        </View>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>Kalan Borç</Text>
-          <Text style={styles.summaryValue}>{formatEUR(remainingBalance)}</Text>
-        </View>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>Vadesi Geçmiş Borç</Text>
-          <Text style={styles.summaryValue}>{formatEUR(overdueAmount)}</Text>
-        </View>
-      </View>
-      <View style={styles.summaryRow}>
+      {/* marginTop: "auto" bu satırı sütunun (bölümün) en altına sabitler. */}
+      <View style={[styles.summaryRow, { marginTop: "auto" }]}>
         <View style={styles.summaryItem}>
           <Text style={styles.summaryLabel}>Toplam Nakit Tahsilat</Text>
           <Text style={styles.summaryValue}>{formatEUR(cashCollected)}</Text>
@@ -339,16 +425,14 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
   const totalDiscount =
     Number(data.companyDiscountEur) + Number(data.agentCommissionDiscountEur);
 
+  // Müşteri adı, proje ve daire no üstteki vurgulu bantta gösterildiği için
+  // burada tekrarlanmaz.
   const infoFields: [string, string][] = [
-    ["Proje Adı", data.project.name],
-    ["Daire No", data.apartment.unitNo],
+    ["Sözleşme Tarihi", fmtDate(data.contractDate)],
+    ["Cephe", data.apartment.orientation ?? "—"],
     ["Daire Tipi", data.apartment.type],
     ["Kat", String(data.apartment.floor)],
     ["M²", data.apartment.areaM2],
-    ["Cephe", data.apartment.orientation ?? "—"],
-    ["Sözleşme Tarihi", fmtDate(data.contractDate)],
-    ["Müşteri Adı", data.customer.name],
-    ["Uyruğu", data.customer.nationality ?? "—"],
   ];
 
   const cashCollected = data.collections
@@ -358,11 +442,34 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
     .filter((c) => c.paymentMethod === "BANKA")
     .reduce((sum, c) => sum + Number(c.amountEur), 0);
 
-  const sideBySide = data.installments.length <= 8 && data.collections.length <= 8;
+  // Ek İşler bloğu sayfada yer kapladığında taksit satır bütçesi düşürülür
+  // ki belge tek sayfada kalsın.
+  const maxInstallmentRows =
+    data.extraWorksAmountEur > 0
+      ? MAX_INSTALLMENT_ROWS - EXTRA_WORKS_ROW_COST
+      : MAX_INSTALLMENT_ROWS;
+
+  const priceRows: {
+    label: string;
+    value: string;
+    isFinal: boolean;
+  }[] = [
+    { label: "Liste Fiyatı", value: formatEUR(data.listPriceEur), isFinal: false },
+    { label: "İndirim Tutarı", value: formatEUR(totalDiscount), isFinal: false },
+    { label: "Satış Fiyatı", value: formatEUR(data.salePriceEur), isFinal: true },
+  ];
+
+  const collectionInfoRows: [string, string][] = [
+    ["Toplam Tahsilat", formatEUR(data.totalCollected)],
+    ["Vadesi Geçmiş Borç", formatEUR(data.overdueAmount)],
+    ["Kalan Borç", formatEUR(data.remainingBalance)],
+  ];
 
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
+      {/* wrap=false: içerik ne olursa olsun ikinci sayfa oluşmaz (taşan birkaç
+          punto boşluk yüzünden bomboş ikinci sayfa gelmesini de engeller). */}
+      <Page size="A4" style={styles.page} wrap={false}>
         <View style={styles.header}>
           {data.company.logo ? (
             <View style={styles.logoWrap}>
@@ -372,17 +479,31 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
           ) : (
             <View />
           )}
-          <Text style={styles.companyName}>{data.company.name}</Text>
+          <View style={styles.headerRight}>
+            <Text style={styles.companyName}>{data.company.name}</Text>
+            <Text style={styles.requestDate}>
+              Talep Tarihi: {fmtDateTime(data.generatedAt)}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.titleWrap}>
-          <Text style={styles.title}>MÜŞTERİ FİŞİ</Text>
+          <Text style={styles.title}>MÜŞTERİ BİLGİLENDİRME FORMU</Text>
         </View>
 
         <View style={styles.body}>
+          <View style={styles.highlightBand}>
+            <Text style={styles.highlightCustomer}>{data.customer.name}</Text>
+            <Text style={styles.highlightUnit}>
+              {data.project.name} — Daire {data.apartment.unitNo}
+            </Text>
+          </View>
+
           <View style={styles.block}>
-            <Text style={styles.blockTitle}>DAİRE VE SÖZLEŞME BİLGİLERİ</Text>
-            <View style={styles.infoTableWrap}>
+            <Text style={[styles.blockTitle, { textAlign: "center" }]}>
+              DAİRE VE SÖZLEŞME BİLGİLERİ
+            </Text>
+            <View style={styles.centeredTableWrap}>
               <View style={styles.infoTable}>
                 {infoFields.map(([label, value], i) => (
                   <View
@@ -404,57 +525,82 @@ export function MusteriFisiDocument({ data }: { data: MusteriFisiData }) {
             </View>
           </View>
 
-          <View style={styles.block}>
-            <Text style={styles.blockTitle}>FİYAT BİLGİLERİ</Text>
-            <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Liste Fiyatı</Text>
-              <Text style={styles.priceValue}>{formatEUR(data.listPriceEur)}</Text>
+          <View style={styles.sideTablesRow}>
+            <View style={styles.sideTablesCol}>
+              <Text style={styles.blockTitle}>FİYAT BİLGİLERİ</Text>
+              <View style={styles.priceTable}>
+                {priceRows.map((row, i) => (
+                  <View
+                    key={row.label}
+                    style={
+                      row.isFinal
+                        ? styles.priceTableRowFinal
+                        : [
+                            styles.priceTableRow,
+                            i === priceRows.length - 1
+                              ? { borderBottomWidth: 0 }
+                              : {},
+                          ]
+                    }
+                  >
+                    <View style={styles.priceLabelCell}>
+                      <Text
+                        style={row.isFinal ? styles.priceValueBold : styles.priceLabel}
+                      >
+                        {row.label}
+                      </Text>
+                    </View>
+                    <View style={styles.priceValueCell}>
+                      <Text
+                        style={row.isFinal ? styles.priceValueBold : styles.priceValue}
+                      >
+                        {row.value}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
             </View>
-            <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>İndirim Tutarı</Text>
-              <Text style={styles.priceValue}>{formatEUR(totalDiscount)}</Text>
-            </View>
-            <View style={styles.priceRowFinal}>
-              <Text style={styles.priceValueBold}>Satış Fiyatı</Text>
-              <Text style={styles.priceValueBold}>
-                {formatEUR(data.salePriceEur)}
-              </Text>
+            <View style={styles.sideTablesCol}>
+              <Text style={styles.blockTitle}>TAHSİLAT BİLGİSİ</Text>
+              <View style={styles.priceTable}>
+                {collectionInfoRows.map(([label, value], i) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.priceTableRow,
+                      i === collectionInfoRows.length - 1
+                        ? { borderBottomWidth: 0 }
+                        : {},
+                    ]}
+                  >
+                    <View style={styles.priceLabelCell}>
+                      <Text style={styles.priceLabel}>{label}</Text>
+                    </View>
+                    <View style={styles.priceValueCell}>
+                      <Text style={styles.priceValue}>{value}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
             </View>
           </View>
 
-          {sideBySide ? (
-            <View style={styles.twoColBlocksRow}>
-              <View style={styles.twoColBlocksCol}>
-                <InstallmentsBlock installments={data.installments} />
-              </View>
-              <View style={styles.twoColBlocksCol}>
-                <CollectionsBlock
-                  collections={data.collections}
-                  totalCollected={data.totalCollected}
-                  remainingBalance={data.remainingBalance}
-                  overdueAmount={data.overdueAmount}
-                  cashCollected={cashCollected}
-                  bankCollected={bankCollected}
-                />
-              </View>
+          <View style={styles.twoColBlocksRow}>
+            <View style={styles.twoColBlocksCol}>
+              <InstallmentsBlock
+                installments={data.installments}
+                maxRows={maxInstallmentRows}
+              />
             </View>
-          ) : (
-            <>
-              <View style={styles.block}>
-                <InstallmentsBlock installments={data.installments} />
-              </View>
-              <View style={styles.block}>
-                <CollectionsBlock
-                  collections={data.collections}
-                  totalCollected={data.totalCollected}
-                  remainingBalance={data.remainingBalance}
-                  overdueAmount={data.overdueAmount}
-                  cashCollected={cashCollected}
-                  bankCollected={bankCollected}
-                />
-              </View>
-            </>
-          )}
+            <View style={styles.twoColBlocksCol}>
+              <CollectionsBlock
+                collections={data.collections}
+                cashCollected={cashCollected}
+                bankCollected={bankCollected}
+              />
+            </View>
+          </View>
 
           {data.extraWorksAmountEur > 0 && (
             <View style={styles.block}>

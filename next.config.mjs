@@ -4,12 +4,16 @@
 // animation libs here (Tailwind's compiled output, Framer Motion, Vanta,
 // tsParticles) rely on inline styles. Tightening this to a per-request nonce
 // is a larger follow-up, not part of this pass.
+// React/Next dev mode needs eval() for HMR and source-mapped stack traces;
+// production bundles never do, so 'unsafe-eval' is dev-only.
+const isDev = process.env.NODE_ENV === "development";
+
 const CSP = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",

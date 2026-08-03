@@ -1,0 +1,61 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { requireFinans } from "@/lib/guards";
+
+export type QuickSaleFormData = {
+  projects: { id: string; name: string }[];
+  apartments: {
+    id: string;
+    projectId: string;
+    unitNo: string;
+    type: string;
+    floor: number;
+  }[];
+  customers: { id: string; name: string; phone: string | null }[];
+  agents: { id: string; name: string; firmName: string | null }[];
+  users: { id: string; name: string }[];
+};
+
+// Sidebar "Hızlı Yeni Satış Ekle" dialogu için form seçeneklerini yükler —
+// /satislar/yeni sayfasındaki sorguların birebir aynısı.
+export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
+  const user = await requireFinans();
+
+  const [projects, apartments, customers, agents, users] = await Promise.all([
+    prisma.project.findMany({
+      where: { companyId: user.companyId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.apartment.findMany({
+      where: { project: { companyId: user.companyId }, status: "MUSAIT" },
+      select: {
+        id: true,
+        projectId: true,
+        unitNo: true,
+        type: true,
+        floor: true,
+      },
+      orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
+    }),
+    prisma.customer.findMany({
+      where: { companyId: user.companyId },
+      select: { id: true, name: true, phone: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.agent.findMany({
+      where: { companyId: user.companyId },
+      select: { id: true, name: true, firmName: true },
+      orderBy: { name: "asc" },
+    }),
+    // Satış Temsilcisi ve Satış Sorumlusu: firmadaki tüm aktif kullanıcılar.
+    prisma.user.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  return { projects, apartments, customers, agents, users };
+}

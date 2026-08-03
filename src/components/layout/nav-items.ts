@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, Building2, BarChart3, Settings2, Wallet, ScrollText } from "lucide-react";
+import { LayoutDashboard, Building2, BarChart3, Settings2, Wallet, ScrollText, PlusCircle } from "lucide-react";
 
 export type NavChild = {
   label: string;
@@ -11,7 +11,7 @@ export type NavItem = {
   href?: string;
   icon: LucideIcon;
   children?: NavChild[];
-  action?: "quick-collection";
+  action?: "quick-collection" | "quick-sale";
   roles?: string[];
 };
 
@@ -24,6 +24,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/log-kayitlari",
     icon: ScrollText,
     roles: ["YONETICI", "FINANS"],
+  },
+  {
+    label: "Hızlı Yeni Satış Ekle",
+    icon: PlusCircle,
+    action: "quick-sale",
+    roles: ["FINANS"],
   },
   {
     label: "Hızlı Tahsilat Girişi",

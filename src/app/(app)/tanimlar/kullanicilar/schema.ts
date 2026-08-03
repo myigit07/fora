@@ -22,5 +22,10 @@ export const editUserSchema = z.object({
     .or(z.literal("")),
 });
 
+export const quickSalesManagerSchema = z.object({
+  name: z.string().min(2, "Ad soyad en az 2 karakter olmalıdır."),
+});
+
 export type CreateUserValues = z.infer<typeof createUserSchema>;
 export type EditUserValues = z.infer<typeof editUserSchema>;
+export type QuickSalesManagerValues = z.infer<typeof quickSalesManagerSchema>;

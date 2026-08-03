@@ -1,15 +1,19 @@
 "use server";
 
+import { randomBytes, randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
+import { PASSIVE_USER_EMAIL_DOMAIN } from "@/lib/passive-user";
 import {
   createUserSchema,
   editUserSchema,
+  quickSalesManagerSchema,
   type CreateUserValues,
   type EditUserValues,
+  type QuickSalesManagerValues,
 } from "./schema";
 
 export async function createUser(input: CreateUserValues) {
@@ -54,6 +58,50 @@ export async function createUser(input: CreateUserValues) {
     });
 
     return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Satış formundaki "Yeni Satış Sorumlusu Ekle" için: sadece isimle, giriş
+// yapamayan pasif bir kullanıcı kaydı oluşturur. E-posta yer tutucudur ve
+// şifre rastgele üretildiği için bilinemez; admin daha sonra Tanımlar >
+// Kullanıcılar'dan gerçek e-posta/şifre vererek hesabı aktifleştirebilir.
+export async function createQuickSalesManager(input: QuickSalesManagerValues) {
+  try {
+    const user = await requireFinans();
+    const parsed = quickSalesManagerSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+
+    const email = `sorumlu-${randomUUID()}@${PASSIVE_USER_EMAIL_DOMAIN}`;
+    const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
+    const created = await prisma.user.create({
+      data: {
+        companyId: user.companyId,
+        name: parsed.data.name,
+        email,
+        role: "SATIS",
+        isActive: true,
+        passwordHash,
+      },
+    });
+    revalidatePath("/tanimlar/kullanicilar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "USER_CREATED",
+      entityType: "USER",
+      entityId: created.id,
+      entityName: `${created.name} (hızlı kayıt — giriş yapamaz)`,
+      newValues: { name: created.name, role: created.role, isActive: created.isActive },
+    });
+
+    return { success: true as const, user: { id: created.id, name: created.name } };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

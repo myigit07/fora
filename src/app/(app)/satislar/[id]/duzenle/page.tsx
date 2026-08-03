@@ -66,8 +66,13 @@ export default async function SatisDuzenlePage({
       },
       orderBy: { name: "asc" },
     }),
+    // Aktif tüm kullanıcılar (rol kısıtı yok) + pasifleşmiş olsa bile satışın
+    // mevcut temsilcisi, ki düzenlemede seçili değer kaybolmasın.
     prisma.user.findMany({
-      where: { companyId: user.companyId, role: "SATIS" },
+      where: {
+        companyId: user.companyId,
+        OR: [{ isActive: true }, ...(sale.salesRepId ? [{ id: sale.salesRepId }] : [])],
+      },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),

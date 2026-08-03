@@ -13,8 +13,8 @@ export const saleFormSchema = z
     apartmentId: z.string().min(1, "Daire seçiniz."),
     customerId: z.string().min(1, "Müşteri seçiniz."),
     agentId: z.string().optional(),
-    salesRepId: z.string().optional(),
-    salesManagerId: z.string().optional(),
+    salesRepId: z.string().min(1, "Satış temsilcisi seçiniz."),
+    salesManagerId: z.string().min(1, "Satış sorumlusu seçiniz."),
     contractDate: z.date({ message: "Sözleşme tarihi gereklidir." }),
 
     listPriceEur: z.number().positive("Liste fiyatı pozitif olmalıdır."),

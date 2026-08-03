@@ -44,6 +44,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { ROLE_LABELS } from "@/lib/labels";
+import { isPassiveUserEmail } from "@/lib/passive-user";
 import {
   createUserSchema,
   editUserSchema,
@@ -405,7 +406,13 @@ export function KullanicilarClient({
               <TableRow key={user.id}>
                 <TableCell className="font-medium">{user.name}</TableCell>
                 <TableCell className="text-muted-foreground">
-                  {user.email}
+                  {isPassiveUserEmail(user.email) ? (
+                    <span className="italic text-muted-foreground/70">
+                      Hızlı kayıt — giriş hesabı yok
+                    </span>
+                  ) : (
+                    user.email
+                  )}
                 </TableCell>
                 <TableCell>{ROLE_LABELS[user.role]}</TableCell>
                 <TableCell>

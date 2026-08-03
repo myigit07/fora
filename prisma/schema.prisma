@@ -188,10 +188,11 @@ model Sale {
   customer    Customer  @relation(fields: [customerId], references: [id])
   agentId     String?   @map("agent_id")
   agent       Agent?    @relation(fields: [agentId], references: [id])
+  // Satış Temsilcisi & Satış Sorumlusu — any user of the company (no role
+  // restriction). Required on new/edited sales at the form/action layer;
+  // columns stay nullable for pre-existing rows.
   salesRepId  String?   @map("sales_rep_id")
   salesRep    User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
-  // Satış Sorumlusu — any user of the company (not restricted to SATIS role
-  // like salesRep), optional.
   salesManagerId String? @map("sales_manager_id")
   salesManager   User?   @relation("SaleSalesManager", fields: [salesManagerId], references: [id])
 

@@ -15,7 +15,7 @@ export default async function YeniSatisPage() {
     redirect("/");
   }
 
-  const [projects, apartments, customers, agents, salesReps, salesManagers] = await Promise.all([
+  const [projects, apartments, customers, agents, companyUsers] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -46,11 +46,8 @@ export default async function YeniSatisPage() {
       },
       orderBy: { name: "asc" },
     }),
-    prisma.user.findMany({
-      where: { companyId: user.companyId, role: "SATIS" },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
+    // Satış Temsilcisi ve Satış Sorumlusu: firmadaki tüm aktif kullanıcılar
+    // (rol kısıtı yok), her iki alan da aynı listeyi kullanır.
     prisma.user.findMany({
       where: { companyId: user.companyId, isActive: true },
       select: { id: true, name: true },
@@ -70,8 +67,8 @@ export default async function YeniSatisPage() {
           apartments={apartments}
           customers={customers}
           agents={agents}
-          salesReps={salesReps}
-          salesManagers={salesManagers}
+          salesReps={companyUsers}
+          salesManagers={companyUsers}
         />
       </div>
     </div>

@@ -96,14 +96,12 @@ async function validateSaleReferences(
   if (data.agentId && (!agent || agent.companyId !== companyId)) {
     return { error: "Emlakçı bulunamadı." } as const;
   }
-  if (
-    data.salesRepId &&
-    (!salesRep || salesRep.companyId !== companyId || salesRep.role !== "SATIS")
-  ) {
+  // Temsilci ve sorumlu her rolden olabilir — yalnızca varlık + şirket doğrulanır.
+  // İki alan da zorunludur (zod min(1) garanti eder), tenant kontrolü burada yapılır.
+  if (!salesRep || salesRep.companyId !== companyId) {
     return { error: "Satış temsilcisi bulunamadı." } as const;
   }
-  // Satış sorumlusu her rolden olabilir — yalnızca varlık + şirket doğrulanır.
-  if (data.salesManagerId && (!salesManager || salesManager.companyId !== companyId)) {
+  if (!salesManager || salesManager.companyId !== companyId) {
     return { error: "Satış sorumlusu bulunamadı." } as const;
   }
 

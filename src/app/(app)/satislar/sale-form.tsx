@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Check, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -41,6 +40,7 @@ import { saleFormSchema, COMMISSION_RATE, type SaleFormValues } from "./sale-sch
 import { createSale, updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
+import { SalesManagerQuickDialog } from "./sales-manager-quick-dialog";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -58,17 +58,17 @@ type AgentOption = {
 };
 type SalesRepOption = { id: string; name: string };
 
-const TABS = ["temel", "fiyat", "taksit", "notlar"] as const;
-type TabKey = (typeof TABS)[number];
+const STEPS = ["temel", "fiyat", "taksit", "notlar"] as const;
+type StepKey = (typeof STEPS)[number];
 
-const TAB_LABELS: Record<TabKey, string> = {
+const STEP_LABELS: Record<StepKey, string> = {
   temel: "Temel Bilgiler",
   fiyat: "Fiyatlandırma",
   taksit: "Taksit Planı",
   notlar: "Notlar",
 };
 
-const TAB_FIELDS: Record<TabKey, string[]> = {
+const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
   temel: [
     "projectId",
     "apartmentId",
@@ -100,7 +100,9 @@ export function SaleForm({
   customers: initialCustomers,
   agents: initialAgents,
   salesReps,
-  salesManagers,
+  salesManagers: initialSalesManagers,
+  onCancel,
+  onCreated,
 }: {
   saleId?: string;
   initialValues?: SaleFormValues;
@@ -110,15 +112,21 @@ export function SaleForm({
   agents: AgentOption[];
   salesReps: SalesRepOption[];
   salesManagers: SalesRepOption[];
+  // Dialog içinde kullanım (Hızlı Yeni Satış): sayfa yönlendirmesi yerine
+  // bu callback'ler çağrılır.
+  onCancel?: () => void;
+  onCreated?: (saleId: string) => void;
 }) {
   const router = useRouter();
   const isEditing = !!saleId;
-  const [activeTab, setActiveTab] = useState<TabKey>("temel");
+  const [activeStep, setActiveStep] = useState<StepKey>("temel");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customers, setCustomers] = useState(initialCustomers);
   const [agents, setAgents] = useState(initialAgents);
+  const [salesManagers, setSalesManagers] = useState(initialSalesManagers);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [agentDialogOpen, setAgentDialogOpen] = useState(false);
+  const [salesManagerDialogOpen, setSalesManagerDialogOpen] = useState(false);
 
   const form = useForm<SaleFormValues>({
     resolver: zodResolver(saleFormSchema),
@@ -202,36 +210,108 @@ export function SaleForm({
       return;
     }
     toast.success(isEditing ? "Satış güncellendi." : "Satış oluşturuldu.");
+    if (onCreated) {
+      onCreated(result.saleId);
+      return;
+    }
     router.push(`/satislar/${result.saleId}`);
   }
 
   function onInvalid(errors: FieldErrors<SaleFormValues>) {
     const errorFields = Object.keys(errors);
-    const tab = TABS.find((t) =>
-      TAB_FIELDS[t].some((f) => errorFields.includes(f))
+    const step = STEPS.find((s) =>
+      STEP_FIELDS[s].some((f) => errorFields.includes(f))
     );
-    if (tab) setActiveTab(tab);
+    if (step) setActiveStep(step);
     toast.error("Lütfen formdaki hataları düzeltin.");
+  }
+
+  const activeStepIndex = STEPS.indexOf(activeStep);
+  const isLastStep = activeStepIndex === STEPS.length - 1;
+
+  async function goNext() {
+    const isStepValid = await form.trigger(STEP_FIELDS[activeStep], {
+      shouldFocus: true,
+    });
+    if (isStepValid && !isLastStep) {
+      setActiveStep(STEPS[activeStepIndex + 1]);
+    }
+  }
+
+  function goBack() {
+    if (activeStepIndex > 0) {
+      setActiveStep(STEPS[activeStepIndex - 1]);
+    }
   }
 
   return (
     <>
       <Form {...form}>
         <form
-          onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+          onSubmit={(e) => {
+            if (!isLastStep) {
+              e.preventDefault();
+              void goNext();
+              return;
+            }
+            form.handleSubmit(onSubmit, onInvalid)(e);
+          }}
           className="space-y-4"
         >
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabKey)}>
-            <TabsList>
-              {TABS.map((tab) => (
-                <TabsTrigger key={tab} value={tab}>
-                  {TAB_LABELS[tab]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+          <div className="card-surface overflow-hidden">
+            <div className="flex items-center gap-3 border-b border-[#222222] bg-[#0d0d0d]/50 px-4 py-5 sm:gap-4 sm:px-6">
+              {STEPS.map((step, index) => {
+                const isActive = step === activeStep;
+                const isCompleted = index < activeStepIndex;
+                return (
+                  <Fragment key={step}>
+                    {index > 0 && (
+                      <div
+                        className={`h-[2px] flex-1 ${
+                          index <= activeStepIndex ? "bg-primary/40" : "bg-border"
+                        }`}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveStep(step)}
+                      disabled={!isCompleted && !isActive}
+                      className="flex shrink-0 items-center gap-3 disabled:cursor-default"
+                    >
+                      <span
+                        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
+                          isActive
+                            ? "border-primary bg-background text-primary"
+                            : isCompleted
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-muted text-muted-foreground opacity-60"
+                        }`}
+                      >
+                        {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
+                        {isActive && (
+                          <span className="absolute inset-0 -m-1 animate-pulse rounded-full bg-primary/10 blur-sm" />
+                        )}
+                      </span>
+                      <span
+                        className={`text-sm font-medium ${
+                          isActive
+                            ? "text-foreground"
+                            : isCompleted
+                              ? "hidden text-foreground/80 sm:inline"
+                              : "hidden text-muted-foreground opacity-60 sm:inline"
+                        }`}
+                      >
+                        {STEP_LABELS[step]}
+                      </span>
+                    </button>
+                  </Fragment>
+                );
+              })}
+            </div>
 
-            <TabsContent value="temel">
-              <div className="grid gap-4 card-surface p-4 sm:grid-cols-2">
+            <div className="p-4 sm:p-6">
+            {activeStep === "temel" && (
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="projectId"
@@ -372,7 +452,7 @@ export function SaleForm({
                   name="salesRepId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Satış Temsilcisi (opsiyonel)</FormLabel>
+                      <FormLabel>Satış Temsilcisi</FormLabel>
                       <Combobox
                         options={salesReps.map((rep) => ({
                           value: rep.id,
@@ -382,7 +462,7 @@ export function SaleForm({
                         onChange={field.onChange}
                         placeholder="Satış temsilcisi seçin"
                         searchPlaceholder="Temsilci ara..."
-                        emptyText="Satış rolünde kullanıcı yok."
+                        emptyText="Firmada aktif kullanıcı yok."
                       />
                       <FormMessage />
                     </FormItem>
@@ -394,7 +474,7 @@ export function SaleForm({
                   name="salesManagerId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Satış Sorumlusu (opsiyonel)</FormLabel>
+                      <FormLabel>Satış Sorumlusu</FormLabel>
                       <Combobox
                         options={salesManagers.map((u) => ({
                           value: u.id,
@@ -405,6 +485,8 @@ export function SaleForm({
                         placeholder="Satış sorumlusu seçin"
                         searchPlaceholder="Sorumlu ara..."
                         emptyText="Aktif kullanıcı yok."
+                        createNewLabel="Yeni Satış Sorumlusu Ekle"
+                        onCreateNew={() => setSalesManagerDialogOpen(true)}
                       />
                       <FormMessage />
                     </FormItem>
@@ -423,10 +505,10 @@ export function SaleForm({
                   )}
                 />
               </div>
-            </TabsContent>
+            )}
 
-            <TabsContent value="fiyat">
-              <div className="grid gap-4 card-surface p-4 sm:grid-cols-2">
+            {activeStep === "fiyat" && (
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="listPriceEur"
@@ -548,10 +630,10 @@ export function SaleForm({
                   )}
                 />
               </div>
-            </TabsContent>
+            )}
 
-            <TabsContent value="taksit">
-              <div className="space-y-4 card-surface p-4">
+            {activeStep === "taksit" && (
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-muted-foreground">
                     Toplam {fields.length} taksit
@@ -641,10 +723,10 @@ export function SaleForm({
                   </Alert>
                 )}
               </div>
-            </TabsContent>
+            )}
 
-            <TabsContent value="notlar">
-              <div className="card-surface p-4">
+            {activeStep === "notlar" && (
+              <div>
                 <FormField
                   control={form.control}
                   name="notes"
@@ -659,22 +741,36 @@ export function SaleForm({
                   )}
                 />
               </div>
-            </TabsContent>
-          </Tabs>
+            )}
+            </div>
+          </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
-              onClick={() =>
-                router.push(isEditing ? `/satislar/${saleId}` : "/satislar")
-              }
+              onClick={() => {
+                if (onCancel) {
+                  onCancel();
+                  return;
+                }
+                router.push(isEditing ? `/satislar/${saleId}` : "/satislar");
+              }}
             >
               İptal
             </Button>
-            <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
-              {isSubmitting ? "Kaydediliyor..." : "Kaydet"}
-            </Button>
+            {activeStepIndex > 0 && (
+              <Button type="button" variant="outline" onClick={goBack}>
+                Geri
+              </Button>
+            )}
+            {isLastStep ? (
+              <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
+                {isSubmitting ? "Kaydediliyor..." : "Kaydet"}
+              </Button>
+            ) : (
+              <Button type="submit">Devam</Button>
+            )}
           </div>
         </form>
       </Form>
@@ -693,6 +789,14 @@ export function SaleForm({
         onCreated={(agent) => {
           setAgents((prev) => [...prev, agent]);
           form.setValue("agentId", agent.id, { shouldValidate: true });
+        }}
+      />
+      <SalesManagerQuickDialog
+        open={salesManagerDialogOpen}
+        onOpenChange={setSalesManagerDialogOpen}
+        onCreated={(created) => {
+          setSalesManagers((prev) => [...prev, created]);
+          form.setValue("salesManagerId", created.id, { shouldValidate: true });
         }}
       />
     </>

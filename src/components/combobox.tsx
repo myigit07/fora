@@ -78,7 +78,12 @@ export function Combobox({
         <span className="truncate">{selected ? selected.label : placeholder}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
       </PopoverTrigger>
-      <PopoverContent className="w-[320px] p-0" align="start">
+      {/* Tetikleyici alanla aynı genişlikte açılır — dar alanlarda (ör. dialog
+          içindeki form) sağa taşmayı önler. */}
+      <PopoverContent
+        className="w-[var(--anchor-width)] min-w-56 p-0"
+        align="start"
+      >
         <div className="p-1.5">
           <Input
             autoFocus

@@ -23,4 +23,52 @@ export function registerPdfFonts() {
       },
     ],
   });
+
+  // Müşteri Bilgilendirme Formu (Luxury Card Variant) fontları — ikisi de
+  // Türkçe karakterlerin tamamını kapsar (fontkit ile doğrulandı).
+  // Zodiak: serif başlıklar; Plus Jakarta Sans: gövde (uygulamanın UI fontu).
+  Font.register({
+    family: "Zodiak",
+    fonts: [
+      { src: path.join(process.cwd(), "src/assets/fonts/Zodiak-Regular.ttf") },
+      {
+        src: path.join(process.cwd(), "src/assets/fonts/Zodiak-Bold.ttf"),
+        fontWeight: "bold",
+      },
+    ],
+  });
+
+  Font.register({
+    family: "Jakarta",
+    fonts: [
+      {
+        src: path.join(
+          process.cwd(),
+          "src/assets/fonts/PlusJakartaSans-Regular.ttf"
+        ),
+        fontWeight: 400,
+      },
+      {
+        src: path.join(
+          process.cwd(),
+          "src/assets/fonts/PlusJakartaSans-Medium.ttf"
+        ),
+        fontWeight: 500,
+      },
+      {
+        src: path.join(
+          process.cwd(),
+          "src/assets/fonts/PlusJakartaSans-SemiBold.ttf"
+        ),
+        fontWeight: 600,
+      },
+      {
+        src: path.join(
+          process.cwd(),
+          "src/assets/fonts/PlusJakartaSans-Bold.ttf"
+        ),
+        fontWeight: 700,
+      },
+    ],
+  });
 }

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SaleForm } from "@/app/(app)/satislar/sale-form";
+import { DropdownDensityProvider } from "@/components/dropdown-density";
 import {
   getQuickSaleFormData,
   type QuickSaleFormData,
@@ -48,7 +49,7 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
     <>
       <span onClick={() => setOpen(true)}>{trigger}</span>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="compact-forms max-h-[94vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Hızlı Yeni Satış Ekle</DialogTitle>
           </DialogHeader>
@@ -64,19 +65,21 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
             </p>
           )}
           {state === "ready" && data && (
-            <SaleForm
-              projects={data.projects}
-              apartments={data.apartments}
-              customers={data.customers}
-              agents={data.agents}
-              salesReps={data.users}
-              salesManagers={data.users}
-              onCancel={() => setOpen(false)}
-              onCreated={(saleId) => {
-                setOpen(false);
-                router.push(`/satislar/${saleId}`);
-              }}
-            />
+            <DropdownDensityProvider value="compact">
+              <SaleForm
+                projects={data.projects}
+                apartments={data.apartments}
+                customers={data.customers}
+                agents={data.agents}
+                salesReps={data.users}
+                salesManagers={data.users}
+                onCancel={() => setOpen(false)}
+                onCreated={(saleId) => {
+                  setOpen(false);
+                  router.push(`/satislar/${saleId}`);
+                }}
+              />
+            </DropdownDensityProvider>
           )}
         </DialogContent>
       </Dialog>

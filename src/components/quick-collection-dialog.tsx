@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
+import { DropdownDensityProvider } from "@/components/dropdown-density";
 import {
   Select,
   SelectContent,
@@ -133,10 +134,11 @@ export function QuickCollectionDialog({
     <>
       <span onClick={() => setOpen(true)}>{trigger}</span>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="compact-forms">
           <DialogHeader>
             <DialogTitle>Hızlı Tahsilat Girişi</DialogTitle>
           </DialogHeader>
+          <DropdownDensityProvider value="compact">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               {needsPicker && (
@@ -209,6 +211,7 @@ export function QuickCollectionDialog({
               </DialogFooter>
             </form>
           </Form>
+          </DropdownDensityProvider>
         </DialogContent>
       </Dialog>
     </>

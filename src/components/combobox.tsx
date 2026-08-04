@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useDropdownDensity } from "@/components/dropdown-density";
 
 export type ComboboxOption = {
   value: string;
@@ -42,6 +43,7 @@ export function Combobox({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const density = useDropdownDensity();
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr");
@@ -68,7 +70,11 @@ export function Combobox({
             variant="outline"
             disabled={disabled}
             className={cn(
-              "w-full justify-between font-normal",
+              // Button'ın hover/active scale'i tetikleyiciyi büyütüp/küçültüyor,
+              // bu da açık popover'ın tutturulduğu rect'i değiştirip listeyi
+              // kaydırıyor/yeniden boyutlandırıyordu. Listbox tetikleyicilerinde
+              // ölçeklemeyi kapat — açık liste sabit kalsın ve doğru konumlansın.
+              "w-full justify-between font-normal hover:not-disabled:scale-100 active:not-disabled:scale-100",
               !selected && "text-muted-foreground",
               className
             )}
@@ -79,10 +85,19 @@ export function Combobox({
         <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
       </PopoverTrigger>
       {/* Tetikleyici alanla aynı genişlikte açılır — dar alanlarda (ör. dialog
-          içindeki form) sağa taşmayı önler. */}
+          içindeki form) sağa taşmayı önler. collisionAvoidance side:"none" →
+          menü her zaman aşağı açılır (yer olmasa bile yukarı çevrilmez); align
+          "shift" ile yatayda ekran içinde tutulur. Kompakt bağlamda (hızlı
+          popup'lar) portallanan içeriğe compact-forms eklenir ki menü öğeleri
+          de popup ile aynı küçük fontta olsun. */}
       <PopoverContent
-        className="w-[var(--anchor-width)] min-w-56 p-0"
+        className={cn(
+          "w-[var(--anchor-width)] min-w-56 p-0",
+          density === "compact" && "compact-forms"
+        )}
         align="start"
+        side="bottom"
+        collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
       >
         <div className="p-1.5">
           <Input
@@ -107,7 +122,10 @@ export function Combobox({
                 setOpen(false);
               }}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground",
+                // Üzerine gelince yarı-şeffaf yeşil vurgu (accent/50) — net/opak
+                // yeşil yerine daha yumuşak. Metin rengi değişmez (şeffaf zemin
+                // üstünde varsayılan metin daha okunaklı).
+                "dropdown-animated-item flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/50",
                 option.value === value && "bg-accent/50"
               )}
             >
@@ -131,7 +149,7 @@ export function Combobox({
                   setOpen(false);
                   onCreateNew();
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-primary hover:bg-accent"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-primary hover:bg-accent/50"
               >
                 <Plus className="h-4 w-4" />
                 {createNewLabel ?? "Yeni Ekle"}

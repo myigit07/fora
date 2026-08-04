@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -62,6 +62,7 @@ export function DashboardClient({
   sales: SaleForReports[];
   projects: ProjectOption[];
 }) {
+  const router = useRouter();
   const [projectId, setProjectId] = useState<string>(ALL_PROJECTS);
 
   const filteredSales = useMemo(
@@ -298,15 +299,12 @@ export function DashboardClient({
                 </TableRow>
               )}
               {recentSales.map((s) => (
-                <TableRow key={s.id} className="cursor-pointer hover:bg-white/5">
-                  <TableCell>
-                    <Link
-                      href={`/satislar/${s.id}`}
-                      className="text-primary hover:underline"
-                    >
-                      {s.projectName}
-                    </Link>
-                  </TableCell>
+                <TableRow
+                  key={s.id}
+                  className="cursor-pointer hover:bg-white/5"
+                  onClick={() => router.push(`/satislar/${s.id}`)}
+                >
+                  <TableCell className="text-primary">{s.projectName}</TableCell>
                   <TableCell>{s.unitNo}</TableCell>
                   <TableCell className="font-medium">{s.customerName}</TableCell>
                   <TableCell>{formatEUR(s.salePriceEur)}</TableCell>
@@ -350,15 +348,12 @@ export function DashboardClient({
                 </TableRow>
               )}
               {recentCollections.map((c) => (
-                <TableRow key={c.id} className="cursor-pointer hover:bg-white/5">
-                  <TableCell>
-                    <Link
-                      href={`/satislar/${c.saleId}`}
-                      className="text-primary hover:underline"
-                    >
-                      {c.projectName}
-                    </Link>
-                  </TableCell>
+                <TableRow
+                  key={c.id}
+                  className="cursor-pointer hover:bg-white/5"
+                  onClick={() => router.push(`/satislar/${c.saleId}`)}
+                >
+                  <TableCell className="text-primary">{c.projectName}</TableCell>
                   <TableCell>{c.unitNo}</TableCell>
                   <TableCell className="font-medium">{c.customerName}</TableCell>
                   <TableCell>{formatEUR(c.amountEur)}</TableCell>

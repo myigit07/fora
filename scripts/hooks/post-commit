@@ -1,0 +1,49 @@
+#!/bin/sh
+# FORA / MFP — CLAUDE.md staleness reminder (advisory, never blocks).
+#
+# After each commit, checks whether the commit touched a "significant" area
+# (schema/enums, routes/pages, server actions, lib integrations, env, deps)
+# WITHOUT also updating CLAUDE.md, and prints a reminder if so. Purely
+# informational — the commit has already succeeded by the time this runs.
+#
+# Install with:  npm run hooks:install   (or)  bash scripts/hooks/install.sh
+
+# Files changed in the commit just made.
+changed="$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
+[ -z "$changed" ] && exit 0
+
+# If CLAUDE.md was part of this commit, assume it was kept in sync — no nag.
+echo "$changed" | grep -q '^CLAUDE\.md$' && exit 0
+
+# Patterns whose changes usually need to be reflected in CLAUDE.md.
+significant="$(printf '%s\n' "$changed" | grep -E \
+  -e '^prisma/schema\.prisma$' \
+  -e '^prisma/migrations/' \
+  -e '/actions\.ts$' \
+  -e '^src/app/.*/page\.tsx$' \
+  -e '^src/app/api/.*/route\.ts$' \
+  -e '^src/lib/(whatsapp|audit-log|auth|guards|session|rate-limit|admin-secret|notification|pdf/|excel/|tcmb|installment-status)' \
+  -e '^src/middleware\.ts$' \
+  -e '^\.env\.example$' \
+  -e '^package\.json$' \
+  -e '^next\.config\.mjs$' \
+)"
+
+[ -z "$significant" ] && exit 0
+
+# ANSI yellow if the terminal supports it.
+y=''; r=''
+if [ -t 1 ]; then y="$(printf '\033[33m')"; r="$(printf '\033[0m')"; fi
+
+printf '%s\n' "${y}┌─ CLAUDE.md reminder ─────────────────────────────────────────${r}"
+printf '%s\n' "${y}│ This commit changed significant areas but did NOT touch${r}"
+printf '%s\n' "${y}│ CLAUDE.md. If it added/changed a model, route, action,${r}"
+printf '%s\n' "${y}│ integration, env var, or role rule, update CLAUDE.md too.${r}"
+printf '%s\n' "${y}│${r}"
+printf '%s\n' "${y}│ Changed & flagged:${r}"
+printf '%s\n' "$significant" | sed "s/^/${y}│   • ${r}/"
+printf '%s\n' "${y}│${r}"
+printf '%s\n' "${y}│ (advisory only — your commit already succeeded)${r}"
+printf '%s\n' "${y}└──────────────────────────────────────────────────────────────${r}"
+
+exit 0

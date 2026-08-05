@@ -14,7 +14,8 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "generate:favicon": "node scripts/generate-favicon.js"
+    "generate:favicon": "node scripts/generate-favicon.js",
+    "hooks:install": "bash scripts/hooks/install.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

@@ -11,26 +11,37 @@ real-estate agent commissions. All UI text, labels, and validation messages are 
 ## Commands
 
 ```bash
-npm run dev              # start dev server (Next.js App Router)
-npm run build             # production build
+npm run dev                # start dev server (Next.js App Router)
+npm run build              # production build
 npm run start              # run production build
-npm run lint               # next lint
+npm run lint               # eslint . (ESLint 9 flat config — eslint.config.mjs)
 
 npm run db:migrate         # prisma migrate dev (creates + applies a migration)
 npm run db:seed            # prisma db seed -> runs prisma/seed.ts (tsx)
 npm run db:studio          # prisma studio
+npm run generate:favicon   # regenerate favicon assets (scripts/generate-favicon.js, uses sharp)
 ```
 
 There is no test runner configured in this repo (no `test` script, no test files). `playwright` is
 a devDependency but not wired up to a script — do not assume a test suite exists.
 
-`postinstall` runs `prisma generate` automatically after `npm install`.
+`postinstall` runs `prisma generate` automatically after `npm install`. `scripts/seed-yigit.ts` is
+an ad-hoc, environment-specific seed (not wired to a script) — the canonical seed is `prisma/seed.ts`.
 
 ## Architecture
 
-**Stack**: Next.js 14 (App Router) + TypeScript, Prisma ORM (Prisma 7, driver-adapter mode) on
-SQLite, NextAuth.js (credentials/JWT) for auth, Tailwind CSS v4 + shadcn/ui, `@react-pdf/renderer`
-for PDFs, `xlsx` for Excel import/export, Recharts for charts, react-hook-form + zod for forms.
+**Stack**: Next.js 16 (App Router) + React 19 + TypeScript, Prisma ORM (Prisma 7, driver-adapter
+mode) on SQLite, NextAuth.js v4 (credentials/JWT) for auth, Tailwind CSS v4 + shadcn/ui (Radix +
+`@base-ui/react`), `@react-pdf/renderer` for PDFs, `xlsx` for Excel import/export, Recharts for
+charts, react-hook-form + zod v4 for forms. **AI/messaging**: `@anthropic-ai/sdk` (Claude) powers a
+WhatsApp finance assistant; `twilio` sends/receives WhatsApp messages. **Motion/visuals**:
+`framer-motion`, `three` + `vanta` + `threejs-components` (WebGL backgrounds), `@tsparticles`
+(particle fields), `next-themes` (dark mode, no-flash inline theme script), `nprogress` (route
+progress bar), `sonner` (toasts).
+
+> Note: this project runs Next.js **16** and React **19** (migrated from 14/18 — see the
+> `upgrade/nextjs-16` merges in git history). Prefer the modern App Router / RSC patterns already in
+> the codebase; don't reintroduce Pages Router or Next 14-era idioms.
 
 **Mutations are Server Actions, not API routes.** Each feature folder under
 `src/app/(app)/.../actions.ts` (plus `src/app/admin/actions.ts`, `src/app/setup/actions.ts`)
@@ -39,39 +50,116 @@ exports `"use server"` functions that: call a guard (`requireUser`/`requireFinan
 `user.companyId`, mutate via `prisma.$transaction` when more than one write must be atomic, then
 `revalidatePath(...)` the affected routes. Actions return `{ error }` or `{ success: true, ... }`
 rather than throwing — callers branch on that shape. `src/app/api/**/route.ts` is only used where a
-raw HTTP response is required (NextAuth callback handler, Excel template download, PDF download
-endpoints) — do not add a route.ts for something a server action can do.
+raw HTTP response is required (NextAuth handler, the Twilio WhatsApp webhook, Excel template
+download, PDF/export download endpoints) — do not add a route.ts for something a server action can do.
 
 **Auth & multi-tenancy**:
-- `src/lib/auth.ts` — NextAuth `CredentialsProvider`, JWT session strategy; email+bcrypt against
-  `User.passwordHash`; `companyId` and `role` are copied onto the JWT/session in the callbacks.
-- `src/lib/session.ts` (`getCurrentUser`) / `src/lib/guards.ts` (`requireUser`, `requireFinans`) —
-  use these instead of calling `getServerSession` directly.
-- `src/middleware.ts` — redirects unauthenticated requests to `/login`, restricts the `SATIS` role
-  to `/musteri-fisi` (+ its PDF API route), and carves out `/admin` as a route with its own
-  `ADMIN_SECRET` query-param gate (`timingSafeEqual`), completely outside the company/session model.
-- There is no automatic tenant-scoping middleware for Prisma — **every query in every action must
+- `src/lib/auth.ts` — NextAuth `CredentialsProvider`, JWT session strategy (8-hour `maxAge`);
+  email+bcrypt against `User.passwordHash`; `companyId` and `role` are copied onto the JWT/session
+  in the callbacks. Hardened: **throws at startup if `NEXTAUTH_SECRET` is unset** (never falls back
+  to the insecure default), a constant `DUMMY_PASSWORD_HASH` equalizes bcrypt timing so login can't
+  be used to enumerate emails, login attempts are **rate-limited** (`src/lib/rate-limit.ts`,
+  5 attempts / 15 min per email), and every login/logout (success and failure, with reason) is
+  written to the audit log.
+- `src/lib/session.ts` (`getCurrentUser`) / `src/lib/guards.ts` (`requireUser`, `requireFinans`,
+  `requireUserPage`) — use these instead of calling `getServerSession` directly. `getCurrentUser`
+  **re-fetches the user from the DB on every call** and returns null if the row is missing or
+  `isActive` is false, so a deactivation or role change takes effect immediately instead of waiting
+  out the JWT `maxAge`.
+- **There is no `middleware.ts`.** (The old middleware-based tenant/role gate was removed.) Route
+  protection is now enforced **per-page and per-layout**:
+  - `src/app/(app)/layout.tsx` calls `getCurrentUser()` and `redirect("/login")` if unauthenticated —
+    this covers the whole authenticated app shell.
+  - Server Component pages use `requireUserPage()` (which `redirect()`s on no session — use this in
+    pages, never in a `"use server"` action, because a page has no `catch` that would swallow the
+    redirect signal; see the comment in `guards.ts`). Role restrictions are explicit per page/action
+    (e.g. `if (user.role !== "FINANS") notFound()` / `redirect(...)`), and the sidebar hides items a
+    role can't use via the `roles` field in `nav-items.ts`. **Render-gating is not access control** —
+    every action re-checks the role server-side.
+  - `/admin` is a standalone ops panel completely outside the company/session model, gated by
+    `ADMIN_SECRET`: every admin action/route calls `isValidAdminSecret()` (`src/lib/admin-secret.ts`,
+    constant-time `timingSafeEqual`) with the secret passed as a form field / query param.
+- There is no automatic tenant-scoping layer for Prisma — **every query in every action must
   manually filter/verify `companyId`**. Follow the existing pattern in `satislar/actions.ts`
   (fetch by id, then check `row.companyId !== user.companyId`) for any new mutation.
 
 **Folder layout** (`src/`):
-- `app/(app)/` — authenticated app shell (sidebar layout): `satislar` (sales list/detail/new/edit/
-  Excel import), `tanimlar` (settings: `projeler`, `daireler`, `emlakcilar`, `kullanicilar`,
-  `firma-ayarlari`), `raporlar` (reports/charts, incl. `raporlar/aggregations.ts` for report data
-  shaping and `raporlar/emlakcilar/[agentId]` drill-down).
+- `app/(app)/` — authenticated app shell (sidebar layout):
+  - `satislar` — sales list/detail/new/edit + Excel import (`ice-aktar`). Detail page (`[id]`) hosts
+    collections, extra-works collections, commission payments, and installment schedule.
+  - `raporlar` — reports/charts, incl. `raporlar/aggregations.ts` (all report/dashboard data shaping —
+    also reused by the WhatsApp bot) and `raporlar/emlakcilar/[agentId]` agent drill-down.
+  - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
+    export (`api/log-kayitlari/disa-aktar`).
+  - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `kullanicilar`, `firma-ayarlari`
+    (company name + logo upload).
+- `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
-- `app/musteri-fisi` — the restricted SATIS-role view (sales list + PDF download only).
-- `app/admin` — standalone ops panel (per-company user management), gated by `ADMIN_SECRET`, not
-  part of the tenant/session model.
-- `app/api/` — the few real HTTP routes (NextAuth, PDF endpoints, Excel template).
-- `lib/` — `prisma.ts` (singleton client using `@prisma/adapter-better-sqlite3`), `auth.ts`,
-  `session.ts`, `guards.ts`, `format.ts` (`formatEUR` — Turkish `tr-TR` thousands format, `€ 460.000`
-  style), `labels.ts` (Turkish enum-label maps), `installment-status.ts` (derives Ödendi/Bekliyor/
-  Gecikmiş per installment via oldest-due-date-first waterfall against total collected — collections
-  are not linked to specific installments), `tcmb.ts` (fetches/parses Turkish Central Bank forex XML
-  for TRY/USD/GBP/RUB → EUR rates, walking back up to 7 days over weekends/holidays).
-- `components/ui/` — shadcn/ui primitives; `components/layout/` — sidebar/header/mobile-nav shell.
+- `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
+- `app/musteri-fisi` — the restricted SATIS-role view (sales list + "Müşteri Bilgilendirme Formu"
+  PDF download only).
+- `app/admin` — standalone ops panel gated by `ADMIN_SECRET`: per-company user management, WhatsApp
+  authorized-number management, per-company notification toggles, and an audit-log viewer
+  (`admin/logs`). Not part of the tenant/session model.
+- `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
+  webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, and
+  Daireler/Emlakçılar list-PDF endpoints.
+- `lib/` — see the "Key modules" table below.
+- `components/ui/` — shadcn/ui primitives + custom animated components (light-beam-button,
+  glowing/light-beam search bars, spotlight, neon-flow, sparkles, animated-counter, vanta-net-
+  background, collection-progress-bar, etc.). `components/layout/` — sidebar/header/mobile-nav shell,
+  route progress bar, page transitions, `nav-items.ts`. `components/` root — cross-feature dialogs
+  (`quick-sale-dialog`, `quick-collection-dialog`) and `audit-log-changes`.
+- `types/` — `next-auth.d.ts` (session/JWT augmentation), `vanta.d.ts`.
 - `generated/prisma/` — generated Prisma client output (do not hand-edit).
+
+**Key modules** (`src/lib/`):
+
+| Module | Responsibility |
+|---|---|
+| `prisma.ts` | Singleton client using `@prisma/adapter-better-sqlite3` |
+| `auth.ts` / `session.ts` / `guards.ts` | NextAuth config, current-user resolution, action/page guards |
+| `admin-secret.ts` | Constant-time `ADMIN_SECRET` check for every `/admin` route/action |
+| `rate-limit.ts` | In-memory sliding-window limiter (login throttle; single-instance only) |
+| `format.ts` | `formatEUR` — Turkish `tr-TR` thousands format, `€ 460.000` style |
+| `labels.ts` | Turkish enum-label maps (roles, statuses, payment methods, notification events, audit actions/entities) |
+| `installment-status.ts` | Derives Ödendi/Bekliyor/Gecikmiş per installment (oldest-due-first waterfall vs total collected — collections aren't linked to specific installments) |
+| `tcmb.ts` | Fetches/parses TCMB forex XML for TRY/USD/GBP/RUB → EUR (walks back up to 7 days over weekends/holidays) |
+| `audit-log.ts` | `createAuditLog` (never throws), `getSaleAuditLabel`, `toAuditJson` (Decimal→number, Date→ISO) |
+| `audit-log-display.ts` / `audit-log-filters.ts` | Human-readable audit rendering + filter parsing for the log viewers |
+| `whatsapp-ai.ts` | The WhatsApp finance assistant: Anthropic `toolRunner` + ~11 read-only DB query tools |
+| `whatsapp-notify.ts` | Outbound event notifications via Twilio (never throws; respects `NotificationSetting`) |
+| `whatsapp-welcome.ts` | One-off welcome message to a newly authorized number |
+| `notification-templates.ts` | Turkish WhatsApp message bodies for the 4 notification events |
+| `passive-user.ts` | "Pasif" user convention (`@pasif.fora.local` placeholder emails) — see below |
+| `excel/` | `export-workbook`, `sale-import-columns`, `sanitize-cell` (formula-injection guard) |
+| `pdf/` | `@react-pdf/renderer` documents: `musteri-fisi-document`, `daireler-document`, `emlakcilar-document`, shared `fonts` |
+| `sale-filters.ts` / `sale-filter-options.ts` | Sales-list filtering logic + option derivation |
+| `motion.ts` | Shared framer-motion tokens/variants |
+
+**WhatsApp AI assistant** (`src/lib/whatsapp-ai.ts` + `src/app/api/whatsapp/route.ts`):
+Incoming Twilio webhooks are verified via `X-Twilio-Signature` (`twilio.validateRequest` against a
+URL reconstructed from `NEXTAUTH_URL`, not `req.url`). The sender's phone is resolved to a company
+via the `WhatsAppAuthorization` table; if that table is empty the bot falls back to legacy
+single-tenant mode gated by the `WHATSAPP_AUTHORIZED_NUMBERS` env var. Answers are produced with
+`anthropic.beta.messages.toolRunner` (model `claude-sonnet-5`) over a set of **read-only** query
+tools (sales/collection/project summaries, installment schedule, overdue & top customers, apartment
+availability, sales forecast, historical YoY comparison, and — **only for FINANS/YONETICI numbers**
+— agent commission summary). The commission tool is withheld from unmapped/legacy (`role: null`)
+numbers. All tool functions reuse `raporlar/aggregations.ts`.
+
+**WhatsApp notifications** (`src/lib/whatsapp-notify.ts`): sale/collection/cancellation/commission
+events fan out to a company's authorized FINANS/YONETICI numbers via Twilio, gated by per-company
+`NotificationSetting` rows (missing row = enabled). Like audit logging, this **never throws** — a
+messaging failure must never break the business action that triggered it, and missing Twilio env
+config is a silent no-op. (There is currently temporary `[whatsapp-notify]` debug tracing in this
+module marked for removal.)
+
+**Audit logging** (`src/lib/audit-log.ts`): most mutating actions (and login/logout) call
+`createAuditLog`, which writes one `AuditLog` row and **swallows all errors** (logs to stderr) so
+logging can never break the action. `companyId`/`userId` are nullable (failed logins and admin-panel
+actions have no resolvable session). `entityType`/`entityId` are a loose polymorphic reference (not a
+real FK). Never put secrets (e.g. `passwordHash`) into `oldValues`/`newValues`.
 
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
@@ -86,21 +174,33 @@ storage.
 ## Database (Prisma / SQLite)
 
 Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE), `SaleStatus`
-(AKTIF/IPTAL), `ExchangeRateType` (MERKEZ_BANKASI/MANUEL), `PaymentMethod` (BANKA/NAKIT).
+(AKTIF/IPTAL), `ExchangeRateType` (MERKEZ_BANKASI/MANUEL), `PaymentMethod` (BANKA/NAKIT),
+`NotificationEventType` (YENI_SATIS/TAHSILAT_EKLENDI/SATIS_IPTAL_EDILDI/KOMISYON_ODENDI),
+`AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
+COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
+WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
+INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS).
 
 | Model (table) | Key fields |
 |---|---|
-| `Company` (`companies`) | name, logoUrl |
+| `Company` (`companies`) | name, logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) |
 | `User` (`users`) | companyId, name, email (unique), passwordHash, role, isActive |
 | `Project` (`projects`) | companyId, name, description |
 | `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type, orientation, areaM2, status |
 | `Customer` (`customers`) | companyId, name, nationality, phone, email, notes |
 | `Agent` (`agents`) | companyId, name, firmName, phone, email |
-| `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, salesRepId? (User w/ SATIS role), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur, commissionRate, commissionAmountEur, basePriceEur, extraWorksAmountEur, status, createdById |
+| `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (Satış Temsilcisi), **salesManagerId?** (Satış Sorumlusu), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur, commissionRate, commissionAmountEur, basePriceEur, extraWorksAmountEur, notes?, status, createdById |
 | `Installment` (`installments`) | saleId, installmentNo, dueDate, amountEur |
 | `Collection` (`collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, exchangeRateType, exchangeRate?, paymentMethod, notes |
 | `ExtraWorksCollection` (`extra_works_collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, paymentMethod, notes |
 | `CommissionPayment` (`commission_payments`) | saleId, agentId, paymentDate, amountEur, paymentMethod, notes |
+| `WhatsAppAuthorization` (`whatsapp_authorizations`) | companyId, phoneNumber (unique), role (FINANS/YONETICI only — never SATIS) |
+| `NotificationSetting` (`notification_settings`) | companyId, eventType, enabled (unique [companyId, eventType]; missing row = enabled) |
+| `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
+
+> `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
+> are required at the form/action layer on new/edited sales but the columns stay nullable for
+> pre-existing rows. Do not assume the referenced user has the SATIS role.
 
 All tables/fields are `@map`'ed to snake_case; Prisma model/field names in code stay camelCase.
 Schema targets SQLite now but is deliberately kept portable for a future PostgreSQL migration —
@@ -108,24 +208,41 @@ avoid SQLite-only features in new migrations.
 
 ## Roles
 
-- **YONETICI** (company owner): read-only everywhere, including commission data; no access to data
-  entry forms.
-- **FINANS** (finance team): full read/write access to everything, including commissions.
-- **SATIS** (sales team): restricted to `/musteri-fisi` only — a simple sales list with a
-  "Müşteri Fişi" (customer receipt) PDF download per row. Must never see commission data, and has
-  no access to data entry, reports, or settings. Enforced in `src/middleware.ts`.
+- **YONETICI** (company owner): read-only everywhere, including commission data and the audit log;
+  no access to data-entry forms.
+- **FINANS** (finance team): full read/write access to everything, including commissions, quick
+  add/collection actions, Excel import, settings, and the audit log.
+- **SATIS** (sales team): restricted to `/musteri-fisi` only — a simple sales list with a "Müşteri
+  Bilgilendirme Formu" (customer info form) PDF download per row. Must never see commission data, and
+  has no access to data entry, reports, or settings.
 
-The generated Müşteri Fişi PDF itself must never include commission information, regardless of the
-viewing role.
+The generated Müşteri Bilgilendirme Formu PDF itself must never include commission information,
+regardless of the viewing role. WhatsApp authorizations are likewise restricted to FINANS/YONETICI
+so the bot can never leak commission data to a SATIS-equivalent number.
+
+**Passive users** (`src/lib/passive-user.ts`): the "Yeni Satış Sorumlusu Ekle" flow on the sale form
+creates real `User` rows by name only, made un-loginable via a placeholder `@pasif.fora.local` email
+and a random unknowable password. An admin can later convert one into a real account from Tanımlar >
+Kullanıcılar by assigning a real email/password. (Per-company seat limits for pricing tiers are
+planned — enforce on all user-creation paths, including this quick-add.)
 
 ## Deployment
 
-Deployed on Railway (`railway.json`): Nixpacks builder pinned to Node 20
-(`NIXPACKS_NODE_VERSION`, also pinned via `.node-version`/`.nvmrc` — packages require Node 20+),
-start command is `prisma migrate deploy && npm run start`, healthcheck on `/`. Database is SQLite
-via `better-sqlite3` (see `prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_URL` defaults to
-`file:./prisma/dev.db`). Required env vars: `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`,
-`ADMIN_SECRET` (see `.env.example`).
+Deployed on Railway (`railway.json`): Nixpacks builder pinned to Node 20 (`NIXPACKS_NODE_VERSION`,
+also pinned via `.node-version`/`.nvmrc` — packages require Node 20+), start command is
+`prisma migrate deploy && npm run start`, healthcheck on `/`. Database is SQLite via `better-sqlite3`
+(see `prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_URL` defaults to `file:./prisma/dev.db`) and
+must live on a **persistent volume** (the logo data-URI-on-row design also depends on DB persistence).
+
+Security headers + CSP are set in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS, and a
+CSP; `script-src`/`style-src` use `'unsafe-inline'` as a documented tradeoff for next-themes/Framer/
+Vanta/tsParticles, and `'unsafe-eval'` is dev-only for HMR). Server Actions body limit is raised to
+3 MB there so 2 MB logo uploads aren't rejected before the action's own size check.
+
+Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`,
+`ADMIN_SECRET`, and — for the WhatsApp integration — `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+`TWILIO_WHATSAPP_NUMBER`, `WHATSAPP_AUTHORIZED_NUMBERS` (legacy single-tenant fallback only), and
+`ANTHROPIC_API_KEY` (Claude, used by `whatsapp-ai.ts`).
 
 ## Conventions
 
@@ -133,15 +250,31 @@ via `better-sqlite3` (see `prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_UR
   action boundary; catch and convert to the error shape with a Turkish message.
 - Validate all action input with a zod schema (colocated per feature, e.g. `sale-schema.ts`) via
   `safeParse`, surfacing `parsed.error.issues[0]?.message` as the error string.
-- Every cross-entity reference in an action (project/apartment/customer/agent/salesRep ids) is
-  re-verified server-side against `companyId` before use — never trust ids from the client beyond
-  existence + tenant checks.
+- Every cross-entity reference in an action (project/apartment/customer/agent/salesRep/salesManager
+  ids) is re-verified server-side against `companyId` before use — never trust ids from the client
+  beyond existence + tenant checks.
 - Money is stored/passed as EUR-denominated `Decimal`; format for display with `formatEUR` from
   `src/lib/format.ts` (never hand-roll `Intl.NumberFormat` calls elsewhere).
 - Enum values stay as Turkish-domain constants (e.g. `YONETICI`, `MUSAIT`, `GECIKMIS`) and are
   translated to display labels only through the `*_LABELS` maps in `src/lib/labels.ts` /
   `installment-status.ts` — don't inline Turkish strings for enum values in components.
+- Audit-log mutating actions and notify on the relevant business events, mirroring the existing calls
+  in `satislar/actions.ts` (`createAuditLog` + `sendWhatsAppNotification`). Both are best-effort and
+  must never break the action.
+- Untrusted uploaded bytes are validated by content signature, not just declared MIME type (see the
+  logo upload in `firma-ayarlari/actions.ts` and the `.xlsx` check in `ice-aktar/actions.ts`); Excel
+  cell values are sanitized against formula injection (`src/lib/excel/sanitize-cell.ts`).
 - Path aliases: `@/*` maps to `src/*` (see `tsconfig.json`).
+
+## Keeping this file current
+
+CLAUDE.md is the first thing a new session reads — treat it as part of the change, not an
+afterthought. When a commit adds/changes a model or enum, a route or page, a server action, an
+integration (WhatsApp/Twilio/Anthropic/PDF/Excel), an env var, or a role/permission rule, update the
+matching section here in the same change. A **git `post-commit` hook** (`scripts/hooks/post-commit`,
+installed into `.git/hooks/`) prints a reminder when a commit touches those significant areas without
+also touching CLAUDE.md — it's advisory (never blocks the commit). Run `npm run hooks:install` (or
+`bash scripts/hooks/install.sh`) after cloning to enable it.
 
 ## ECC reference rules
 
@@ -156,5 +289,5 @@ auto-loads these, consult them when working in the matching area:
   (applies to all `*.tsx` files, i.e. everything under `src/components/` and `src/app/`)
 
 Project skills mirrored from ECC into `.claude/skills/`: `prisma-patterns`, `react-patterns`,
-`react-performance`, `motion-foundations`, `motion-patterns`, `database-migrations` — these load
-automatically via the Skill tool like any other project skill.
+`react-performance`, `motion-foundations`, `motion-patterns`, `database-migrations`, `ui-ux-pro-max`
+(design intelligence) — these load automatically via the Skill tool like any other project skill.

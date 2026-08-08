@@ -1,0 +1,78 @@
+import { randomUUID } from "crypto";
+import {
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { getR2Client, getR2Bucket } from "./r2-client";
+import { validateUploadFile, type AllowedMimeType } from "./validation";
+
+export * from "./validation";
+
+// Presigned URLs are time-limited on purpose — the bucket itself stays private.
+// One hour is enough to render/download a file in a page view without leaving a
+// long-lived public link.
+export const DEFAULT_PRESIGN_EXPIRY_SECONDS = 60 * 60;
+
+export type UploadResult =
+  | { ok: true; key: string; mimeType: AllowedMimeType }
+  | { ok: false; error: string };
+
+/**
+ * Validates (size + content signature) and uploads a file to R2. Returns the
+ * stored object key on success — the caller persists that key, never a public
+ * URL. `keyPrefix` lets callers namespace objects (e.g. "customers/<id>").
+ */
+export async function uploadFile(params: {
+  bytes: Uint8Array;
+  declaredType?: string | null;
+  keyPrefix?: string;
+}): Promise<UploadResult> {
+  const validation = validateUploadFile(params.bytes, params.declaredType);
+  if (!validation.ok) {
+    return { ok: false, error: validation.error };
+  }
+
+  const prefix = params.keyPrefix
+    ? `${params.keyPrefix.replace(/^\/+|\/+$/g, "")}/`
+    : "";
+  const key = `${prefix}${randomUUID()}.${validation.extension}`;
+
+  try {
+    await getR2Client().send(
+      new PutObjectCommand({
+        Bucket: getR2Bucket(),
+        Key: key,
+        Body: params.bytes,
+        ContentType: validation.mimeType,
+      })
+    );
+    return { ok: true, key, mimeType: validation.mimeType };
+  } catch (e) {
+    console.error("R2 yükleme hatası:", e);
+    return { ok: false, error: "Dosya yüklenemedi." };
+  }
+}
+
+/**
+ * Generates a short-lived presigned GET URL for secure access to a private
+ * object. Throws on misconfiguration/SDK error — callers decide how to surface.
+ */
+export async function getPresignedDownloadUrl(
+  key: string,
+  expiresInSeconds: number = DEFAULT_PRESIGN_EXPIRY_SECONDS
+): Promise<string> {
+  return getSignedUrl(
+    getR2Client(),
+    new GetObjectCommand({ Bucket: getR2Bucket(), Key: key }),
+    { expiresIn: expiresInSeconds }
+  );
+}
+
+/** Deletes an object by key. Throws on SDK error — callers decide how to surface. */
+export async function deleteFile(key: string): Promise<void> {
+  await getR2Client().send(
+    new DeleteObjectCommand({ Bucket: getR2Bucket(), Key: key })
+  );
+}

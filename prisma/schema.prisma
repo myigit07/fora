@@ -76,6 +76,7 @@ enum AuditEntityType {
   COMMISSION
   COMPANY
   EXTRA_WORKS
+  EXPENSE_ITEM
 }
 
 model Company {
@@ -340,4 +341,19 @@ model AuditLog {
   @@index([entityType])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// Configurable list of expense line-items for future Satış Kartı use. This is
+// a GLOBAL catalog (not company-scoped) managed from the /admin panel. Items are
+// never deleted — only deactivated (isActive=false) — so historical references
+// stay resolvable. `sortOrder` controls display order; `name` is unique to keep
+// the catalog clean and allow idempotent seeding.
+model ExpenseItemType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("expense_item_types")
 }

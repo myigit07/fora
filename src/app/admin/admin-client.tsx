@@ -19,6 +19,7 @@ import {
   toggleNotificationSettingAction,
   type AdminActionState,
 } from "./actions";
+import { ExpenseItemsSection, type ExpenseItemData } from "./expense-items-section";
 
 const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
 type Role = (typeof ROLE_OPTIONS)[number];
@@ -529,9 +530,11 @@ function CompanySection({ company, secret }: { company: CompanyRowData; secret: 
 export function AdminClient({
   secret,
   companies,
+  expenseItems,
 }: {
   secret: string;
   companies: CompanyRowData[];
+  expenseItems: ExpenseItemData[];
 }) {
   const router = useRouter();
   const [companyState, companyAction] = useActionState(createCompanyAction, initialState);
@@ -577,6 +580,8 @@ export function AdminClient({
             <CompanySection key={c.id} company={c} secret={secret} />
           ))}
         </section>
+
+        <ExpenseItemsSection items={expenseItems} secret={secret} />
 
         <section className="max-w-sm">
           <h2 className="mb-2 text-base font-semibold">Yeni Şirket Oluştur</h2>

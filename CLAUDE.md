@@ -99,8 +99,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 - `app/musteri-fisi` — the restricted SATIS-role view (sales list + "Müşteri Bilgilendirme Formu"
   PDF download only).
 - `app/admin` — standalone ops panel gated by `ADMIN_SECRET`: per-company user management, WhatsApp
-  authorized-number management, per-company notification toggles, and an audit-log viewer
-  (`admin/logs`). Not part of the tenant/session model.
+  authorized-number management, per-company notification toggles, an audit-log viewer
+  (`admin/logs`), and the global **expense-item catalog** (Masraf Kalemleri —
+  `expense-items-actions.ts` / `expense-items-section.tsx`: add / activate-deactivate / reorder, no
+  delete). Not part of the tenant/session model.
 - `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
   webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, and
   Daireler/Emlakçılar list-PDF endpoints.
@@ -132,6 +134,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `whatsapp-welcome.ts` | One-off welcome message to a newly authorized number |
 | `notification-templates.ts` | Turkish WhatsApp message bodies for the 4 notification events |
 | `passive-user.ts` | "Pasif" user convention (`@pasif.fora.local` placeholder emails) — see below |
+| `storage/` | Cloudflare R2 (S3-compatible) file storage: `uploadFile`, `getPresignedDownloadUrl`, `deleteFile` (`index.ts`), the R2 `S3Client` singleton (`r2-client.ts`), and content-signature upload validation (`validation.ts`) — see "File Storage" below |
 | `excel/` | `export-workbook`, `sale-import-columns`, `sanitize-cell` (formula-injection guard) |
 | `pdf/` | `@react-pdf/renderer` documents: `musteri-fisi-document`, `daireler-document`, `emlakcilar-document`, shared `fonts` |
 | `sale-filters.ts` / `sale-filter-options.ts` | Sales-list filtering logic + option derivation |
@@ -161,6 +164,23 @@ logging can never break the action. `companyId`/`userId` are nullable (failed lo
 actions have no resolvable session). `entityType`/`entityId` are a loose polymorphic reference (not a
 real FK). Never put secrets (e.g. `passwordHash`) into `oldValues`/`newValues`.
 
+**File Storage** (`src/lib/storage/`): file uploads (PDF/PNG/JPG) for the upcoming card
+system are stored in **Cloudflare R2** (S3-compatible), talked to via `@aws-sdk/client-s3`.
+The `S3Client` is a dev-cached singleton (`r2-client.ts`, `region: "auto"`, endpoint from
+`R2_ENDPOINT` or derived from `R2_ACCOUNT_ID`); config is read from `R2_*` env vars and the
+getters **throw if any are missing**. The public API (`index.ts`):
+- `uploadFile({ bytes, declaredType?, keyPrefix? })` → validates then `PutObject`, returns the
+  stored **object key** (callers persist the key, never a public URL).
+- `getPresignedDownloadUrl(key, expiresInSeconds = 3600)` → short-lived presigned GET URL. **The
+  bucket stays private** — access is always via time-limited presigned URLs, never public links.
+- `deleteFile(key)` → `DeleteObject`.
+
+Uploads are validated in `validation.ts` by **content signature (magic bytes), not the
+client-declared MIME type** (mirroring the logo/`.xlsx` checks elsewhere): max **10 MB**, only
+`application/pdf` / `image/png` / `image/jpeg`; a declared type that contradicts the real signature
+is rejected. This is **infrastructure only** — no card UI/schema is wired to it yet, and the
+existing base64 logo storage (`Company.logoUrl` data URI) is deliberately **not** migrated.
+
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
 `sale_price = list_price - company_discount - agent_commission_discount`;
@@ -179,7 +199,7 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
 WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
-INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS).
+INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM).
 
 | Model (table) | Key fields |
 |---|---|
@@ -197,6 +217,7 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS).
 | `WhatsAppAuthorization` (`whatsapp_authorizations`) | companyId, phoneNumber (unique), role (FINANS/YONETICI only — never SATIS) |
 | `NotificationSetting` (`notification_settings`) | companyId, eventType, enabled (unique [companyId, eventType]; missing row = enabled) |
 | `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
+| `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Not yet wired into any sale/card flow |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for
@@ -241,8 +262,9 @@ Vanta/tsParticles, and `'unsafe-eval'` is dev-only for HMR). Server Actions body
 
 Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`,
 `ADMIN_SECRET`, and — for the WhatsApp integration — `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
-`TWILIO_WHATSAPP_NUMBER`, `WHATSAPP_AUTHORIZED_NUMBERS` (legacy single-tenant fallback only), and
-`ANTHROPIC_API_KEY` (Claude, used by `whatsapp-ai.ts`).
+`TWILIO_WHATSAPP_NUMBER`, `WHATSAPP_AUTHORIZED_NUMBERS` (legacy single-tenant fallback only),
+`ANTHROPIC_API_KEY` (Claude, used by `whatsapp-ai.ts`), and — for R2 file storage (`src/lib/storage/`) —
+`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`.
 
 ## Conventions
 

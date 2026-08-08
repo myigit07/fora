@@ -10,6 +10,31 @@ const prisma = new PrismaClient({ adapter });
 
 const SEED_PASSWORD = "Deneme123!";
 
+// Default expense line-items (global catalog, see ExpenseItemType in schema).
+// Seeded idempotently by unique name and never deleted on reseed — they are
+// config, not sample data. Order here is the initial sortOrder.
+const DEFAULT_EXPENSE_ITEMS = [
+  "İskan harcı",
+  "Tapu %4 harcı",
+  "Döner sermaye ücreti",
+  "Ekspertiz masrafı",
+  "DAB masrafı",
+  "Abonelikler",
+  "Avukat hizmet ücreti",
+];
+
+async function seedExpenseItemTypes() {
+  for (let i = 0; i < DEFAULT_EXPENSE_ITEMS.length; i++) {
+    const name = DEFAULT_EXPENSE_ITEMS[i];
+    await prisma.expenseItemType.upsert({
+      where: { name },
+      // Only set sortOrder on first insert; don't clobber an admin's reordering.
+      create: { name, sortOrder: i },
+      update: {},
+    });
+  }
+}
+
 async function main() {
   await prisma.commissionPayment.deleteMany();
   await prisma.extraWorksCollection.deleteMany();
@@ -138,6 +163,8 @@ async function main() {
       email: "selin@demirgayrimenkul.com",
     },
   });
+
+  await seedExpenseItemTypes();
 
   console.log("Seed tamamlandı.");
   console.log(`Şirket: ${company.name}`);

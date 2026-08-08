@@ -18,29 +18,36 @@ export default async function AdminPage({
     );
   }
 
-  const companies = await prisma.company.findMany({
-    select: {
-      id: true,
-      name: true,
-      createdAt: true,
-      users: {
-        select: { id: true, name: true, email: true, role: true, isActive: true },
-        orderBy: { name: "asc" },
+  const [companies, expenseItems] = await Promise.all([
+    prisma.company.findMany({
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        users: {
+          select: { id: true, name: true, email: true, role: true, isActive: true },
+          orderBy: { name: "asc" },
+        },
+        whatsAppAuthorizations: {
+          select: { id: true, phoneNumber: true, role: true, createdAt: true },
+          orderBy: { createdAt: "asc" },
+        },
+        notificationSettings: {
+          select: { eventType: true, enabled: true },
+        },
       },
-      whatsAppAuthorizations: {
-        select: { id: true, phoneNumber: true, role: true, createdAt: true },
-        orderBy: { createdAt: "asc" },
-      },
-      notificationSettings: {
-        select: { eventType: true, enabled: true },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.expenseItemType.findMany({
+      select: { id: true, name: true, isActive: true, sortOrder: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
 
   return (
     <AdminClient
       secret={resolvedSearchParams.secret!}
+      expenseItems={expenseItems}
       companies={companies.map((c) => ({
         id: c.id,
         name: c.name,

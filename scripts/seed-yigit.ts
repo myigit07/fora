@@ -382,7 +382,6 @@ async function main() {
               ? `05${randInt(30, 59)} ${randInt(100, 999)} ${randInt(10, 99)} ${randInt(10, 99)}`
               : `+${randInt(1, 99)} ${randInt(100000000, 999999999)}`,
           email: null,
-          notes: null,
         },
       });
       customerCache.push({ id: customer.id });

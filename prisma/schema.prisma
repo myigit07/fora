@@ -112,6 +112,7 @@ model User {
   salesRepSales     Sale[] @relation("SaleSalesRep")
   salesManagerSales Sale[] @relation("SaleSalesManager")
   auditLogs         AuditLog[]
+  customerNotes     CustomerNote[]
 
   @@map("users")
 }
@@ -152,14 +153,44 @@ model Customer {
   companyId   String  @map("company_id")
   company     Company @relation(fields: [companyId], references: [id])
   name        String
+  // "Ana uyruk" (primary nationality) on the Müşteri Kartı.
   nationality String?
   phone       String?
   email       String?
-  notes       String?
+  // Müşteri Kartı (Customer Card) fields.
+  dateOfBirth     DateTime? @map("date_of_birth")
+  passportNo      String?   @map("passport_no")
+  passportCountry String?   @map("passport_country")
+  address         String?
+  // R2 object keys (never public URLs) — see src/lib/storage. Photo is limited
+  // to <=3 MB PNG/JPG; passport PDF uses the standard 10 MB pdf/png/jpg limit.
+  photoKey        String?   @map("photo_key")
+  passportPdfKey  String?   @map("passport_pdf_key")
 
   sales Sale[]
+  notes CustomerNote[]
 
   @@map("customers")
+}
+
+// Append-only history of a customer's "Müşteri notu". Editing the note never
+// overwrites — each change inserts a NEW row, so the current note is simply the
+// most recent row and the full history stays queryable (surfaced in the Müşteri
+// Kartı "Müşteri Not Tarihçesi" modal). createdByName is a snapshot of the
+// author's name at write time (mirroring AuditLog's userEmail/userRole
+// snapshots) so history stays readable even if the user is later renamed.
+model CustomerNote {
+  id            String   @id @default(cuid())
+  customerId    String   @map("customer_id")
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  content       String
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdById   String?  @map("created_by")
+  createdBy     User?    @relation(fields: [createdById], references: [id])
+  createdByName String   @map("created_by_name")
+
+  @@index([customerId, createdAt])
+  @@map("customer_notes")
 }
 
 model Agent {

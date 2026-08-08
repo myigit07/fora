@@ -91,8 +91,11 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     also reused by the WhatsApp bot) and `raporlar/emlakcilar/[agentId]` agent drill-down.
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
     export (`api/log-kayitlari/disa-aktar`).
-  - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `kullanicilar`, `firma-ayarlari`
-    (company name + logo upload).
+  - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `musteriler`, `kullanicilar`,
+    `firma-ayarlari` (company name + logo upload). `musteriler` is the **Müşteri Kartı** (Customer
+    Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
+    uploads (R2) and a history-tracked customer note (see below). FINANS read/write, YONETICI
+    read-only, SATIS blocked (`redirect("/musteri-fisi")`).
 - `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
@@ -164,22 +167,27 @@ logging can never break the action. `companyId`/`userId` are nullable (failed lo
 actions have no resolvable session). `entityType`/`entityId` are a loose polymorphic reference (not a
 real FK). Never put secrets (e.g. `passwordHash`) into `oldValues`/`newValues`.
 
-**File Storage** (`src/lib/storage/`): file uploads (PDF/PNG/JPG) for the upcoming card
-system are stored in **Cloudflare R2** (S3-compatible), talked to via `@aws-sdk/client-s3`.
+**File Storage** (`src/lib/storage/`): file uploads (PDF/PNG/JPG) for the card system are stored in
+**Cloudflare R2** (S3-compatible), talked to via `@aws-sdk/client-s3`.
 The `S3Client` is a dev-cached singleton (`r2-client.ts`, `region: "auto"`, endpoint from
 `R2_ENDPOINT` or derived from `R2_ACCOUNT_ID`); config is read from `R2_*` env vars and the
 getters **throw if any are missing**. The public API (`index.ts`):
-- `uploadFile({ bytes, declaredType?, keyPrefix? })` → validates then `PutObject`, returns the
-  stored **object key** (callers persist the key, never a public URL).
+- `uploadFile({ bytes, declaredType?, keyPrefix?, constraints? })` → validates then `PutObject`,
+  returns the stored **object key** (callers persist the key, never a public URL). `constraints`
+  (`{ maxBytes?, allowedTypes? }`) tightens the default limits per field without forking logic.
 - `getPresignedDownloadUrl(key, expiresInSeconds = 3600)` → short-lived presigned GET URL. **The
   bucket stays private** — access is always via time-limited presigned URLs, never public links.
 - `deleteFile(key)` → `DeleteObject`.
 
 Uploads are validated in `validation.ts` by **content signature (magic bytes), not the
-client-declared MIME type** (mirroring the logo/`.xlsx` checks elsewhere): max **10 MB**, only
-`application/pdf` / `image/png` / `image/jpeg`; a declared type that contradicts the real signature
-is rejected. This is **infrastructure only** — no card UI/schema is wired to it yet, and the
-existing base64 logo storage (`Company.logoUrl` data URI) is deliberately **not** migrated.
+client-declared MIME type** (mirroring the logo/`.xlsx` checks elsewhere): default max **10 MB**,
+only `application/pdf` / `image/png` / `image/jpeg`; a declared type that contradicts the real
+signature is rejected. `validateUploadFile(bytes, declaredType?, constraints?)` accepts optional
+per-call overrides — the **Müşteri Kartı photo** uses the tighter `MAX_PHOTO_SIZE_BYTES` (3 MB) +
+`IMAGE_ONLY_TYPES` (PNG/JPG) exported from `validation.ts`, while the passport PDF uses the
+defaults. **Wired in Step 2 (Müşteri Kartı):** customer photo (`Customer.photoKey`) and passport PDF
+(`Customer.passportPdfKey`) uploads go through this (`tanimlar/musteriler/[id]`). The existing base64
+logo storage (`Company.logoUrl` data URI) is deliberately **not** migrated.
 
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
@@ -207,7 +215,8 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM).
 | `User` (`users`) | companyId, name, email (unique), passwordHash, role, isActive |
 | `Project` (`projects`) | companyId, name, description |
 | `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type, orientation, areaM2, status |
-| `Customer` (`customers`) | companyId, name, nationality, phone, email, notes |
+| `Customer` (`customers`) | companyId, name, nationality (**Ana uyruk**), phone, email, dateOfBirth?, passportNo?, passportCountry?, address?, photoKey? (R2), passportPdfKey? (R2). The single `notes` scalar was **removed** — the customer note is now history-tracked in `CustomerNote` (see next row); `notes` is the relation to it |
+| `CustomerNote` (`customer_notes`) | customerId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı "Müşteri Not Tarihçesi" modal). Indexed on [customerId, createdAt] |
 | `Agent` (`agents`) | companyId, name, firmName, phone, email |
 | `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (Satış Temsilcisi), **salesManagerId?** (Satış Sorumlusu), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur, commissionRate, commissionAmountEur, basePriceEur, extraWorksAmountEur, notes?, status, createdById |
 | `Installment` (`installments`) | saleId, installmentNo, dueDate, amountEur |

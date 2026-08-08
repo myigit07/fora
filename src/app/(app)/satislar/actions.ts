@@ -22,6 +22,7 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
 
+    const initialNote = parsed.data.notes?.trim();
     const customer = await prisma.customer.create({
       data: {
         companyId: user.companyId,
@@ -29,7 +30,17 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
         nationality: parsed.data.nationality || null,
         phone: parsed.data.phone || null,
         email: parsed.data.email || null,
-        notes: parsed.data.notes || null,
+        // The note is history-tracked (CustomerNote), so persist any initial
+        // note as the first history entry rather than a scalar column.
+        notes: initialNote
+          ? {
+              create: {
+                content: initialNote,
+                createdById: user.id,
+                createdByName: user.name,
+              },
+            }
+          : undefined,
       },
     });
 

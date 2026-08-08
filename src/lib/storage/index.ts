@@ -6,7 +6,11 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2Client, getR2Bucket } from "./r2-client";
-import { validateUploadFile, type AllowedMimeType } from "./validation";
+import {
+  validateUploadFile,
+  type AllowedMimeType,
+  type UploadConstraints,
+} from "./validation";
 
 export * from "./validation";
 
@@ -23,13 +27,20 @@ export type UploadResult =
  * Validates (size + content signature) and uploads a file to R2. Returns the
  * stored object key on success — the caller persists that key, never a public
  * URL. `keyPrefix` lets callers namespace objects (e.g. "customers/<id>").
+ * `constraints` tightens the size/type limits for a specific field (e.g. the
+ * <=3 MB image-only customer photo) — see validateUploadFile.
  */
 export async function uploadFile(params: {
   bytes: Uint8Array;
   declaredType?: string | null;
   keyPrefix?: string;
+  constraints?: UploadConstraints;
 }): Promise<UploadResult> {
-  const validation = validateUploadFile(params.bytes, params.declaredType);
+  const validation = validateUploadFile(
+    params.bytes,
+    params.declaredType,
+    params.constraints
+  );
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }

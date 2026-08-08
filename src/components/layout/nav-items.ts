@@ -44,6 +44,7 @@ export const NAV_ITEMS: NavItem[] = [
       { label: "Projeler", href: "/tanimlar/projeler" },
       { label: "Daireler", href: "/tanimlar/daireler" },
       { label: "Emlakçılar", href: "/tanimlar/emlakcilar" },
+      { label: "Müşteriler", href: "/tanimlar/musteriler" },
       { label: "Kullanıcılar", href: "/tanimlar/kullanicilar" },
       { label: "Firma Ayarları", href: "/tanimlar/firma-ayarlari" },
     ],

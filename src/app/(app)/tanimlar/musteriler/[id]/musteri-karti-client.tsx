@@ -1,0 +1,472 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { format } from "date-fns";
+import { tr } from "date-fns/locale";
+import {
+  ArrowLeft,
+  User as UserIcon,
+  FileText,
+  History,
+  Trash2,
+  IdCard,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "@/components/ui/date-picker";
+import { PageHeader } from "@/components/layout/page-header";
+import { Spotlight } from "@/components/ui/spotlight";
+import { FadeIn } from "@/components/ui/fade-in";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { customerSchema, type CustomerFormValues } from "../schema";
+import {
+  updateCustomer,
+  uploadCustomerPhoto,
+  uploadCustomerPassportPdf,
+  removeCustomerPhoto,
+  removeCustomerPassportPdf,
+  addCustomerNote,
+} from "../actions";
+import { NoteHistoryDialog, type CustomerNoteEntry } from "./note-history-dialog";
+
+type CustomerCard = {
+  id: string;
+  name: string;
+  nationality: string | null;
+  dateOfBirth: string | null;
+  passportNo: string | null;
+  passportCountry: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  hasPhoto: boolean;
+  hasPassportPdf: boolean;
+};
+
+export function MusteriKartiClient({
+  customer,
+  photoUrl,
+  passportUrl,
+  notes,
+  canEdit,
+}: {
+  customer: CustomerCard;
+  photoUrl: string | null;
+  passportUrl: string | null;
+  notes: CustomerNoteEntry[];
+  canEdit: boolean;
+}) {
+  const router = useRouter();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isUploadingPassport, setIsUploadingPassport] = useState(false);
+  const [noteContent, setNoteContent] = useState("");
+  const [isAddingNote, setIsAddingNote] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const passportInputRef = useRef<HTMLInputElement>(null);
+
+  const currentNote = notes[0] ?? null;
+
+  const form = useForm<CustomerFormValues>({
+    resolver: zodResolver(customerSchema),
+    defaultValues: {
+      name: customer.name,
+      nationality: customer.nationality ?? "",
+      dateOfBirth: customer.dateOfBirth ? new Date(customer.dateOfBirth) : undefined,
+      passportNo: customer.passportNo ?? "",
+      passportCountry: customer.passportCountry ?? "",
+      address: customer.address ?? "",
+      phone: customer.phone ?? "",
+      email: customer.email ?? "",
+    },
+  });
+
+  async function onSubmit(values: CustomerFormValues) {
+    setIsSaving(true);
+    const result = await updateCustomer(customer.id, values);
+    setIsSaving(false);
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success("Müşteri bilgileri güncellendi.");
+    router.refresh();
+  }
+
+  async function handleFileChange(
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: "photo" | "passport"
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.set("customerId", customer.id);
+    formData.set("file", file);
+
+    const setUploading = kind === "photo" ? setIsUploadingPhoto : setIsUploadingPassport;
+    const action = kind === "photo" ? uploadCustomerPhoto : uploadCustomerPassportPdf;
+    const inputRef = kind === "photo" ? photoInputRef : passportInputRef;
+
+    setUploading(true);
+    const result = await action(formData);
+    setUploading(false);
+    if (inputRef.current) inputRef.current.value = "";
+
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(kind === "photo" ? "Fotoğraf yüklendi." : "Pasaport PDF'i yüklendi.");
+    router.refresh();
+  }
+
+  async function handleRemoveFile(kind: "photo" | "passport") {
+    const action = kind === "photo" ? removeCustomerPhoto : removeCustomerPassportPdf;
+    const result = await action(customer.id);
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(kind === "photo" ? "Fotoğraf kaldırıldı." : "Pasaport PDF'i kaldırıldı.");
+    router.refresh();
+  }
+
+  async function handleAddNote() {
+    const content = noteContent.trim();
+    if (!content) {
+      toast.error("Not içeriği boş olamaz.");
+      return;
+    }
+    setIsAddingNote(true);
+    const result = await addCustomerNote(customer.id, { content });
+    setIsAddingNote(false);
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success("Not kaydedildi.");
+    setNoteContent("");
+    router.refresh();
+  }
+
+  return (
+    <div className="relative space-y-4">
+      <Spotlight className="opacity-60" />
+      <FadeIn className="relative z-10">
+        <Link
+          href="/tanimlar/musteriler"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Müşteriler
+        </Link>
+        <PageHeader
+          icon={IdCard}
+          title={customer.name}
+          description="Müşteri Kartı — kişisel bilgiler, belgeler ve not tarihçesi."
+        />
+      </FadeIn>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Fotoğraf */}
+        <div className="card-surface flex flex-col items-center gap-3 p-4">
+          <h2 className="self-start font-heading text-sm font-semibold text-primary">
+            Fotoğraf
+          </h2>
+          <div className="flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border bg-muted/30">
+            {photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={photoUrl}
+                alt={`${customer.name} fotoğrafı`}
+                className="h-full w-full object-cover"
+              />
+            ) : customer.hasPhoto ? (
+              <span className="px-2 text-center text-xs text-muted-foreground">
+                Fotoğraf görüntülenemedi
+              </span>
+            ) : (
+              <UserIcon className="h-12 w-12 text-muted-foreground" />
+            )}
+          </div>
+          {canEdit && (
+            <div className="w-full space-y-2">
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={(e) => handleFileChange(e, "photo")}
+                disabled={isUploadingPhoto}
+                className="block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
+              />
+              <p className="text-xs text-muted-foreground">PNG veya JPG — maksimum 3 MB.</p>
+              {customer.hasPhoto && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleRemoveFile("photo")}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Fotoğrafı Kaldır
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Kişisel bilgiler formu */}
+        <div className="card-surface p-4 lg:col-span-2">
+          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            Kişisel Bilgiler
+          </h2>
+          <Form {...form}>
+            <form
+              onSubmit={form.handleSubmit(onSubmit)}
+              className="grid gap-4 sm:grid-cols-2"
+            >
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Ad Soyad</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="dateOfBirth"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Doğum Tarihi</FormLabel>
+                    <FormControl>
+                      <DatePicker
+                        value={field.value}
+                        onChange={field.onChange}
+                        disabled={!canEdit}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="nationality"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Ana Uyruk</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="passportNo"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Pasaport No</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="passportCountry"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Pasaport Ülkesi</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Telefon</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>E-posta</FormLabel>
+                    <FormControl>
+                      <Input type="email" {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem className="sm:col-span-2">
+                    <FormLabel>Adres</FormLabel>
+                    <FormControl>
+                      <Textarea {...field} disabled={!canEdit} rows={2} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              {canEdit && (
+                <div className="sm:col-span-2">
+                  <Button type="submit" disabled={isSaving} loading={isSaving}>
+                    {isSaving ? "Kaydediliyor..." : "Bilgileri Kaydet"}
+                  </Button>
+                </div>
+              )}
+            </form>
+          </Form>
+        </div>
+      </div>
+
+      {/* Pasaport PDF */}
+      <div className="card-surface p-4">
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+          Pasaport PDF&apos;i
+        </h2>
+        <div className="flex flex-wrap items-center gap-4">
+          {customer.hasPassportPdf ? (
+            passportUrl ? (
+              <a href={passportUrl} target="_blank" rel="noopener noreferrer">
+                <Button type="button" variant="outline">
+                  <FileText className="h-4 w-4" />
+                  Pasaportu Görüntüle
+                </Button>
+              </a>
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                Belge görüntülenemedi (depolama yapılandırması).
+              </span>
+            )
+          ) : (
+            <span className="text-sm text-muted-foreground">
+              Henüz pasaport belgesi eklenmemiş.
+            </span>
+          )}
+          {canEdit && customer.hasPassportPdf && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => handleRemoveFile("passport")}
+            >
+              <Trash2 className="h-4 w-4" />
+              Kaldır
+            </Button>
+          )}
+        </div>
+        {canEdit && (
+          <div className="mt-3">
+            <input
+              ref={passportInputRef}
+              type="file"
+              accept="application/pdf,image/png,image/jpeg"
+              onChange={(e) => handleFileChange(e, "passport")}
+              disabled={isUploadingPassport}
+              className="block text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              PDF, PNG veya JPG — maksimum 10 MB.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Müşteri notu */}
+      <div className="card-surface p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-heading text-sm font-semibold text-primary">Müşteri Notu</h2>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setHistoryOpen(true)}
+          >
+            <History className="h-4 w-4" />
+            Müşteri Not Tarihçesi
+          </Button>
+        </div>
+
+        {currentNote ? (
+          <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+            <p className="whitespace-pre-wrap break-words">{currentNote.content}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              <span>
+                {format(new Date(currentNote.createdAt), "dd MMMM yyyy HH:mm", {
+                  locale: tr,
+                })}
+              </span>
+              <span aria-hidden>•</span>
+              <span>{currentNote.createdByName}</span>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Henüz not eklenmemiş.</p>
+        )}
+
+        {canEdit && (
+          <div className="mt-3 space-y-2">
+            <Textarea
+              value={noteContent}
+              onChange={(e) => setNoteContent(e.target.value)}
+              placeholder="Yeni not ekleyin. Kaydettiğinizde mevcut not tarihçeye eklenir."
+              rows={3}
+              disabled={isAddingNote}
+            />
+            <Button
+              type="button"
+              onClick={handleAddNote}
+              disabled={isAddingNote}
+              loading={isAddingNote}
+            >
+              {isAddingNote ? "Kaydediliyor..." : "Notu Kaydet"}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <NoteHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} notes={notes} />
+    </div>
+  );
+}

@@ -1,9 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const SPARKLE_COUNT = 6;
+
+type Sparkle = {
+  left: number;
+  top: number;
+  size: number;
+  duration: number;
+  delay: number;
+};
 
 export function CollectionProgressBar({
   percent,
@@ -12,17 +20,28 @@ export function CollectionProgressBar({
   percent: number;
   className?: string;
 }) {
-  // useState's lazy initializer (not useMemo) guarantees this random layout
-  // is computed exactly once per mount — useMemo offers no such guarantee.
-  const [sparkles] = useState(() =>
-    Array.from({ length: SPARKLE_COUNT }, () => ({
-      left: Math.random() * 90 + 3,
-      top: Math.random() * 55 + 20,
-      size: Math.random() * 2 + 2,
-      duration: Math.random() * 2.5 + 2.5,
-      delay: Math.random() * 4,
-    }))
-  );
+  // Sparkle positions are random, so they MUST be generated on the client only.
+  // Computing them during render (even via a useState lazy initializer) runs
+  // once on the server and again on the client with different values, which
+  // hydration then flags as a mismatch. Starting empty keeps the server HTML and
+  // the first client render identical; the effect fills the decorative sparkles
+  // in a tick later (it never runs during SSR).
+  const [sparkles, setSparkles] = useState<Sparkle[]>([]);
+
+  useEffect(() => {
+    // One-shot client-only randomisation on mount — the same escape hatch the
+    // DatePicker uses; a render-time computation can't express "client only".
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSparkles(
+      Array.from({ length: SPARKLE_COUNT }, () => ({
+        left: Math.random() * 90 + 3,
+        top: Math.random() * 55 + 20,
+        size: Math.random() * 2 + 2,
+        duration: Math.random() * 2.5 + 2.5,
+        delay: Math.random() * 4,
+      }))
+    );
+  }, []);
 
   return (
     <div

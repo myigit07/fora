@@ -35,6 +35,35 @@ async function seedExpenseItemTypes() {
   }
 }
 
+// Default apartment (daire) types (global catalog, see ApartmentTypeOption).
+// Same convention as expense items: seeded idempotently by unique name, config
+// not sample data. Order here is the initial sortOrder.
+const DEFAULT_APARTMENT_TYPES = [
+  "Stüdyo",
+  "1+1",
+  "1.5+1",
+  "2+1",
+  "2+1 Dubleks",
+  "3+1",
+  "3+1 Dubleks",
+  "4+1",
+  "4+1 Dubleks",
+  "5+1",
+  "Penthouse",
+];
+
+async function seedApartmentTypeOptions() {
+  for (let i = 0; i < DEFAULT_APARTMENT_TYPES.length; i++) {
+    const name = DEFAULT_APARTMENT_TYPES[i];
+    await prisma.apartmentTypeOption.upsert({
+      where: { name },
+      // Only set sortOrder on first insert; don't clobber an admin's reordering.
+      create: { name, sortOrder: i },
+      update: {},
+    });
+  }
+}
+
 async function main() {
   await prisma.commissionPayment.deleteMany();
   await prisma.extraWorksCollection.deleteMany();
@@ -165,6 +194,7 @@ async function main() {
   });
 
   await seedExpenseItemTypes();
+  await seedApartmentTypeOptions();
 
   console.log("Seed tamamlandı.");
   console.log(`Şirket: ${company.name}`);

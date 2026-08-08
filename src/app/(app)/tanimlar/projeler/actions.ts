@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { projectSchema, type ProjectFormValues } from "./schema";
+import {
+  projectSchema,
+  projectCardSchema,
+  type ProjectFormValues,
+  type ProjectCardFormValues,
+} from "./schema";
 
 export async function createProject(input: ProjectFormValues) {
   try {
@@ -35,12 +40,14 @@ export async function createProject(input: ProjectFormValues) {
       newValues: toAuditJson(created),
     });
 
-    return { success: true as const };
+    return { success: true as const, id: created.id };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }
 
+// Quick inline edit from the list (name + description only). The full Proje
+// Kartı (updateProjectCard) is where every other field is edited — both coexist.
 export async function updateProject(id: string, input: ProjectFormValues) {
   try {
     const user = await requireFinans();
@@ -62,6 +69,64 @@ export async function updateProject(id: string, input: ProjectFormValues) {
       },
     });
     revalidatePath("/tanimlar/projeler");
+    revalidatePath(`/tanimlar/projeler/${id}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "PROJECT",
+      entityId: id,
+      entityName: updated.name,
+      oldValues: toAuditJson(existing),
+      newValues: toAuditJson(updated),
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function updateProjectCard(id: string, input: ProjectCardFormValues) {
+  try {
+    const user = await requireFinans();
+    const parsed = projectCardSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+
+    const existing = await prisma.project.findUnique({ where: { id } });
+    if (!existing || existing.companyId !== user.companyId) {
+      return { error: "Proje bulunamadı." };
+    }
+
+    const d = parsed.data;
+    const updated = await prisma.project.update({
+      where: { id },
+      data: {
+        name: d.name,
+        description: d.description || null,
+        province: d.province || null,
+        district: d.district || null,
+        neighborhood: d.neighborhood || null,
+        ada: d.ada || null,
+        parsel: d.parsel || null,
+        address: d.address || null,
+        landAreaM2: d.landAreaM2 ?? null,
+        projectType: d.projectType || null,
+        blockCount: d.blockCount ?? null,
+        plannedCompletionDate: d.plannedCompletionDate ?? null,
+        completionPercent: d.completionPercent,
+        constructionStatus: d.constructionStatus || null,
+        siteFeatures: d.siteFeatures ?? [],
+      },
+    });
+
+    revalidatePath("/tanimlar/projeler");
+    revalidatePath(`/tanimlar/projeler/${id}`);
 
     await createAuditLog({
       companyId: user.companyId,

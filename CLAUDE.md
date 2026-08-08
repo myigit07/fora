@@ -95,7 +95,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     `firma-ayarlari` (company name + logo upload). `musteriler` is the **Müşteri Kartı** (Customer
     Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
     uploads (R2) and a history-tracked customer note (see below). FINANS read/write, YONETICI
-    read-only, SATIS blocked (`redirect("/musteri-fisi")`).
+    read-only, SATIS blocked (`redirect("/musteri-fisi")`). `projeler` is likewise the **Proje
+    Kartı** (Project Card) area: a list plus a per-project detail page (`projeler/[id]`) with location
+    /land/block fields, a "Site özellikleri" checkbox list, a manual completion percentage, and
+    computed (never stored) Toplam daire adedi + Daire tipi kırılımı; same role gating (SATIS blocked).
 - `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
@@ -103,9 +106,13 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   PDF download only).
 - `app/admin` — standalone ops panel gated by `ADMIN_SECRET`: per-company user management, WhatsApp
   authorized-number management, per-company notification toggles, an audit-log viewer
-  (`admin/logs`), and the global **expense-item catalog** (Masraf Kalemleri —
-  `expense-items-actions.ts` / `expense-items-section.tsx`: add / activate-deactivate / reorder, no
-  delete). Not part of the tenant/session model.
+  (`admin/logs`), and two global managed catalogs — the **expense-item catalog** (Masraf Kalemleri,
+  `expense-items-actions.ts` / `-section.tsx`) and the **apartment-type catalog** (Daire Tipleri,
+  `apartment-types-actions.ts` / `apartment-type-options-section.tsx`): each supports add /
+  activate-deactivate / reorder, no delete. Both share one implementation — the client UI is
+  `managed-list-section.tsx` (`ManagedListSection`) and the server logic is `managed-list-service.ts`
+  (keyed by Prisma model + audit entityType); the per-catalog files are thin wrappers, so the logic
+  is never forked. Not part of the tenant/session model.
 - `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
   webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, and
   Daireler/Emlakçılar list-PDF endpoints.
@@ -207,13 +214,13 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
 WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
-INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM).
+INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE).
 
 | Model (table) | Key fields |
 |---|---|
 | `Company` (`companies`) | name, logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) |
 | `User` (`users`) | companyId, name, email (unique), passwordHash, role, isActive |
-| `Project` (`projects`) | companyId, name, description |
+| `Project` (`projects`) | companyId, name, description + **Proje Kartı** fields: province (İl), district (İlçe), neighborhood (Mahalle), ada?, parsel?, address?, landAreaM2? (Decimal), projectType? (free text), blockCount? (Int), plannedCompletionDate? (DateTime), completionPercent (Int, 0-100, manual), constructionStatus? (free text), siteFeatures? (Json — array of selected "Site özellikleri" keys, see `tanimlar/projeler/site-features.ts`). **Toplam daire adedi** and **Daire tipi kırılımı** are NOT stored — computed at render from linked Apartment rows (`_count.apartments` and a `groupBy(['type'])`) so they stay accurate as units are added |
 | `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type, orientation, areaM2, status |
 | `Customer` (`customers`) | companyId, name, nationality (**Ana uyruk**), phone, email, dateOfBirth?, passportNo?, passportCountry?, address?, photoKey? (R2), passportPdfKey? (R2). The single `notes` scalar was **removed** — the customer note is now history-tracked in `CustomerNote` (see next row); `notes` is the relation to it |
 | `CustomerNote` (`customer_notes`) | customerId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı "Müşteri Not Tarihçesi" modal). Indexed on [customerId, createdAt] |
@@ -227,6 +234,7 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM).
 | `NotificationSetting` (`notification_settings`) | companyId, eventType, enabled (unique [companyId, eventType]; missing row = enabled) |
 | `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
 | `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Not yet wired into any sale/card flow |
+| `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for

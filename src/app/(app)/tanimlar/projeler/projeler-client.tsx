@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, FolderKanban } from "lucide-react";
+import { Plus, Pencil, Trash2, FolderKanban, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -42,6 +43,9 @@ type ProjectRow = {
   id: string;
   name: string;
   description: string | null;
+  projectType: string | null;
+  blockCount: number | null;
+  completionPercent: number;
   _count: { apartments: number };
 };
 
@@ -78,18 +82,31 @@ export function ProjelerClient({
 
   async function onSubmit(values: ProjectFormValues) {
     setIsSubmitting(true);
-    const result = editing
-      ? await updateProject(editing.id, values)
-      : await createProject(values);
-    setIsSubmitting(false);
 
-    if (result.error) {
-      toast.error(result.error);
+    // Editing = quick inline update (name + description only), stay on the list.
+    if (editing) {
+      const result = await updateProject(editing.id, values);
+      setIsSubmitting(false);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Proje güncellendi.");
+      setFormOpen(false);
+      router.refresh();
       return;
     }
-    toast.success(editing ? "Proje güncellendi." : "Proje eklendi.");
+
+    // Creating jumps to the full card so the rest of the detail can be filled in.
+    const result = await createProject(values);
+    setIsSubmitting(false);
+    if (result.error || !result.id) {
+      toast.error(result.error ?? "Proje eklenemedi.");
+      return;
+    }
+    toast.success("Proje eklendi.");
     setFormOpen(false);
-    router.refresh();
+    router.push(`/tanimlar/projeler/${result.id}`);
   }
 
   async function onConfirmDelete() {
@@ -114,7 +131,7 @@ export function ProjelerClient({
         <PageHeader
           icon={FolderKanban}
           title="Projeler"
-          description="İnşaat projelerinizi tanımlayın ve yönetin."
+          description="Proje kartlarını yönetin; konum, arsa, blok bilgileri ve daire kırılımı."
           actions={
             canEdit && (
               <Button onClick={openCreate}>
@@ -131,18 +148,21 @@ export function ProjelerClient({
           <TableHeader>
             <TableRow>
               <TableHead>Proje Adı</TableHead>
-              <TableHead>Açıklama</TableHead>
+              <TableHead>Proje Tipi</TableHead>
+              <TableHead>Blok</TableHead>
               <TableHead>Daire Sayısı</TableHead>
+              <TableHead>Tamamlanma</TableHead>
               {canEdit && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
+              <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {projects.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={canEdit ? 4 : 3}
+                  colSpan={canEdit ? 7 : 6}
                   className="text-center text-muted-foreground"
                 >
                   Henüz proje eklenmemiş.
@@ -150,30 +170,57 @@ export function ProjelerClient({
               </TableRow>
             )}
             {projects.map((project) => (
-              <TableRow key={project.id}>
-                <TableCell className="font-medium">{project.name}</TableCell>
+              <TableRow
+                key={project.id}
+                className="cursor-pointer"
+                onClick={() => router.push(`/tanimlar/projeler/${project.id}`)}
+              >
+                <TableCell className="font-medium">
+                  <Link
+                    href={`/tanimlar/projeler/${project.id}`}
+                    className="hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {project.name}
+                  </Link>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {project.description || "—"}
+                  {project.projectType || "—"}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {project.blockCount ?? "—"}
                 </TableCell>
                 <TableCell>{project._count.apartments}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  %{project.completionPercent}
+                </TableCell>
                 {canEdit && (
                   <TableCell className="text-right">
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => openEdit(project)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(project);
+                      }}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => setDeleting(project)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleting(project);
+                      }}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </TableCell>
                 )}
+                <TableCell className="text-right">
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -196,7 +243,7 @@ export function ProjelerClient({
                   <FormItem>
                     <FormLabel>Proje Adı</FormLabel>
                     <FormControl>
-                      <Input {...field} />
+                      <Input {...field} autoFocus />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -215,9 +262,19 @@ export function ProjelerClient({
                   </FormItem>
                 )}
               />
+              {!editing && (
+                <p className="text-xs text-muted-foreground">
+                  Kart oluşturulduktan sonra konum, arsa, blok ve site
+                  özelliklerini ekleyebilirsiniz.
+                </p>
+              )}
               <DialogFooter>
                 <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
-                  {isSubmitting ? "Kaydediliyor..." : "Kaydet"}
+                  {isSubmitting
+                    ? "Kaydediliyor..."
+                    : editing
+                      ? "Kaydet"
+                      : "Kaydet ve Karta Git"}
                 </Button>
               </DialogFooter>
             </form>
@@ -225,17 +282,13 @@ export function ProjelerClient({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={!!deleting}
-        onOpenChange={(open) => !open && setDeleting(null)}
-      >
+      <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Projeyi Sil</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            &quot;{deleting?.name}&quot; adlı projeyi silmek istediğinize emin
-            misiniz?
+            &quot;{deleting?.name}&quot; adlı projeyi silmek istediğinize emin misiniz?
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleting(null)}>
@@ -244,7 +297,8 @@ export function ProjelerClient({
             <Button
               variant="destructive"
               onClick={onConfirmDelete}
-              disabled={isDeleting} loading={isDeleting}
+              disabled={isDeleting}
+              loading={isDeleting}
             >
               {isDeleting ? "Siliniyor..." : "Sil"}
             </Button>

@@ -63,4 +63,5 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   EXPENSE_ITEM: "Masraf Kalemi",
   APARTMENT_TYPE: "Daire Tipi",
   FACADE: "Cephe",
+  CURRENCY: "Para Birimi",
 };

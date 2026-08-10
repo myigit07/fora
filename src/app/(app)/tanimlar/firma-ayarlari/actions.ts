@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
-import { companyNameSchema, type CompanyNameValues } from "./schema";
+import {
+  companyCardSchema,
+  companyBankAccountSchema,
+  type CompanyCardValues,
+  type CompanyBankAccountValues,
+} from "./schema";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -26,22 +31,55 @@ function hasImageSignature(buffer: Buffer, mimeType: string): boolean {
   return signature.every((byte, i) => buffer[i] === byte);
 }
 
-export async function updateCompanyName(input: CompanyNameValues) {
+// Full Firma Kartı update: unvan (name), address, repeatable contact
+// phones/emails (JSON arrays), and the set of sales-authority users (join table
+// synced to the given ids). Every referenced user is re-verified against the
+// caller's company before use.
+export async function updateCompanyCard(input: CompanyCardValues) {
   try {
     const user = await requireFinans();
-    const parsed = companyNameSchema.safeParse(input);
+    const parsed = companyCardSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const d = parsed.data;
+
+    const phones = (d.contactPhones ?? []).map((p) => p.trim()).filter(Boolean);
+    const emails = (d.contactEmails ?? []).map((e) => e.trim()).filter(Boolean);
+    const userIds = Array.from(new Set(d.salesContactUserIds ?? []));
+
+    // Never trust ids from the client beyond existence + tenant checks.
+    if (userIds.length > 0) {
+      const validCount = await prisma.user.count({
+        where: { id: { in: userIds }, companyId: user.companyId },
+      });
+      if (validCount !== userIds.length) {
+        return { error: "Seçilen satış yetkililerinden bazıları bulunamadı." };
+      }
     }
 
     const existing = await prisma.company.findUnique({
       where: { id: user.companyId },
-      select: { name: true },
+      select: { name: true, address: true },
     });
 
-    await prisma.company.update({
-      where: { id: user.companyId },
-      data: { name: parsed.data.name },
+    await prisma.$transaction(async (tx) => {
+      await tx.company.update({
+        where: { id: user.companyId },
+        data: {
+          name: d.name,
+          address: d.address || null,
+          contactPhones: phones,
+          contactEmails: emails,
+        },
+      });
+      // Sync the many-to-many set: clear then recreate for this company.
+      await tx.companySalesContact.deleteMany({ where: { companyId: user.companyId } });
+      if (userIds.length > 0) {
+        await tx.companySalesContact.createMany({
+          data: userIds.map((userId) => ({ companyId: user.companyId, userId })),
+        });
+      }
     });
 
     revalidatePath("/tanimlar/firma-ayarlari");
@@ -55,9 +93,110 @@ export async function updateCompanyName(input: CompanyNameValues) {
       action: "UPDATE",
       entityType: "COMPANY",
       entityId: user.companyId,
-      entityName: parsed.data.name,
-      oldValues: { name: existing?.name ?? null },
-      newValues: { name: parsed.data.name },
+      entityName: d.name,
+      oldValues: { name: existing?.name ?? null, address: existing?.address ?? null },
+      newValues: {
+        name: d.name,
+        address: d.address || null,
+        contactPhones: phones,
+        contactEmails: emails,
+        salesContactCount: userIds.length,
+      },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Normalises an IBAN/SWIFT to uppercase, no internal whitespace.
+function normalizeCode(value: string): string {
+  return value.replace(/\s+/g, "").toUpperCase();
+}
+
+export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
+  try {
+    const user = await requireFinans();
+    const parsed = companyBankAccountSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const d = parsed.data;
+
+    // The currency must be a known catalog value (dropdown feeds active ones).
+    const currency = await prisma.currencyOption.findUnique({
+      where: { name: d.currency },
+    });
+    if (!currency) {
+      return { error: "Geçersiz para birimi." };
+    }
+
+    const iban = normalizeCode(d.iban);
+    if (!/^[A-Z0-9]{5,34}$/.test(iban)) {
+      return { error: "Geçerli bir IBAN giriniz." };
+    }
+    const swift = d.swift ? normalizeCode(d.swift) : null;
+
+    const last = await prisma.companyBankAccount.findFirst({
+      where: { companyId: user.companyId },
+      orderBy: { sortOrder: "desc" },
+      select: { sortOrder: true },
+    });
+
+    const created = await prisma.companyBankAccount.create({
+      data: {
+        companyId: user.companyId,
+        currency: d.currency,
+        bankNameBranch: d.bankNameBranch,
+        iban,
+        swift,
+        sortOrder: (last?.sortOrder ?? -1) + 1,
+      },
+    });
+
+    revalidatePath("/tanimlar/firma-ayarlari");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "COMPANY",
+      entityId: user.companyId,
+      entityName: d.bankNameBranch,
+      metadata: { field: "bankAccountAdded", bankAccountId: created.id, currency: d.currency },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function deleteCompanyBankAccount(id: string) {
+  try {
+    const user = await requireFinans();
+    const existing = await prisma.companyBankAccount.findUnique({ where: { id } });
+    if (!existing || existing.companyId !== user.companyId) {
+      return { error: "Banka hesabı bulunamadı." };
+    }
+
+    await prisma.companyBankAccount.delete({ where: { id } });
+
+    revalidatePath("/tanimlar/firma-ayarlari");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "COMPANY",
+      entityId: user.companyId,
+      entityName: existing.bankNameBranch,
+      metadata: { field: "bankAccountRemoved", bankAccountId: id },
     });
 
     return { success: true as const };

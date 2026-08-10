@@ -2,54 +2,186 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Building, Settings2 } from "lucide-react";
+import {
+  Building,
+  Settings2,
+  Plus,
+  Trash2,
+  X,
+  Users,
+  Landmark,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { PageHeader } from "@/components/layout/page-header";
 import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { companyNameSchema, type CompanyNameValues } from "./schema";
-import { updateCompanyName, uploadCompanyLogo } from "./actions";
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { updateCompanyCard, uploadCompanyLogo, deleteCompanyBankAccount } from "./actions";
+import { BankAccountDialog } from "./bank-account-dialog";
+
+type BankAccount = {
+  id: string;
+  currency: string;
+  bankNameBranch: string;
+  iban: string;
+  swift: string | null;
+};
+
+type CompanyUser = {
+  id: string;
+  name: string;
+  roleLabel: string;
+  isActive: boolean;
+};
+
+type CompanyCard = {
+  name: string;
+  logoUrl: string | null;
+  address: string | null;
+  contactPhones: string[];
+  contactEmails: string[];
+  salesContactUserIds: string[];
+  bankAccounts: BankAccount[];
+};
+
+// Repeatable single-line string list (İletişim no / E-mail). Edits the array in
+// place; empty rows are filtered out on save (server-side too).
+function RepeatableInputs({
+  label,
+  values,
+  onChange,
+  placeholder,
+  type = "text",
+  addLabel,
+  canEdit,
+}: {
+  label: string;
+  values: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+  type?: string;
+  addLabel: string;
+  canEdit: boolean;
+}) {
+  if (!canEdit) {
+    const filled = values.filter((v) => v.trim());
+    return (
+      <div>
+        <p className="mb-1 text-sm font-medium">{label}</p>
+        {filled.length ? (
+          <ul className="space-y-1 text-sm">
+            {filled.map((v, i) => (
+              <li key={i}>{v}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">—</p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <label className="text-sm font-medium">{label}</label>
+      {values.map((v, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <Input
+            type={type}
+            value={v}
+            placeholder={placeholder}
+            onChange={(e) => {
+              const next = [...values];
+              next[i] = e.target.value;
+              onChange(next);
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => onChange(values.filter((_, j) => j !== i))}
+            aria-label="Kaldır"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onChange([...values, ""])}
+      >
+        <Plus className="h-4 w-4" />
+        {addLabel}
+      </Button>
+    </div>
+  );
+}
 
 export function FirmaAyarlariClient({
   company,
+  users,
+  currencyOptions,
   canEdit,
 }: {
-  company: { name: string; logoUrl: string | null };
+  company: CompanyCard;
+  users: CompanyUser[];
+  currencyOptions: string[];
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const [isSavingName, setIsSavingName] = useState(false);
+  const [isSavingCard, setIsSavingCard] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [logoUrl, setLogoUrl] = useState(company.logoUrl);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const form = useForm<CompanyNameValues>({
-    resolver: zodResolver(companyNameSchema),
-    defaultValues: { name: company.name },
-  });
+  const [name, setName] = useState(company.name);
+  const [address, setAddress] = useState(company.address ?? "");
+  const [phones, setPhones] = useState<string[]>(company.contactPhones);
+  const [emails, setEmails] = useState<string[]>(company.contactEmails);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>(
+    company.salesContactUserIds
+  );
 
-  async function onSubmitName(values: CompanyNameValues) {
-    setIsSavingName(true);
-    const result = await updateCompanyName(values);
-    setIsSavingName(false);
+  const [bankDialogOpen, setBankDialogOpen] = useState(false);
+  const [deletingBank, setDeletingBank] = useState<BankAccount | null>(null);
+  const [isDeletingBank, setIsDeletingBank] = useState(false);
 
+  function toggleUser(userId: string, checked: boolean) {
+    setSelectedUserIds((prev) =>
+      checked ? [...new Set([...prev, userId])] : prev.filter((id) => id !== userId)
+    );
+  }
+
+  async function handleSaveCard() {
+    setIsSavingCard(true);
+    const result = await updateCompanyCard({
+      name,
+      address,
+      contactPhones: phones.map((p) => p.trim()).filter(Boolean),
+      contactEmails: emails.map((e) => e.trim()).filter(Boolean),
+      salesContactUserIds: selectedUserIds,
+    });
+    setIsSavingCard(false);
     if (result.error) {
       toast.error(result.error);
       return;
     }
-    toast.success("Firma adı güncellendi.");
+    toast.success("Firma bilgileri güncellendi.");
     router.refresh();
   }
 
@@ -75,6 +207,22 @@ export function FirmaAyarlariClient({
     router.refresh();
   }
 
+  async function onConfirmDeleteBank() {
+    if (!deletingBank) return;
+    setIsDeletingBank(true);
+    const result = await deleteCompanyBankAccount(deletingBank.id);
+    setIsDeletingBank(false);
+    if (result.error) {
+      toast.error(result.error);
+    } else {
+      toast.success("Banka hesabı silindi.");
+      setDeletingBank(null);
+    }
+    router.refresh();
+  }
+
+  const selectedUsers = users.filter((u) => selectedUserIds.includes(u.id));
+
   return (
     <div className="relative space-y-4">
       <Spotlight className="opacity-60" />
@@ -82,41 +230,172 @@ export function FirmaAyarlariClient({
         <PageHeader
           icon={Settings2}
           title="Firma Ayarları"
-          description="Şirket adını ve logonuzu güncelleyin."
+          description="Firma Kartı — unvan, iletişim bilgileri, satış yetkilileri, banka hesapları ve logo."
         />
       </FadeIn>
 
+      {/* Firma bilgileri */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Firma Adı</h2>
-        {canEdit ? (
-          <Form {...form}>
-            <form
-              onSubmit={form.handleSubmit(onSubmitName)}
-              className="flex max-w-md items-end gap-3"
-            >
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem className="flex-1">
-                    <FormLabel>Firma Adı</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+          Firma Bilgileri
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Unvan</label>
+            {canEdit ? (
+              <Input value={name} onChange={(e) => setName(e.target.value)} />
+            ) : (
+              <p className="text-sm">{name}</p>
+            )}
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <label className="text-sm font-medium">Adres</label>
+            {canEdit ? (
+              <Textarea
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                rows={2}
               />
-              <Button type="submit" disabled={isSavingName} loading={isSavingName}>
-                {isSavingName ? "Kaydediliyor..." : "Kaydet"}
-              </Button>
-            </form>
-          </Form>
-        ) : (
-          <p className="text-sm">{company.name}</p>
+            ) : (
+              <p className="text-sm whitespace-pre-wrap">{address || "—"}</p>
+            )}
+          </div>
+          <RepeatableInputs
+            label="İletişim No"
+            values={phones}
+            onChange={setPhones}
+            placeholder="Örn. +90 212 000 00 00"
+            addLabel="Numara Ekle"
+            canEdit={canEdit}
+          />
+          <RepeatableInputs
+            label="E-mail"
+            values={emails}
+            onChange={setEmails}
+            placeholder="Örn. info@firma.com"
+            type="email"
+            addLabel="E-posta Ekle"
+            canEdit={canEdit}
+          />
+        </div>
+
+        {/* Satış yetkilileri */}
+        <div className="mt-4">
+          <p className="mb-2 flex items-center gap-2 text-sm font-medium">
+            <Users className="h-4 w-4 text-primary" />
+            Satış Yetkilileri
+          </p>
+          {canEdit ? (
+            users.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Seçilebilecek kullanıcı bulunmuyor.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {users.map((u) => {
+                  const checked = selectedUserIds.includes(u.id);
+                  return (
+                    <label key={u.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(value) => toggleUser(u.id, value === true)}
+                      />
+                      <span>
+                        {u.name}{" "}
+                        <span className="text-muted-foreground">({u.roleLabel})</span>
+                        {!u.isActive && (
+                          <span className="text-muted-foreground"> — Pasif</span>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )
+          ) : selectedUsers.length ? (
+            <div className="flex flex-wrap gap-2">
+              {selectedUsers.map((u) => (
+                <Badge key={u.id} variant="outline">
+                  {u.name} ({u.roleLabel})
+                </Badge>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">—</p>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            Satış yetkilileri, sistemdeki mevcut kullanıcılar arasından seçilir.
+          </p>
+        </div>
+
+        {canEdit && (
+          <div className="mt-4">
+            <Button onClick={handleSaveCard} disabled={isSavingCard} loading={isSavingCard}>
+              {isSavingCard ? "Kaydediliyor..." : "Bilgileri Kaydet"}
+            </Button>
+          </div>
         )}
       </div>
 
+      {/* Banka hesapları */}
+      <div className="card-surface p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+            <Landmark className="h-4 w-4" />
+            Banka Hesapları
+          </h2>
+          {canEdit && (
+            <Button size="sm" onClick={() => setBankDialogOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Banka Hesabı Ekle
+            </Button>
+          )}
+        </div>
+
+        {company.bankAccounts.length === 0 ? (
+          <EmptyState
+            icon={Landmark}
+            title="Henüz banka hesabı eklenmemiş"
+            description={
+              canEdit
+                ? "\"Banka Hesabı Ekle\" ile firma banka hesaplarınızı ekleyin."
+                : "Bu firma için kayıtlı banka hesabı bulunmuyor."
+            }
+          />
+        ) : (
+          <div className="space-y-2">
+            {company.bankAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary">{acc.currency}</Badge>
+                    <span className="text-sm font-medium">{acc.bankNameBranch}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                    <span className="font-mono">IBAN: {acc.iban}</span>
+                    {acc.swift && <span className="font-mono">SWIFT: {acc.swift}</span>}
+                  </div>
+                </div>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => setDeletingBank(acc)}
+                    aria-label="Banka hesabını sil"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Firma logosu */}
       <div className="card-surface p-4">
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Firma Logosu</h2>
         <div className="flex items-center gap-4">
@@ -149,6 +428,40 @@ export function FirmaAyarlariClient({
           )}
         </div>
       </div>
+
+      {canEdit && (
+        <BankAccountDialog
+          open={bankDialogOpen}
+          onOpenChange={setBankDialogOpen}
+          currencyOptions={currencyOptions}
+          onSaved={() => router.refresh()}
+        />
+      )}
+
+      <Dialog open={!!deletingBank} onOpenChange={(open) => !open && setDeletingBank(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Banka Hesabını Sil</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            &quot;{deletingBank?.bankNameBranch}&quot; banka hesabını silmek
+            istediğinize emin misiniz?
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingBank(null)}>
+              Vazgeç
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={onConfirmDeleteBank}
+              disabled={isDeletingBank}
+              loading={isDeletingBank}
+            >
+              {isDeletingBank ? "Siliniyor..." : "Sil"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

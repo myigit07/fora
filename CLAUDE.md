@@ -92,7 +92,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
     export (`api/log-kayitlari/disa-aktar`).
   - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `musteriler`, `kullanicilar`,
-    `firma-ayarlari` (company name + logo upload). `musteriler` is the **Müşteri Kartı** (Customer
+    `firma-ayarlari` (the **Firma Kartı** — see below). `musteriler` is the **Müşteri Kartı** (Customer
     Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
     uploads (R2) and a history-tracked customer note (see below). FINANS read/write, YONETICI
     read-only, SATIS blocked (`redirect("/musteri-fisi")`). `projeler` is likewise the **Proje
@@ -106,7 +106,15 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     liste fiyatı (manual, independent from any sale), a "Daire planı" R2 upload, and a history-tracked
     "Daire notları" (`ApartmentNote`, "Daire Not Tarihçesi" modal). A plan is REQUIRED at create time
     (single-add dialog) but not on edit and not retroactively (bulk-add is exempt). Same role gating
-    (SATIS blocked; the `daireler` list page also now redirects SATIS).
+    (SATIS blocked; the `daireler` list page also now redirects SATIS). `firma-ayarlari` is the
+    **Firma Kartı** (Company Card) area — a single page that enriches the tenant's own `Company` row
+    (NOT a new entity): Unvan (reused `Company.name`), Adres, repeatable İletişim No / E-mail (JSON
+    arrays), Satış Yetkilileri (many-to-many to existing users via `CompanySalesContact`), a
+    repeatable Banka Hesapları list (`CompanyBankAccount` rows added/removed via a modal; each has
+    Para birimi from the `CurrencyOption` catalog + Banka adı-şubesi + IBAN + Swift), and the existing
+    logo upload. **Access model differs from the other cards** (it has always been its own): FINANS
+    read/write, YONETICI read-only, and — new in Step 5 — SATIS is now blocked (`redirect`) since the
+    card exposes bank/IBAN details.
 - `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
@@ -114,11 +122,12 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   PDF download only).
 - `app/admin` — standalone ops panel gated by `ADMIN_SECRET`: per-company user management, WhatsApp
   authorized-number management, per-company notification toggles, an audit-log viewer
-  (`admin/logs`), and three global managed catalogs — the **expense-item catalog** (Masraf Kalemleri,
+  (`admin/logs`), and four global managed catalogs — the **expense-item catalog** (Masraf Kalemleri,
   `expense-items-actions.ts` / `-section.tsx`), the **apartment-type catalog** (Daire Tipleri,
-  `apartment-types-actions.ts` / `apartment-type-options-section.tsx`), and the **facade catalog**
-  (Cepheler, `facade-options-actions.ts` / `facade-options-section.tsx`): each supports add /
-  activate-deactivate / reorder, no delete. All three share one implementation — the client UI is
+  `apartment-types-actions.ts` / `apartment-type-options-section.tsx`), the **facade catalog**
+  (Cepheler, `facade-options-actions.ts` / `facade-options-section.tsx`), and the **currency catalog**
+  (Para Birimleri, `currency-options-actions.ts` / `currency-options-section.tsx`): each supports add /
+  activate-deactivate / reorder, no delete. All four share one implementation — the client UI is
   `managed-list-section.tsx` (`ManagedListSection`) and the server logic is `managed-list-service.ts`
   (keyed by Prisma model + audit entityType); the per-catalog files are thin wrappers, so the logic
   is never forked. Not part of the tenant/session model.
@@ -227,11 +236,13 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
 WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
-INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE).
+INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CURRENCY).
 
 | Model (table) | Key fields |
 |---|---|
-| `Company` (`companies`) | name, logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) |
+| `Company` (`companies`) | name (**Unvan** on the Firma Kartı), logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) + **Firma Kartı** fields: address?, contactPhones? (Json — string array of İletişim No), contactEmails? (Json — string array of E-mail). `salesContacts`/`bankAccounts` are the relations below |
+| `CompanySalesContact` (`company_sales_contacts`) | companyId, userId — join table for a company's **Satış yetkilileri** (many-to-many to `User`; selected from existing users, never free text). Unique [companyId, userId]; both FKs cascade-delete |
+| `CompanyBankAccount` (`company_bank_accounts`) | companyId, currency (from `CurrencyOption` catalog, stored as string), bankNameBranch, iban, swift?, sortOrder — repeatable **Banka hesabı** records added/removed individually via a modal (structured table, not JSON). IBAN/SWIFT normalised (uppercase, no spaces) in the action |
 | `User` (`users`) | companyId, name, email (unique), passwordHash, role, isActive |
 | `Project` (`projects`) | companyId, name, description + **Proje Kartı** fields: province (İl), district (İlçe), neighborhood (Mahalle), ada?, parsel?, address?, landAreaM2? (Decimal), projectType? (free text), blockCount? (Int), plannedCompletionDate? (DateTime), completionPercent (Int, 0-100, manual), constructionStatus? (free text), siteFeatures? (Json — array of selected "Site özellikleri" keys, see `tanimlar/projeler/site-features.ts`). **Toplam daire adedi** and **Daire tipi kırılımı** are NOT stored — computed at render from linked Apartment rows (`_count.apartments` and a `groupBy(['type'])`) so they stay accurate as units are added |
 | `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type (from ApartmentTypeOption catalog, stored as string), orientation (**Cephe**, from FacadeOption catalog, stored as string), areaM2 (**Brüt m²**), status + **Daire Kartı** fields: netAreaM2? (**Net m²**), bathroomCount?, balconyCount?, listPriceEur? (Decimal, **Liste fiyatı** — manual, independent from any Sale), planKey? (R2 object key for the **Daire planı**). Ada/Parsel/Adres are NOT stored here — pulled live from the linked Project. `notes` is the relation to CustomerNote-style history (see next row) |
@@ -250,6 +261,7 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE).
 | `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Not yet wired into any sale/card flow |
 | `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
 | `FacadeOption` (`facade_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from `/admin` (Cepheler), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
+| `CurrencyOption` (`currency_options`) | name (unique currency code), isActive, sortOrder, createdAt — **global** config catalog of para birimi options (TRY, USD, EUR, GBP, RUB); managed from `/admin` (Para Birimleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for

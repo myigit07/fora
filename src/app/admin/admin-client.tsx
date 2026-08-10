@@ -25,6 +25,10 @@ import {
   type ApartmentTypeOptionData,
 } from "./apartment-type-options-section";
 import { FacadeOptionsSection, type FacadeOptionData } from "./facade-options-section";
+import {
+  CurrencyOptionsSection,
+  type CurrencyOptionData,
+} from "./currency-options-section";
 
 const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
 type Role = (typeof ROLE_OPTIONS)[number];
@@ -538,12 +542,14 @@ export function AdminClient({
   expenseItems,
   apartmentTypes,
   facadeOptions,
+  currencyOptions,
 }: {
   secret: string;
   companies: CompanyRowData[];
   expenseItems: ExpenseItemData[];
   apartmentTypes: ApartmentTypeOptionData[];
   facadeOptions: FacadeOptionData[];
+  currencyOptions: CurrencyOptionData[];
 }) {
   const router = useRouter();
   const [companyState, companyAction] = useActionState(createCompanyAction, initialState);
@@ -595,6 +601,8 @@ export function AdminClient({
         <ApartmentTypeOptionsSection items={apartmentTypes} secret={secret} />
 
         <FacadeOptionsSection items={facadeOptions} secret={secret} />
+
+        <CurrencyOptionsSection items={currencyOptions} secret={secret} />
 
         <section className="max-w-sm">
           <h2 className="mb-2 text-base font-semibold">Yeni Şirket Oluştur</h2>

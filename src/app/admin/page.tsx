@@ -18,7 +18,8 @@ export default async function AdminPage({
     );
   }
 
-  const [companies, expenseItems, apartmentTypes, facadeOptions] = await Promise.all([
+  const [companies, expenseItems, apartmentTypes, facadeOptions, currencyOptions] =
+    await Promise.all([
     prisma.company.findMany({
       select: {
         id: true,
@@ -50,6 +51,10 @@ export default async function AdminPage({
       select: { id: true, name: true, isActive: true, sortOrder: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    prisma.currencyOption.findMany({
+      select: { id: true, name: true, isActive: true, sortOrder: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
 
   return (
@@ -58,6 +63,7 @@ export default async function AdminPage({
       expenseItems={expenseItems}
       apartmentTypes={apartmentTypes}
       facadeOptions={facadeOptions}
+      currencyOptions={currencyOptions}
       companies={companies.map((c) => ({
         id: c.id,
         name: c.name,

@@ -16,7 +16,8 @@ import type { AdminActionState } from "./actions";
 export type ManagedListModelKey =
   | "expenseItemType"
   | "apartmentTypeOption"
-  | "facadeOption";
+  | "facadeOption"
+  | "currencyOption";
 
 // audit entityType, typed straight off createAuditLog so a new catalog can't
 // pass an entity type the audit log doesn't know about.

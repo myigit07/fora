@@ -79,12 +79,22 @@ enum AuditEntityType {
   EXPENSE_ITEM
   APARTMENT_TYPE
   FACADE
+  CURRENCY
 }
 
 model Company {
   id        String   @id @default(cuid())
+  // Firma unvanı (company legal name/title) — reused as the "Unvan" field on the
+  // Firma Kartı; not duplicated into a separate column.
   name      String
   logoUrl   String?  @map("logo_url")
+  // Firma Kartı (Company Card) fields (Step 5).
+  address        String? @map("address")
+  // General company-level contact numbers / emails — repeatable simple strings
+  // stored as JSON arrays (mirroring Project.siteFeatures). These are NOT tied to
+  // a specific user, unlike salesContacts below.
+  contactPhones  Json?   @map("contact_phones")
+  contactEmails  Json?   @map("contact_emails")
   createdAt DateTime @default(now()) @map("created_at")
 
   users                  User[]
@@ -95,8 +105,47 @@ model Company {
   whatsAppAuthorizations WhatsAppAuthorization[]
   auditLogs              AuditLog[]
   notificationSettings   NotificationSetting[]
+  salesContacts          CompanySalesContact[]
+  bankAccounts           CompanyBankAccount[]
 
   @@map("companies")
+}
+
+// Join table linking a Company to the Users designated as its "Satış yetkilisi"
+// (sales authority/contact person) on the Firma Kartı. Many-to-many: a company
+// can name several users, and the same user could in principle be listed by more
+// than one company (though users belong to one company today). Selected from
+// existing users, never free-text names.
+model CompanySalesContact {
+  id        String   @id @default(cuid())
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, userId])
+  @@map("company_sales_contacts")
+}
+
+// A company's bank account line-items on the Firma Kartı — a repeatable,
+// structured related table (not JSON) so each account is added/removed
+// individually via a modal. `currency` holds the value from the CurrencyOption
+// catalog (stored as a string so a later deactivation keeps historical rows
+// readable), mirroring how Apartment.type/orientation store their catalog values.
+model CompanyBankAccount {
+  id             String   @id @default(cuid())
+  companyId      String   @map("company_id")
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  currency       String
+  bankNameBranch String   @map("bank_name_branch")
+  iban           String
+  swift          String?
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([companyId])
+  @@map("company_bank_accounts")
 }
 
 model User {
@@ -116,6 +165,7 @@ model User {
   auditLogs         AuditLog[]
   customerNotes     CustomerNote[]
   apartmentNotes    ApartmentNote[]
+  salesContactFor   CompanySalesContact[]
 
   @@map("users")
 }
@@ -478,4 +528,21 @@ model FacadeOption {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("facade_options")
+}
+
+// Configurable list of currency options (e.g. TRY, USD, EUR, RUB, GBP) for the
+// Firma Kartı bank-account "Para birimi" field. GLOBAL catalog (not
+// company-scoped) managed from the /admin panel, mirroring the other catalogs
+// exactly: items are never deleted — only deactivated (isActive=false);
+// `sortOrder` controls display order; `name` (the currency code) is unique for a
+// clean, idempotently seedable catalog. This is a separate, admin-editable
+// catalog from the hardcoded CURRENCY_OPTIONS used by collections.
+model CurrencyOption {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("currency_options")
 }

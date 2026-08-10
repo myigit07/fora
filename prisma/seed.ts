@@ -90,6 +90,23 @@ async function seedFacadeOptions() {
   }
 }
 
+// Default currency options (global catalog, see CurrencyOption). Same convention
+// as the other catalogs: seeded idempotently by unique code, config not sample
+// data. Source for the Firma Kartı bank-account "Para birimi" dropdown.
+const DEFAULT_CURRENCY_OPTIONS = ["TRY", "USD", "EUR", "GBP", "RUB"];
+
+async function seedCurrencyOptions() {
+  for (let i = 0; i < DEFAULT_CURRENCY_OPTIONS.length; i++) {
+    const name = DEFAULT_CURRENCY_OPTIONS[i];
+    await prisma.currencyOption.upsert({
+      where: { name },
+      // Only set sortOrder on first insert; don't clobber an admin's reordering.
+      create: { name, sortOrder: i },
+      update: {},
+    });
+  }
+}
+
 async function main() {
   await prisma.commissionPayment.deleteMany();
   await prisma.extraWorksCollection.deleteMany();
@@ -222,6 +239,7 @@ async function main() {
   await seedExpenseItemTypes();
   await seedApartmentTypeOptions();
   await seedFacadeOptions();
+  await seedCurrencyOptions();
 
   console.log("Seed tamamlandı.");
   console.log(`Şirket: ${company.name}`);

@@ -64,6 +64,32 @@ async function seedApartmentTypeOptions() {
   }
 }
 
+// Default facade/orientation options (global catalog, see FacadeOption). Same
+// convention as the other catalogs: seeded idempotently by unique name, config
+// not sample data. Source for the Daire Kartı "Cephe" dropdown.
+const DEFAULT_FACADE_OPTIONS = [
+  "Kuzey",
+  "Güney",
+  "Doğu",
+  "Batı",
+  "Kuzey-Doğu",
+  "Kuzey-Batı",
+  "Güney-Doğu",
+  "Güney-Batı",
+];
+
+async function seedFacadeOptions() {
+  for (let i = 0; i < DEFAULT_FACADE_OPTIONS.length; i++) {
+    const name = DEFAULT_FACADE_OPTIONS[i];
+    await prisma.facadeOption.upsert({
+      where: { name },
+      // Only set sortOrder on first insert; don't clobber an admin's reordering.
+      create: { name, sortOrder: i },
+      update: {},
+    });
+  }
+}
+
 async function main() {
   await prisma.commissionPayment.deleteMany();
   await prisma.extraWorksCollection.deleteMany();
@@ -195,6 +221,7 @@ async function main() {
 
   await seedExpenseItemTypes();
   await seedApartmentTypeOptions();
+  await seedFacadeOptions();
 
   console.log("Seed tamamlandı.");
   console.log(`Şirket: ${company.name}`);

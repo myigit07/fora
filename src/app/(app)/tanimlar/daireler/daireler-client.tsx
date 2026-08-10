@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Layers, Pencil, Trash2, Download, FileText, Home } from "lucide-react";
+import Link from "next/link";
+import { Plus, Layers, Pencil, Trash2, Download, FileText, Home, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -87,12 +88,64 @@ function statusBadgeVariant(status: ApartmentRow["status"]) {
   return "secondary";
 }
 
+// Merges the active catalog options with the row's current value so editing a
+// record whose type/cephe was later deactivated still shows (and keeps) it.
+function withCurrent(options: string[], current: string | null | undefined): string[] {
+  if (current && !options.includes(current)) return [current, ...options];
+  return options;
+}
+
+// Dropdown bound to a plain string value (used for both Tip and Cephe). The
+// catalog values are their own display labels, so no label map is needed.
+function CatalogSelect({
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  placeholder: string;
+  disabled?: boolean;
+}) {
+  return (
+    <Select
+      value={value || undefined}
+      onValueChange={(v) => onChange(v ?? "")}
+      disabled={disabled}
+    >
+      <SelectTrigger className="w-full">
+        <SelectValue placeholder={placeholder}>
+          {(val: string) => (val ? val : placeholder)}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {options.length === 0 ? (
+          <SelectItem value="__none__" disabled>
+            Seçenek yok
+          </SelectItem>
+        ) : (
+          options.map((o) => (
+            <SelectItem key={o} value={o}>
+              {o}
+            </SelectItem>
+          ))
+        )}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function ApartmentFormDialog({
   open,
   onOpenChange,
   editing,
   projectId,
   projects,
+  typeOptions,
+  facadeOptions,
   onSaved,
 }: {
   open: boolean;
@@ -100,13 +153,25 @@ function ApartmentFormDialog({
   editing: ApartmentRow | null;
   projectId: string;
   projects: ProjectOption[];
+  typeOptions: string[];
+  facadeOptions: string[];
   onSaved: () => void;
 }) {
+  const router = useRouter();
   const isAllProjects = projectId === ALL_PROJECTS;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [targetProjectId, setTargetProjectId] = useState(
     isAllProjects ? "" : projectId
   );
+  // Daire planı is REQUIRED when creating (not when editing) — a new record must
+  // ship with a plan going forward. The file lives outside RHF (files are awkward
+  // as form values) and is sent as multipart to createApartment.
+  const [planFile, setPlanFile] = useState<File | null>(null);
+  const planInputRef = useRef<HTMLInputElement>(null);
+
+  const typeSelectOptions = withCurrent(typeOptions, editing?.type);
+  const facadeSelectOptions = withCurrent(facadeOptions, editing?.orientation);
+
   const form = useForm<ApartmentFormValues>({
     resolver: zodResolver(apartmentSchema),
     values: editing
@@ -132,27 +197,56 @@ function ApartmentFormDialog({
     if (open && !editing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setTargetProjectId(isAllProjects ? "" : projectId);
+      setPlanFile(null);
+      if (planInputRef.current) planInputRef.current.value = "";
     }
   }, [open, editing, isAllProjects, projectId]);
 
   async function onSubmit(values: ApartmentFormValues) {
-    if (!editing && !targetProjectId) {
+    // Editing = quick inline update (core fields only), stay on the list.
+    if (editing) {
+      setIsSubmitting(true);
+      const result = await updateApartment(editing.id, values);
+      setIsSubmitting(false);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Daire güncellendi.");
+      onOpenChange(false);
+      onSaved();
+      return;
+    }
+
+    if (!targetProjectId) {
       toast.error("Lütfen bir proje seçin.");
       return;
     }
-    setIsSubmitting(true);
-    const result = editing
-      ? await updateApartment(editing.id, values)
-      : await createApartment(targetProjectId, values);
-    setIsSubmitting(false);
-
-    if (result.error) {
-      toast.error(result.error);
+    if (!planFile) {
+      toast.error("Daire planı gereklidir.");
       return;
     }
-    toast.success(editing ? "Daire güncellendi." : "Daire eklendi.");
+
+    const formData = new FormData();
+    formData.set("unitNo", values.unitNo);
+    formData.set("floor", String(values.floor));
+    formData.set("type", values.type);
+    formData.set("orientation", values.orientation ?? "");
+    formData.set("areaM2", String(values.areaM2));
+    formData.set("status", values.status);
+    formData.set("plan", planFile);
+
+    setIsSubmitting(true);
+    const result = await createApartment(targetProjectId, formData);
+    setIsSubmitting(false);
+    if (result.error || !result.id) {
+      toast.error(result.error ?? "Daire eklenemedi.");
+      return;
+    }
+    toast.success("Daire eklendi.");
     onOpenChange(false);
-    onSaved();
+    // Jump straight to the new card so the rest of the details can be filled in.
+    router.push(`/tanimlar/daireler/${result.id}`);
   }
 
   return (
@@ -228,7 +322,12 @@ function ApartmentFormDialog({
                   <FormItem>
                     <FormLabel>Tip</FormLabel>
                     <FormControl>
-                      <Input placeholder="2+1" {...field} />
+                      <CatalogSelect
+                        value={field.value}
+                        onChange={field.onChange}
+                        options={typeSelectOptions}
+                        placeholder="Tip seçin"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -241,7 +340,12 @@ function ApartmentFormDialog({
                   <FormItem>
                     <FormLabel>Cephe</FormLabel>
                     <FormControl>
-                      <Input placeholder="Güney" {...field} />
+                      <CatalogSelect
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        options={facadeSelectOptions}
+                        placeholder="Cephe seçin"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -252,7 +356,7 @@ function ApartmentFormDialog({
                 name="areaM2"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Alan (m²)</FormLabel>
+                    <FormLabel>Brüt m²</FormLabel>
                     <FormControl>
                       <NumberInput
                         decimals={1}
@@ -293,9 +397,29 @@ function ApartmentFormDialog({
                 )}
               />
             </div>
+            {!editing && (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Daire Planı</label>
+                <input
+                  ref={planInputRef}
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg"
+                  onChange={(e) => setPlanFile(e.target.files?.[0] ?? null)}
+                  className="block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Zorunlu — PDF, PNG veya JPG, maksimum 10 MB. Diğer detayları kart
+                  sayfasında ekleyebilirsiniz.
+                </p>
+              </div>
+            )}
             <DialogFooter>
               <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
-                {isSubmitting ? "Kaydediliyor..." : "Kaydet"}
+                {isSubmitting
+                  ? "Kaydediliyor..."
+                  : editing
+                    ? "Kaydet"
+                    : "Kaydet ve Karta Git"}
               </Button>
             </DialogFooter>
           </form>
@@ -310,12 +434,16 @@ function BulkApartmentDialog({
   onOpenChange,
   projectId,
   projects,
+  typeOptions,
+  facadeOptions,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
   projects: ProjectOption[];
+  typeOptions: string[];
+  facadeOptions: string[];
   onSaved: () => void;
 }) {
   const isAllProjects = projectId === ALL_PROJECTS;
@@ -477,7 +605,12 @@ function BulkApartmentDialog({
                   <FormItem>
                     <FormLabel>Tip</FormLabel>
                     <FormControl>
-                      <Input placeholder="2+1" {...field} />
+                      <CatalogSelect
+                        value={field.value}
+                        onChange={field.onChange}
+                        options={typeOptions}
+                        placeholder="Tip seçin"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -490,7 +623,12 @@ function BulkApartmentDialog({
                   <FormItem>
                     <FormLabel>Cephe</FormLabel>
                     <FormControl>
-                      <Input placeholder="Güney" {...field} />
+                      <CatalogSelect
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        options={facadeOptions}
+                        placeholder="Cephe seçin"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -501,7 +639,7 @@ function BulkApartmentDialog({
                 name="areaM2"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Alan (m²)</FormLabel>
+                    <FormLabel>Brüt m²</FormLabel>
                     <FormControl>
                       <NumberInput
                         decimals={1}
@@ -516,7 +654,9 @@ function BulkApartmentDialog({
             </div>
             <p className="text-xs text-muted-foreground">
               Örn: Ön ek &quot;A&quot;, başlangıç 1, bitiş 5 → A1, A2, A3, A4,
-              A5 daireleri aynı kat/tip/cephe/alan ile oluşturulur.
+              A5 daireleri aynı kat/tip/cephe/alan ile oluşturulur. Toplu eklenen
+              dairelerde plan zorunlu değildir; planı her dairenin kartından
+              ekleyebilirsiniz.
             </p>
             <DialogFooter>
               <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
@@ -534,11 +674,15 @@ export function DairelerClient({
   projects,
   selectedProjectId,
   apartments,
+  typeOptions,
+  facadeOptions,
   canEdit,
 }: {
   projects: ProjectOption[];
   selectedProjectId: string;
   apartments: ApartmentRow[];
+  typeOptions: string[];
+  facadeOptions: string[];
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -575,7 +719,7 @@ export function DairelerClient({
             Kat: a.floor,
             Tip: a.type,
             Cephe: a.orientation ?? "",
-            "Alan (m²)": a.areaM2,
+            "Brüt m²": a.areaM2,
             Durum: APARTMENT_STATUS_LABELS[a.status],
           })),
         },
@@ -695,17 +839,18 @@ export function DairelerClient({
               <TableHead>Kat</TableHead>
               <TableHead>Tip</TableHead>
               <TableHead>Cephe</TableHead>
-              <TableHead>Alan (m²)</TableHead>
+              <TableHead>Brüt m²</TableHead>
               <TableHead>Durum</TableHead>
               {canEdit && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
+              <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredApartments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? (isAllProjects ? 8 : 7) : (isAllProjects ? 7 : 6)}>
+                <TableCell colSpan={canEdit ? (isAllProjects ? 9 : 8) : (isAllProjects ? 8 : 7)}>
                   <EmptyState
                     icon={Home}
                     title="Daire bulunamadı"
@@ -715,14 +860,24 @@ export function DairelerClient({
               </TableRow>
             )}
             {filteredApartments.map((apartment) => (
-              <TableRow key={apartment.id}>
+              <TableRow
+                key={apartment.id}
+                className="cursor-pointer"
+                onClick={() => router.push(`/tanimlar/daireler/${apartment.id}`)}
+              >
                 {isAllProjects && (
                   <TableCell className="text-muted-foreground">
                     {apartment.projectName}
                   </TableCell>
                 )}
                 <TableCell className="font-medium">
-                  {apartment.unitNo}
+                  <Link
+                    href={`/tanimlar/daireler/${apartment.id}`}
+                    className="hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {apartment.unitNo}
+                  </Link>
                 </TableCell>
                 <TableCell>{apartment.floor}</TableCell>
                 <TableCell>{apartment.type}</TableCell>
@@ -740,19 +895,28 @@ export function DairelerClient({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => openEdit(apartment)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(apartment);
+                      }}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => setDeleting(apartment)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleting(apartment);
+                      }}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </TableCell>
                 )}
+                <TableCell className="text-right">
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -767,6 +931,8 @@ export function DairelerClient({
             editing={editing}
             projectId={selectedProjectId}
             projects={projects}
+            typeOptions={typeOptions}
+            facadeOptions={facadeOptions}
             onSaved={() => router.refresh()}
           />
           <BulkApartmentDialog
@@ -774,6 +940,8 @@ export function DairelerClient({
             onOpenChange={setBulkOpen}
             projectId={selectedProjectId}
             projects={projects}
+            typeOptions={typeOptions}
+            facadeOptions={facadeOptions}
             onSaved={() => router.refresh()}
           />
         </>

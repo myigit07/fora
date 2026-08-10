@@ -99,6 +99,14 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     Kartı** (Project Card) area: a list plus a per-project detail page (`projeler/[id]`) with location
     /land/block fields, a "Site özellikleri" checkbox list, a manual completion percentage, and
     computed (never stored) Toplam daire adedi + Daire tipi kırılımı; same role gating (SATIS blocked).
+    `daireler` is likewise the **Daire Kartı** (Apartment Card) area: a filterable list (kept quick
+    inline add/edit + bulk add) plus a per-apartment detail page (`daireler/[id]`). The card shows the
+    linked project's Ada/Parsel/Adres read-only (single source of truth is the Proje Kartı), Tip and
+    Cephe as catalog dropdowns (ApartmentTypeOption / FacadeOption), Brüt/Net m², banyo/balkon adedi,
+    liste fiyatı (manual, independent from any sale), a "Daire planı" R2 upload, and a history-tracked
+    "Daire notları" (`ApartmentNote`, "Daire Not Tarihçesi" modal). A plan is REQUIRED at create time
+    (single-add dialog) but not on edit and not retroactively (bulk-add is exempt). Same role gating
+    (SATIS blocked; the `daireler` list page also now redirects SATIS).
 - `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
@@ -106,10 +114,11 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   PDF download only).
 - `app/admin` — standalone ops panel gated by `ADMIN_SECRET`: per-company user management, WhatsApp
   authorized-number management, per-company notification toggles, an audit-log viewer
-  (`admin/logs`), and two global managed catalogs — the **expense-item catalog** (Masraf Kalemleri,
-  `expense-items-actions.ts` / `-section.tsx`) and the **apartment-type catalog** (Daire Tipleri,
-  `apartment-types-actions.ts` / `apartment-type-options-section.tsx`): each supports add /
-  activate-deactivate / reorder, no delete. Both share one implementation — the client UI is
+  (`admin/logs`), and three global managed catalogs — the **expense-item catalog** (Masraf Kalemleri,
+  `expense-items-actions.ts` / `-section.tsx`), the **apartment-type catalog** (Daire Tipleri,
+  `apartment-types-actions.ts` / `apartment-type-options-section.tsx`), and the **facade catalog**
+  (Cepheler, `facade-options-actions.ts` / `facade-options-section.tsx`): each supports add /
+  activate-deactivate / reorder, no delete. All three share one implementation — the client UI is
   `managed-list-section.tsx` (`ManagedListSection`) and the server logic is `managed-list-service.ts`
   (keyed by Prisma model + audit entityType); the per-catalog files are thin wrappers, so the logic
   is never forked. Not part of the tenant/session model.
@@ -193,8 +202,12 @@ signature is rejected. `validateUploadFile(bytes, declaredType?, constraints?)` 
 per-call overrides — the **Müşteri Kartı photo** uses the tighter `MAX_PHOTO_SIZE_BYTES` (3 MB) +
 `IMAGE_ONLY_TYPES` (PNG/JPG) exported from `validation.ts`, while the passport PDF uses the
 defaults. **Wired in Step 2 (Müşteri Kartı):** customer photo (`Customer.photoKey`) and passport PDF
-(`Customer.passportPdfKey`) uploads go through this (`tanimlar/musteriler/[id]`). The existing base64
-logo storage (`Company.logoUrl` data URI) is deliberately **not** migrated.
+(`Customer.passportPdfKey`) uploads go through this (`tanimlar/musteriler/[id]`). **Wired in Step 4
+(Daire Kartı):** the apartment plan (`Apartment.planKey`, "Daire planı", default 10 MB pdf/png/jpg)
+goes through this too — REQUIRED on single-add create (uploaded before the row is created, with a
+best-effort rollback of the object if the create fails), replaceable from `tanimlar/daireler/[id]`,
+and exempt on bulk-add and edit. The existing base64 logo storage (`Company.logoUrl` data URI) is
+deliberately **not** migrated.
 
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
@@ -214,14 +227,15 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
 WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
-INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE).
+INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE).
 
 | Model (table) | Key fields |
 |---|---|
 | `Company` (`companies`) | name, logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) |
 | `User` (`users`) | companyId, name, email (unique), passwordHash, role, isActive |
 | `Project` (`projects`) | companyId, name, description + **Proje Kartı** fields: province (İl), district (İlçe), neighborhood (Mahalle), ada?, parsel?, address?, landAreaM2? (Decimal), projectType? (free text), blockCount? (Int), plannedCompletionDate? (DateTime), completionPercent (Int, 0-100, manual), constructionStatus? (free text), siteFeatures? (Json — array of selected "Site özellikleri" keys, see `tanimlar/projeler/site-features.ts`). **Toplam daire adedi** and **Daire tipi kırılımı** are NOT stored — computed at render from linked Apartment rows (`_count.apartments` and a `groupBy(['type'])`) so they stay accurate as units are added |
-| `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type, orientation, areaM2, status |
+| `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type (from ApartmentTypeOption catalog, stored as string), orientation (**Cephe**, from FacadeOption catalog, stored as string), areaM2 (**Brüt m²**), status + **Daire Kartı** fields: netAreaM2? (**Net m²**), bathroomCount?, balconyCount?, listPriceEur? (Decimal, **Liste fiyatı** — manual, independent from any Sale), planKey? (R2 object key for the **Daire planı**). Ada/Parsel/Adres are NOT stored here — pulled live from the linked Project. `notes` is the relation to CustomerNote-style history (see next row) |
+| `ApartmentNote` (`apartment_notes`) | apartmentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote` exactly: editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı-style "Daire Not Tarihçesi" modal). Indexed on [apartmentId, createdAt] |
 | `Customer` (`customers`) | companyId, name, nationality (**Ana uyruk**), phone, email, dateOfBirth?, passportNo?, passportCountry?, address?, photoKey? (R2), passportPdfKey? (R2). The single `notes` scalar was **removed** — the customer note is now history-tracked in `CustomerNote` (see next row); `notes` is the relation to it |
 | `CustomerNote` (`customer_notes`) | customerId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı "Müşteri Not Tarihçesi" modal). Indexed on [customerId, createdAt] |
 | `Agent` (`agents`) | companyId, name, firmName, phone, email |
@@ -235,6 +249,7 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE).
 | `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
 | `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Not yet wired into any sale/card flow |
 | `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
+| `FacadeOption` (`facade_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from `/admin` (Cepheler), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for

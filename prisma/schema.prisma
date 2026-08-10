@@ -78,6 +78,7 @@ enum AuditEntityType {
   EXTRA_WORKS
   EXPENSE_ITEM
   APARTMENT_TYPE
+  FACADE
 }
 
 model Company {
@@ -114,6 +115,7 @@ model User {
   salesManagerSales Sale[] @relation("SaleSalesManager")
   auditLogs         AuditLog[]
   customerNotes     CustomerNote[]
+  apartmentNotes    ApartmentNote[]
 
   @@map("users")
 }
@@ -156,15 +158,52 @@ model Apartment {
   project     Project         @relation(fields: [projectId], references: [id])
   unitNo      String          @map("unit_no")
   floor       Int
+  // "Tip" — the value comes from the ApartmentTypeOption catalog (dropdown), but
+  // is stored as a plain string so pre-existing free-text values still render.
   type        String
+  // "Cephe" — the value comes from the FacadeOption catalog (dropdown), stored
+  // as a plain string for the same reason. Optional.
   orientation String?
+  // Brüt m² (gross). Kept as the existing required area column.
   areaM2      Decimal         @map("area_m2")
+  // Daire Kartı (Apartment Card) fields (Step 4). All optional so pre-existing
+  // rows are untouched; Ada/Parsel/Adres are NOT stored here — they are pulled
+  // live from the linked Project (single source of truth).
+  netAreaM2     Decimal? @map("net_area_m2")
+  bathroomCount Int?     @map("bathroom_count")
+  balconyCount  Int?     @map("balcony_count")
+  // Manual list/asking price (EUR), independent from any Sale price.
+  listPriceEur  Decimal? @map("list_price_eur")
+  // R2 object key for the "Daire planı" (never a public URL) — see src/lib/storage.
+  // Required for newly created records at the form layer, nullable for old rows.
+  planKey       String?  @map("plan_key")
   status      ApartmentStatus @default(MUSAIT)
 
   sales Sale[]
+  notes ApartmentNote[]
 
   @@unique([projectId, unitNo])
   @@map("apartments")
+}
+
+// Append-only history of a Daire's "Daire notu", mirroring CustomerNote exactly:
+// editing the note never overwrites — each change inserts a NEW row, so the
+// current note is the most recent row and the full history stays queryable
+// (surfaced in the Daire Kartı "Daire Not Tarihçesi" modal). createdByName is a
+// snapshot of the author's name at write time so history stays readable even if
+// the user is later renamed.
+model ApartmentNote {
+  id            String    @id @default(cuid())
+  apartmentId   String    @map("apartment_id")
+  apartment     Apartment @relation(fields: [apartmentId], references: [id], onDelete: Cascade)
+  content       String
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdById   String?   @map("created_by")
+  createdBy     User?     @relation(fields: [createdById], references: [id])
+  createdByName String    @map("created_by_name")
+
+  @@index([apartmentId, createdAt])
+  @@map("apartment_notes")
 }
 
 model Customer {
@@ -423,4 +462,20 @@ model ApartmentTypeOption {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("apartment_type_options")
+}
+
+// Configurable list of facade/orientation options (e.g. Kuzey, Güney, Doğu, ...)
+// for the Daire Kartı "Cephe" field. GLOBAL catalog (not company-scoped) managed
+// from the /admin panel, mirroring ExpenseItemType / ApartmentTypeOption exactly:
+// items are never deleted — only deactivated (isActive=false); `sortOrder`
+// controls display order; `name` is unique for a clean, idempotently seedable
+// catalog.
+model FacadeOption {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("facade_options")
 }

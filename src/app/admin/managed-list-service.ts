@@ -12,8 +12,11 @@ import type { AdminActionState } from "./actions";
 // the logic is never forked. Not a `"use server"` module itself — it is called
 // by those wrappers.
 
-// The two catalog models are addressed by their Prisma client key.
-export type ManagedListModelKey = "expenseItemType" | "apartmentTypeOption";
+// The catalog models are addressed by their Prisma client key.
+export type ManagedListModelKey =
+  | "expenseItemType"
+  | "apartmentTypeOption"
+  | "facadeOption";
 
 // audit entityType, typed straight off createAuditLog so a new catalog can't
 // pass an entity type the audit log doesn't know about.

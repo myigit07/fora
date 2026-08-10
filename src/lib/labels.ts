@@ -60,4 +60,7 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   COMMISSION: "Komisyon",
   COMPANY: "Şirket",
   EXTRA_WORKS: "Ek İşler",
+  EXPENSE_ITEM: "Masraf Kalemi",
+  APARTMENT_TYPE: "Daire Tipi",
+  FACADE: "Cephe",
 };

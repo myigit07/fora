@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
@@ -14,12 +15,29 @@ export default async function DairelerPage({
   searchParams: Promise<{ projectId?: string }>;
 }) {
   const user = await requireUserPage();
+  // Daireler live under settings (Tanımlar) — SATIS is restricted to
+  // /musteri-fisi only, consistent with the Müşteri/Proje Kartı pages.
+  if (user.role === "SATIS") {
+    redirect("/musteri-fisi");
+  }
   const resolvedSearchParams = await searchParams;
-  const projects = await prisma.project.findMany({
-    where: { companyId: user.companyId },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
+  const [projects, typeOptions, facadeOptions] = await Promise.all([
+    prisma.project.findMany({
+      where: { companyId: user.companyId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.apartmentTypeOption.findMany({
+      where: { isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.facadeOption.findMany({
+      where: { isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
 
   if (projects.length === 0) {
     return (
@@ -68,6 +86,8 @@ export default async function DairelerPage({
     <DairelerClient
       projects={projects}
       selectedProjectId={selectedProjectId}
+      typeOptions={typeOptions.map((t) => t.name)}
+      facadeOptions={facadeOptions.map((f) => f.name)}
       apartments={apartments.map((a) => ({
         id: a.id,
         unitNo: a.unitNo,

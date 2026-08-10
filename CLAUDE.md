@@ -114,7 +114,18 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     Para birimi from the `CurrencyOption` catalog + Banka adı-şubesi + IBAN + Swift), and the existing
     logo upload. **Access model differs from the other cards** (it has always been its own): FINANS
     read/write, YONETICI read-only, and — new in Step 5 — SATIS is now blocked (`redirect`) since the
-    card exposes bank/IBAN details.
+    card exposes bank/IBAN details. The Banka Hesabı Ekle modal is the SHARED
+    `src/components/bank-account-dialog.tsx` (schema `src/lib/bank-account-schema.ts`) reused by the
+    Acente Kartı too — not forked. `emlakcilar` is likewise the **Acente Kartı** (Agency Card) area:
+    a list (kept quick inline add/edit) plus a per-agent detail page (`emlakcilar/[id]`) enriching the
+    existing `Agent` row (NOT a new entity). The card has Ünvan (reused `Agent.firmName`) + Ad Soyad /
+    Sahibi / Vergi No / Telefon / E-posta / Yasal Adres / Komisyon-Tahsilat Yetkilisi (free text, an
+    external agency-side person, NOT a system user) / Komisyon Oranı Notu, an İmza Sirküleri R2 upload,
+    a repeatable Banka Hesapları list (`AgentBankAccount`, shared modal + `CurrencyOption` catalog),
+    a repeatable Ofis Adresleri list (`AgentOfficeAddress`, separate from the single Yasal Adres), and
+    a history-tracked "Acente notları" (`AgentNote`, "Acente Not Tarihçesi" modal). Same role gating
+    as the other financial cards: FINANS read/write, YONETICI read-only, SATIS blocked (the
+    `emlakcilar` list page also now redirects SATIS).
 - `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
@@ -215,8 +226,10 @@ defaults. **Wired in Step 2 (Müşteri Kartı):** customer photo (`Customer.phot
 (Daire Kartı):** the apartment plan (`Apartment.planKey`, "Daire planı", default 10 MB pdf/png/jpg)
 goes through this too — REQUIRED on single-add create (uploaded before the row is created, with a
 best-effort rollback of the object if the create fails), replaceable from `tanimlar/daireler/[id]`,
-and exempt on bulk-add and edit. The existing base64 logo storage (`Company.logoUrl` data URI) is
-deliberately **not** migrated.
+and exempt on bulk-add and edit. **Wired in Step 6 (Acente Kartı):** the agency signature circular
+(`Agent.signatureCircularKey`, "İmza sirküleri", optional, default 10 MB pdf/png/jpg) uploads/replaces
+/removes through this from `tanimlar/emlakcilar/[id]`. The existing base64 logo storage
+(`Company.logoUrl` data URI) is deliberately **not** migrated.
 
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
@@ -249,7 +262,10 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CU
 | `ApartmentNote` (`apartment_notes`) | apartmentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote` exactly: editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı-style "Daire Not Tarihçesi" modal). Indexed on [apartmentId, createdAt] |
 | `Customer` (`customers`) | companyId, name, nationality (**Ana uyruk**), phone, email, dateOfBirth?, passportNo?, passportCountry?, address?, photoKey? (R2), passportPdfKey? (R2). The single `notes` scalar was **removed** — the customer note is now history-tracked in `CustomerNote` (see next row); `notes` is the relation to it |
 | `CustomerNote` (`customer_notes`) | customerId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı "Müşteri Not Tarihçesi" modal). Indexed on [customerId, createdAt] |
-| `Agent` (`agents`) | companyId, name, firmName, phone, email |
+| `Agent` (`agents`) | companyId, name, firmName (**Ünvan** on the Acente Kartı), phone, email + **Acente Kartı** fields: taxNo?, owner? (**Sahibi**), signatureCircularKey? (R2 — **İmza sirküleri**), legalAddress? (**Yasal adres**, single), collectionAuthorizedPerson? (free text; external agency staff authorised to collect — NOT a system User), commissionRateNote?. `notes`/`bankAccounts`/`officeAddresses` are the relations below |
+| `AgentNote` (`agent_notes`) | agentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote`/`ApartmentNote` (Acente Kartı "Acente Not Tarihçesi" modal). Indexed on [agentId, createdAt] |
+| `AgentBankAccount` (`agent_bank_accounts`) | agentId, currency (from `CurrencyOption` catalog, stored as string), bankNameBranch, iban, swift?, sortOrder — mirrors `CompanyBankAccount` exactly (shared dialog/schema); IBAN/SWIFT normalised in the action |
+| `AgentOfficeAddress` (`agent_office_addresses`) | agentId, label?, address, sortOrder — repeatable office/branch addresses, **separate** from the single `Agent.legalAddress`; added/removed individually |
 | `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (Satış Temsilcisi), **salesManagerId?** (Satış Sorumlusu), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur, commissionRate, commissionAmountEur, basePriceEur, extraWorksAmountEur, notes?, status, createdById |
 | `Installment` (`installments`) | saleId, installmentNo, dueDate, amountEur |
 | `Collection` (`collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, exchangeRateType, exchangeRate?, paymentMethod, notes |

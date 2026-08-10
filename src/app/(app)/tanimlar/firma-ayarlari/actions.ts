@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
+import { companyCardSchema, type CompanyCardValues } from "./schema";
 import {
-  companyCardSchema,
-  companyBankAccountSchema,
-  type CompanyCardValues,
-  type CompanyBankAccountValues,
-} from "./schema";
+  bankAccountSchema,
+  normalizeBankCode,
+  type BankAccountValues,
+} from "@/lib/bank-account-schema";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -110,15 +110,10 @@ export async function updateCompanyCard(input: CompanyCardValues) {
   }
 }
 
-// Normalises an IBAN/SWIFT to uppercase, no internal whitespace.
-function normalizeCode(value: string): string {
-  return value.replace(/\s+/g, "").toUpperCase();
-}
-
-export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
+export async function addCompanyBankAccount(input: BankAccountValues) {
   try {
     const user = await requireFinans();
-    const parsed = companyBankAccountSchema.safeParse(input);
+    const parsed = bankAccountSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
@@ -132,11 +127,11 @@ export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
       return { error: "Geçersiz para birimi." };
     }
 
-    const iban = normalizeCode(d.iban);
+    const iban = normalizeBankCode(d.iban);
     if (!/^[A-Z0-9]{5,34}$/.test(iban)) {
       return { error: "Geçerli bir IBAN giriniz." };
     }
-    const swift = d.swift ? normalizeCode(d.swift) : null;
+    const swift = d.swift ? normalizeBankCode(d.swift) : null;
 
     const last = await prisma.companyBankAccount.findFirst({
       where: { companyId: user.companyId },

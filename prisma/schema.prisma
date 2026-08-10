@@ -165,6 +165,7 @@ model User {
   auditLogs         AuditLog[]
   customerNotes     CustomerNote[]
   apartmentNotes    ApartmentNote[]
+  agentNotes        AgentNote[]
   salesContactFor   CompanySalesContact[]
 
   @@map("users")
@@ -306,14 +307,85 @@ model Agent {
   companyId String  @map("company_id")
   company   Company @relation(fields: [companyId], references: [id])
   name      String
+  // "Ünvan" on the Acente Kartı is reused from firmName (agency title) — not
+  // duplicated into a separate column.
   firmName  String? @map("firm_name")
   phone     String?
   email     String?
+  // Acente Kartı (Agency Card) fields (Step 6). All optional so pre-existing
+  // rows are untouched.
+  taxNo                      String? @map("tax_no")
+  owner                      String?
+  // R2 object key for the "İmza sirküleri" document (never a public URL).
+  signatureCircularKey       String? @map("signature_circular_key")
+  // Single legal address; additional office/branch addresses live in the
+  // repeatable AgentOfficeAddress table below (kept separate on purpose).
+  legalAddress               String? @map("legal_address")
+  // Agency-side staff (external, NOT a system User) authorised to collect
+  // payment on behalf of the agency — free text, for financial verification.
+  collectionAuthorizedPerson String? @map("collection_authorized_person")
+  commissionRateNote         String? @map("commission_rate_note")
 
   sales              Sale[]
   commissionPayments CommissionPayment[]
+  notes              AgentNote[]
+  bankAccounts       AgentBankAccount[]
+  officeAddresses    AgentOfficeAddress[]
 
   @@map("agents")
+}
+
+// Append-only history of an Acente's note, mirroring CustomerNote/ApartmentNote
+// exactly: editing the note inserts a NEW row (never overwrites), so the current
+// note is the most recent row and the full history stays queryable (Acente Kartı
+// "Acente Not Tarihçesi" modal). createdByName is a snapshot of the author's name.
+model AgentNote {
+  id            String   @id @default(cuid())
+  agentId       String   @map("agent_id")
+  agent         Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  content       String
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdById   String?  @map("created_by")
+  createdBy     User?    @relation(fields: [createdById], references: [id])
+  createdByName String   @map("created_by_name")
+
+  @@index([agentId, createdAt])
+  @@map("agent_notes")
+}
+
+// An Acente's bank account line-items — mirrors CompanyBankAccount exactly (same
+// structured, repeatable table; `currency` holds a value from the shared
+// CurrencyOption catalog, stored as a string). Added/removed individually via a
+// modal.
+model AgentBankAccount {
+  id             String   @id @default(cuid())
+  agentId        String   @map("agent_id")
+  agent          Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  currency       String
+  bankNameBranch String   @map("bank_name_branch")
+  iban           String
+  swift          String?
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([agentId])
+  @@map("agent_bank_accounts")
+}
+
+// Additional office/branch addresses for an Acente (SEPARATE from the single
+// legalAddress on Agent). A repeatable related table with an optional label
+// ("Ana Ofis", "İstanbul Şube", ...) and the address; added/removed individually.
+model AgentOfficeAddress {
+  id        String   @id @default(cuid())
+  agentId   String   @map("agent_id")
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  label     String?
+  address   String
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([agentId])
+  @@map("agent_office_addresses")
 }
 
 model Sale {

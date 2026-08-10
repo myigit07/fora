@@ -4,7 +4,30 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { agentSchema, type AgentFormValues } from "./schema";
+import { uploadFile, deleteFile } from "@/lib/storage";
+import {
+  bankAccountSchema,
+  normalizeBankCode,
+  type BankAccountValues,
+} from "@/lib/bank-account-schema";
+import {
+  agentSchema,
+  agentCardSchema,
+  agentNoteSchema,
+  agentOfficeAddressSchema,
+  type AgentFormValues,
+  type AgentCardValues,
+  type AgentNoteValues,
+  type AgentOfficeAddressValues,
+} from "./schema";
+
+// Loads an agent and enforces tenant isolation — every card action re-verifies
+// the row belongs to the caller's company (there is no automatic Prisma scoping).
+async function getOwnedAgent(id: string, companyId: string) {
+  const agent = await prisma.agent.findUnique({ where: { id } });
+  if (!agent || agent.companyId !== companyId) return null;
+  return agent;
+}
 
 export async function createAgent(input: AgentFormValues) {
   try {
@@ -122,6 +145,385 @@ export async function deleteAgent(id: string) {
       entityId: id,
       entityName: existing.name,
       oldValues: toAuditJson(existing),
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Full Acente Kartı scalar update (every editable field incl. the Step-6
+// additions). The list's quick inline edit (updateAgent) covers the core fields
+// only — both coexist, mirroring updateProject vs updateProjectCard.
+export async function updateAgentCard(id: string, input: AgentCardValues) {
+  try {
+    const user = await requireFinans();
+    const existing = await getOwnedAgent(id, user.companyId);
+    if (!existing) {
+      return { error: "Acente bulunamadı." };
+    }
+    const parsed = agentCardSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const d = parsed.data;
+
+    const updated = await prisma.agent.update({
+      where: { id },
+      data: {
+        name: d.name,
+        firmName: d.firmName || null,
+        phone: d.phone || null,
+        email: d.email || null,
+        taxNo: d.taxNo || null,
+        owner: d.owner || null,
+        legalAddress: d.legalAddress || null,
+        collectionAuthorizedPerson: d.collectionAuthorizedPerson || null,
+        commissionRateNote: d.commissionRateNote || null,
+      },
+    });
+    revalidatePath("/tanimlar/emlakcilar");
+    revalidatePath(`/tanimlar/emlakcilar/${id}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: id,
+      entityName: updated.name,
+      oldValues: toAuditJson(existing),
+      newValues: toAuditJson(updated),
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Uploads (or replaces) the İmza sirküleri document. Standard 10 MB pdf/png/jpg
+// limits. Best-effort cleanup of the previous object mirrors the customer files.
+export async function uploadAgentSignatureCircular(formData: FormData) {
+  try {
+    const user = await requireFinans();
+    const id = String(formData.get("agentId") ?? "");
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      return { error: "Dosya bulunamadı." };
+    }
+
+    const agent = await getOwnedAgent(id, user.companyId);
+    if (!agent) {
+      return { error: "Acente bulunamadı." };
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const result = await uploadFile({
+      bytes,
+      declaredType: file.type,
+      keyPrefix: `agents/${id}/signature-circular`,
+    });
+    if (!result.ok) {
+      return { error: result.error };
+    }
+
+    const previousKey = agent.signatureCircularKey;
+    await prisma.agent.update({
+      where: { id },
+      data: { signatureCircularKey: result.key },
+    });
+
+    if (previousKey) {
+      try {
+        await deleteFile(previousKey);
+      } catch {
+        // ignore — orphaned object, not a user-facing failure
+      }
+    }
+
+    revalidatePath(`/tanimlar/emlakcilar/${id}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: id,
+      entityName: agent.name,
+      metadata: { field: "signatureCircular" },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function removeAgentSignatureCircular(id: string) {
+  try {
+    const user = await requireFinans();
+    const agent = await getOwnedAgent(id, user.companyId);
+    if (!agent) {
+      return { error: "Acente bulunamadı." };
+    }
+    if (!agent.signatureCircularKey) {
+      return { success: true as const };
+    }
+
+    try {
+      await deleteFile(agent.signatureCircularKey);
+    } catch {
+      // ignore — still clear the reference so the UI reflects removal
+    }
+
+    await prisma.agent.update({
+      where: { id },
+      data: { signatureCircularKey: null },
+    });
+
+    revalidatePath(`/tanimlar/emlakcilar/${id}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: id,
+      entityName: agent.name,
+      metadata: { field: "signatureCircularRemoved" },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Adds a new Acente note. History is append-only (see AgentNote): never
+// overwrites, so the current note is the most recent row and every prior value
+// stays queryable as history ("Acente Not Tarihçesi" modal).
+export async function addAgentNote(agentId: string, input: AgentNoteValues) {
+  try {
+    const user = await requireFinans();
+    const parsed = agentNoteSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz not." };
+    }
+    const agent = await getOwnedAgent(agentId, user.companyId);
+    if (!agent) {
+      return { error: "Acente bulunamadı." };
+    }
+
+    await prisma.agentNote.create({
+      data: {
+        agentId,
+        content: parsed.data.content.trim(),
+        createdById: user.id,
+        createdByName: user.name,
+      },
+    });
+
+    revalidatePath(`/tanimlar/emlakcilar/${agentId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: agentId,
+      entityName: agent.name,
+      metadata: { field: "note" },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Bank accounts — mirrors the Firma Kartı flow (addCompanyBankAccount); the
+// currency catalog + IBAN normalisation are reused, never forked.
+export async function addAgentBankAccount(agentId: string, input: BankAccountValues) {
+  try {
+    const user = await requireFinans();
+    const agent = await getOwnedAgent(agentId, user.companyId);
+    if (!agent) {
+      return { error: "Acente bulunamadı." };
+    }
+    const parsed = bankAccountSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const d = parsed.data;
+
+    const currency = await prisma.currencyOption.findUnique({
+      where: { name: d.currency },
+    });
+    if (!currency) {
+      return { error: "Geçersiz para birimi." };
+    }
+
+    const iban = normalizeBankCode(d.iban);
+    if (!/^[A-Z0-9]{5,34}$/.test(iban)) {
+      return { error: "Geçerli bir IBAN giriniz." };
+    }
+    const swift = d.swift ? normalizeBankCode(d.swift) : null;
+
+    const last = await prisma.agentBankAccount.findFirst({
+      where: { agentId },
+      orderBy: { sortOrder: "desc" },
+      select: { sortOrder: true },
+    });
+
+    const created = await prisma.agentBankAccount.create({
+      data: {
+        agentId,
+        currency: d.currency,
+        bankNameBranch: d.bankNameBranch,
+        iban,
+        swift,
+        sortOrder: (last?.sortOrder ?? -1) + 1,
+      },
+    });
+
+    revalidatePath(`/tanimlar/emlakcilar/${agentId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: agentId,
+      entityName: d.bankNameBranch,
+      metadata: { field: "bankAccountAdded", bankAccountId: created.id, currency: d.currency },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function deleteAgentBankAccount(id: string) {
+  try {
+    const user = await requireFinans();
+    const existing = await prisma.agentBankAccount.findUnique({
+      where: { id },
+      include: { agent: { select: { companyId: true, name: true } } },
+    });
+    if (!existing || existing.agent.companyId !== user.companyId) {
+      return { error: "Banka hesabı bulunamadı." };
+    }
+
+    await prisma.agentBankAccount.delete({ where: { id } });
+    revalidatePath(`/tanimlar/emlakcilar/${existing.agentId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: existing.agentId,
+      entityName: existing.agent.name,
+      metadata: { field: "bankAccountRemoved", bankAccountId: id },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Office/branch addresses — a repeatable related table separate from the single
+// legalAddress. Added/removed individually.
+export async function addAgentOfficeAddress(
+  agentId: string,
+  input: AgentOfficeAddressValues
+) {
+  try {
+    const user = await requireFinans();
+    const agent = await getOwnedAgent(agentId, user.companyId);
+    if (!agent) {
+      return { error: "Acente bulunamadı." };
+    }
+    const parsed = agentOfficeAddressSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+
+    const last = await prisma.agentOfficeAddress.findFirst({
+      where: { agentId },
+      orderBy: { sortOrder: "desc" },
+      select: { sortOrder: true },
+    });
+
+    await prisma.agentOfficeAddress.create({
+      data: {
+        agentId,
+        label: parsed.data.label?.trim() || null,
+        address: parsed.data.address.trim(),
+        sortOrder: (last?.sortOrder ?? -1) + 1,
+      },
+    });
+
+    revalidatePath(`/tanimlar/emlakcilar/${agentId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: agentId,
+      entityName: agent.name,
+      metadata: { field: "officeAddressAdded" },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function deleteAgentOfficeAddress(id: string) {
+  try {
+    const user = await requireFinans();
+    const existing = await prisma.agentOfficeAddress.findUnique({
+      where: { id },
+      include: { agent: { select: { companyId: true, name: true } } },
+    });
+    if (!existing || existing.agent.companyId !== user.companyId) {
+      return { error: "Adres bulunamadı." };
+    }
+
+    await prisma.agentOfficeAddress.delete({ where: { id } });
+    revalidatePath(`/tanimlar/emlakcilar/${existing.agentId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "AGENT",
+      entityId: existing.agentId,
+      entityName: existing.agent.name,
+      metadata: { field: "officeAddressRemoved", officeAddressId: id },
     });
 
     return { success: true as const };

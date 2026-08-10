@@ -16,21 +16,8 @@ export const companyCardSchema = z.object({
 
 export type CompanyCardValues = z.infer<typeof companyCardSchema>;
 
-// A single bank-account record, added via the Firma Kartı modal. `currency` is a
-// value from the CurrencyOption catalog. IBAN/SWIFT are normalised (uppercase, no
-// spaces) in the action before storage.
-export const companyBankAccountSchema = z.object({
-  currency: z.string().trim().min(1, "Para birimi gereklidir."),
-  bankNameBranch: z.string().trim().min(1, "Banka adı - şubesi gereklidir."),
-  iban: z
-    .string()
-    .trim()
-    .min(5, "Geçerli bir IBAN giriniz.")
-    .max(40, "IBAN çok uzun."),
-  swift: z.string().trim().optional(),
-});
-
-export type CompanyBankAccountValues = z.infer<typeof companyBankAccountSchema>;
+// The bank-account record schema is shared with the Acente Kartı — see
+// src/lib/bank-account-schema.ts (bankAccountSchema). Not duplicated here.
 
 // Narrows an unknown JSON value (Company.contactPhones / contactEmails) to a
 // clean string array, dropping non-strings and empties.

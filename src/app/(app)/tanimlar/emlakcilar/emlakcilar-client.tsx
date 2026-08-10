@@ -2,10 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Download, FileText, Users, Handshake } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Download,
+  FileText,
+  Users,
+  Handshake,
+  ChevronRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -183,12 +193,13 @@ export function EmlakcilarClient({
               {canEdit && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
+              <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {agents.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? 5 : 4}>
+                <TableCell colSpan={canEdit ? 6 : 5}>
                   <EmptyState
                     icon={Users}
                     title="Henüz emlakçı eklenmemiş"
@@ -198,8 +209,20 @@ export function EmlakcilarClient({
               </TableRow>
             )}
             {agents.map((agent) => (
-              <TableRow key={agent.id}>
-                <TableCell className="font-medium">{agent.name}</TableCell>
+              <TableRow
+                key={agent.id}
+                className="cursor-pointer"
+                onClick={() => router.push(`/tanimlar/emlakcilar/${agent.id}`)}
+              >
+                <TableCell className="font-medium">
+                  <Link
+                    href={`/tanimlar/emlakcilar/${agent.id}`}
+                    className="hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {agent.name}
+                  </Link>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
                   {agent.firmName || "—"}
                 </TableCell>
@@ -214,19 +237,28 @@ export function EmlakcilarClient({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => openEdit(agent)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEdit(agent);
+                      }}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => setDeleting(agent)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleting(agent);
+                      }}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </TableCell>
                 )}
+                <TableCell className="text-right">
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

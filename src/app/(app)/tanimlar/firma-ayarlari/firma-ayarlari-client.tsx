@@ -11,12 +11,19 @@ import {
   X,
   Users,
   Landmark,
+  ChevronDown,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { PageHeader } from "@/components/layout/page-header";
@@ -28,8 +35,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { updateCompanyCard, uploadCompanyLogo, deleteCompanyBankAccount } from "./actions";
-import { BankAccountDialog } from "./bank-account-dialog";
+import {
+  updateCompanyCard,
+  uploadCompanyLogo,
+  deleteCompanyBankAccount,
+  addCompanyBankAccount,
+} from "./actions";
+import { BankAccountDialog } from "@/components/bank-account-dialog";
 
 type BankAccount = {
   id: string;
@@ -95,7 +107,7 @@ function RepeatableInputs({
 
   return (
     <div className="space-y-2">
-      <label className="text-sm font-medium">{label}</label>
+      <span className="block text-sm font-medium">{label}</span>
       {values.map((v, i) => (
         <div key={i} className="flex items-center gap-2">
           <Input
@@ -129,6 +141,68 @@ function RepeatableInputs({
         {addLabel}
       </Button>
     </div>
+  );
+}
+
+// "Satış Yetkilileri" — a dropdown (popover) with a checkbox list of the
+// company's existing users. The trigger summarises the current selection; the
+// popover stays viewable when read-only (checkboxes disabled) so YONETICI can
+// still see who is selected.
+function SalesContactSelect({
+  users,
+  selectedIds,
+  onToggle,
+  canEdit,
+}: {
+  users: CompanyUser[];
+  selectedIds: string[];
+  onToggle: (userId: string, checked: boolean) => void;
+  canEdit: boolean;
+}) {
+  const selected = users.filter((u) => selectedIds.includes(u.id));
+  const summary =
+    selected.length > 0
+      ? selected.map((u) => u.name).join(", ")
+      : "Satış yetkilisi seçin";
+
+  return (
+    <Popover>
+      <PopoverTrigger className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-md dark:bg-input/30">
+        <span
+          className={cn(
+            "truncate text-left",
+            selected.length === 0 && "text-muted-foreground"
+          )}
+        >
+          {summary}
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-64 w-72 overflow-y-auto p-1">
+        {users.length === 0 ? (
+          <p className="p-2 text-sm text-muted-foreground">
+            Seçilebilecek kullanıcı bulunmuyor.
+          </p>
+        ) : (
+          users.map((u) => (
+            <label
+              key={u.id}
+              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/50"
+            >
+              <Checkbox
+                checked={selectedIds.includes(u.id)}
+                disabled={!canEdit}
+                onCheckedChange={(value) => onToggle(u.id, value === true)}
+              />
+              <span>
+                {u.name} <span className="text-muted-foreground">({u.roleLabel})</span>
+                {!u.isActive && <span className="text-muted-foreground"> — Pasif</span>}
+              </span>
+            </label>
+          ))
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -221,8 +295,6 @@ export function FirmaAyarlariClient({
     router.refresh();
   }
 
-  const selectedUsers = users.filter((u) => selectedUserIds.includes(u.id));
-
   return (
     <div className="relative space-y-4">
       <Spotlight className="opacity-60" />
@@ -239,17 +311,18 @@ export function FirmaAyarlariClient({
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
           Firma Bilgileri
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Unvan</label>
+        <div className="space-y-5">
+          <div className="space-y-2 sm:max-w-md">
+            <label className="block text-sm font-medium">Unvan</label>
             {canEdit ? (
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             ) : (
               <p className="text-sm">{name}</p>
             )}
           </div>
-          <div className="space-y-2 sm:col-span-2">
-            <label className="text-sm font-medium">Adres</label>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-medium">Adres</label>
             {canEdit ? (
               <Textarea
                 value={address}
@@ -260,6 +333,7 @@ export function FirmaAyarlariClient({
               <p className="text-sm whitespace-pre-wrap">{address || "—"}</p>
             )}
           </div>
+
           <RepeatableInputs
             label="İletişim No"
             values={phones}
@@ -268,6 +342,7 @@ export function FirmaAyarlariClient({
             addLabel="Numara Ekle"
             canEdit={canEdit}
           />
+
           <RepeatableInputs
             label="E-mail"
             values={emails}
@@ -277,55 +352,23 @@ export function FirmaAyarlariClient({
             addLabel="E-posta Ekle"
             canEdit={canEdit}
           />
-        </div>
 
-        {/* Satış yetkilileri */}
-        <div className="mt-4">
-          <p className="mb-2 flex items-center gap-2 text-sm font-medium">
-            <Users className="h-4 w-4 text-primary" />
-            Satış Yetkilileri
-          </p>
-          {canEdit ? (
-            users.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Seçilebilecek kullanıcı bulunmuyor.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {users.map((u) => {
-                  const checked = selectedUserIds.includes(u.id);
-                  return (
-                    <label key={u.id} className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={(value) => toggleUser(u.id, value === true)}
-                      />
-                      <span>
-                        {u.name}{" "}
-                        <span className="text-muted-foreground">({u.roleLabel})</span>
-                        {!u.isActive && (
-                          <span className="text-muted-foreground"> — Pasif</span>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )
-          ) : selectedUsers.length ? (
-            <div className="flex flex-wrap gap-2">
-              {selectedUsers.map((u) => (
-                <Badge key={u.id} variant="outline">
-                  {u.name} ({u.roleLabel})
-                </Badge>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">—</p>
-          )}
-          <p className="mt-2 text-xs text-muted-foreground">
-            Satış yetkilileri, sistemdeki mevcut kullanıcılar arasından seçilir.
-          </p>
+          {/* Satış yetkilileri */}
+          <div className="space-y-2">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <Users className="h-4 w-4 text-primary" />
+              Satış Yetkilileri
+            </span>
+            <SalesContactSelect
+              users={users}
+              selectedIds={selectedUserIds}
+              onToggle={toggleUser}
+              canEdit={canEdit}
+            />
+            <p className="text-xs text-muted-foreground">
+              Satış yetkilileri, sistemdeki mevcut kullanıcılar arasından seçilir.
+            </p>
+          </div>
         </div>
 
         {canEdit && (
@@ -434,6 +477,7 @@ export function FirmaAyarlariClient({
           open={bankDialogOpen}
           onOpenChange={setBankDialogOpen}
           currencyOptions={currencyOptions}
+          onAdd={addCompanyBankAccount}
           onSaved={() => router.refresh()}
         />
       )}

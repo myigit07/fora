@@ -28,39 +28,70 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import {
-  companyBankAccountSchema,
-  type CompanyBankAccountValues,
-} from "./schema";
-import { addCompanyBankAccount } from "./actions";
+import { bankAccountSchema, type BankAccountValues } from "@/lib/bank-account-schema";
 
+type AddResult = { error?: string; success?: true } | { success: true };
+
+// Formats free input into a Turkish IBAN: the "TR" country prefix is FIXED — it
+// always stays in the field (even when empty, and snaps back if the user tries
+// to delete it). Only the (numeric) body is kept, capped at 24 digits, grouped
+// every 4 characters with a space → "TR00 0000 0000 0000 0000 0000 00".
+function formatIban(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 24);
+  if (digits.length === 0) return "TR";
+  return `TR${digits}`.replace(/(.{4})/g, "$1 ").trim();
+}
+
+function IbanInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Input
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder="TR00 0000 0000 0000 0000 0000 00"
+      value={value || "TR"}
+      onChange={(e) => onChange(formatIban(e.target.value))}
+    />
+  );
+}
+
+// Shared "Banka Hesabı Ekle" modal for both the Firma Kartı and the Acente Kartı.
+// The caller supplies the currency options and an `onAdd` action (company- or
+// agent-scoped); the currency catalog + IBAN logic are reused, never forked.
 export function BankAccountDialog({
   open,
   onOpenChange,
   currencyOptions,
+  onAdd,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currencyOptions: string[];
+  onAdd: (values: BankAccountValues) => Promise<AddResult>;
   onSaved: () => void;
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const form = useForm<CompanyBankAccountValues>({
-    resolver: zodResolver(companyBankAccountSchema),
-    defaultValues: { currency: "", bankNameBranch: "", iban: "", swift: "" },
+  const form = useForm<BankAccountValues>({
+    resolver: zodResolver(bankAccountSchema),
+    defaultValues: { currency: "", bankNameBranch: "", iban: "TR", swift: "" },
   });
 
   useEffect(() => {
-    if (open) form.reset({ currency: "", bankNameBranch: "", iban: "", swift: "" });
+    if (open) form.reset({ currency: "", bankNameBranch: "", iban: "TR", swift: "" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  async function onSubmit(values: CompanyBankAccountValues) {
+  async function onSubmit(values: BankAccountValues) {
     setIsSubmitting(true);
-    const result = await addCompanyBankAccount(values);
+    const result = await onAdd(values);
     setIsSubmitting(false);
-    if (result.error) {
+    if ("error" in result && result.error) {
       toast.error(result.error);
       return;
     }
@@ -84,7 +115,7 @@ export function BankAccountDialog({
                 <FormItem>
                   <FormLabel>Para Birimi</FormLabel>
                   <Select
-                    value={field.value || undefined}
+                    value={field.value}
                     onValueChange={(v) => field.onChange(v ?? "")}
                   >
                     <FormControl>
@@ -132,7 +163,7 @@ export function BankAccountDialog({
                 <FormItem>
                   <FormLabel>IBAN</FormLabel>
                   <FormControl>
-                    <Input placeholder="TR00 0000 0000 0000 0000 0000 00" {...field} />
+                    <IbanInput value={field.value} onChange={field.onChange} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

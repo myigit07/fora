@@ -87,7 +87,7 @@ function CatalogSelect({
 }) {
   return (
     <Select
-      value={value || undefined}
+      value={value}
       onValueChange={(v) => onChange(v ?? "")}
       disabled={disabled}
     >

@@ -85,8 +85,18 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 
 **Folder layout** (`src/`):
 - `app/(app)/` — authenticated app shell (sidebar layout):
-  - `satislar` — sales list/detail/new/edit + Excel import (`ice-aktar`). Detail page (`[id]`) hosts
-    collections, extra-works collections, commission payments, and installment schedule.
+  - `satislar` — sales list/detail/new/edit + Excel import (`ice-aktar`). The detail page (`[id]`) is
+    the **Satış Kartı** (Sale Card): it hosts collections, extra-works collections, commission
+    payments, and installment schedule, plus the Step-7 additions — read-only Satış Kanalı / Acente
+    Temsilcisi / Proje Teslim Tarihi (from Project) / Teslim Gecikmesi Ceza Tutarı, an editable
+    sale-specific **Daire Özellikleri** checklist (`sale-apartment-features.tsx`), a repeatable
+    **Masraf Kalemleri** list (`sale-expense-items.tsx`, add/remove), and read-only **Site
+    Özellikleri** pulled from the Project. New sale fields are set in the create/edit wizard
+    (`sale-form.tsx`, Satış Kanalı + Acente Temsilcisi in "temel", ceza tutarı in "fiyat"). **Sale
+    role access is unchanged and intentionally NOT SATIS-blocked** (`requireUserPage`, edits gated by
+    FINANS) — SATIS legitimately reads sales here and via `/musteri-fisi`. The Daire Kartı
+    (`tanimlar/daireler/[id]`) shows a read-only **Satış Bilgileri** section pulled live from the
+    apartment's ACTIVE (status AKTIF) sale — fully hidden when there is no active sale.
   - `raporlar` — reports/charts, incl. `raporlar/aggregations.ts` (all report/dashboard data shaping —
     also reused by the WhatsApp bot) and `raporlar/emlakcilar/[agentId]` agent drill-down.
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
@@ -250,6 +260,7 @@ storage.
 
 Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE), `SaleStatus`
 (AKTIF/IPTAL), `ExchangeRateType` (MERKEZ_BANKASI/MANUEL), `PaymentMethod` (BANKA/NAKIT),
+`SalesChannel` (FIRMA_DIREKT/FIRMA_TEMSILCISI_DIREKT/ACENTE_ILE), `ExpensePayer` (ALICI/SATICI),
 `NotificationEventType` (YENI_SATIS/TAHSILAT_EKLENDI/SATIS_IPTAL_EDILDI/KOMISYON_ODENDI),
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
@@ -271,7 +282,8 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CU
 | `AgentNote` (`agent_notes`) | agentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote`/`ApartmentNote` (Acente Kartı "Acente Not Tarihçesi" modal). Indexed on [agentId, createdAt] |
 | `AgentBankAccount` (`agent_bank_accounts`) | agentId, currency (from `CurrencyOption` catalog, stored as string), bankNameBranch, iban, swift?, sortOrder — mirrors `CompanyBankAccount` exactly (shared dialog/schema); IBAN/SWIFT normalised in the action |
 | `AgentOfficeAddress` (`agent_office_addresses`) | agentId, label?, address, sortOrder — repeatable office/branch addresses, **separate** from the single `Agent.legalAddress`; added/removed individually |
-| `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (Satış Temsilcisi), **salesManagerId?** (Satış Sorumlusu), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur, commissionRate, commissionAmountEur, basePriceEur, extraWorksAmountEur, notes?, status, createdById |
+| `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (UI label **"Satış Sorumlusu"**), **salesManagerId?** (UI label **"Satış Temsilcisi"**), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur (**Satış Fiyatı**), commissionRate, commissionAmountEur (**Komisyon**), basePriceEur (**Net fiyat** = salePrice − commission), extraWorksAmountEur, notes?, status, createdById + **Satış Kartı** fields: salesChannel? (Satış Kanalı), agencyRepName? (**Acente temsilcisi**, free text, NOT a system user), deliveryDelayPenaltyEur? (Decimal), apartmentFeatures? (Json — sale-specific "Daire özellikleri" Var/Yok checklist, see `satislar/apartment-features.ts`; distinct from Apartment attributes and Project.siteFeatures). `expenseItems` is the relation below. **Proje teslim tarihi** and **Site özellikleri** are NOT stored — pulled read-only from the linked Project (`plannedCompletionDate` / `siteFeatures`) |
+| `SaleExpenseItem` (`sale_expense_items`) | saleId, expenseItem (from `ExpenseItemType` catalog, stored as string), payer (`ExpensePayer` Alıcı/Satıcı), amountEur, sortOrder — repeatable **Masraf kalemleri** on a sale; added/removed individually from the Satış Kartı (like Ofis/Banka lists), not fixed fields |
 | `Installment` (`installments`) | saleId, installmentNo, dueDate, amountEur |
 | `Collection` (`collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, exchangeRateType, exchangeRate?, paymentMethod, notes |
 | `ExtraWorksCollection` (`extra_works_collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, paymentMethod, notes |
@@ -279,14 +291,23 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CU
 | `WhatsAppAuthorization` (`whatsapp_authorizations`) | companyId, phoneNumber (unique), role (FINANS/YONETICI only — never SATIS) |
 | `NotificationSetting` (`notification_settings`) | companyId, eventType, enabled (unique [companyId, eventType]; missing row = enabled) |
 | `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
-| `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Not yet wired into any sale/card flow |
+| `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Source for the Satış Kartı "Masraf kalemleri" dropdown (Step 7, `SaleExpenseItem`) |
 | `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
 | `FacadeOption` (`facade_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from `/admin` (Cepheler), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
 | `CurrencyOption` (`currency_options`) | name (unique currency code), isActive, sortOrder, createdAt — **global** config catalog of para birimi options (TRY, USD, EUR, GBP, RUB); managed from `/admin` (Para Birimleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for
-> pre-existing rows. Do not assume the referenced user has the SATIS role.
+> pre-existing rows. Do not assume the referenced user has the SATIS role. **Step 7 relabeled them in
+> the UI only** (no schema change): `salesRepId` = "Satış Sorumlusu", `salesManagerId` = "Satış
+> Temsilcisi" (its passive-user quick-add is "Yeni Satış Temsilcisi Ekle"). **Acente +
+> commission are driven by `salesChannel`** (required going forward; existing sales keep their null
+> channel untouched): `ACENTE_ILE` → the Acente (required) + Acente Temsilcisi (free text) fields are
+> shown and commission = 15% (existing logic); `FIRMA_DIREKT` / `FIRMA_TEMSILCISI_DIREKT` → those two
+> fields are hidden and cleared, and commission = 0. `computeSalePricing` keys commission off
+> `salesChannel === "ACENTE_ILE"`, **not** agent presence; the create/edit actions also null
+> `agentId`/`agencyRepName` for direct channels (defense in depth), and the wizard shows/hides those
+> fields reactively when the channel changes.
 
 All tables/fields are `@map`'ed to snake_case; Prisma model/field names in code stay camelCase.
 Schema targets SQLite now but is deliberately kept portable for a future PostgreSQL migration —

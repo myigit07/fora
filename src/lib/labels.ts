@@ -15,6 +15,25 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   NAKIT: "Nakit",
 };
 
+export const SALES_CHANNEL_LABELS: Record<string, string> = {
+  FIRMA_DIREKT: "Firma Direkt Satış",
+  FIRMA_TEMSILCISI_DIREKT: "Firma Temsilcisi Direkt Satış",
+  ACENTE_ILE: "Acente İle Satış",
+};
+
+export const SALES_CHANNELS = [
+  "FIRMA_DIREKT",
+  "FIRMA_TEMSILCISI_DIREKT",
+  "ACENTE_ILE",
+] as const;
+
+export const EXPENSE_PAYER_LABELS: Record<string, string> = {
+  ALICI: "Alıcı",
+  SATICI: "Satıcı",
+};
+
+export const EXPENSE_PAYERS = ["ALICI", "SATICI"] as const;
+
 export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {
   MERKEZ_BANKASI: "Merkez Bankası Kuru",
   MANUEL: "Manuel Kur",

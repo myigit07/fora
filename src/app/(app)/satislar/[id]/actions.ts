@@ -12,9 +12,13 @@ import {
   collectionSchema,
   extraWorksCollectionSchema,
   commissionPaymentSchema,
+  saleExpenseItemSchema,
+  saleApartmentFeaturesSchema,
   type CollectionFormValues,
   type ExtraWorksCollectionFormValues,
   type CommissionPaymentFormValues,
+  type SaleExpenseItemValues,
+  type SaleApartmentFeaturesValues,
 } from "./schema";
 
 async function getOwnedSale(saleId: string, companyId: string) {
@@ -350,6 +354,136 @@ export async function createCommissionPayment(
         date: data.paymentDate,
       })
     );
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ── Satış Kartı: Masraf kalemleri (repeatable) ───────────────────────────────
+
+export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemValues) {
+  try {
+    const user = await requireFinans();
+    const sale = await getOwnedSale(saleId, user.companyId);
+    if (!sale) return { error: "Satış bulunamadı." };
+
+    const parsed = saleExpenseItemSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const d = parsed.data;
+
+    // The masraf kalemi must be a known catalog value (dropdown feeds active ones).
+    const catalog = await prisma.expenseItemType.findUnique({
+      where: { name: d.expenseItem },
+    });
+    if (!catalog) {
+      return { error: "Geçersiz masraf kalemi." };
+    }
+
+    const last = await prisma.saleExpenseItem.findFirst({
+      where: { saleId },
+      orderBy: { sortOrder: "desc" },
+      select: { sortOrder: true },
+    });
+
+    const created = await prisma.saleExpenseItem.create({
+      data: {
+        saleId,
+        expenseItem: d.expenseItem,
+        payer: d.payer,
+        amountEur: d.amountEur,
+        sortOrder: (last?.sortOrder ?? -1) + 1,
+      },
+    });
+
+    revalidatePath(`/satislar/${saleId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "SALE",
+      entityId: saleId,
+      entityName: saleAuditLabel(sale),
+      metadata: { field: "expenseItemAdded", expenseItemId: created.id },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function deleteSaleExpenseItem(id: string) {
+  try {
+    const user = await requireFinans();
+    const existing = await prisma.saleExpenseItem.findUnique({
+      where: { id },
+      include: { sale: { select: { companyId: true, id: true } } },
+    });
+    if (!existing || existing.sale.companyId !== user.companyId) {
+      return { error: "Masraf kalemi bulunamadı." };
+    }
+
+    await prisma.saleExpenseItem.delete({ where: { id } });
+    revalidatePath(`/satislar/${existing.saleId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "SALE",
+      entityId: existing.saleId,
+      metadata: { field: "expenseItemRemoved", expenseItemId: id },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ── Satış Kartı: sale-specific Daire özellikleri checklist ───────────────────
+
+export async function updateSaleApartmentFeatures(
+  saleId: string,
+  input: SaleApartmentFeaturesValues
+) {
+  try {
+    const user = await requireFinans();
+    const sale = await getOwnedSale(saleId, user.companyId);
+    if (!sale) return { error: "Satış bulunamadı." };
+
+    const parsed = saleApartmentFeaturesSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+
+    await prisma.sale.update({
+      where: { id: saleId },
+      data: { apartmentFeatures: parsed.data.features },
+    });
+
+    revalidatePath(`/satislar/${saleId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "SALE",
+      entityId: saleId,
+      entityName: saleAuditLabel(sale),
+      metadata: { field: "apartmentFeatures" },
+    });
 
     return { success: true as const };
   } catch (e) {

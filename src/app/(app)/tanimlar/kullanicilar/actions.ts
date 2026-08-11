@@ -63,7 +63,7 @@ export async function createUser(input: CreateUserValues) {
   }
 }
 
-// Satış formundaki "Yeni Satış Sorumlusu Ekle" için: sadece isimle, giriş
+// Satış formundaki "Yeni Satış Temsilcisi Ekle" için: sadece isimle, giriş
 // yapamayan pasif bir kullanıcı kaydı oluşturur. E-posta yer tutucudur ve
 // şifre rastgele üretildiği için bilinemez; admin daha sonra Tanımlar >
 // Kullanıcılar'dan gerçek e-posta/şifre vererek hesabı aktifleştirebilir.

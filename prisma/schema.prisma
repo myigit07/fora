@@ -38,6 +38,21 @@ enum PaymentMethod {
   NAKIT
 }
 
+// Satış Kartı (Step 7) sales channel classification. Independent metadata — does
+// NOT drive commission (commission still follows agent presence in
+// computeSalePricing).
+enum SalesChannel {
+  FIRMA_DIREKT
+  FIRMA_TEMSILCISI_DIREKT
+  ACENTE_ILE
+}
+
+// Who pays a Satış Kartı expense line-item (SaleExpenseItem).
+enum ExpensePayer {
+  ALICI
+  SATICI
+}
+
 enum NotificationEventType {
   YENI_SATIS
   TAHSILAT_EKLENDI
@@ -419,6 +434,20 @@ model Sale {
   basePriceEur               Decimal @map("base_price_eur")
   extraWorksAmountEur        Decimal @default(0) @map("extra_works_amount_eur")
 
+  // Satış Kartı (Sale Card) fields (Step 7). All optional/nullable so existing
+  // historical sales are untouched.
+  salesChannel            SalesChannel? @map("sales_channel")
+  // Agency-side representative (free text, NOT a system User) — mirrors the
+  // Acente Kartı "Komisyon/Tahsilat Yetkilisi" free-text pattern.
+  agencyRepName           String?       @map("agency_rep_name")
+  // Manual penalty amount for delivery delay.
+  deliveryDelayPenaltyEur Decimal?      @map("delivery_delay_penalty_eur")
+  // SALE-SPECIFIC "Daire özellikleri" Var/Yok checklist (what's included in the
+  // contract) — a JSON array of feature keys (see satislar/apartment-features.ts).
+  // Distinct from the Apartment's permanent attributes and from the Project's
+  // read-only site features.
+  apartmentFeatures       Json?         @map("apartment_features")
+
   notes  String?
   status SaleStatus @default(AKTIF)
 
@@ -430,8 +459,28 @@ model Sale {
   collections            Collection[]
   extraWorksCollections  ExtraWorksCollection[]
   commissionPayments     CommissionPayment[]
+  expenseItems           SaleExpenseItem[]
 
   @@map("sales")
+}
+
+// Satış Kartı "Masraf kalemleri" — a repeatable, structured related table (not
+// hardcoded fields). Each row picks a masraf kalemi from the ExpenseItemType
+// catalog (stored as a string so a later deactivation keeps historical rows
+// readable), a payer (Alıcı/Satıcı), and an amount. Added/removed individually
+// from the Satış Kartı.
+model SaleExpenseItem {
+  id          String       @id @default(cuid())
+  saleId      String       @map("sale_id")
+  sale        Sale         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  expenseItem String       @map("expense_item")
+  payer       ExpensePayer
+  amountEur   Decimal      @map("amount_eur")
+  sortOrder   Int          @default(0) @map("sort_order")
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  @@index([saleId])
+  @@map("sale_expense_items")
 }
 
 model Installment {

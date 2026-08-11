@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
-import { ArrowLeft, Home, FileText, History, MapPin } from "lucide-react";
+import { ArrowLeft, Home, FileText, History, MapPin, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -61,6 +61,22 @@ type ProjectInfo = {
   ada: string | null;
   parsel: string | null;
   address: string | null;
+};
+
+// Read-only summary of the apartment's ACTIVE sale (single source of truth is
+// the Satış Kartı). Null when there is no active sale — the whole section is then
+// hidden, not just empty.
+type SaleInfo = {
+  id: string;
+  customerName: string;
+  agentName: string | null;
+  contractDate: string;
+  salePriceEur: number;
+  commissionAmountEur: number;
+  basePriceEur: number;
+  installmentCount: number;
+  collectedEur: number;
+  remainingEur: number;
 };
 
 const STATUS_OPTIONS: ApartmentCard["status"][] = ["MUSAIT", "SATILDI", "REZERVE"];
@@ -124,6 +140,7 @@ export function DaireKartiClient({
   typeOptions,
   facadeOptions,
   planUrl,
+  saleInfo,
   notes,
   canEdit,
 }: {
@@ -132,6 +149,7 @@ export function DaireKartiClient({
   typeOptions: string[];
   facadeOptions: string[];
   planUrl: string | null;
+  saleInfo: SaleInfo | null;
   notes: ApartmentNoteEntry[];
   canEdit: boolean;
 }) {
@@ -269,6 +287,66 @@ export function DaireKartiClient({
           Kartından düzenlenebilir.
         </p>
       </div>
+
+      {/* Satış bilgileri — yalnızca aktif satış varsa gösterilir (kaynak: Satış Kartı) */}
+      {saleInfo && (
+        <div className="card-surface p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+              <Receipt className="h-4 w-4" />
+              Satış Bilgileri
+            </h2>
+            <Link
+              href={`/satislar/${saleInfo.id}`}
+              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Satış Kartına Git
+            </Link>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted-foreground">Müşteri</dt>
+              <dd className="font-medium">{saleInfo.customerName}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Acente</dt>
+              <dd className="font-medium">{saleInfo.agentName ?? "Direkt Satış"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Sözleşme Tarihi</dt>
+              <dd className="font-medium">
+                {new Date(saleInfo.contractDate).toLocaleDateString("tr-TR")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Satış Fiyatı</dt>
+              <dd className="font-semibold text-primary">
+                {formatEUR(saleInfo.salePriceEur)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Komisyon</dt>
+              <dd className="font-medium">{formatEUR(saleInfo.commissionAmountEur)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Baz Fiyat</dt>
+              <dd className="font-medium">{formatEUR(saleInfo.basePriceEur)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Tahsil Edilen</dt>
+              <dd className="font-medium">{formatEUR(saleInfo.collectedEur)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Kalan</dt>
+              <dd className="font-medium">{formatEUR(saleInfo.remainingEur)}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Ödeme planı: {saleInfo.installmentCount} taksit. Bu bilgiler satıştan
+            gelir ve yalnızca Satış Kartından düzenlenir.
+          </p>
+        </div>
+      )}
 
       {/* Daire bilgileri formu */}
       <Form {...form}>

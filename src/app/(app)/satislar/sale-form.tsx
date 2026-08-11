@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { Check, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SALES_CHANNEL_LABELS, SALES_CHANNELS } from "@/lib/labels";
 import {
   Select,
   SelectContent,
@@ -74,6 +76,8 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "apartmentId",
     "customerId",
     "agentId",
+    "agencyRepName",
+    "salesChannel",
     "salesRepId",
     "salesManagerId",
     "contractDate",
@@ -83,6 +87,7 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "companyDiscountEur",
     "agentCommissionDiscountEur",
     "extraWorksAmountEur",
+    "deliveryDelayPenaltyEur",
   ],
   taksit: ["installments"],
   notlar: ["notes"],
@@ -134,7 +139,9 @@ export function SaleForm({
       projectId: "",
       apartmentId: "",
       customerId: "",
-      agentId: undefined,
+      agentId: "",
+      agencyRepName: "",
+      salesChannel: undefined,
       salesRepId: "",
       salesManagerId: "",
       contractDate: new Date(),
@@ -142,6 +149,7 @@ export function SaleForm({
       companyDiscountEur: 0,
       agentCommissionDiscountEur: 0,
       extraWorksAmountEur: 0,
+      deliveryDelayPenaltyEur: 0,
       installments: [],
       notes: "",
     },
@@ -153,7 +161,7 @@ export function SaleForm({
   });
 
   const projectId = useWatch({ control: form.control, name: "projectId" });
-  const agentId = useWatch({ control: form.control, name: "agentId" });
+  const salesChannel = useWatch({ control: form.control, name: "salesChannel" });
   const listPriceEur = useWatch({ control: form.control, name: "listPriceEur" });
   const companyDiscountEur = useWatch({
     control: form.control,
@@ -167,12 +175,19 @@ export function SaleForm({
 
   const availableApartments = apartments.filter((a) => a.projectId === projectId);
 
+  // Commission + acente visibility are driven by the sales channel. Only
+  // "Acente İle Satış" shows the Acente / Acente Temsilcisi fields and applies a
+  // commission; switching to a direct-sale channel clears any stale agent data.
+  const isAgentChannel = salesChannel === "ACENTE_ILE";
+
   useEffect(() => {
-    if (!agentId) {
+    if (!isAgentChannel) {
+      form.setValue("agentId", "");
+      form.setValue("agencyRepName", "");
       form.setValue("agentCommissionDiscountEur", 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId]);
+  }, [isAgentChannel]);
 
   function handleProjectChange(value: string, onChange: (value: string) => void) {
     if (value && value !== projectId) {
@@ -181,11 +196,10 @@ export function SaleForm({
     onChange(value);
   }
 
-  const hasAgent = !!agentId;
-  const effectiveCommissionDiscount = hasAgent ? n(agentCommissionDiscountEur) : 0;
+  const effectiveCommissionDiscount = isAgentChannel ? n(agentCommissionDiscountEur) : 0;
   const discountTotal = n(companyDiscountEur) + effectiveCommissionDiscount;
   const salePriceEur = n(listPriceEur) - discountTotal;
-  const commissionAmountEur = hasAgent
+  const commissionAmountEur = isAgentChannel
     ? n(listPriceEur) * COMMISSION_RATE - effectiveCommissionDiscount
     : 0;
   const basePriceEur = salePriceEur - commissionAmountEur;
@@ -426,33 +440,87 @@ export function SaleForm({
 
                 <FormField
                   control={form.control}
-                  name="agentId"
+                  name="salesChannel"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Acente (opsiyonel)</FormLabel>
-                      <Combobox
-                        options={agents.map((a) => ({
-                          value: a.id,
-                          label: a.firmName ? `${a.name} — ${a.firmName}` : a.name,
-                        }))}
-                        value={field.value}
-                        onChange={field.onChange}
-                        placeholder="Acente seçin"
-                        searchPlaceholder="Acente ara..."
-                        createNewLabel="Yeni Acente Ekle"
-                        onCreateNew={() => setAgentDialogOpen(true)}
-                      />
+                      <FormLabel>Satış Kanalı</FormLabel>
+                      <Select
+                        value={field.value ?? ""}
+                        onValueChange={(v) => field.onChange(v || undefined)}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Satış kanalı seçin">
+                              {(v: string) =>
+                                v ? SALES_CHANNEL_LABELS[v] ?? v : "Satış kanalı seçin"
+                              }
+                            </SelectValue>
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {SALES_CHANNELS.map((c) => (
+                            <SelectItem key={c} value={c}>
+                              {SALES_CHANNEL_LABELS[c]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+
+                {isAgentChannel && (
+                  <>
+                    <FormField
+                      control={form.control}
+                      name="agentId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Acente</FormLabel>
+                          <Combobox
+                            options={agents.map((a) => ({
+                              value: a.id,
+                              label: a.firmName ? `${a.name} — ${a.firmName}` : a.name,
+                            }))}
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Acente seçin"
+                            searchPlaceholder="Acente ara..."
+                            createNewLabel="Yeni Acente Ekle"
+                            onCreateNew={() => setAgentDialogOpen(true)}
+                          />
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="agencyRepName"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Acente Temsilcisi (opsiyonel)</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="Acente tarafı yetkili kişi"
+                              {...field}
+                              value={field.value ?? ""}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </>
+                )}
 
                 <FormField
                   control={form.control}
                   name="salesRepId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Satış Temsilcisi</FormLabel>
+                      <FormLabel>Satış Sorumlusu</FormLabel>
                       <Combobox
                         options={salesReps.map((rep) => ({
                           value: rep.id,
@@ -460,8 +528,8 @@ export function SaleForm({
                         }))}
                         value={field.value}
                         onChange={field.onChange}
-                        placeholder="Satış temsilcisi seçin"
-                        searchPlaceholder="Temsilci ara..."
+                        placeholder="Satış sorumlusu seçin"
+                        searchPlaceholder="Kullanıcı ara..."
                         emptyText="Firmada aktif kullanıcı yok."
                       />
                       <FormMessage />
@@ -474,7 +542,7 @@ export function SaleForm({
                   name="salesManagerId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Satış Sorumlusu</FormLabel>
+                      <FormLabel>Satış Temsilcisi</FormLabel>
                       <Combobox
                         options={salesManagers.map((u) => ({
                           value: u.id,
@@ -482,10 +550,10 @@ export function SaleForm({
                         }))}
                         value={field.value}
                         onChange={field.onChange}
-                        placeholder="Satış sorumlusu seçin"
-                        searchPlaceholder="Sorumlu ara..."
+                        placeholder="Satış temsilcisi seçin"
+                        searchPlaceholder="Kullanıcı ara..."
                         emptyText="Aktif kullanıcı yok."
-                        createNewLabel="Yeni Satış Sorumlusu Ekle"
+                        createNewLabel="Yeni Satış Temsilcisi Ekle"
                         onCreateNew={() => setSalesManagerDialogOpen(true)}
                       />
                       <FormMessage />
@@ -543,7 +611,7 @@ export function SaleForm({
                     </FormItem>
                   )}
                 />
-                {hasAgent && (
+                {isAgentChannel && (
                   <FormField
                     control={form.control}
                     name="agentCommissionDiscountEur"
@@ -577,7 +645,7 @@ export function SaleForm({
                   </div>
                 </FormItem>
 
-                {hasAgent ? (
+                {isAgentChannel ? (
                   <>
                     <FormItem>
                       <FormLabel>Komisyon Tutarı (otomatik)</FormLabel>
@@ -618,6 +686,24 @@ export function SaleForm({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Ek İşler Tutarı (€)</FormLabel>
+                      <FormControl>
+                        <NumberInput
+                          decimals={2}
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="deliveryDelayPenaltyEur"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Teslim Gecikmesi Ceza Tutarı (€)</FormLabel>
                       <FormControl>
                         <NumberInput
                           decimals={2}

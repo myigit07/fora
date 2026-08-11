@@ -389,7 +389,7 @@ export function SatislarClient({
                 checked={showSalesManager}
                 onCheckedChange={(v) => setShowSalesManager(v === true)}
               />
-              Satış Sorumlusu Sütununu Göster
+              Satış Temsilcisi Sütununu Göster
             </label>
           </div>
           <div className="flex gap-2">
@@ -407,7 +407,7 @@ export function SatislarClient({
             <TableRow>
               <TableHead>Proje</TableHead>
               <TableHead>Müşteri</TableHead>
-              {showSalesManager && <TableHead>Satış Sorumlusu</TableHead>}
+              {showSalesManager && <TableHead>Satış Temsilcisi</TableHead>}
               <TableHead>Daire No</TableHead>
               <TableHead>Tip</TableHead>
               <TableHead>Kat</TableHead>

@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     sanitizeRow({
       Proje: s.projectName,
       Müşteri: s.customerName,
-      "Satış Sorumlusu": s.salesManagerName ?? "-",
+      "Satış Temsilcisi": s.salesManagerName ?? "-",
       "Daire No": s.unitNo,
       Tip: s.type,
       Kat: s.floor,

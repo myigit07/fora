@@ -4,7 +4,11 @@ import { Building2, Download, Landmark } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
-import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
+import { PAYMENT_METHOD_LABELS, SALES_CHANNEL_LABELS } from "@/lib/labels";
+import { parseSiteFeatures } from "../../tanimlar/projeler/site-features";
+import { parseApartmentFeatures } from "../apartment-features";
+import { SaleExpenseItems } from "./sale-expense-items";
+import { SaleApartmentFeatures } from "./sale-apartment-features";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -62,6 +66,7 @@ export default async function SatisDetayPage({
       collections: { orderBy: { collectionDate: "desc" } },
       extraWorksCollections: { orderBy: { collectionDate: "desc" } },
       commissionPayments: { orderBy: { paymentDate: "desc" } },
+      expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
     },
   });
 
@@ -69,7 +74,19 @@ export default async function SatisDetayPage({
     notFound();
   }
 
+  // Active masraf kalemi catalog for the Satış Kartı dropdown (Step 1 catalog).
+  const expenseOptions = await prisma.expenseItemType.findMany({
+    where: { isActive: true },
+    select: { name: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+
   const canEdit = user.role === "FINANS";
+  // Read-only pulls from the linked Project (single source of truth).
+  const projectSiteFeatures = parseSiteFeatures(sale.project.siteFeatures);
+  const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
+  const deliveryDelayPenalty =
+    sale.deliveryDelayPenaltyEur !== null ? Number(sale.deliveryDelayPenaltyEur) : 0;
   const salePriceEur = Number(sale.salePriceEur);
 
   const extraWorksAmount = Number(sale.extraWorksAmountEur);
@@ -148,17 +165,34 @@ export default async function SatisDetayPage({
           <Field label="Cephe" value={sale.apartment.orientation ?? "—"} />
           <Field label="Müşteri" value={sale.customer.name} />
           <Field label="Acente" value={sale.agent?.name ?? "Direkt Satış"} />
+          <Field label="Acente Temsilcisi" value={sale.agencyRepName ?? "—"} />
+          <Field
+            label="Satış Kanalı"
+            value={sale.salesChannel ? SALES_CHANNEL_LABELS[sale.salesChannel] ?? sale.salesChannel : "—"}
+          />
           <Field
             label="Satış Temsilcisi"
-            value={sale.salesRep?.name ?? "—"}
+            value={sale.salesManager?.name ?? "—"}
           />
           <Field
             label="Satış Sorumlusu"
-            value={sale.salesManager?.name ?? "—"}
+            value={sale.salesRep?.name ?? "—"}
           />
           <Field
             label="Sözleşme Tarihi"
             value={sale.contractDate.toLocaleDateString("tr-TR")}
+          />
+          <Field
+            label="Proje Teslim Tarihi"
+            value={
+              sale.project.plannedCompletionDate
+                ? sale.project.plannedCompletionDate.toLocaleDateString("tr-TR")
+                : "—"
+            }
+          />
+          <Field
+            label="Teslim Gecikmesi Ceza Tutarı"
+            value={deliveryDelayPenalty > 0 ? formatEUR(deliveryDelayPenalty) : "—"}
           />
         </dl>
       </section>
@@ -259,6 +293,46 @@ export default async function SatisDetayPage({
           </Table>
         </section>
       )}
+
+      <SaleApartmentFeatures
+        saleId={sale.id}
+        initialFeatures={saleApartmentFeatures}
+        canEdit={canEdit && sale.status === "AKTIF"}
+      />
+
+      <section className="card-surface p-4">
+        <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
+          Site Özellikleri
+        </h2>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Projeden gelir (salt okunur) — Proje Kartından düzenlenir.
+        </p>
+        {projectSiteFeatures.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {projectSiteFeatures.map((f) => (
+              <Badge key={f} variant="outline">
+                {f}
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Bu proje için site özelliği tanımlanmamış.
+          </p>
+        )}
+      </section>
+
+      <SaleExpenseItems
+        saleId={sale.id}
+        items={sale.expenseItems.map((e) => ({
+          id: e.id,
+          expenseItem: e.expenseItem,
+          payer: e.payer,
+          amountEur: Number(e.amountEur),
+        }))}
+        expenseOptions={expenseOptions.map((o) => o.name)}
+        canEdit={canEdit && sale.status === "AKTIF"}
+      />
 
       <section className="card-surface p-4">
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Notlar</h2>

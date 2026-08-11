@@ -100,7 +100,9 @@ export default async function SatisDuzenlePage({
           projectId: sale.projectId,
           apartmentId: sale.apartmentId,
           customerId: sale.customerId,
-          agentId: sale.agentId ?? undefined,
+          agentId: sale.agentId ?? "",
+          agencyRepName: sale.agencyRepName ?? "",
+          salesChannel: sale.salesChannel ?? undefined,
           salesRepId: sale.salesRepId ?? "",
           salesManagerId: sale.salesManagerId ?? "",
           contractDate: sale.contractDate,
@@ -108,6 +110,10 @@ export default async function SatisDuzenlePage({
           companyDiscountEur: Number(sale.companyDiscountEur),
           agentCommissionDiscountEur: Number(sale.agentCommissionDiscountEur),
           extraWorksAmountEur: Number(sale.extraWorksAmountEur),
+          deliveryDelayPenaltyEur:
+            sale.deliveryDelayPenaltyEur !== null
+              ? Number(sale.deliveryDelayPenaltyEur)
+              : 0,
           installments: sale.installments.map((inst) => ({
             dueDate: inst.dueDate,
             amountEur: Number(inst.amountEur),

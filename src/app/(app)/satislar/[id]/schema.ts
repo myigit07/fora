@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { EXPENSE_PAYERS } from "@/lib/labels";
+import { APARTMENT_FEATURES } from "../apartment-features";
 
 export const paymentMethodEnum = z.enum(["BANKA", "NAKIT"]);
 export const exchangeRateTypeEnum = z.enum(["MERKEZ_BANKASI", "MANUEL"]);
@@ -48,4 +50,22 @@ export const commissionPaymentSchema = z.object({
 
 export type CommissionPaymentFormValues = z.infer<
   typeof commissionPaymentSchema
+>;
+
+// Satış Kartı "Masraf kalemi" line-item (repeatable, added/removed individually).
+export const saleExpenseItemSchema = z.object({
+  expenseItem: z.string().trim().min(1, "Masraf kalemi seçiniz."),
+  payer: z.enum(EXPENSE_PAYERS),
+  amountEur: z.number().positive("Tutar pozitif olmalıdır."),
+});
+
+export type SaleExpenseItemValues = z.infer<typeof saleExpenseItemSchema>;
+
+// Satış Kartı sale-specific "Daire özellikleri" Var/Yok checklist.
+export const saleApartmentFeaturesSchema = z.object({
+  features: z.array(z.enum(APARTMENT_FEATURES)),
+});
+
+export type SaleApartmentFeaturesValues = z.infer<
+  typeof saleApartmentFeaturesSchema
 >;

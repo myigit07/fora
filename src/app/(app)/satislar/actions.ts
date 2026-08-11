@@ -53,12 +53,14 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
   }
 }
 
+// Commission is driven by the SALES CHANNEL — only "Acente İle Satış" carries a
+// commission; the two direct-sale channels have commission 0 (and no acente).
 function computeSalePricing(data: SaleFormValues) {
-  const hasAgent = !!data.agentId;
-  const commissionDiscount = hasAgent ? data.agentCommissionDiscountEur : 0;
+  const isAgentChannel = data.salesChannel === "ACENTE_ILE";
+  const commissionDiscount = isAgentChannel ? data.agentCommissionDiscountEur : 0;
   const discountTotal = data.companyDiscountEur + commissionDiscount;
   const salePriceEur = data.listPriceEur - discountTotal;
-  const commissionAmountEur = hasAgent
+  const commissionAmountEur = isAgentChannel
     ? data.listPriceEur * COMMISSION_RATE - commissionDiscount
     : 0;
   const basePriceEur = salePriceEur - commissionAmountEur;
@@ -107,13 +109,14 @@ async function validateSaleReferences(
   if (data.agentId && (!agent || agent.companyId !== companyId)) {
     return { error: "Acente bulunamadı." } as const;
   }
-  // Temsilci ve sorumlu her rolden olabilir — yalnızca varlık + şirket doğrulanır.
-  // İki alan da zorunludur (zod min(1) garanti eder), tenant kontrolü burada yapılır.
+  // Satış sorumlusu (salesRepId) ve satış temsilcisi (salesManagerId) her rolden
+  // olabilir — yalnızca varlık + şirket doğrulanır. İkisi de zorunludur (zod
+  // min(1) garanti eder), tenant kontrolü burada yapılır.
   if (!salesRep || salesRep.companyId !== companyId) {
-    return { error: "Satış temsilcisi bulunamadı." } as const;
+    return { error: "Satış sorumlusu bulunamadı." } as const;
   }
   if (!salesManager || salesManager.companyId !== companyId) {
-    return { error: "Satış sorumlusu bulunamadı." } as const;
+    return { error: "Satış temsilcisi bulunamadı." } as const;
   }
 
   return { project, apartment, customer, agent, salesRep, salesManager } as const;
@@ -139,6 +142,9 @@ export async function createSale(input: SaleFormValues) {
       basePriceEur,
       agentCommissionDiscountEur,
     } = computeSalePricing(data);
+    // Direct-sale channels carry no acente — null both agent fields server-side
+    // (defense in depth; the form also clears them).
+    const isAgentChannel = data.salesChannel === "ACENTE_ILE";
 
     const sale = await prisma.$transaction(async (tx) => {
       const created = await tx.sale.create({
@@ -147,9 +153,11 @@ export async function createSale(input: SaleFormValues) {
           projectId: data.projectId,
           apartmentId: data.apartmentId,
           customerId: data.customerId,
-          agentId: data.agentId || null,
+          agentId: isAgentChannel ? data.agentId || null : null,
           salesRepId: data.salesRepId || null,
           salesManagerId: data.salesManagerId || null,
+          salesChannel: data.salesChannel,
+          agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
           contractDate: data.contractDate,
           listPriceEur: data.listPriceEur,
           companyDiscountEur: data.companyDiscountEur,
@@ -159,6 +167,7 @@ export async function createSale(input: SaleFormValues) {
           commissionAmountEur,
           basePriceEur,
           extraWorksAmountEur: data.extraWorksAmountEur,
+          deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
           notes: data.notes || null,
           createdById: user.id,
           installments: {
@@ -241,6 +250,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       basePriceEur,
       agentCommissionDiscountEur,
     } = computeSalePricing(data);
+    const isAgentChannel = data.salesChannel === "ACENTE_ILE";
 
     const updated = await prisma.$transaction(async (tx) => {
       if (existingSale.apartmentId !== data.apartmentId) {
@@ -262,9 +272,11 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           projectId: data.projectId,
           apartmentId: data.apartmentId,
           customerId: data.customerId,
-          agentId: data.agentId || null,
+          agentId: isAgentChannel ? data.agentId || null : null,
           salesRepId: data.salesRepId || null,
           salesManagerId: data.salesManagerId || null,
+          salesChannel: data.salesChannel,
+          agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
           contractDate: data.contractDate,
           listPriceEur: data.listPriceEur,
           companyDiscountEur: data.companyDiscountEur,
@@ -274,6 +286,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           commissionAmountEur,
           basePriceEur,
           extraWorksAmountEur: data.extraWorksAmountEur,
+          deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
           notes: data.notes || null,
           installments: {
             create: data.installments.map((inst, index) => ({

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SALES_CHANNELS } from "@/lib/labels";
 
 export const installmentSchema = z.object({
   dueDate: z.date({ message: "Vade tarihi gereklidir." }),
@@ -12,15 +13,27 @@ export const saleFormSchema = z
     projectId: z.string().min(1, "Proje seçiniz."),
     apartmentId: z.string().min(1, "Daire seçiniz."),
     customerId: z.string().min(1, "Müşteri seçiniz."),
+    // Acente is REQUIRED only for the "Acente İle Satış" channel (enforced in the
+    // superRefine below); for the two direct-sale channels it is hidden/cleared.
+    // The DB column stays nullable so pre-existing sales are untouched.
     agentId: z.string().optional(),
-    salesRepId: z.string().min(1, "Satış temsilcisi seçiniz."),
-    salesManagerId: z.string().min(1, "Satış sorumlusu seçiniz."),
+    // Relabeled in the UI: salesRepId = "Satış Sorumlusu",
+    // salesManagerId = "Satış Temsilcisi". No functional change (column names stay).
+    salesRepId: z.string().min(1, "Satış sorumlusu seçiniz."),
+    salesManagerId: z.string().min(1, "Satış temsilcisi seçiniz."),
+    // Satış Kanalı is required (enforced in the superRefine below so the field
+    // can start unset in the form state) — it drives Acente visibility and
+    // commission.
+    salesChannel: z.enum(SALES_CHANNELS).optional(),
+    // Acente temsilcisi (free text) — same visibility rule as Acente.
+    agencyRepName: z.string().optional(),
     contractDate: z.date({ message: "Sözleşme tarihi gereklidir." }),
 
     listPriceEur: z.number().positive("Liste fiyatı pozitif olmalıdır."),
     companyDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
     agentCommissionDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
     extraWorksAmountEur: z.number().min(0, "Tutar negatif olamaz."),
+    deliveryDelayPenaltyEur: z.number().min(0, "Tutar negatif olamaz."),
 
     installments: z
       .array(installmentSchema)
@@ -29,7 +42,25 @@ export const saleFormSchema = z
     notes: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    const commissionDiscount = data.agentId ? data.agentCommissionDiscountEur : 0;
+    // Satış kanalı is required.
+    if (!data.salesChannel) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Satış kanalı seçiniz.",
+        path: ["salesChannel"],
+      });
+    }
+    // Commission (and the acente requirement) are driven by the sales channel,
+    // NOT by agentId presence.
+    const isAgentChannel = data.salesChannel === "ACENTE_ILE";
+    if (isAgentChannel && !data.agentId) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Acente seçiniz.",
+        path: ["agentId"],
+      });
+    }
+    const commissionDiscount = isAgentChannel ? data.agentCommissionDiscountEur : 0;
     const discountTotal = data.companyDiscountEur + commissionDiscount;
     if (data.listPriceEur - discountTotal <= 0) {
       ctx.addIssue({
@@ -38,7 +69,7 @@ export const saleFormSchema = z
         path: ["companyDiscountEur"],
       });
     }
-    if (data.agentId) {
+    if (isAgentChannel) {
       const maxCommissionDiscount = data.listPriceEur * COMMISSION_RATE;
       if (data.agentCommissionDiscountEur > maxCommissionDiscount) {
         ctx.addIssue({

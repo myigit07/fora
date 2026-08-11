@@ -207,28 +207,8 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
     downloadWorkbook(
       [
         {
-          name: "Temsilci Özeti",
-          rows: repSummary.map((r) => ({
-            Temsilci: r.personName,
-            "Satış Adedi": r.salesCount,
-            "Toplam Ciro": r.totalRevenueEur,
-            "Baz Fiyat Toplamı": r.totalBasePriceEur,
-          })),
-        },
-        {
-          name: "Temsilci Ay Karşılaştırma",
-          rows: repComparison.map((r) => ({
-            Temsilci: r.personName,
-            "Bu Ay Adet": r.thisMonthCount,
-            "Bu Ay Ciro": r.thisMonthRevenue,
-            "Geçen Ay Adet": r.lastMonthCount,
-            "Geçen Ay Ciro": r.lastMonthRevenue,
-            "Değişim (%)": r.revenueChangePercent,
-          })),
-        },
-        {
           name: "Sorumlu Özeti",
-          rows: managerSummary.map((r) => ({
+          rows: repSummary.map((r) => ({
             Sorumlu: r.personName,
             "Satış Adedi": r.salesCount,
             "Toplam Ciro": r.totalRevenueEur,
@@ -237,8 +217,28 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         },
         {
           name: "Sorumlu Ay Karşılaştırma",
-          rows: managerComparison.map((r) => ({
+          rows: repComparison.map((r) => ({
             Sorumlu: r.personName,
+            "Bu Ay Adet": r.thisMonthCount,
+            "Bu Ay Ciro": r.thisMonthRevenue,
+            "Geçen Ay Adet": r.lastMonthCount,
+            "Geçen Ay Ciro": r.lastMonthRevenue,
+            "Değişim (%)": r.revenueChangePercent,
+          })),
+        },
+        {
+          name: "Temsilci Özeti",
+          rows: managerSummary.map((r) => ({
+            Temsilci: r.personName,
+            "Satış Adedi": r.salesCount,
+            "Toplam Ciro": r.totalRevenueEur,
+            "Baz Fiyat Toplamı": r.totalBasePriceEur,
+          })),
+        },
+        {
+          name: "Temsilci Ay Karşılaştırma",
+          rows: managerComparison.map((r) => ({
+            Temsilci: r.personName,
             "Bu Ay Adet": r.thisMonthCount,
             "Bu Ay Ciro": r.thisMonthRevenue,
             "Geçen Ay Adet": r.lastMonthCount,
@@ -255,7 +255,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Satış temsilcisi ve satış sorumlusu bazında sözleşme hacmi ve aylık
+          Satış sorumlusu ve satış temsilcisi bazında sözleşme hacmi ve aylık
           performans trendi.
         </p>
         <Button variant="outline" onClick={handleExport}>
@@ -264,17 +264,20 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         </Button>
       </div>
 
+      {/* salesRep (repSummary) is displayed as "Satış Sorumlusu"; salesManager
+          (managerSummary) as "Satış Temsilcisi" — the DATA source is unchanged,
+          only the display label. */}
       <PersonBreakdown
-        heading="Satış Temsilcisi"
-        personLabel="Temsilci"
+        heading="Satış Sorumlusu"
+        personLabel="Sorumlu"
         summary={repSummary}
         monthComparison={repComparison}
         monthlySeries={repSeries}
       />
 
       <PersonBreakdown
-        heading="Satış Sorumlusu"
-        personLabel="Sorumlu"
+        heading="Satış Temsilcisi"
+        personLabel="Temsilci"
         summary={managerSummary}
         monthComparison={managerComparison}
         monthlySeries={managerSeries}

@@ -28,7 +28,7 @@ export default async function DaireKartiPage({
   }
 
   const { id } = await params;
-  const [apartment, typeOptions, facadeOptions] = await Promise.all([
+  const [apartment, typeOptions, facadeOptions, activeSale] = await Promise.all([
     prisma.apartment.findUnique({
       where: { id },
       include: {
@@ -46,6 +46,18 @@ export default async function DaireKartiPage({
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    // The apartment's ACTIVE (non-cancelled) sale, if any — the Satış Kartı is the
+    // single source of truth, so this info is pulled live and read-only. An
+    // apartment has at most one AKTIF sale (cancelling reverts it to MUSAIT).
+    prisma.sale.findFirst({
+      where: { apartmentId: id, status: "AKTIF", companyId: user.companyId },
+      include: {
+        customer: { select: { name: true } },
+        agent: { select: { name: true } },
+        installments: { select: { amountEur: true } },
+        collections: { select: { amountEur: true } },
+      },
+    }),
   ]);
 
   if (!apartment || apartment.project.companyId !== user.companyId) {
@@ -53,6 +65,28 @@ export default async function DaireKartiPage({
   }
 
   const planUrl = await safePresign(apartment.planKey);
+
+  const saleInfo = activeSale
+    ? (() => {
+        const salePriceEur = Number(activeSale.salePriceEur);
+        const collectedEur = activeSale.collections.reduce(
+          (sum, c) => sum + Number(c.amountEur),
+          0
+        );
+        return {
+          id: activeSale.id,
+          customerName: activeSale.customer.name,
+          agentName: activeSale.agent?.name ?? null,
+          contractDate: activeSale.contractDate.toISOString(),
+          salePriceEur,
+          commissionAmountEur: Number(activeSale.commissionAmountEur),
+          basePriceEur: Number(activeSale.basePriceEur),
+          installmentCount: activeSale.installments.length,
+          collectedEur,
+          remainingEur: salePriceEur - collectedEur,
+        };
+      })()
+    : null;
 
   return (
     <DaireKartiClient
@@ -82,6 +116,7 @@ export default async function DaireKartiPage({
         hasPlan: !!apartment.planKey,
       }}
       planUrl={planUrl}
+      saleInfo={saleInfo}
       notes={apartment.notes.map((n) => ({
         id: n.id,
         content: n.content,

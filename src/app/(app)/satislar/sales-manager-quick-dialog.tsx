@@ -48,10 +48,10 @@ export function SalesManagerQuickDialog({
     setIsSubmitting(false);
 
     if (!("user" in result) || !result.user) {
-      toast.error(result.error ?? "Satış sorumlusu eklenemedi.");
+      toast.error(result.error ?? "Satış temsilcisi eklenemedi.");
       return;
     }
-    toast.success("Satış sorumlusu eklendi.");
+    toast.success("Satış temsilcisi eklendi.");
     form.reset({ name: "" });
     onOpenChange(false);
     onCreated(result.user);
@@ -61,7 +61,7 @@ export function SalesManagerQuickDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Yeni Satış Sorumlusu Ekle</DialogTitle>
+          <DialogTitle>Yeni Satış Temsilcisi Ekle</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -79,8 +79,8 @@ export function SalesManagerQuickDialog({
               )}
             />
             <p className="text-xs text-muted-foreground">
-              Bu kayıt sisteme giriş yapamaz; yalnızca satışlarda sorumlu olarak
-              seçilebilir. Daha sonra Tanımlar &gt; Kullanıcılar sayfasından
+              Bu kayıt sisteme giriş yapamaz; yalnızca satışlarda satış temsilcisi
+              olarak seçilebilir. Daha sonra Kartlar &gt; Kullanıcılar sayfasından
               e-posta ve şifre verilerek gerçek hesaba çevrilebilir.
             </p>
             <DialogFooter>

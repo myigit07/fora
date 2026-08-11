@@ -1,0 +1,176 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { toast } from "sonner";
+import { FileText, AlertTriangle, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { generateContract } from "./actions";
+
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+// Triggers a browser download from base64 .docx bytes returned by the action.
+function downloadDocx(fileBase64: string, fileName: string) {
+  const binary = atob(fileBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const blob = new Blob([bytes], { type: DOCX_MIME });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function GenerateContractButton({
+  saleId,
+  hasTemplate,
+  missingFields,
+  priorCount,
+  latestGeneratedAt,
+}: {
+  saleId: string;
+  hasTemplate: boolean;
+  missingFields: string[];
+  priorCount: number;
+  latestGeneratedAt: string | null;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  async function handleGenerate() {
+    setIsGenerating(true);
+    const result = await generateContract(saleId);
+    setIsGenerating(false);
+
+    if (result.error || !result.fileBase64) {
+      toast.error(result.error ?? "Sözleşme oluşturulamadı.");
+      return;
+    }
+    downloadDocx(result.fileBase64, result.fileName);
+    toast.success("Sözleşme oluşturuldu ve indirildi.");
+    setOpen(false);
+    router.refresh();
+  }
+
+  const latestLabel = latestGeneratedAt
+    ? new Date(latestGeneratedAt).toLocaleString("tr-TR")
+    : null;
+
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <FileText className="h-4 w-4" />
+        Sözleşme Oluştur
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sözleşme Oluştur</DialogTitle>
+            <DialogDescription>
+              Firmanızın aktif Word şablonu bu satışın verileriyle doldurulur ve
+              düzenlenebilir bir .docx dosyası olarak indirilir.
+            </DialogDescription>
+          </DialogHeader>
+
+          {!hasTemplate ? (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                <div>
+                  <p className="font-medium">Aktif sözleşme şablonu bulunamadı.</p>
+                  <p className="mt-1 text-muted-foreground">
+                    Sözleşme oluşturmadan önce{" "}
+                    <Link
+                      href="/tanimlar/firma-ayarlari"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Firma Kartı
+                    </Link>{" "}
+                    üzerinden bir Word (.docx) sözleşme şablonu yükleyin.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {priorCount > 0 && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                    <p>
+                      Bu satış için daha önce{" "}
+                      <span className="font-medium">{priorCount} sözleşme</span>{" "}
+                      oluşturuldu
+                      {latestLabel ? (
+                        <>
+                          {" "}
+                          (son: <span className="font-medium">{latestLabel}</span>)
+                        </>
+                      ) : null}
+                      . Yeniden oluşturabilirsiniz; yeni dosya geçmişe eklenir.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {missingFields.length > 0 && (
+                <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                  <div className="flex items-start gap-2">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                    <div>
+                      <p className="font-medium">
+                        Aşağıdaki alanlar boş — yine de oluşturabilirsiniz (Word
+                        dosyasında elle doldurabilirsiniz):
+                      </p>
+                      <ul className="mt-2 list-inside list-disc text-muted-foreground">
+                        {missingFields.map((f) => (
+                          <li key={f}>{f}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {priorCount === 0 && missingFields.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Tüm sözleşme alanları dolu görünüyor. Oluşturmaya hazır.
+                </p>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Vazgeç
+            </Button>
+            <Button
+              onClick={handleGenerate}
+              disabled={!hasTemplate || isGenerating}
+              loading={isGenerating}
+            >
+              <FileText className="h-4 w-4" />
+              {isGenerating ? "Oluşturuluyor..." : "Oluştur ve İndir"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

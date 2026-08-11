@@ -94,9 +94,17 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     sale-specific **Daire Özellikleri** checklist (`sale-apartment-features.tsx`), a repeatable
     **Masraf Kalemleri** list (`sale-expense-items.tsx`, add/remove), and read-only **Site
     Özellikleri** pulled from the Project. New sale fields are set in the create/edit wizard
-    (`sale-form.tsx`, Satış Kanalı + Acente Temsilcisi in "temel", ceza tutarı in "fiyat"). **Sale
-    role access is unchanged and intentionally NOT SATIS-blocked** (`requireUserPage`, edits gated by
-    FINANS) — SATIS legitimately reads sales here and via `/musteri-fisi`. The Daire Kartı
+    (`sale-form.tsx`, Satış Kanalı + Acente Temsilcisi in "temel", ceza tutarı in "fiyat"). It also
+    hosts **contract generation** (Phase 2): a **"Sözleşme Oluştur"** button (FINANS only,
+    `generate-contract-button.tsx` → `generateContract` action) fills the company's active
+    `ContractTemplate` with this sale's data via `src/lib/contract/fill.ts`, stores the filled `.docx`
+    in R2, records a `GeneratedContract` row + audit log, and downloads the file; a **"Sözleşme
+    Geçmişi"** section lists prior generations with presigned download links (visible to all sale
+    viewers). The dialog shows non-blocking pre-generation warnings (missing/empty contract fields, a
+    prior-generation notice, or a "no active template — upload one in Firma Kartı" message) but never
+    hard-blocks. **Sale role access is unchanged and intentionally NOT SATIS-blocked**
+    (`requireUserPage`, edits gated by FINANS) — SATIS legitimately reads sales here and via
+    `/musteri-fisi`. The Daire Kartı
     (`tanimlar/daireler/[id]`) shows a read-only **Satış Bilgileri** section pulled live from the
     apartment's ACTIVE (status AKTIF) sale — fully hidden when there is no active sale.
   - `raporlar` — reports/charts, incl. `raporlar/aggregations.ts` (all report/dashboard data shaping —
@@ -195,6 +203,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `storage/` | Cloudflare R2 (S3-compatible) file storage: `uploadFile`, `getPresignedDownloadUrl`, `deleteFile` (`index.ts`), the R2 `S3Client` singleton (`r2-client.ts`), and content-signature upload validation (`validation.ts`) — see "File Storage" below |
 | `excel/` | `export-workbook`, `sale-import-columns`, `sanitize-cell` (formula-injection guard) |
 | `pdf/` | `@react-pdf/renderer` documents: `musteri-fisi-document`, `daireler-document`, `emlakcilar-document`, shared `fonts` |
+| `contract/fill.ts` | Phase-2 contract fill engine (pizzip + docxtemplater). `buildContractTemplateData(sale)` maps a Sale's linked records onto the agreed tag vocabulary ({alici_ad_soyad}, loops {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}, …); `collectMissingContractFields(sale)` returns the non-blocking missing-field warning list; `fillContractTemplate(bytes, data)` renders the .docx (`nullGetter` → "" so unknown tags never throw). Pure/no-"use server" — shared by the Satış Kartı page + the `generateContract` action |
 | `sale-filters.ts` / `sale-filter-options.ts` | Sales-list filtering logic + option derivation |
 | `motion.ts` | Shared framer-motion tokens/variants |
 
@@ -232,6 +241,8 @@ getters **throw if any are missing**. The public API (`index.ts`):
   (`{ maxBytes?, allowedTypes? }`) tightens the default limits per field without forking logic.
 - `getPresignedDownloadUrl(key, expiresInSeconds = 3600)` → short-lived presigned GET URL. **The
   bucket stays private** — access is always via time-limited presigned URLs, never public links.
+- `getFileBytes(key)` → `GetObject` returning the raw bytes (server-side use, e.g. re-reading a
+  stored `.docx` template to fill it in `generateContract`).
 - `deleteFile(key)` → `DeleteObject`.
 
 Uploads are validated in `validation.ts` by **content signature (magic bytes), not the
@@ -255,8 +266,10 @@ and exempt on bulk-add and edit. **Wired in Step 6 (Acente Kartı):** the agency
 /removes through this from `tanimlar/emlakcilar/[id]`. **Wired in the contract infra phase (Firma
 Kartı):** the company contract template (`ContractTemplate.fileKey`, Word `.docx` only, 10 MB) uploads
 through this from `tanimlar/firma-ayarlari` — replacing deactivates the previous active row but keeps
-the old R2 objects. The existing base64 logo storage (`Company.logoUrl` data URI) is deliberately
-**not** migrated.
+the old R2 objects. **Wired in Phase 2 (contract generation):** each filled contract
+(`GeneratedContract.fileKey`, Word `.docx`) is uploaded here by the `generateContract` action and
+re-read via `getFileBytes` (the source template) — see the Satış Kartı "Sözleşme Geçmişi". The
+existing base64 logo storage (`Company.logoUrl` data URI) is deliberately **not** migrated.
 
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
@@ -276,9 +289,9 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `NotificationEventType` (YENI_SATIS/TAHSILAT_EKLENDI/SATIS_IPTAL_EDILDI/KOMISYON_ODENDI),
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
-WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
-INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CURRENCY/
-CONTRACT_TEMPLATE).
+WHATSAPP_NUMBER_ADDED/CONTRACT_GENERATED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/
+USER/COLLECTION/INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/
+CURRENCY/CONTRACT_TEMPLATE/GENERATED_CONTRACT).
 
 | Model (table) | Key fields |
 |---|---|
@@ -308,7 +321,8 @@ CONTRACT_TEMPLATE).
 | `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
 | `FacadeOption` (`facade_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from `/admin` (Cepheler), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
 | `CurrencyOption` (`currency_options`) | name (unique currency code), isActive, sortOrder, createdAt — **global** config catalog of para birimi options (TRY, USD, EUR, GBP, RUB); managed from `/admin` (Para Birimleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
-| `ContractTemplate` (`contract_templates`) | companyId, fileKey (R2 object key for the uploaded **.docx**), originalFileName, uploadedByName (snapshot), isActive, uploadedAt — **company-scoped** (each tenant uploads its OWN Word contract template). Only **one active row per company**: uploading a new template deactivates the previous active row(s) in a transaction — old rows and their R2 objects are **retained** (history), never hard-deleted. Managed from the **Firma Kartı** (`tanimlar/firma-ayarlari`), FINANS read/write, YONETICI read-only, SATIS blocked. The template's placeholder tags will be filled from card data in a later phase (docxtemplater + pizzip). Indexed on [companyId, isActive] |
+| `ContractTemplate` (`contract_templates`) | companyId, fileKey (R2 object key for the uploaded **.docx**), originalFileName, uploadedByName (snapshot), isActive, uploadedAt — **company-scoped** (each tenant uploads its OWN Word contract template). Only **one active row per company**: uploading a new template deactivates the previous active row(s) in a transaction — old rows and their R2 objects are **retained** (history), never hard-deleted. Managed from the **Firma Kartı** (`tanimlar/firma-ayarlari`), FINANS read/write, YONETICI read-only, SATIS blocked. Its placeholder tags are filled from the sale's card data by the Phase-2 fill engine (`src/lib/contract/fill.ts`, docxtemplater + pizzip). Indexed on [companyId, isActive] |
+| `GeneratedContract` (`generated_contracts`) | saleId, templateId? (FK→ContractTemplate, SetNull), fileKey (R2 object key for the filled **.docx**), fileName, generatedByName (snapshot), generatedAt — one filled contract generated (Phase 2) for a Sale from the company's active template. **Regenerating just appends a new row** (a corrected regeneration is valid) — old rows/R2 objects are retained as history, surfaced in the Satış Kartı "Sözleşme Geçmişi" section (download via presigned URL). Created by the `generateContract` action (FINANS only). Indexed on [saleId, generatedAt] |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for

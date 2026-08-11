@@ -77,6 +77,7 @@ enum AuditAction {
   USER_DEACTIVATED
   PASSWORD_CHANGED
   WHATSAPP_NUMBER_ADDED
+  CONTRACT_GENERATED
 }
 
 enum AuditEntityType {
@@ -96,6 +97,7 @@ enum AuditEntityType {
   FACADE
   CURRENCY
   CONTRACT_TEMPLATE
+  GENERATED_CONTRACT
 }
 
 model Company {
@@ -468,6 +470,7 @@ model Sale {
   extraWorksCollections  ExtraWorksCollection[]
   commissionPayments     CommissionPayment[]
   expenseItems           SaleExpenseItem[]
+  generatedContracts     GeneratedContract[]
 
   @@map("sales")
 }
@@ -695,6 +698,31 @@ model ContractTemplate {
   isActive         Boolean  @default(true) @map("is_active")
   uploadedAt       DateTime @default(now()) @map("uploaded_at")
 
+  generatedContracts GeneratedContract[]
+
   @@index([companyId, isActive])
   @@map("contract_templates")
+}
+
+// A single filled contract .docx generated (Phase 2) for one Sale from the
+// company's active ContractTemplate. The output file lives in R2 (fileKey,
+// never a public URL) so it stays retrievable from the Satış Kartı "Sözleşme
+// Geçmişi" section. Regenerating a sale's contract just appends a new row — old
+// rows/objects are retained as history (a corrected regeneration is a valid use
+// case). templateId is nullable/SetNull so history survives even if the source
+// template row is ever removed (templates are normally only deactivated, never
+// hard-deleted). generatedByName is a snapshot (mirrors the *Note tables).
+model GeneratedContract {
+  id              String            @id @default(cuid())
+  saleId          String            @map("sale_id")
+  sale            Sale              @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  templateId      String?           @map("template_id")
+  template        ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  fileKey         String            @map("file_key")
+  fileName        String            @map("file_name")
+  generatedByName String            @map("generated_by_name")
+  generatedAt     DateTime          @default(now()) @map("generated_at")
+
+  @@index([saleId, generatedAt])
+  @@map("generated_contracts")
 }

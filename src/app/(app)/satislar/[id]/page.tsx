@@ -1,14 +1,17 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Building2, Download, Landmark } from "lucide-react";
+import { Building2, Download, Landmark, FileText } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { getPresignedDownloadUrl } from "@/lib/storage";
 import { formatEUR } from "@/lib/format";
+import { collectMissingContractFields } from "@/lib/contract/fill";
 import { PAYMENT_METHOD_LABELS, SALES_CHANNEL_LABELS } from "@/lib/labels";
 import { parseSiteFeatures } from "../../tanimlar/projeler/site-features";
 import { parseApartmentFeatures } from "../apartment-features";
 import { SaleExpenseItems } from "./sale-expense-items";
 import { SaleApartmentFeatures } from "./sale-apartment-features";
+import { GenerateContractButton } from "./generate-contract-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -46,6 +49,17 @@ function Field({
   );
 }
 
+// Presigning throws if R2 is unconfigured or the SDK errors — the page must
+// still render without the download link, so failures degrade to null.
+async function safePresign(key: string | null): Promise<string | null> {
+  if (!key) return null;
+  try {
+    return await getPresignedDownloadUrl(key);
+  } catch {
+    return null;
+  }
+}
+
 export default async function SatisDetayPage({
   params,
 }: {
@@ -56,6 +70,14 @@ export default async function SatisDetayPage({
   const sale = await prisma.sale.findUnique({
     where: { id },
     include: {
+      company: {
+        select: {
+          name: true,
+          address: true,
+          contactPhones: true,
+          contactEmails: true,
+        },
+      },
       project: true,
       apartment: true,
       customer: true,
@@ -82,6 +104,39 @@ export default async function SatisDetayPage({
   });
 
   const canEdit = user.role === "FINANS";
+
+  // Contract generation (Phase 2). The generate button is FINANS-only (a write
+  // action); the history + downloads are visible to every viewer of the sale.
+  const [activeTemplateCount, generatedContracts] = await Promise.all([
+    prisma.contractTemplate.count({
+      where: { companyId: user.companyId, isActive: true },
+    }),
+    prisma.generatedContract.findMany({
+      where: { saleId: sale.id },
+      orderBy: { generatedAt: "desc" },
+      select: {
+        id: true,
+        fileKey: true,
+        fileName: true,
+        generatedAt: true,
+        generatedByName: true,
+      },
+    }),
+  ]);
+  const hasActiveTemplate = activeTemplateCount > 0;
+  const missingContractFields = collectMissingContractFields(sale);
+  const contractHistory = await Promise.all(
+    generatedContracts.map(async (g) => ({
+      id: g.id,
+      fileName: g.fileName,
+      generatedAt: g.generatedAt,
+      generatedByName: g.generatedByName,
+      downloadUrl: await safePresign(g.fileKey),
+    }))
+  );
+  const latestGeneratedAt =
+    generatedContracts.length > 0 ? generatedContracts[0].generatedAt : null;
+
   // Read-only pulls from the linked Project (single source of truth).
   const projectSiteFeatures = parseSiteFeatures(sale.project.siteFeatures);
   const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
@@ -136,6 +191,17 @@ export default async function SatisDetayPage({
           </div>
         </div>
         <div className="flex gap-2">
+          {canEdit && (
+            <GenerateContractButton
+              saleId={sale.id}
+              hasTemplate={hasActiveTemplate}
+              missingFields={missingContractFields}
+              priorCount={contractHistory.length}
+              latestGeneratedAt={
+                latestGeneratedAt ? latestGeneratedAt.toISOString() : null
+              }
+            />
+          )}
           <a href={`/api/satislar/${sale.id}/musteri-fisi`}>
             <Button variant="outline">
               <Download className="h-4 w-4" />
@@ -333,6 +399,55 @@ export default async function SatisDetayPage({
         expenseOptions={expenseOptions.map((o) => o.name)}
         canEdit={canEdit && sale.status === "AKTIF"}
       />
+
+      <section className="card-surface p-4">
+        <h2 className="mb-3 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+          <FileText className="h-4 w-4" />
+          Sözleşme Geçmişi
+        </h2>
+        {contractHistory.length === 0 ? (
+          <EmptyState
+            icon={FileText}
+            title="Henüz sözleşme oluşturulmadı"
+            description={
+              canEdit
+                ? "Yukarıdaki \"Sözleşme Oluştur\" ile bu satış için bir Word sözleşmesi oluşturabilirsiniz."
+                : "Bu satış için henüz bir sözleşme oluşturulmamış."
+            }
+          />
+        ) : (
+          <ul className="space-y-2">
+            {contractHistory.map((c) => (
+              <li
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="truncate text-sm font-medium">{c.fileName}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {c.generatedAt.toLocaleString("tr-TR")} • {c.generatedByName}
+                  </p>
+                </div>
+                {c.downloadUrl ? (
+                  <a href={c.downloadUrl} target="_blank" rel="noopener noreferrer">
+                    <Button variant="outline" size="sm">
+                      <Download className="h-4 w-4" />
+                      İndir
+                    </Button>
+                  </a>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    Dosya görüntülenemedi (depolama yapılandırması).
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card-surface p-4">
         <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Notlar</h2>

@@ -9,6 +9,16 @@ import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { tahsilatEklendi, komisyonOdendi } from "@/lib/notification-templates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import {
+  uploadFile,
+  getFileBytes,
+  DOCX_ONLY_TYPES,
+  MAX_DOCX_SIZE_BYTES,
+} from "@/lib/storage";
+import {
+  buildContractTemplateData,
+  fillContractTemplate,
+} from "@/lib/contract/fill";
+import {
   collectionSchema,
   extraWorksCollectionSchema,
   commissionPaymentSchema,
@@ -486,6 +496,126 @@ export async function updateSaleApartmentFeatures(
     });
 
     return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Slugify a unit number for a filename (keep letters/digits, collapse the rest).
+function slugifyUnit(unitNo: string): string {
+  const slug = unitNo
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "daire";
+}
+
+// Phase 2: fills the company's active contract template with this sale's data,
+// stores the result in R2, records a GeneratedContract row + audit log, and
+// returns the .docx bytes (base64) for a direct browser download. Regenerating
+// is allowed (the dialog warns first) — each call appends a new history row.
+export async function generateContract(saleId: string) {
+  try {
+    const user = await requireFinans();
+
+    const sale = await prisma.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        company: {
+          select: {
+            name: true,
+            address: true,
+            contactPhones: true,
+            contactEmails: true,
+          },
+        },
+        project: true,
+        apartment: true,
+        customer: true,
+        agent: true,
+        salesManager: { select: { name: true } },
+        installments: { orderBy: { installmentNo: "asc" } },
+        expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      },
+    });
+    if (!sale || sale.companyId !== user.companyId) {
+      return { error: "Satış bulunamadı." };
+    }
+
+    const template = await prisma.contractTemplate.findFirst({
+      where: { companyId: user.companyId, isActive: true },
+      orderBy: { uploadedAt: "desc" },
+    });
+    if (!template) {
+      return {
+        error:
+          "Aktif sözleşme şablonu bulunamadı. Firma Kartından bir sözleşme şablonu yükleyin.",
+      };
+    }
+
+    let templateBytes: Uint8Array;
+    try {
+      templateBytes = await getFileBytes(template.fileKey);
+    } catch {
+      return { error: "Sözleşme şablonu dosyası okunamadı." };
+    }
+
+    let filled: Uint8Array;
+    try {
+      const data = buildContractTemplateData(sale);
+      filled = fillContractTemplate(templateBytes, data);
+    } catch {
+      return {
+        error:
+          "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
+      };
+    }
+
+    const upload = await uploadFile({
+      bytes: filled,
+      keyPrefix: `companies/${user.companyId}/generated-contracts/${saleId}`,
+      constraints: { maxBytes: MAX_DOCX_SIZE_BYTES, allowedTypes: DOCX_ONLY_TYPES },
+    });
+    if (!upload.ok) {
+      return { error: upload.error };
+    }
+
+    const stamp = new Date()
+      .toISOString()
+      .slice(0, 16)
+      .replace(/[-:T]/g, "")
+      .replace(/(\d{8})(\d{4})/, "$1-$2");
+    const fileName = `sozlesme-${slugifyUnit(sale.apartment.unitNo)}-${stamp}.docx`;
+
+    const generated = await prisma.generatedContract.create({
+      data: {
+        saleId,
+        templateId: template.id,
+        fileKey: upload.key,
+        fileName,
+        generatedByName: user.name,
+      },
+    });
+
+    revalidatePath(`/satislar/${saleId}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CONTRACT_GENERATED",
+      entityType: "GENERATED_CONTRACT",
+      entityId: generated.id,
+      entityName: saleAuditLabel(sale),
+      metadata: { saleId, templateId: template.id, fileKey: upload.key, fileName },
+    });
+
+    return {
+      success: true as const,
+      fileName,
+      fileBase64: Buffer.from(filled).toString("base64"),
+    };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

@@ -81,6 +81,21 @@ export async function getPresignedDownloadUrl(
   );
 }
 
+/**
+ * Downloads an object's raw bytes by key (server-side use, e.g. re-reading a
+ * stored .docx template to fill it). Throws on misconfiguration/SDK error or a
+ * missing body — callers decide how to surface.
+ */
+export async function getFileBytes(key: string): Promise<Uint8Array> {
+  const res = await getR2Client().send(
+    new GetObjectCommand({ Bucket: getR2Bucket(), Key: key })
+  );
+  if (!res.Body) {
+    throw new Error("Dosya içeriği alınamadı.");
+  }
+  return res.Body.transformToByteArray();
+}
+
 /** Deletes an object by key. Throws on SDK error — callers decide how to surface. */
 export async function deleteFile(key: string): Promise<void> {
   await getR2Client().send(

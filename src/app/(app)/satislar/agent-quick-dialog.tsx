@@ -54,10 +54,10 @@ export function AgentQuickDialog({
     setIsSubmitting(false);
 
     if (result.error || !result.agent) {
-      toast.error(result.error ?? "Emlakçı eklenemedi.");
+      toast.error(result.error ?? "Acente eklenemedi.");
       return;
     }
-    toast.success("Emlakçı eklendi.");
+    toast.success("Acente eklendi.");
     form.reset({
       name: "",
       firmName: "",
@@ -72,7 +72,7 @@ export function AgentQuickDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Yeni Emlakçı Ekle</DialogTitle>
+          <DialogTitle>Yeni Acente Ekle</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">

@@ -105,7 +105,7 @@ async function validateSaleReferences(
     return { error: "Müşteri bulunamadı." } as const;
   }
   if (data.agentId && (!agent || agent.companyId !== companyId)) {
-    return { error: "Emlakçı bulunamadı." } as const;
+    return { error: "Acente bulunamadı." } as const;
   }
   // Temsilci ve sorumlu her rolden olabilir — yalnızca varlık + şirket doğrulanır.
   // İki alan da zorunludur (zod min(1) garanti eder), tenant kontrolü burada yapılır.

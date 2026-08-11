@@ -77,7 +77,7 @@ export function komisyonOdendi(data: {
 }): string {
   return (
     "💼 *Komisyon Ödendi*\n" +
-    `Emlakçı: ${data.agent}\n` +
+    `Acente: ${data.agent}\n` +
     `Tutar: ${formatEUR(data.amountEur)}\n` +
     `İlgili Satış: ${data.unit} - ${data.customer}\n` +
     `Tarih: ${formatDate(data.date)}`

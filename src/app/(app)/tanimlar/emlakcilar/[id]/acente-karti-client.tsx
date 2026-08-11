@@ -248,7 +248,7 @@ export function AcenteKartiClient({
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
-          Emlakçılar
+          Acenteler
         </Link>
         <PageHeader
           icon={Handshake}

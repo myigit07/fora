@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   Building,
@@ -12,6 +13,7 @@ import {
   Users,
   Landmark,
   ChevronDown,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -301,7 +303,7 @@ export function FirmaAyarlariClient({
       <FadeIn className="relative z-10">
         <PageHeader
           icon={Settings2}
-          title="Firma Ayarları"
+          title="Firma Bilgileri"
           description="Firma Kartı — unvan, iletişim bilgileri, satış yetkilileri, banka hesapları ve logo."
         />
       </FadeIn>
@@ -469,6 +471,27 @@ export function FirmaAyarlariClient({
               </p>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Log kayıtları */}
+      <div className="card-surface p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+              <ScrollText className="h-4 w-4" />
+              Log Kayıtları
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Şirketin işlem ve denetim kayıtlarını görüntüleyin.
+            </p>
+          </div>
+          <Link href="/log-kayitlari">
+            <Button variant="outline" size="sm">
+              <ScrollText className="h-4 w-4" />
+              Log Kayıtlarını Aç
+            </Button>
+          </Link>
         </div>
       </div>
 

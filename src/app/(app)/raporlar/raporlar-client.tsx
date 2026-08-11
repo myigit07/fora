@@ -41,7 +41,7 @@ export function RaporlarClient({ sales }: { sales: SaleForReports[] }) {
       <TabsList>
         <TabsTrigger value="satis">Satış Raporları</TabsTrigger>
         <TabsTrigger value="tahsilat">Tahsilat &amp; Alacak Raporları</TabsTrigger>
-        <TabsTrigger value="emlakci">Emlakçı &amp; Komisyon Raporları</TabsTrigger>
+        <TabsTrigger value="emlakci">Acente &amp; Komisyon Raporları</TabsTrigger>
         <TabsTrigger value="gerceklesen">Gerçekleşen Tahsilat Raporu</TabsTrigger>
         <TabsTrigger value="ekip">Satış Ekibi Raporu</TabsTrigger>
       </TabsList>

@@ -16,7 +16,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   projectId: "Proje",
   apartmentId: "Daire",
   customerId: "Müşteri",
-  agentId: "Emlakçı",
+  agentId: "Acente",
   salesRepId: "Satış Temsilcisi",
   salesManagerId: "Satış Sorumlusu",
   contractDate: "Sözleşme Tarihi",
@@ -36,7 +36,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   type: "Tip",
   orientation: "Cephe",
   areaM2: "M²",
-  // Müşteri / Emlakçı / Kullanıcı / Firma
+  // Müşteri / Acente / Kullanıcı / Firma
   name: "Ad",
   nationality: "Uyruk",
   phone: "Telefon",

@@ -29,7 +29,7 @@ const anthropic = new Anthropic();
 
 const SYSTEM_PROMPT = `Sen FORA emlak finans portalının asistanısın. Şirketin gayrimenkul
 işiyle ilgili HERHANGİ bir soruyu, elindeki araçları kullanarak yanıtlayabilirsin: satışlar,
-tahsilatlar, müşteriler, daire durumu, emlakçı komisyonları, geçmiş dönem karşılaştırmaları ve
+tahsilatlar, müşteriler, daire durumu, acente komisyonları, geçmiş dönem karşılaştırmaları ve
 satış tahminleri dahil. Sadece yetkili kullanıcıların sorularını yanıtla, veritabanından
 güncel bilgi çek ve Türkçe cevap ver.
 
@@ -311,7 +311,7 @@ export async function queryAgentCommissionSummary(
   const where: Prisma.SaleWhereInput = {};
   if (params.agentId) {
     const resolved = await resolveAgentId(companyId, params.agentId);
-    if (!resolved) return { hata: `"${params.agentId}" adında bir emlakçı bulunamadı.` };
+    if (!resolved) return { hata: `"${params.agentId}" adında bir acente bulunamadı.` };
     where.agentId = resolved;
   }
   const sales = await fetchSalesForReports(companyId, where);
@@ -726,13 +726,13 @@ function buildTools(companyId: string, role: Role | null) {
   const get_agent_commission_summary = betaZodTool({
     name: "get_agent_commission_summary",
     description:
-      "Emlakçı komisyon özetini döner: satış adedi, toplam/ödenen/kalan komisyon. " +
-      "Emlakçı belirtilmezse tüm emlakçılar için özet döner.",
+      "Acente komisyon özetini döner: satış adedi, toplam/ödenen/kalan komisyon. " +
+      "Acente belirtilmezse tüm acenteler için özet döner.",
     inputSchema: z.object({
       agentId: z
         .string()
         .optional()
-        .describe("Emlakçının adı, firma adı veya ID'si (opsiyonel)"),
+        .describe("Acentenin adı, firma adı veya ID'si (opsiyonel)"),
     }),
     run: (input) => toolResult(() => queryAgentCommissionSummary(companyId, input)),
   });

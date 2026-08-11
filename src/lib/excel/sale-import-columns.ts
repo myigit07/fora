@@ -10,7 +10,7 @@ export const SALE_COLUMNS = {
   unitNo: "Daire No",
   customerName: "Müşteri Adı",
   customerNationality: "Müşteri Uyruğu",
-  agentName: "Emlakçı Adı",
+  agentName: "Acente Adı",
   contractDate: "Sözleşme Tarihi",
   listPriceEur: "Liste Fiyatı (EUR)",
   companyDiscountEur: "Firma İndirimi (EUR)",

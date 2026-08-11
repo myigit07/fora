@@ -84,7 +84,7 @@ export function EmlakciListDocument({ data }: { data: EmlakciListData }) {
         </View>
 
         <View style={styles.titleWrap}>
-          <Text style={styles.title}>EMLAKÇI LİSTESİ</Text>
+          <Text style={styles.title}>ACENTE LİSTESİ</Text>
         </View>
 
         <View style={styles.body}>
@@ -99,7 +99,7 @@ export function EmlakciListDocument({ data }: { data: EmlakciListData }) {
             {data.agents.length === 0 ? (
               <View style={styles.tableRow}>
                 <Text style={[styles.td, { width: "100%", textAlign: "center" }]}>
-                  Henüz emlakçı eklenmemiş.
+                  Henüz acente eklenmemiş.
                 </Text>
               </View>
             ) : (

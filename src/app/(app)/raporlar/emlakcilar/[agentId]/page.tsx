@@ -132,7 +132,7 @@ export default async function AgentDrilldownPage({
             {sales.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="text-center text-muted-foreground">
-                  Bu emlakçıya ait satış yok.
+                  Bu acenteye ait satış yok.
                 </TableCell>
               </TableRow>
             )}

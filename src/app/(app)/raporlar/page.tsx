@@ -92,7 +92,7 @@ export default async function RaporlarPage() {
         <PageHeader
           icon={BarChart3}
           title="Raporlar"
-          description="Satış, tahsilat ve emlakçı komisyon performansına genel bakış."
+          description="Satış, tahsilat ve acente komisyon performansına genel bakış."
         />
       </FadeIn>
       <div className="relative z-10">

@@ -53,7 +53,7 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   CUSTOMER: "Müşteri",
   APARTMENT: "Daire",
   PROJECT: "Proje",
-  AGENT: "Emlakçı",
+  AGENT: "Acente",
   USER: "Kullanıcı",
   COLLECTION: "Tahsilat",
   INSTALLMENT: "Taksit",

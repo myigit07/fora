@@ -85,7 +85,7 @@ export function EmlakcilarClient({
     downloadWorkbook(
       [
         {
-          name: "Emlakçılar",
+          name: "Acenteler",
           rows: agents.map((a) => ({
             "Ad Soyad": a.name,
             Firma: a.firmName ?? "",
@@ -94,7 +94,7 @@ export function EmlakcilarClient({
           })),
         },
       ],
-      "emlakcilar.xlsx"
+      "acenteler.xlsx"
     );
   }
 
@@ -131,7 +131,7 @@ export function EmlakcilarClient({
       toast.error(result.error);
       return;
     }
-    toast.success(editing ? "Emlakçı güncellendi." : "Emlakçı eklendi.");
+    toast.success(editing ? "Acente güncellendi." : "Acente eklendi.");
     setFormOpen(false);
     router.refresh();
   }
@@ -145,7 +145,7 @@ export function EmlakcilarClient({
     if (result.error) {
       toast.error(result.error);
     } else {
-      toast.success("Emlakçı silindi.");
+      toast.success("Acente silindi.");
       setDeleting(null);
     }
     router.refresh();
@@ -157,8 +157,8 @@ export function EmlakcilarClient({
       <FadeIn className="relative z-10">
       <PageHeader
         icon={Handshake}
-        title="Emlakçılar"
-        description="İş birliği yaptığınız emlakçıları ve komisyon oranlarını yönetin."
+        title="Acenteler"
+        description="İş birliği yaptığınız acenteleri ve komisyon oranlarını yönetin."
         actions={
           <>
             <Button variant="outline" onClick={handleExportExcel}>
@@ -174,7 +174,7 @@ export function EmlakcilarClient({
             {canEdit && (
               <Button onClick={openCreate}>
                 <Plus className="h-4 w-4" />
-                Yeni Emlakçı Ekle
+                Yeni Acente Ekle
               </Button>
             )}
           </>
@@ -202,8 +202,8 @@ export function EmlakcilarClient({
                 <TableCell colSpan={canEdit ? 6 : 5}>
                   <EmptyState
                     icon={Users}
-                    title="Henüz emlakçı eklenmemiş"
-                    description="Yeni bir emlakçı ekleyerek listeyi oluşturmaya başlayın."
+                    title="Henüz acente eklenmemiş"
+                    description="Yeni bir acente ekleyerek listeyi oluşturmaya başlayın."
                   />
                 </TableCell>
               </TableRow>
@@ -269,7 +269,7 @@ export function EmlakcilarClient({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editing ? "Emlakçıyı Düzenle" : "Yeni Emlakçı Ekle"}
+              {editing ? "Acenteyi Düzenle" : "Yeni Acente Ekle"}
             </DialogTitle>
           </DialogHeader>
           <Form {...form}>
@@ -342,10 +342,10 @@ export function EmlakcilarClient({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Emlakçıyı Sil</DialogTitle>
+            <DialogTitle>Acenteyi Sil</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            &quot;{deleting?.name}&quot; adlı emlakçıyı silmek istediğinize emin
+            &quot;{deleting?.name}&quot; adlı acenteyi silmek istediğinize emin
             misiniz?
           </p>
           <DialogFooter>

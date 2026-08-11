@@ -83,7 +83,7 @@ export async function updateAgent(id: string, input: AgentFormValues) {
 
     const existing = await prisma.agent.findUnique({ where: { id } });
     if (!existing || existing.companyId !== user.companyId) {
-      return { error: "Emlakçı bulunamadı." };
+      return { error: "Acente bulunamadı." };
     }
 
     const updated = await prisma.agent.update({
@@ -124,11 +124,11 @@ export async function deleteAgent(id: string) {
       include: { _count: { select: { sales: true, commissionPayments: true } } },
     });
     if (!existing || existing.companyId !== user.companyId) {
-      return { error: "Emlakçı bulunamadı." };
+      return { error: "Acente bulunamadı." };
     }
     if (existing._count.sales > 0) {
       return {
-        error: "Bu emlakçıya ait satış kayıtları olduğu için silinemez.",
+        error: "Bu acenteye ait satış kayıtları olduğu için silinemez.",
       };
     }
 

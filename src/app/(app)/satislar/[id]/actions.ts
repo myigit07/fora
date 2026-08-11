@@ -306,7 +306,7 @@ export async function createCommissionPayment(
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
-    if (!sale.agentId) return { error: "Bu satışa bağlı bir emlakçı yok." };
+    if (!sale.agentId) return { error: "Bu satışa bağlı bir acente yok." };
 
     const parsed = commissionPaymentSchema.safeParse(input);
     if (!parsed.success) {

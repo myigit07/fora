@@ -429,7 +429,7 @@ export function SaleForm({
                   name="agentId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Emlakçı (opsiyonel)</FormLabel>
+                      <FormLabel>Acente (opsiyonel)</FormLabel>
                       <Combobox
                         options={agents.map((a) => ({
                           value: a.id,
@@ -437,9 +437,9 @@ export function SaleForm({
                         }))}
                         value={field.value}
                         onChange={field.onChange}
-                        placeholder="Emlakçı seçin"
-                        searchPlaceholder="Emlakçı ara..."
-                        createNewLabel="Yeni Emlakçı Ekle"
+                        placeholder="Acente seçin"
+                        searchPlaceholder="Acente ara..."
+                        createNewLabel="Yeni Acente Ekle"
                         onCreateNew={() => setAgentDialogOpen(true)}
                       />
                       <FormMessage />

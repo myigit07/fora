@@ -90,7 +90,8 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   - `raporlar` — reports/charts, incl. `raporlar/aggregations.ts` (all report/dashboard data shaping —
     also reused by the WhatsApp bot) and `raporlar/emlakcilar/[agentId]` agent drill-down.
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
-    export (`api/log-kayitlari/disa-aktar`).
+    export (`api/log-kayitlari/disa-aktar`). Reached via a link at the bottom of the Firma Bilgileri
+    page (`tanimlar/firma-ayarlari`), not the sidebar (removed from `nav-items.ts`).
   - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `musteriler`, `kullanicilar`,
     `firma-ayarlari` (the **Firma Kartı** — see below). `musteriler` is the **Müşteri Kartı** (Customer
     Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
@@ -125,7 +126,11 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     a repeatable Ofis Adresleri list (`AgentOfficeAddress`, separate from the single Yasal Adres), and
     a history-tracked "Acente notları" (`AgentNote`, "Acente Not Tarihçesi" modal). Same role gating
     as the other financial cards: FINANS read/write, YONETICI read-only, SATIS blocked (the
-    `emlakcilar` list page also now redirects SATIS).
+    `emlakcilar` list page also now redirects SATIS). **Terminology:** the entity is surfaced in ALL
+    user-facing Turkish text as **"Acente"** (never "Emlakçı") — but the `Agent` model, the
+    `emlakcilar`/`raporlar/emlakcilar` route + folder names, and the Prisma field `agent*` are kept as
+    is. The sale-import Excel column is now "Acente Adı" (the parser still accepts the legacy
+    "Emlakçı Adı" header for backward compatibility).
 - `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
@@ -144,7 +149,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   is never forked. Not part of the tenant/session model.
 - `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
   webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, and
-  Daireler/Emlakçılar list-PDF endpoints.
+  Daireler/Acenteler (agents) list-PDF endpoints.
 - `lib/` — see the "Key modules" table below.
 - `components/ui/` — shadcn/ui primitives + custom animated components (light-beam-button,
   glowing/light-beam search bars, spotlight, neon-flow, sparkles, animated-counter, vanta-net-
@@ -303,8 +308,9 @@ so the bot can never leak commission data to a SATIS-equivalent number.
 
 **Passive users** (`src/lib/passive-user.ts`): the "Yeni Satış Sorumlusu Ekle" flow on the sale form
 creates real `User` rows by name only, made un-loginable via a placeholder `@pasif.fora.local` email
-and a random unknowable password. An admin can later convert one into a real account from Tanımlar >
-Kullanıcılar by assigning a real email/password. (Per-company seat limits for pricing tiers are
+and a random unknowable password. An admin can later convert one into a real account from the
+sidebar's Kartlar > Kullanıcılar (the `tanimlar/kullanicilar` route; the sidebar group formerly
+labeled "Tanımlar" is now "Kartlar") by assigning a real email/password. (Per-company seat limits for pricing tiers are
 planned — enforce on all user-creation paths, including this quick-add.)
 
 ## Deployment

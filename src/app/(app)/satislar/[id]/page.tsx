@@ -147,7 +147,7 @@ export default async function SatisDetayPage({
           <Field label="Tip" value={sale.apartment.type} />
           <Field label="Cephe" value={sale.apartment.orientation ?? "—"} />
           <Field label="Müşteri" value={sale.customer.name} />
-          <Field label="Emlakçı" value={sale.agent?.name ?? "Direkt Satış"} />
+          <Field label="Acente" value={sale.agent?.name ?? "Direkt Satış"} />
           <Field
             label="Satış Temsilcisi"
             value={sale.salesRep?.name ?? "—"}

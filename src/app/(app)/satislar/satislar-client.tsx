@@ -296,7 +296,7 @@ export function SatislarClient({
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Emlakçı</span>
+            <span className="text-xs text-muted-foreground">Acente</span>
             <Select
               value={agentId || ALL}
               onValueChange={(v) => setAgentId(v && v !== ALL ? v : "")}

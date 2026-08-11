@@ -103,7 +103,9 @@ export function validateImportRows(
     const unitNo = norm(raw[SALE_COLUMNS.unitNo]);
     const customerName = norm(raw[SALE_COLUMNS.customerName]);
     const customerNationality = norm(raw[SALE_COLUMNS.customerNationality]);
-    const agentNameRaw = norm(raw[SALE_COLUMNS.agentName]);
+    // "Acente Adı" is the current header; also accept the legacy "Emlakçı Adı"
+    // header so pre-rename Excel templates still import correctly.
+    const agentNameRaw = norm(raw[SALE_COLUMNS.agentName] ?? raw["Emlakçı Adı"]);
     const notes = norm(raw[SALE_COLUMNS.notes]);
 
     let project: ReferenceProject | undefined;
@@ -141,7 +143,7 @@ export function validateImportRows(
       agent = references.agents.find(
         (a) => a.name.trim().toLocaleLowerCase("tr") === agentNameRaw.toLocaleLowerCase("tr")
       );
-      if (!agent) errors.push(`Emlakçı bulunamadı: "${agentNameRaw}".`);
+      if (!agent) errors.push(`Acente bulunamadı: "${agentNameRaw}".`);
     }
 
     const contractDate = parseExcelDate(raw[SALE_COLUMNS.contractDate]);

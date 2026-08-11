@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, Building2, BarChart3, Settings2, Wallet, ScrollText, PlusCircle } from "lucide-react";
+import { LayoutDashboard, Building2, BarChart3, Settings2, Wallet, PlusCircle } from "lucide-react";
 
 export type NavChild = {
   label: string;
@@ -20,12 +20,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Satışlar", href: "/satislar", icon: Building2 },
   { label: "Raporlar", href: "/raporlar", icon: BarChart3 },
   {
-    label: "Log Kayıtları",
-    href: "/log-kayitlari",
-    icon: ScrollText,
-    roles: ["YONETICI", "FINANS"],
-  },
-  {
     label: "Hızlı Yeni Satış Ekle",
     icon: PlusCircle,
     action: "quick-sale",
@@ -38,15 +32,15 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["FINANS"],
   },
   {
-    label: "Tanımlar",
+    label: "Kartlar",
     icon: Settings2,
     children: [
       { label: "Projeler", href: "/tanimlar/projeler" },
       { label: "Daireler", href: "/tanimlar/daireler" },
-      { label: "Emlakçılar", href: "/tanimlar/emlakcilar" },
+      { label: "Acenteler", href: "/tanimlar/emlakcilar" },
       { label: "Müşteriler", href: "/tanimlar/musteriler" },
       { label: "Kullanıcılar", href: "/tanimlar/kullanicilar" },
-      { label: "Firma Ayarları", href: "/tanimlar/firma-ayarlari" },
+      { label: "Firma Bilgileri", href: "/tanimlar/firma-ayarlari" },
     ],
   },
 ];

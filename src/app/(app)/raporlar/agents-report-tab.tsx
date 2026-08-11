@@ -97,9 +97,9 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
     downloadWorkbook(
       [
         {
-          name: "Emlakçı Özeti",
+          name: "Acente Özeti",
           rows: filteredSummary.map((a) => ({
-            Emlakçı: a.agentName,
+            Acente: a.agentName,
             Firma: a.firmName || "",
             "Satış Adedi": a.salesCount,
             "Toplam Satış": a.totalSalesEur,
@@ -110,7 +110,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           })),
         },
       ],
-      "emlakci-komisyon-raporlari.xlsx"
+      "acente-komisyon-raporlari.xlsx"
     );
   }
 
@@ -118,7 +118,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Emlakçı bazlı satış hacmi ve komisyon tahsilat durumu.
+          Acente bazlı satış hacmi ve komisyon tahsilat durumu.
         </p>
         <Button variant="outline" onClick={handleExport}>
           <Download className="h-4 w-4" />
@@ -165,7 +165,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
       <div className="card-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-heading text-sm font-semibold text-primary">
-            Emlakçı Bazlı Komisyon Özeti
+            Acente Bazlı Komisyon Özeti
           </h2>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1.5">
@@ -189,7 +189,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-muted-foreground">Emlakçı</span>
+              <span className="text-xs text-muted-foreground">Acente</span>
               <Select value={agentId} onValueChange={(v) => setAgentId(v ?? ALL)}>
                 <SelectTrigger className="w-40">
                   <SelectValue>
@@ -215,7 +215,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Emlakçı adına göre ara..."
+                  placeholder="Acente adına göre ara..."
                   className="pl-8"
                 />
               </div>
@@ -225,7 +225,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Emlakçı</TableHead>
+              <TableHead>Acente</TableHead>
               <TableHead>Firma</TableHead>
               <TableHead>Satış Adedi</TableHead>
               <TableHead>Toplam Satış</TableHead>
@@ -241,7 +241,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableCell colSpan={8} className="text-center text-muted-foreground">
                   {perAgentSummary.length === 0
                     ? "Veri yok."
-                    : "Aramayla eşleşen emlakçı bulunamadı."}
+                    : "Aramayla eşleşen acente bulunamadı."}
                 </TableCell>
               </TableRow>
             )}

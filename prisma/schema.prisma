@@ -95,6 +95,7 @@ enum AuditEntityType {
   APARTMENT_TYPE
   FACADE
   CURRENCY
+  CONTRACT_TEMPLATE
 }
 
 model Company {
@@ -122,6 +123,7 @@ model Company {
   notificationSettings   NotificationSetting[]
   salesContacts          CompanySalesContact[]
   bankAccounts           CompanyBankAccount[]
+  contractTemplates      ContractTemplate[]
 
   @@map("companies")
 }
@@ -283,6 +285,9 @@ model Customer {
   email       String?
   // Müşteri Kartı (Customer Card) fields.
   dateOfBirth     DateTime? @map("date_of_birth")
+  // Anne adı / Baba adı — simple free-text fields used for contract generation.
+  motherName      String?   @map("mother_name")
+  fatherName      String?   @map("father_name")
   passportNo      String?   @map("passport_no")
   passportCountry String?   @map("passport_country")
   address         String?
@@ -331,6 +336,9 @@ model Agent {
   // rows are untouched.
   taxNo                      String? @map("tax_no")
   owner                      String?
+  // "Yetkili" (authorized representative) — a DISTINCT person from `owner`
+  // (Sahibi); the two can differ. Free text, used for contract generation.
+  authorizedPerson           String? @map("authorized_person")
   // R2 object key for the "İmza sirküleri" document (never a public URL).
   signatureCircularKey       String? @map("signature_circular_key")
   // Single legal address; additional office/branch addresses live in the
@@ -666,4 +674,27 @@ model CurrencyOption {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("currency_options")
+}
+
+// Per-company (tenant-scoped) Word (.docx) contract template. Each company
+// uploads its own template whose placeholder tags (docxtemplater style —
+// {alici_ad_soyad}, loops {#taksitler}...{/taksitler}) will be filled from the
+// card data in a later phase. The uploaded file lives in R2 (fileKey, never a
+// public URL — see src/lib/storage). Only ONE template is active per company at
+// a time: uploading a new one deactivates the previous rows instead of deleting
+// them, so history stays queryable and R2 objects are retained. createdByName is
+// snapshotted (mirroring the *Note tables) so the record stays readable even if
+// the uploader is later renamed/removed.
+model ContractTemplate {
+  id               String   @id @default(cuid())
+  companyId        String   @map("company_id")
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fileKey          String   @map("file_key")
+  originalFileName String   @map("original_file_name")
+  uploadedByName   String   @map("uploaded_by_name")
+  isActive         Boolean  @default(true) @map("is_active")
+  uploadedAt       DateTime @default(now()) @map("uploaded_at")
+
+  @@index([companyId, isActive])
+  @@map("contract_templates")
 }

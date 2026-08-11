@@ -1,9 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import PizZip from "pizzip";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
+import {
+  uploadFile,
+  DOCX_ONLY_TYPES,
+  MAX_DOCX_SIZE_BYTES,
+} from "@/lib/storage";
 import { companyCardSchema, type CompanyCardValues } from "./schema";
 import {
   bankAccountSchema,
@@ -246,6 +252,89 @@ export async function uploadCompanyLogo(formData: FormData) {
     });
 
     return { success: true as const, logoUrl };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// A .docx is a ZIP whose main part is word/document.xml. The magic-byte gate in
+// storage/validation.ts only proves the file is a ZIP; this structural check
+// confirms it is actually a Word document (and not another OOXML/zip file)
+// before we trust it as a contract template. Uses the same pizzip that Phase 2
+// will use to fill the template, so no extra dependency.
+function isValidDocx(bytes: Uint8Array): boolean {
+  try {
+    const zip = new PizZip(bytes);
+    return zip.file("word/document.xml") !== null;
+  } catch {
+    return false;
+  }
+}
+
+// Uploads (or replaces) the company's Word (.docx) contract template. Only one
+// template is active per company: this deactivates the previous active row(s)
+// and creates a new active one in a single transaction. Old rows and their R2
+// objects are intentionally retained (history), never hard-deleted.
+export async function uploadContractTemplate(formData: FormData) {
+  try {
+    const user = await requireFinans();
+
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      return { error: "Dosya bulunamadı." };
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+
+    // Structural check before the R2 upload — reject non-Word zips early.
+    if (!isValidDocx(bytes)) {
+      return { error: "Geçerli bir Word (.docx) şablonu yükleyin." };
+    }
+
+    // declaredType is intentionally omitted: the magic-byte + structural checks
+    // are a stronger gate and some browsers report .docx as octet-stream.
+    const result = await uploadFile({
+      bytes,
+      keyPrefix: `companies/${user.companyId}/contract-templates`,
+      constraints: { maxBytes: MAX_DOCX_SIZE_BYTES, allowedTypes: DOCX_ONLY_TYPES },
+    });
+    if (!result.ok) {
+      return { error: result.error };
+    }
+
+    const originalFileName = (file.name || "sablon.docx").slice(0, 255);
+
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.contractTemplate.updateMany({
+        where: { companyId: user.companyId, isActive: true },
+        data: { isActive: false },
+      });
+      return tx.contractTemplate.create({
+        data: {
+          companyId: user.companyId,
+          fileKey: result.key,
+          originalFileName,
+          uploadedByName: user.name,
+          isActive: true,
+        },
+      });
+    });
+
+    revalidatePath("/tanimlar/firma-ayarlari");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CREATE",
+      entityType: "CONTRACT_TEMPLATE",
+      entityId: created.id,
+      entityName: originalFileName,
+      metadata: { fileKey: result.key },
+    });
+
+    return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

@@ -52,6 +52,8 @@ export default async function MusteriKartiPage({
         name: customer.name,
         nationality: customer.nationality,
         dateOfBirth: customer.dateOfBirth ? customer.dateOfBirth.toISOString() : null,
+        motherName: customer.motherName,
+        fatherName: customer.fatherName,
         passportNo: customer.passportNo,
         passportCountry: customer.passportCountry,
         address: customer.address,

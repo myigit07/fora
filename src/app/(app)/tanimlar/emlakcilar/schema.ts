@@ -26,6 +26,7 @@ export const agentCardSchema = z.object({
   email: optionalEmail,
   taxNo: z.string().optional(),
   owner: z.string().optional(),
+  authorizedPerson: z.string().optional(),
   legalAddress: z.string().optional(),
   collectionAuthorizedPerson: z.string().optional(),
   commissionRateNote: z.string().optional(),

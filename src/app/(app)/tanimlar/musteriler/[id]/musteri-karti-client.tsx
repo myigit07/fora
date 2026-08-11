@@ -47,6 +47,8 @@ type CustomerCard = {
   name: string;
   nationality: string | null;
   dateOfBirth: string | null;
+  motherName: string | null;
+  fatherName: string | null;
   passportNo: string | null;
   passportCountry: string | null;
   address: string | null;
@@ -87,6 +89,8 @@ export function MusteriKartiClient({
       name: customer.name,
       nationality: customer.nationality ?? "",
       dateOfBirth: customer.dateOfBirth ? new Date(customer.dateOfBirth) : undefined,
+      motherName: customer.motherName ?? "",
+      fatherName: customer.fatherName ?? "",
       passportNo: customer.passportNo ?? "",
       passportCountry: customer.passportCountry ?? "",
       address: customer.address ?? "",
@@ -276,6 +280,32 @@ export function MusteriKartiClient({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Ana Uyruk</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="motherName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Anne Adı</FormLabel>
+                    <FormControl>
+                      <Input {...field} disabled={!canEdit} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="fatherName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Baba Adı</FormLabel>
                     <FormControl>
                       <Input {...field} disabled={!canEdit} />
                     </FormControl>

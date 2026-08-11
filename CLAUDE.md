@@ -20,6 +20,7 @@ npm run db:migrate         # prisma migrate dev (creates + applies a migration)
 npm run db:seed            # prisma db seed -> runs prisma/seed.ts (tsx)
 npm run db:studio          # prisma studio
 npm run generate:favicon   # regenerate favicon assets (scripts/generate-favicon.js, uses sharp)
+npm run smoke:docx         # docxtemplater/pizzip smoke test (scripts/docx-smoke-test.ts) — loads a .docx, lists tags
 ```
 
 There is no test runner configured in this repo (no `test` script, no test files). `playwright` is
@@ -32,8 +33,9 @@ an ad-hoc, environment-specific seed (not wired to a script) — the canonical s
 
 **Stack**: Next.js 16 (App Router) + React 19 + TypeScript, Prisma ORM (Prisma 7, driver-adapter
 mode) on SQLite, NextAuth.js v4 (credentials/JWT) for auth, Tailwind CSS v4 + shadcn/ui (Radix +
-`@base-ui/react`), `@react-pdf/renderer` for PDFs, `xlsx` for Excel import/export, Recharts for
-charts, react-hook-form + zod v4 for forms. **AI/messaging**: `@anthropic-ai/sdk` (Claude) powers a
+`@base-ui/react`), `@react-pdf/renderer` for PDFs, `xlsx` for Excel import/export, `docxtemplater` +
+`pizzip` (both MIT) for Word `.docx` contract templates (infra only so far — tag reading verified;
+the fill/generate step is a later phase), Recharts for charts, react-hook-form + zod v4 for forms. **AI/messaging**: `@anthropic-ai/sdk` (Claude) powers a
 WhatsApp finance assistant; `twilio` sends/receives WhatsApp messages. **Motion/visuals**:
 `framer-motion`, `three` + `vanta` + `threejs-components` (WebGL backgrounds), `@tsparticles`
 (particle fields), `next-themes` (dark mode, no-flash inline theme script), `nprogress` (route
@@ -122,8 +124,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     (NOT a new entity): Unvan (reused `Company.name`), Adres, repeatable İletişim No / E-mail (JSON
     arrays), Satış Yetkilileri (many-to-many to existing users via `CompanySalesContact`), a
     repeatable Banka Hesapları list (`CompanyBankAccount` rows added/removed via a modal; each has
-    Para birimi from the `CurrencyOption` catalog + Banka adı-şubesi + IBAN + Swift), and the existing
-    logo upload. **Access model differs from the other cards** (it has always been its own): FINANS
+    Para birimi from the `CurrencyOption` catalog + Banka adı-şubesi + IBAN + Swift), the existing
+    logo upload, and a **Sözleşme Şablonu** section (upload/replace the company's own Word `.docx`
+    contract template — `ContractTemplate`, one active per company, R2-stored, shows the active
+    template's file name + upload date + uploader with a download link). **Access model differs from the other cards** (it has always been its own): FINANS
     read/write, YONETICI read-only, and — new in Step 5 — SATIS is now blocked (`redirect`) since the
     card exposes bank/IBAN details. The Banka Hesabı Ekle modal is the SHARED
     `src/components/bank-account-dialog.tsx` (schema `src/lib/bank-account-schema.ts`) reused by the
@@ -232,19 +236,27 @@ getters **throw if any are missing**. The public API (`index.ts`):
 
 Uploads are validated in `validation.ts` by **content signature (magic bytes), not the
 client-declared MIME type** (mirroring the logo/`.xlsx` checks elsewhere): default max **10 MB**,
-only `application/pdf` / `image/png` / `image/jpeg`; a declared type that contradicts the real
-signature is rejected. `validateUploadFile(bytes, declaredType?, constraints?)` accepts optional
-per-call overrides — the **Müşteri Kartı photo** uses the tighter `MAX_PHOTO_SIZE_BYTES` (3 MB) +
-`IMAGE_ONLY_TYPES` (PNG/JPG) exported from `validation.ts`, while the passport PDF uses the
-defaults. **Wired in Step 2 (Müşteri Kartı):** customer photo (`Customer.photoKey`) and passport PDF
+default accepted types (`DEFAULT_ALLOWED_TYPES`) are `application/pdf` / `image/png` / `image/jpeg`;
+a declared type that contradicts the real signature is rejected. `validateUploadFile(bytes,
+declaredType?, constraints?)` accepts optional per-call overrides — the **Müşteri Kartı photo** uses
+the tighter `MAX_PHOTO_SIZE_BYTES` (3 MB) + `IMAGE_ONLY_TYPES` (PNG/JPG), while the passport PDF uses
+the defaults. **Word `.docx`** (an OOXML/ZIP file, magic bytes `PK\x03\x04`) is supported too but is
+**opt-in only** — it is NOT in `DEFAULT_ALLOWED_TYPES`, so existing photo/PDF fields keep rejecting
+it; a caller opts in via `DOCX_ONLY_TYPES` + `MAX_DOCX_SIZE_BYTES` (both exported from
+`validation.ts`). Because the ZIP magic byte alone can't distinguish `.docx` from other zips, the
+contract-template action pairs it with a structural check (the archive must contain
+`word/document.xml`, via pizzip) before trusting the file. **Wired in Step 2 (Müşteri Kartı):** customer photo (`Customer.photoKey`) and passport PDF
 (`Customer.passportPdfKey`) uploads go through this (`tanimlar/musteriler/[id]`). **Wired in Step 4
 (Daire Kartı):** the apartment plan (`Apartment.planKey`, "Daire planı", default 10 MB pdf/png/jpg)
 goes through this too — REQUIRED on single-add create (uploaded before the row is created, with a
 best-effort rollback of the object if the create fails), replaceable from `tanimlar/daireler/[id]`,
 and exempt on bulk-add and edit. **Wired in Step 6 (Acente Kartı):** the agency signature circular
 (`Agent.signatureCircularKey`, "İmza sirküleri", optional, default 10 MB pdf/png/jpg) uploads/replaces
-/removes through this from `tanimlar/emlakcilar/[id]`. The existing base64 logo storage
-(`Company.logoUrl` data URI) is deliberately **not** migrated.
+/removes through this from `tanimlar/emlakcilar/[id]`. **Wired in the contract infra phase (Firma
+Kartı):** the company contract template (`ContractTemplate.fileKey`, Word `.docx` only, 10 MB) uploads
+through this from `tanimlar/firma-ayarlari` — replacing deactivates the previous active row but keeps
+the old R2 objects. The existing base64 logo storage (`Company.logoUrl` data URI) is deliberately
+**not** migrated.
 
 **Domain/pricing model** (see `prisma/schema.prisma`, and `computeSalePricing` in
 `satislar/actions.ts` for the canonical calculation):
@@ -265,20 +277,21 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
 WHATSAPP_NUMBER_ADDED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/USER/COLLECTION/
-INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CURRENCY).
+INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CURRENCY/
+CONTRACT_TEMPLATE).
 
 | Model (table) | Key fields |
 |---|---|
-| `Company` (`companies`) | name (**Unvan** on the Firma Kartı), logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) + **Firma Kartı** fields: address?, contactPhones? (Json — string array of İletişim No), contactEmails? (Json — string array of E-mail). `salesContacts`/`bankAccounts` are the relations below |
+| `Company` (`companies`) | name (**Unvan** on the Firma Kartı), logoUrl (stored as a base64 **data URI**, not a filesystem path — Railway's FS is ephemeral) + **Firma Kartı** fields: address?, contactPhones? (Json — string array of İletişim No), contactEmails? (Json — string array of E-mail). `salesContacts`/`bankAccounts`/`contractTemplates` are the relations below |
 | `CompanySalesContact` (`company_sales_contacts`) | companyId, userId — join table for a company's **Satış yetkilileri** (many-to-many to `User`; selected from existing users, never free text). Unique [companyId, userId]; both FKs cascade-delete |
 | `CompanyBankAccount` (`company_bank_accounts`) | companyId, currency (from `CurrencyOption` catalog, stored as string), bankNameBranch, iban, swift?, sortOrder — repeatable **Banka hesabı** records added/removed individually via a modal (structured table, not JSON). IBAN/SWIFT normalised (uppercase, no spaces) in the action |
 | `User` (`users`) | companyId, name, email (unique), passwordHash, role, isActive |
 | `Project` (`projects`) | companyId, name, description + **Proje Kartı** fields: province (İl), district (İlçe), neighborhood (Mahalle), ada?, parsel?, address?, landAreaM2? (Decimal), projectType? (free text), blockCount? (Int), plannedCompletionDate? (DateTime), completionPercent (Int, 0-100, manual), constructionStatus? (free text), siteFeatures? (Json — array of selected "Site özellikleri" keys, see `tanimlar/projeler/site-features.ts`). **Toplam daire adedi** and **Daire tipi kırılımı** are NOT stored — computed at render from linked Apartment rows (`_count.apartments` and a `groupBy(['type'])`) so they stay accurate as units are added |
 | `Apartment` (`apartments`) | projectId, unitNo (unique per project), floor, type (from ApartmentTypeOption catalog, stored as string), orientation (**Cephe**, from FacadeOption catalog, stored as string), areaM2 (**Brüt m²**), status + **Daire Kartı** fields: netAreaM2? (**Net m²**), bathroomCount?, balconyCount?, listPriceEur? (Decimal, **Liste fiyatı** — manual, independent from any Sale), planKey? (R2 object key for the **Daire planı**). Ada/Parsel/Adres are NOT stored here — pulled live from the linked Project. `notes` is the relation to CustomerNote-style history (see next row) |
 | `ApartmentNote` (`apartment_notes`) | apartmentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote` exactly: editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı-style "Daire Not Tarihçesi" modal). Indexed on [apartmentId, createdAt] |
-| `Customer` (`customers`) | companyId, name, nationality (**Ana uyruk**), phone, email, dateOfBirth?, passportNo?, passportCountry?, address?, photoKey? (R2), passportPdfKey? (R2). The single `notes` scalar was **removed** — the customer note is now history-tracked in `CustomerNote` (see next row); `notes` is the relation to it |
+| `Customer` (`customers`) | companyId, name, nationality (**Ana uyruk**), phone, email, dateOfBirth?, motherName? (**Anne adı**), fatherName? (**Baba adı**), passportNo?, passportCountry?, address?, photoKey? (R2), passportPdfKey? (R2). The single `notes` scalar was **removed** — the customer note is now history-tracked in `CustomerNote` (see next row); `notes` is the relation to it |
 | `CustomerNote` (`customer_notes`) | customerId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — editing the note inserts a NEW row (never overwrites), so the current note is the most recent row and the full history stays queryable (Müşteri Kartı "Müşteri Not Tarihçesi" modal). Indexed on [customerId, createdAt] |
-| `Agent` (`agents`) | companyId, name, firmName (**Ünvan** on the Acente Kartı), phone, email + **Acente Kartı** fields: taxNo?, owner? (**Sahibi**), signatureCircularKey? (R2 — **İmza sirküleri**), legalAddress? (**Yasal adres**, single), collectionAuthorizedPerson? (free text; external agency staff authorised to collect — NOT a system User), commissionRateNote?. `notes`/`bankAccounts`/`officeAddresses` are the relations below |
+| `Agent` (`agents`) | companyId, name (**Ad Soyad**), firmName (**Ünvan** on the Acente Kartı), phone (**Telefon**), email + **Acente Kartı** fields: taxNo?, owner? (**Sahibi**), authorizedPerson? (**Yetkili** — a DISTINCT person from Sahibi; the two can differ; free text, NOT a system User), signatureCircularKey? (R2 — **İmza sirküleri**), legalAddress? (**Yasal adres**, single), collectionAuthorizedPerson? (free text; external agency staff authorised to collect — NOT a system User), commissionRateNote?. `notes`/`bankAccounts`/`officeAddresses` are the relations below |
 | `AgentNote` (`agent_notes`) | agentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote`/`ApartmentNote` (Acente Kartı "Acente Not Tarihçesi" modal). Indexed on [agentId, createdAt] |
 | `AgentBankAccount` (`agent_bank_accounts`) | agentId, currency (from `CurrencyOption` catalog, stored as string), bankNameBranch, iban, swift?, sortOrder — mirrors `CompanyBankAccount` exactly (shared dialog/schema); IBAN/SWIFT normalised in the action |
 | `AgentOfficeAddress` (`agent_office_addresses`) | agentId, label?, address, sortOrder — repeatable office/branch addresses, **separate** from the single `Agent.legalAddress`; added/removed individually |
@@ -295,6 +308,7 @@ INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/CU
 | `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
 | `FacadeOption` (`facade_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from `/admin` (Cepheler), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
 | `CurrencyOption` (`currency_options`) | name (unique currency code), isActive, sortOrder, createdAt — **global** config catalog of para birimi options (TRY, USD, EUR, GBP, RUB); managed from `/admin` (Para Birimleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
+| `ContractTemplate` (`contract_templates`) | companyId, fileKey (R2 object key for the uploaded **.docx**), originalFileName, uploadedByName (snapshot), isActive, uploadedAt — **company-scoped** (each tenant uploads its OWN Word contract template). Only **one active row per company**: uploading a new template deactivates the previous active row(s) in a transaction — old rows and their R2 objects are **retained** (history), never hard-deleted. Managed from the **Firma Kartı** (`tanimlar/firma-ayarlari`), FINANS read/write, YONETICI read-only, SATIS blocked. The template's placeholder tags will be filled from card data in a later phase (docxtemplater + pizzip). Indexed on [companyId, isActive] |
 
 > `salesRepId` and `salesManagerId` reference **any user of the company (no role restriction)** — they
 > are required at the form/action layer on new/edited sales but the columns stay nullable for

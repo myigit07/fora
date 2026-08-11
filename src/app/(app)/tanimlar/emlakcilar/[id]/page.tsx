@@ -74,6 +74,7 @@ export default async function AcenteKartiPage({
         email: agent.email,
         taxNo: agent.taxNo,
         owner: agent.owner,
+        authorizedPerson: agent.authorizedPerson,
         legalAddress: agent.legalAddress,
         collectionAuthorizedPerson: agent.collectionAuthorizedPerson,
         commissionRateNote: agent.commissionRateNote,

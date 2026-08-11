@@ -15,7 +15,8 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "generate:favicon": "node scripts/generate-favicon.js",
-    "hooks:install": "bash scripts/hooks/install.sh"
+    "hooks:install": "bash scripts/hooks/install.sh",
+    "smoke:docx": "tsx scripts/docx-smoke-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",
@@ -39,12 +40,14 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
+    "docxtemplater": "^3.69.3",
     "framer-motion": "^12.42.2",
     "lucide-react": "^1.22.0",
     "next": "^16.2.10",
     "next-auth": "^4.24.14",
     "next-themes": "^0.4.6",
     "nprogress": "^0.2.0",
+    "pizzip": "^3.2.0",
     "prisma": "^7.8.0",
     "react": "^19.2.7",
     "react-day-picker": "^10.0.1",

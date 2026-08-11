@@ -1,11 +1,23 @@
 import { redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { getPresignedDownloadUrl } from "@/lib/storage";
 import { ROLE_LABELS } from "@/lib/labels";
 import { FirmaAyarlariClient } from "./firma-ayarlari-client";
 import { parseStringArray } from "./schema";
 
 export const dynamic = "force-dynamic";
+
+// Presigning throws if R2 is unconfigured or the SDK errors — the page must
+// still render without the download link, so failures degrade to null.
+async function safePresign(key: string | null): Promise<string | null> {
+  if (!key) return null;
+  try {
+    return await getPresignedDownloadUrl(key);
+  } catch {
+    return null;
+  }
+}
 
 export default async function FirmaAyarlariPage() {
   const user = await requireUserPage();
@@ -16,7 +28,7 @@ export default async function FirmaAyarlariPage() {
     redirect("/musteri-fisi");
   }
 
-  const [company, users, currencyOptions] = await Promise.all([
+  const [company, users, currencyOptions, contractTemplate] = await Promise.all([
     prisma.company.findUniqueOrThrow({
       where: { id: user.companyId },
       select: {
@@ -48,7 +60,20 @@ export default async function FirmaAyarlariPage() {
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    prisma.contractTemplate.findFirst({
+      where: { companyId: user.companyId, isActive: true },
+      orderBy: { uploadedAt: "desc" },
+      select: {
+        id: true,
+        fileKey: true,
+        originalFileName: true,
+        uploadedByName: true,
+        uploadedAt: true,
+      },
+    }),
   ]);
+
+  const contractTemplateUrl = await safePresign(contractTemplate?.fileKey ?? null);
 
   return (
     <FirmaAyarlariClient
@@ -69,6 +94,16 @@ export default async function FirmaAyarlariPage() {
         isActive: u.isActive,
       }))}
       currencyOptions={currencyOptions.map((c) => c.name)}
+      contractTemplate={
+        contractTemplate
+          ? {
+              originalFileName: contractTemplate.originalFileName,
+              uploadedByName: contractTemplate.uploadedByName,
+              uploadedAt: contractTemplate.uploadedAt.toISOString(),
+              downloadUrl: contractTemplateUrl,
+            }
+          : null
+      }
     />
   );
 }

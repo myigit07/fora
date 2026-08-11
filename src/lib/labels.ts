@@ -83,4 +83,5 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   APARTMENT_TYPE: "Daire Tipi",
   FACADE: "Cephe",
   CURRENCY: "Para Birimi",
+  CONTRACT_TEMPLATE: "Sözleşme Şablonu",
 };

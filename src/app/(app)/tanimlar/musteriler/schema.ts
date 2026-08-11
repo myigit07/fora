@@ -8,6 +8,8 @@ export const customerSchema = z.object({
   name: z.string().min(2, "Ad soyad en az 2 karakter olmalıdır."),
   nationality: z.string().optional(),
   dateOfBirth: z.date().optional(),
+  motherName: z.string().optional(),
+  fatherName: z.string().optional(),
   passportNo: z.string().optional(),
   passportCountry: z.string().optional(),
   address: z.string().optional(),

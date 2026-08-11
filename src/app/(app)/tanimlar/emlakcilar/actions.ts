@@ -178,6 +178,7 @@ export async function updateAgentCard(id: string, input: AgentCardValues) {
         email: d.email || null,
         taxNo: d.taxNo || null,
         owner: d.owner || null,
+        authorizedPerson: d.authorizedPerson || null,
         legalAddress: d.legalAddress || null,
         collectionAuthorizedPerson: d.collectionAuthorizedPerson || null,
         commissionRateNote: d.commissionRateNote || null,

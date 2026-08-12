@@ -11,10 +11,10 @@ export type CurrencyOptionData = ManagedListItemData;
 
 export function CurrencyOptionsSection({
   items,
-  secret,
+  companyId,
 }: {
   items: CurrencyOptionData[];
-  secret: string;
+  companyId: string;
 }) {
   return (
     <ManagedListSection
@@ -23,7 +23,7 @@ export function CurrencyOptionsSection({
       addPlaceholder="Yeni para birimi"
       itemNoun="Para birimi"
       items={items}
-      secret={secret}
+      companyId={companyId}
       createAction={createCurrencyOptionAction}
       toggleAction={toggleCurrencyOptionAction}
       reorderAction={reorderCurrencyOptionAction}

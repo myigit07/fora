@@ -3,6 +3,7 @@
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
 
 const setupSchema = z
   .object({
@@ -67,6 +68,9 @@ export async function createCompanyAndAdmin(
         role: "YONETICI",
       },
     });
+    // Provision the new company's default config catalogs (masraf kalemleri,
+    // daire tipleri, cepheler, para birimleri) so its forms aren't empty.
+    await provisionCompanyCatalogs(tx, company.id);
   });
 
   return { success: true };

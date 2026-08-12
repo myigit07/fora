@@ -11,10 +11,10 @@ export type FacadeOptionData = ManagedListItemData;
 
 export function FacadeOptionsSection({
   items,
-  secret,
+  companyId,
 }: {
   items: FacadeOptionData[];
-  secret: string;
+  companyId: string;
 }) {
   return (
     <ManagedListSection
@@ -23,7 +23,7 @@ export function FacadeOptionsSection({
       addPlaceholder="Yeni cephe"
       itemNoun="Cephe"
       items={items}
-      secret={secret}
+      companyId={companyId}
       createAction={createFacadeOptionAction}
       toggleAction={toggleFacadeOptionAction}
       reorderAction={reorderFacadeOptionAction}

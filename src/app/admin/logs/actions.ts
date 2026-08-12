@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { isValidAdminSecret } from "@/lib/admin-secret";
+import { hasAdminSession } from "@/lib/admin-session";
 import { buildAuditLogWhere, type AuditLogFilters } from "@/lib/audit-log-filters";
 
 const PAGE_SIZE = 50;
@@ -27,10 +27,9 @@ export type FetchAuditLogsResult =
   | { success: true; rows: AuditLogRow[]; total: number; page: number; pageSize: number };
 
 export async function fetchAuditLogs(
-  secret: string,
   filters: AuditLogFilters
 ): Promise<FetchAuditLogsResult> {
-  if (!isValidAdminSecret(secret)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 

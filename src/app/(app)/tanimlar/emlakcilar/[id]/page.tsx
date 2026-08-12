@@ -50,7 +50,7 @@ export default async function AcenteKartiPage({
       },
     }),
     prisma.currencyOption.findMany({
-      where: { isActive: true },
+      where: { companyId: user.companyId, isActive: true },
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),

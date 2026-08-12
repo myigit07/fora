@@ -126,6 +126,10 @@ model Company {
   salesContacts          CompanySalesContact[]
   bankAccounts           CompanyBankAccount[]
   contractTemplates      ContractTemplate[]
+  expenseItemTypes       ExpenseItemType[]
+  apartmentTypeOptions   ApartmentTypeOption[]
+  facadeOptions          FacadeOption[]
+  currencyOptions        CurrencyOption[]
 
   @@map("companies")
 }
@@ -617,11 +621,15 @@ model AuditLog {
 // the catalog clean and allow idempotent seeding.
 model ExpenseItemType {
   id        String   @id @default(cuid())
-  name      String   @unique
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("expense_item_types")
 }
 
@@ -634,11 +642,15 @@ model ExpenseItemType {
 // grouping key for a project's computed "Daire tipi kırılımı".
 model ApartmentTypeOption {
   id        String   @id @default(cuid())
-  name      String   @unique
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("apartment_type_options")
 }
 
@@ -650,11 +662,15 @@ model ApartmentTypeOption {
 // catalog.
 model FacadeOption {
   id        String   @id @default(cuid())
-  name      String   @unique
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("facade_options")
 }
 
@@ -667,11 +683,15 @@ model FacadeOption {
 // catalog from the hardcoded CURRENCY_OPTIONS used by collections.
 model CurrencyOption {
   id        String   @id @default(cuid())
-  name      String   @unique
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("currency_options")
 }
 

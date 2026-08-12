@@ -11,10 +11,10 @@ export type ApartmentTypeOptionData = ManagedListItemData;
 
 export function ApartmentTypeOptionsSection({
   items,
-  secret,
+  companyId,
 }: {
   items: ApartmentTypeOptionData[];
-  secret: string;
+  companyId: string;
 }) {
   return (
     <ManagedListSection
@@ -23,7 +23,7 @@ export function ApartmentTypeOptionsSection({
       addPlaceholder="Yeni daire tipi"
       itemNoun="Daire tipi"
       items={items}
-      secret={secret}
+      companyId={companyId}
       createAction={createApartmentTypeOptionAction}
       toggleAction={toggleApartmentTypeOptionAction}
       reorderAction={reorderApartmentTypeOptionAction}

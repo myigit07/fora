@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import bcrypt from "bcryptjs";
+import { provisionCompanyCatalogs } from "../src/lib/catalog-provisioning";
 
 const adapter = new PrismaBetterSqlite3({
   url: process.env.DATABASE_URL ?? "file:./prisma/dev.db",
@@ -9,103 +10,6 @@ const adapter = new PrismaBetterSqlite3({
 const prisma = new PrismaClient({ adapter });
 
 const SEED_PASSWORD = "Deneme123!";
-
-// Default expense line-items (global catalog, see ExpenseItemType in schema).
-// Seeded idempotently by unique name and never deleted on reseed — they are
-// config, not sample data. Order here is the initial sortOrder.
-const DEFAULT_EXPENSE_ITEMS = [
-  "İskan harcı",
-  "Tapu %4 harcı",
-  "Döner sermaye ücreti",
-  "Ekspertiz masrafı",
-  "DAB masrafı",
-  "Abonelikler",
-  "Avukat hizmet ücreti",
-];
-
-async function seedExpenseItemTypes() {
-  for (let i = 0; i < DEFAULT_EXPENSE_ITEMS.length; i++) {
-    const name = DEFAULT_EXPENSE_ITEMS[i];
-    await prisma.expenseItemType.upsert({
-      where: { name },
-      // Only set sortOrder on first insert; don't clobber an admin's reordering.
-      create: { name, sortOrder: i },
-      update: {},
-    });
-  }
-}
-
-// Default apartment (daire) types (global catalog, see ApartmentTypeOption).
-// Same convention as expense items: seeded idempotently by unique name, config
-// not sample data. Order here is the initial sortOrder.
-const DEFAULT_APARTMENT_TYPES = [
-  "Stüdyo",
-  "1+1",
-  "1.5+1",
-  "2+1",
-  "2+1 Dubleks",
-  "3+1",
-  "3+1 Dubleks",
-  "4+1",
-  "4+1 Dubleks",
-  "5+1",
-  "Penthouse",
-];
-
-async function seedApartmentTypeOptions() {
-  for (let i = 0; i < DEFAULT_APARTMENT_TYPES.length; i++) {
-    const name = DEFAULT_APARTMENT_TYPES[i];
-    await prisma.apartmentTypeOption.upsert({
-      where: { name },
-      // Only set sortOrder on first insert; don't clobber an admin's reordering.
-      create: { name, sortOrder: i },
-      update: {},
-    });
-  }
-}
-
-// Default facade/orientation options (global catalog, see FacadeOption). Same
-// convention as the other catalogs: seeded idempotently by unique name, config
-// not sample data. Source for the Daire Kartı "Cephe" dropdown.
-const DEFAULT_FACADE_OPTIONS = [
-  "Kuzey",
-  "Güney",
-  "Doğu",
-  "Batı",
-  "Kuzey-Doğu",
-  "Kuzey-Batı",
-  "Güney-Doğu",
-  "Güney-Batı",
-];
-
-async function seedFacadeOptions() {
-  for (let i = 0; i < DEFAULT_FACADE_OPTIONS.length; i++) {
-    const name = DEFAULT_FACADE_OPTIONS[i];
-    await prisma.facadeOption.upsert({
-      where: { name },
-      // Only set sortOrder on first insert; don't clobber an admin's reordering.
-      create: { name, sortOrder: i },
-      update: {},
-    });
-  }
-}
-
-// Default currency options (global catalog, see CurrencyOption). Same convention
-// as the other catalogs: seeded idempotently by unique code, config not sample
-// data. Source for the Firma Kartı bank-account "Para birimi" dropdown.
-const DEFAULT_CURRENCY_OPTIONS = ["TRY", "USD", "EUR", "GBP", "RUB"];
-
-async function seedCurrencyOptions() {
-  for (let i = 0; i < DEFAULT_CURRENCY_OPTIONS.length; i++) {
-    const name = DEFAULT_CURRENCY_OPTIONS[i];
-    await prisma.currencyOption.upsert({
-      where: { name },
-      // Only set sortOrder on first insert; don't clobber an admin's reordering.
-      create: { name, sortOrder: i },
-      update: {},
-    });
-  }
-}
 
 async function main() {
   await prisma.commissionPayment.deleteMany();
@@ -236,10 +140,8 @@ async function main() {
     },
   });
 
-  await seedExpenseItemTypes();
-  await seedApartmentTypeOptions();
-  await seedFacadeOptions();
-  await seedCurrencyOptions();
+  // Catalogs are company-scoped — provision this company's starter set.
+  await provisionCompanyCatalogs(prisma, company.id);
 
   console.log("Seed tamamlandı.");
   console.log(`Şirket: ${company.name}`);

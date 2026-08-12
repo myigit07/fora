@@ -366,7 +366,7 @@ export async function addAgentBankAccount(agentId: string, input: BankAccountVal
     const d = parsed.data;
 
     const currency = await prisma.currencyOption.findUnique({
-      where: { name: d.currency },
+      where: { companyId_name: { companyId: user.companyId, name: d.currency } },
     });
     if (!currency) {
       return { error: "Geçersiz para birimi." };

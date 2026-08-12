@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
-import { isValidAdminSecret } from "@/lib/admin-secret";
+import { hasAdminSession } from "@/lib/admin-session";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
@@ -13,7 +13,7 @@ const MAX_EXPORT_ROWS = 10_000;
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  if (!isValidAdminSecret(sp.get("secret"))) {
+  if (!(await hasAdminSession())) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 

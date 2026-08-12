@@ -29,6 +29,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { bankAccountSchema, type BankAccountValues } from "@/lib/bank-account-schema";
+import { withCurrent } from "@/lib/with-current";
 
 type AddResult = { error?: string; success?: true } | { success: true };
 
@@ -111,37 +112,42 @@ export function BankAccountDialog({
             <FormField
               control={form.control}
               name="currency"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Para Birimi</FormLabel>
-                  <Select
-                    value={field.value}
-                    onValueChange={(v) => field.onChange(v ?? "")}
-                  >
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Para birimi seçin">
-                          {(val: string) => (val ? val : "Para birimi seçin")}
-                        </SelectValue>
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {currencyOptions.length === 0 ? (
-                        <SelectItem value="__none__" disabled>
-                          Seçenek yok
-                        </SelectItem>
-                      ) : (
-                        currencyOptions.map((c) => (
-                          <SelectItem key={c} value={c}>
-                            {c}
+              render={({ field }) => {
+                // Keep the currently-selected value representable even if it is
+                // not in the active catalog (deactivated currency, etc.).
+                const currencyList = withCurrent(currencyOptions, field.value);
+                return (
+                  <FormItem>
+                    <FormLabel>Para Birimi</FormLabel>
+                    <Select
+                      value={field.value}
+                      onValueChange={(v) => field.onChange(v ?? "")}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Para birimi seçin">
+                            {(val: string) => (val ? val : "Para birimi seçin")}
+                          </SelectValue>
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {currencyList.length === 0 ? (
+                          <SelectItem value="__none__" disabled>
+                            Seçenek yok
                           </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
+                        ) : (
+                          currencyList.map((c) => (
+                            <SelectItem key={c} value={c}>
+                              {c}
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                );
+              }}
             />
             <FormField
               control={form.control}

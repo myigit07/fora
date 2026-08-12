@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import type { AdminActionState } from "./actions";
 
-// Generic UI for a /admin global managed catalog (Masraf Kalemleri, Daire
-// Tipleri, ...). The three server actions are passed in so the exact same UI
-// drives any catalog — see expense-items-section.tsx / apartment-type-options-
-// section.tsx for the thin wrappers.
+// Generic UI for a company-scoped /admin managed catalog (Masraf Kalemleri,
+// Daire Tipleri, ...). The three server actions are passed in so the exact same
+// UI drives any catalog — see expense-items-section.tsx / apartment-type-
+// options-section.tsx for the thin wrappers. Every form carries the target
+// companyId (auth is via the admin session cookie, no secret in the DOM).
 
 export type ManagedListItemData = {
   id: string;
@@ -69,7 +70,7 @@ function ManagedListRow({
   item,
   isFirst,
   isLast,
-  secret,
+  companyId,
   itemNoun,
   toggleAction,
   reorderAction,
@@ -78,7 +79,7 @@ function ManagedListRow({
   item: ManagedListItemData;
   isFirst: boolean;
   isLast: boolean;
-  secret: string;
+  companyId: string;
   itemNoun: string;
   toggleAction: CatalogAction;
   reorderAction: CatalogAction;
@@ -111,13 +112,13 @@ function ManagedListRow({
       <td className="p-2">
         <div className="flex items-center gap-0.5">
           <form action={reorderFormAction}>
-            <input type="hidden" name="secret" value={secret} />
+            <input type="hidden" name="companyId" value={companyId} />
             <input type="hidden" name="id" value={item.id} />
             <input type="hidden" name="direction" value="up" />
             <ReorderButton label="↑" disabled={isFirst} />
           </form>
           <form action={reorderFormAction}>
-            <input type="hidden" name="secret" value={secret} />
+            <input type="hidden" name="companyId" value={companyId} />
             <input type="hidden" name="id" value={item.id} />
             <input type="hidden" name="direction" value="down" />
             <ReorderButton label="↓" disabled={isLast} />
@@ -132,7 +133,7 @@ function ManagedListRow({
       </td>
       <td className="p-2 text-right">
         <form action={toggleFormAction}>
-          <input type="hidden" name="secret" value={secret} />
+          <input type="hidden" name="companyId" value={companyId} />
           <input type="hidden" name="id" value={item.id} />
           <input type="hidden" name="isActive" value={(!item.isActive).toString()} />
           <SubmitButton
@@ -147,13 +148,13 @@ function ManagedListRow({
 }
 
 function AddItemForm({
-  secret,
+  companyId,
   itemNoun,
   placeholder,
   createAction,
   onAdded,
 }: {
-  secret: string;
+  companyId: string;
   itemNoun: string;
   placeholder: string;
   createAction: CatalogAction;
@@ -176,7 +177,7 @@ function AddItemForm({
 
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
-      <input type="hidden" name="secret" value={secret} />
+      <input type="hidden" name="companyId" value={companyId} />
       <Input
         name="name"
         placeholder={placeholder}
@@ -196,7 +197,7 @@ export function ManagedListSection({
   addPlaceholder,
   itemNoun,
   items,
-  secret,
+  companyId,
   createAction,
   toggleAction,
   reorderAction,
@@ -206,7 +207,7 @@ export function ManagedListSection({
   addPlaceholder: string;
   itemNoun: string;
   items: ManagedListItemData[];
-  secret: string;
+  companyId: string;
   createAction: CatalogAction;
   toggleAction: CatalogAction;
   reorderAction: CatalogAction;
@@ -246,7 +247,7 @@ export function ManagedListSection({
                 item={item}
                 isFirst={index === 0}
                 isLast={index === items.length - 1}
-                secret={secret}
+                companyId={companyId}
                 itemNoun={itemNoun}
                 toggleAction={toggleAction}
                 reorderAction={reorderAction}
@@ -258,7 +259,7 @@ export function ManagedListSection({
       </div>
 
       <AddItemForm
-        secret={secret}
+        companyId={companyId}
         itemNoun={itemNoun}
         placeholder={addPlaceholder}
         createAction={createAction}

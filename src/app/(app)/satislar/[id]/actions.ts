@@ -385,9 +385,10 @@ export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemV
     }
     const d = parsed.data;
 
-    // The masraf kalemi must be a known catalog value (dropdown feeds active ones).
+    // The masraf kalemi must be a known catalog value for THIS company (dropdown
+    // feeds the company's active ones).
     const catalog = await prisma.expenseItemType.findUnique({
-      where: { name: d.expenseItem },
+      where: { companyId_name: { companyId: user.companyId, name: d.expenseItem } },
     });
     if (!catalog) {
       return { error: "Geçersiz masraf kalemi." };

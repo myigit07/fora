@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { formatEUR } from "@/lib/format";
 import { EXPENSE_PAYER_LABELS, EXPENSE_PAYERS } from "@/lib/labels";
+import { withCurrent } from "@/lib/with-current";
 import { addSaleExpenseItem, deleteSaleExpenseItem } from "./actions";
 
 type ExpenseItemRow = {
@@ -138,12 +139,12 @@ export function SaleExpenseItems({
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {expenseOptions.length === 0 ? (
+                {withCurrent(expenseOptions, expenseItem).length === 0 ? (
                   <SelectItem value="__none__" disabled>
                     Kalem yok
                   </SelectItem>
                 ) : (
-                  expenseOptions.map((o) => (
+                  withCurrent(expenseOptions, expenseItem).map((o) => (
                     <SelectItem key={o} value={o}>
                       {o}
                     </SelectItem>

@@ -3,9 +3,15 @@
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
 import { sendWhatsAppWelcomeMessage } from "@/lib/whatsapp-welcome";
-import { isValidAdminSecret } from "@/lib/admin-secret";
+import {
+  hasAdminSession,
+  startAdminSession,
+  endAdminSession,
+} from "@/lib/admin-session";
 import { createAuditLog } from "@/lib/audit-log";
+import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -15,6 +21,24 @@ export type AdminActionState = {
   success?: boolean;
 };
 
+// --- Admin session (POST-based login instead of ?secret= in the URL) ---
+
+export async function loginAdminAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  const ok = await startAdminSession(formData.get("secret") as string | null);
+  if (!ok) {
+    return { error: "Geçersiz anahtar." };
+  }
+  redirect("/admin");
+}
+
+export async function logoutAdminAction(): Promise<void> {
+  await endAdminSession();
+  redirect("/admin/login");
+}
+
 const companySchema = z.object({
   name: z.string().min(2, "Şirket adı en az 2 karakter olmalıdır."),
 });
@@ -23,7 +47,7 @@ export async function createCompanyAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -32,7 +56,14 @@ export async function createCompanyAction(
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
-  const company = await prisma.company.create({ data: { name: parsed.data.name } });
+  // Create the company and provision its default config catalogs atomically so
+  // a new company never lands with empty dropdowns (masraf/daire tipi/cephe/
+  // para birimi).
+  const company = await prisma.$transaction(async (tx) => {
+    const created = await tx.company.create({ data: { name: parsed.data.name } });
+    await provisionCompanyCatalogs(tx, created.id);
+    return created;
+  });
 
   await createAuditLog({
     companyId: company.id,
@@ -56,7 +87,7 @@ export async function updateCompanyAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -101,7 +132,7 @@ export async function createUserAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -157,7 +188,7 @@ export async function updateUserAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -217,7 +248,7 @@ export async function addWhatsAppNumberAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -287,7 +318,7 @@ export async function toggleNotificationSettingAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 
@@ -334,7 +365,7 @@ export async function removeWhatsAppNumberAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
 

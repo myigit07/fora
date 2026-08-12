@@ -98,7 +98,7 @@ export default async function SatisDetayPage({
 
   // Active masraf kalemi catalog for the Satış Kartı dropdown (Step 1 catalog).
   const expenseOptions = await prisma.expenseItemType.findMany({
-    where: { isActive: true },
+    where: { companyId: user.companyId, isActive: true },
     select: { name: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });

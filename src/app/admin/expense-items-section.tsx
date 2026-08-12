@@ -12,10 +12,10 @@ export type ExpenseItemData = ManagedListItemData;
 
 export function ExpenseItemsSection({
   items,
-  secret,
+  companyId,
 }: {
   items: ExpenseItemData[];
-  secret: string;
+  companyId: string;
 }) {
   return (
     <ManagedListSection
@@ -24,7 +24,7 @@ export function ExpenseItemsSection({
       addPlaceholder="Yeni masraf kalemi"
       itemNoun="Masraf kalemi"
       items={items}
-      secret={secret}
+      companyId={companyId}
       createAction={createExpenseItemTypeAction}
       toggleAction={toggleExpenseItemTypeAction}
       reorderAction={reorderExpenseItemTypeAction}

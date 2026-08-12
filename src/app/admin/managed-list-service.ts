@@ -1,16 +1,21 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { isValidAdminSecret } from "@/lib/admin-secret";
+import { hasAdminSession } from "@/lib/admin-session";
 import { createAuditLog } from "@/lib/audit-log";
 import type { AdminActionState } from "./actions";
 
-// Shared logic for the /admin global "managed catalog" lists — ExpenseItemType
-// and ApartmentTypeOption share an identical shape (id, name, isActive,
-// sortOrder) and identical add / deactivate / reorder behaviour. This module
-// holds that behaviour once; the per-model `"use server"` files
-// (expense-items-actions.ts, apartment-types-actions.ts) are thin wrappers so
-// the logic is never forked. Not a `"use server"` module itself — it is called
-// by those wrappers.
+// Shared logic for the /admin "managed catalog" lists — ExpenseItemType,
+// ApartmentTypeOption, FacadeOption and CurrencyOption share an identical shape
+// (id, companyId, name, isActive, sortOrder) and identical add / deactivate /
+// reorder behaviour. This module holds that behaviour once; the per-model
+// `"use server"` files (expense-items-actions.ts, ...) are thin wrappers so the
+// logic is never forked. Not a `"use server"` module itself — it is called by
+// those wrappers.
+//
+// Step 1b: catalogs are now COMPANY-SCOPED. Every operation carries a companyId
+// (a hidden field on the admin company-detail forms), the uniqueness check uses
+// the composite [companyId, name] unique, and every read/write is filtered by
+// companyId so one company can never see or mutate another's catalog.
 
 // The catalog models are addressed by their Prisma client key.
 export type ManagedListModelKey =
@@ -31,29 +36,32 @@ export type ManagedListConfig = {
 
 type ManagedListRecord = {
   id: string;
+  companyId: string;
   name: string;
   isActive: boolean;
   sortOrder: number;
 };
 
-// Minimal structural view of a Prisma model delegate. Both catalog delegates
-// satisfy this; the single localized cast keeps the rest fully typed.
+// Minimal structural view of a Prisma model delegate. All four catalog
+// delegates satisfy this; the single localized cast keeps the rest fully typed.
 interface ManagedListModel {
   findUnique(args: {
-    where: { name: string } | { id: string };
+    where: { companyId_name: { companyId: string; name: string } };
   }): Promise<ManagedListRecord | null>;
   findFirst(args: {
-    orderBy: { sortOrder: "desc" };
-    select: { sortOrder: true };
-  }): Promise<{ sortOrder: number } | null>;
+    where: { id?: string; companyId: string };
+    orderBy?: { sortOrder: "desc" };
+    select?: { sortOrder: true };
+  }): Promise<{ sortOrder: number } | ManagedListRecord | null>;
   create(args: {
-    data: { name: string; sortOrder: number };
+    data: { companyId: string; name: string; sortOrder: number };
   }): Promise<ManagedListRecord>;
   update(args: {
     where: { id: string };
     data: { isActive?: boolean; sortOrder?: number };
   }): Promise<ManagedListRecord>;
   findMany(args: {
+    where: { companyId: string };
     orderBy: Array<{ sortOrder: "asc" } | { name: "asc" }>;
     select: { id: true; sortOrder: true };
   }): Promise<Array<{ id: string; sortOrder: number }>>;
@@ -63,14 +71,24 @@ function getModel(key: ManagedListModelKey): ManagedListModel {
   return prisma[key] as unknown as ManagedListModel;
 }
 
+// Every managed-list form carries the target companyId (auth is the admin
+// session cookie, checked via hasAdminSession above).
+const companyIdSchema = z.string().min(1, "Şirket bulunamadı.");
+
 export async function createManagedListItem(
   key: ManagedListModelKey,
   config: ManagedListConfig,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
+
+  const companyParsed = companyIdSchema.safeParse(formData.get("companyId"));
+  if (!companyParsed.success) {
+    return { error: "Şirket bulunamadı." };
+  }
+  const companyId = companyParsed.data;
 
   const schema = z.object({
     name: z
@@ -83,22 +101,31 @@ export async function createManagedListItem(
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) {
+    return { error: "Şirket bulunamadı." };
+  }
+
   const model = getModel(key);
-  const existing = await model.findUnique({ where: { name: parsed.data.name } });
+  const existing = await model.findUnique({
+    where: { companyId_name: { companyId, name: parsed.data.name } },
+  });
   if (existing) {
     return { error: `Bu isimde bir ${config.noun} zaten var.` };
   }
 
-  // New items go to the end of the list.
-  const last = await model.findFirst({
+  // New items go to the end of this company's list.
+  const last = (await model.findFirst({
+    where: { companyId },
     orderBy: { sortOrder: "desc" },
     select: { sortOrder: true },
-  });
+  })) as { sortOrder: number } | null;
   const created = await model.create({
-    data: { name: parsed.data.name, sortOrder: (last?.sortOrder ?? -1) + 1 },
+    data: { companyId, name: parsed.data.name, sortOrder: (last?.sortOrder ?? -1) + 1 },
   });
 
   await createAuditLog({
+    companyId,
     action: "CREATE",
     entityType: config.auditEntityType,
     entityId: created.id,
@@ -115,9 +142,15 @@ export async function toggleManagedListItem(
   config: ManagedListConfig,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
+
+  const companyParsed = companyIdSchema.safeParse(formData.get("companyId"));
+  if (!companyParsed.success) {
+    return { error: "Şirket bulunamadı." };
+  }
+  const companyId = companyParsed.data;
 
   const schema = z.object({
     id: z.string().min(1, "Kayıt bulunamadı."),
@@ -132,7 +165,11 @@ export async function toggleManagedListItem(
   }
 
   const model = getModel(key);
-  const existing = await model.findUnique({ where: { id: parsed.data.id } });
+  // Scope the lookup by companyId so an admin viewing company A can never flip a
+  // row belonging to company B.
+  const existing = (await model.findFirst({
+    where: { id: parsed.data.id, companyId },
+  })) as ManagedListRecord | null;
   if (!existing) {
     return { error: "Kayıt bulunamadı." };
   }
@@ -143,6 +180,7 @@ export async function toggleManagedListItem(
   });
 
   await createAuditLog({
+    companyId,
     action: "UPDATE",
     entityType: config.auditEntityType,
     entityId: updated.id,
@@ -160,9 +198,15 @@ export async function reorderManagedListItem(
   _config: ManagedListConfig,
   formData: FormData
 ): Promise<AdminActionState> {
-  if (!isValidAdminSecret(formData.get("secret") as string | null)) {
+  if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
+
+  const companyParsed = companyIdSchema.safeParse(formData.get("companyId"));
+  if (!companyParsed.success) {
+    return { error: "Şirket bulunamadı." };
+  }
+  const companyId = companyParsed.data;
 
   const schema = z.object({
     id: z.string().min(1, "Kayıt bulunamadı."),
@@ -176,10 +220,11 @@ export async function reorderManagedListItem(
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
-  // Reorder across the full ordered list (active + inactive) by swapping the
-  // sortOrder of the target with its immediate neighbour in the given direction.
+  // Reorder across this company's full ordered list (active + inactive) by
+  // swapping the sortOrder of the target with its immediate neighbour.
   const model = getModel(key);
   const items = await model.findMany({
+    where: { companyId },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: { id: true, sortOrder: true },
   });

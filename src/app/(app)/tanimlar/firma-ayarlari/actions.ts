@@ -125,9 +125,10 @@ export async function addCompanyBankAccount(input: BankAccountValues) {
     }
     const d = parsed.data;
 
-    // The currency must be a known catalog value (dropdown feeds active ones).
+    // The currency must be a known catalog value for THIS company (dropdown
+    // feeds the company's active ones).
     const currency = await prisma.currencyOption.findUnique({
-      where: { name: d.currency },
+      where: { companyId_name: { companyId: user.companyId, name: d.currency } },
     });
     if (!currency) {
       return { error: "Geçersiz para birimi." };

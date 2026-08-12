@@ -28,12 +28,12 @@ export default async function DairelerPage({
       orderBy: { name: "asc" },
     }),
     prisma.apartmentTypeOption.findMany({
-      where: { isActive: true },
+      where: { companyId: user.companyId, isActive: true },
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.facadeOption.findMany({
-      where: { isActive: true },
+      where: { companyId: user.companyId, isActive: true },
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),

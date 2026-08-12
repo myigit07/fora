@@ -30,13 +30,7 @@ function summaryFor(row: AuditLogRow): string {
   return row.entityName ? `${entityLabel} "${row.entityName}" — ${actionLabel}` : `${entityLabel} — ${actionLabel}`;
 }
 
-export function LogsClient({
-  secret,
-  companies,
-}: {
-  secret: string;
-  companies: CompanyOption[];
-}) {
+export function LogsClient({ companies }: { companies: CompanyOption[] }) {
   const [companyId, setCompanyId] = useState("");
   const [userQuery, setUserQuery] = useState("");
   const [action, setAction] = useState("");
@@ -53,7 +47,7 @@ export function LogsClient({
 
   const load = useCallback(() => {
     startTransition(async () => {
-      const result = await fetchAuditLogs(secret, {
+      const result = await fetchAuditLogs({
         companyId: companyId || undefined,
         userQuery: userQuery || undefined,
         action: action || undefined,
@@ -70,7 +64,7 @@ export function LogsClient({
       setRows(result.rows);
       setTotal(result.total);
     });
-  }, [secret, companyId, userQuery, action, entityType, dateFrom, dateTo, page]);
+  }, [companyId, userQuery, action, entityType, dateFrom, dateTo, page]);
 
   useEffect(() => {
     load();
@@ -93,7 +87,7 @@ export function LogsClient({
   const pageCount = Math.max(1, Math.ceil(total / 50));
 
   const exportUrl = (() => {
-    const params = new URLSearchParams({ secret });
+    const params = new URLSearchParams();
     if (companyId) params.set("companyId", companyId);
     if (userQuery) params.set("userQuery", userQuery);
     if (action) params.set("action", action);
@@ -108,7 +102,7 @@ export function LogsClient({
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold">Denetim Kayıtları</h1>
-          <a href={`/admin?secret=${encodeURIComponent(secret)}`}>
+          <a href="/admin">
             <Button type="button" variant="ghost" size="sm">
               Admin Paneline Dön
             </Button>

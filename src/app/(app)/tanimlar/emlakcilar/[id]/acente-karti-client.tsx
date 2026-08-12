@@ -76,8 +76,6 @@ type AgentCard = {
   phone: string | null;
   email: string | null;
   taxNo: string | null;
-  owner: string | null;
-  authorizedPerson: string | null;
   legalAddress: string | null;
   collectionAuthorizedPerson: string | null;
   commissionRateNote: string | null;
@@ -127,8 +125,6 @@ export function AcenteKartiClient({
       phone: agent.phone ?? "",
       email: agent.email ?? "",
       taxNo: agent.taxNo ?? "",
-      owner: agent.owner ?? "",
-      authorizedPerson: agent.authorizedPerson ?? "",
       legalAddress: agent.legalAddress ?? "",
       collectionAuthorizedPerson: agent.collectionAuthorizedPerson ?? "",
       commissionRateNote: agent.commissionRateNote ?? "",
@@ -285,39 +281,9 @@ export function AcenteKartiClient({
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Ad Soyad</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEdit} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="owner"
-                render={({ field }) => (
-                  <FormItem>
                     <FormLabel>Sahibi</FormLabel>
                     <FormControl>
                       <Input {...field} disabled={!canEdit} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="authorizedPerson"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Yetkili</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        disabled={!canEdit}
-                        placeholder="Sözleşmeye yetkili kişi (Sahibi'nden farklı olabilir)"
-                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -367,7 +333,7 @@ export function AcenteKartiClient({
                 name="collectionAuthorizedPerson"
                 render={({ field }) => (
                   <FormItem className="sm:col-span-2 lg:col-span-1">
-                    <FormLabel>Komisyon / Tahsilat Yetkilisi</FormLabel>
+                    <FormLabel>Yetkili Personel</FormLabel>
                     <FormControl>
                       <Input
                         {...field}

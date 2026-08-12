@@ -19,7 +19,6 @@ type Decimalish = Prisma.Decimal | number | string;
 // Prisma sale results from the page and the action both pass without remapping.
 export interface ContractSaleInput {
   salesChannel: string | null;
-  agencyRepName: string | null;
   salePriceEur: Decimalish;
   deliveryDelayPenaltyEur: Decimalish | null;
   apartmentFeatures: unknown;
@@ -127,8 +126,10 @@ export function buildContractTemplateData(
     alici_email: sale.customer.email ?? "",
 
     // Acente (only for Acente İle Satış; blank otherwise, never an error).
+    // acente_yetkili = the Acente's "Sahibi" (Agent.name), NOT the sale-level
+    // "Acente Temsilcisi" (Sale.agencyRepName, which no longer feeds the contract).
     acente_adi: agency ? agency.firmName?.trim() || agency.name : "",
-    acente_yetkili: agency ? sale.agencyRepName ?? "" : "",
+    acente_yetkili: agency ? agency.name : "",
     acente_adres: agency ? agency.legalAddress ?? "" : "",
     acente_telefon: agency ? agency.phone ?? "" : "",
 
@@ -206,7 +207,7 @@ export function collectMissingContractFields(sale: ContractSaleInput): string[] 
   // Acente (only when relevant)
   if (isAgencySale(sale)) {
     if (!sale.agent) missing.push("Acente");
-    add(sale.agencyRepName, "Acente yetkilisi");
+    add(sale.agent?.name ?? null, "Acente yetkilisi");
     add(sale.agent?.phone ?? null, "Acente telefonu");
     add(sale.agent?.legalAddress ?? null, "Acente adresi");
   }

@@ -337,10 +337,6 @@ model Agent {
   // Acente Kartı (Agency Card) fields (Step 6). All optional so pre-existing
   // rows are untouched.
   taxNo                      String? @map("tax_no")
-  owner                      String?
-  // "Yetkili" (authorized representative) — a DISTINCT person from `owner`
-  // (Sahibi); the two can differ. Free text, used for contract generation.
-  authorizedPerson           String? @map("authorized_person")
   // R2 object key for the "İmza sirküleri" document (never a public URL).
   signatureCircularKey       String? @map("signature_circular_key")
   // Single legal address; additional office/branch addresses live in the

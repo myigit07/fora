@@ -8,6 +8,9 @@ FORA (internally "Müşteri Finans Portalı" / MFP) is a multi-tenant SaaS finan
 estate developers: tracking apartment sales, payment plans (taksit), collections (tahsilat), and
 real-estate agent commissions. All UI text, labels, and validation messages are in Turkish.
 
+**Always respond to the user in Turkish in this project**, regardless of the language of the prompt
+you receive. (UI text, labels, commit messages, and validation messages are all Turkish too.)
+
 ## Commands
 
 ```bash
@@ -79,8 +82,13 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     role can't use via the `roles` field in `nav-items.ts`. **Render-gating is not access control** —
     every action re-checks the role server-side.
   - `/admin` is a standalone ops panel completely outside the company/session model, gated by
-    `ADMIN_SECRET`: every admin action/route calls `isValidAdminSecret()` (`src/lib/admin-secret.ts`,
-    constant-time `timingSafeEqual`) with the secret passed as a form field / query param.
+    `ADMIN_SECRET`. **Auth is a POST-based login, not a `?secret=` query param.** `/admin/login`
+    takes the secret via POST (`loginAdminAction`), validates it with `isValidAdminSecret()`
+    (`src/lib/admin-secret.ts`, constant-time `timingSafeEqual`), and on success sets a short-lived
+    **signed HttpOnly cookie** (`src/lib/admin-session.ts`, an HMAC of a marker keyed by
+    `ADMIN_SECRET` — never the secret itself). Every `/admin/*` page/action and the logs export route
+    calls `hasAdminSession()` (cookie check) instead — the secret no longer travels in URLs, logs, or
+    browser history. `logoutAdminAction` clears the cookie.
 - There is no automatic tenant-scoping layer for Prisma — **every query in every action must
   manually filter/verify `companyId`**. Follow the existing pattern in `satislar/actions.ts`
   (fetch by id, then check `row.companyId !== user.companyId`) for any new mutation.
@@ -161,17 +169,30 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
 - `app/musteri-fisi` — the restricted SATIS-role view (sales list + "Müşteri Bilgilendirme Formu"
   PDF download only).
-- `app/admin` — standalone ops panel gated by `ADMIN_SECRET`: per-company user management, WhatsApp
-  authorized-number management, per-company notification toggles, an audit-log viewer
-  (`admin/logs`), and four global managed catalogs — the **expense-item catalog** (Masraf Kalemleri,
-  `expense-items-actions.ts` / `-section.tsx`), the **apartment-type catalog** (Daire Tipleri,
-  `apartment-types-actions.ts` / `apartment-type-options-section.tsx`), the **facade catalog**
-  (Cepheler, `facade-options-actions.ts` / `facade-options-section.tsx`), and the **currency catalog**
-  (Para Birimleri, `currency-options-actions.ts` / `currency-options-section.tsx`): each supports add /
+- `app/admin` — standalone ops panel gated by the admin session cookie (see Auth above; login at
+  `/admin/login`). Restructured in Faz 1b into a **card-based, per-company route structure** (no more
+  single mega-page):
+  - **`/admin`** — the **company list** (cards). Only one top-level create action: **"Firma Oluştur"**.
+  - **`/admin/companies/new`** — **create a company** (its own page). On submit it creates the company
+    and provisions its default catalogs (see below) in one transaction.
+  - **`/admin/companies/[id]`** — the **company detail card**, everything scoped to that one company:
+    Kullanıcılar (list + edit role/active), Telefon Numaraları (WhatsApp authorizations), Bildirim
+    Ayarları (`NotificationSetting` toggles), and the four managed catalogs. Users, phones and
+    notification settings were already company-scoped in the schema — Faz 1b only relocated their UI
+    here.
+  - **`/admin/users/new?companyId=…`** — **create a user**, reachable **only** from a company detail
+    page's Kullanıcılar section (never a top-level button). The company is fixed by the route param
+    (shown locked, no selector); the page redirects to `/admin` if `companyId` is missing/unknown.
+  - **`/admin/logs`** — the global audit-log viewer + Excel export (`api/admin/logs/export`).
+  The four managed catalogs — the **expense-item catalog** (Masraf Kalemleri), **apartment-type
+  catalog** (Daire Tipleri), **facade catalog** (Cepheler), and **currency catalog** (Para Birimleri) —
+  are now **company-scoped** (Faz 1b): each is edited from the company detail card and supports add /
   activate-deactivate / reorder, no delete. All four share one implementation — the client UI is
   `managed-list-section.tsx` (`ManagedListSection`) and the server logic is `managed-list-service.ts`
-  (keyed by Prisma model + audit entityType); the per-catalog files are thin wrappers, so the logic
-  is never forked. Not part of the tenant/session model.
+  (keyed by Prisma model + audit entityType, **threading `companyId` through every read/write**); the
+  per-catalog `*-actions.ts` / `*-section.tsx` files are thin wrappers, so the logic is never forked.
+  The panel's own auth is still outside the tenant/session model (cookie, not a user session), but the
+  data it manages is company-scoped.
 - `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
   webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, and
   Daireler/Acenteler (agents) list-PDF endpoints.
@@ -190,7 +211,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 |---|---|
 | `prisma.ts` | Singleton client using `@prisma/adapter-better-sqlite3` |
 | `auth.ts` / `session.ts` / `guards.ts` | NextAuth config, current-user resolution, action/page guards |
-| `admin-secret.ts` | Constant-time `ADMIN_SECRET` check for every `/admin` route/action |
+| `admin-secret.ts` | Constant-time `ADMIN_SECRET` check; now called only inside `admin-session.ts` to validate the secret POSTed at `/admin/login` |
+| `admin-session.ts` | Cookie-based admin session: `startAdminSession` (validate secret → set signed HttpOnly cookie), `hasAdminSession` (cookie check used by every `/admin/*` route/action + logs export), `endAdminSession` (logout). Replaces the old `?secret=` query-param gate |
+| `catalog-provisioning.ts` | The four default catalog lists + `provisionCompanyCatalogs(client, companyId)` — idempotent per-company provisioning of expense items / apartment types / facades / currencies. **Single source** reused by `prisma/seed.ts`, both company-creation paths (`setup/actions.ts`, admin `createCompanyAction`), and the `scripts/provision-company-catalogs.ts` backfill, so new companies never land with empty dropdowns |
+| `with-current.ts` | `withCurrent(options, current)` — injects a stored/selected value into a catalog dropdown list when it's not in the active set (deactivated item), so controlled `<Select>`s never lose a value. Used by the Daire Kartı Tip/Cephe, currency, and masraf-kalemi dropdowns |
 | `rate-limit.ts` | In-memory sliding-window limiter (login throttle; single-instance only) |
 | `format.ts` | `formatEUR` — Turkish `tr-TR` thousands format, `€ 460.000` style |
 | `labels.ts` | Turkish enum-label maps (roles, statuses, payment methods, notification events, audit actions/entities) |
@@ -320,10 +344,10 @@ CURRENCY/CONTRACT_TEMPLATE/GENERATED_CONTRACT).
 | `WhatsAppAuthorization` (`whatsapp_authorizations`) | companyId, phoneNumber (unique), role (FINANS/YONETICI only — never SATIS) |
 | `NotificationSetting` (`notification_settings`) | companyId, eventType, enabled (unique [companyId, eventType]; missing row = enabled) |
 | `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
-| `ExpenseItemType` (`expense_item_types`) | name (unique), isActive, sortOrder, createdAt — **global** (not company-scoped) config catalog of Satış Kartı expense line-items; managed from `/admin`, **never deleted, only deactivated**. Source for the Satış Kartı "Masraf kalemleri" dropdown (Step 7, `SaleExpenseItem`) |
-| `ApartmentTypeOption` (`apartment_type_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire type options (1+1, 2+1, Penthouse, ...); managed from `/admin` (Daire Tipleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
-| `FacadeOption` (`facade_options`) | name (unique), isActive, sortOrder, createdAt — **global** config catalog of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from `/admin` (Cepheler), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
-| `CurrencyOption` (`currency_options`) | name (unique currency code), isActive, sortOrder, createdAt — **global** config catalog of para birimi options (TRY, USD, EUR, GBP, RUB); managed from `/admin` (Para Birimleri), **never deleted, only deactivated**. Seeded with defaults (`prisma/seed.ts` + the add-migration). Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
+| `ExpenseItemType` (`expense_item_types`) | companyId, name, isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of Satış Kartı expense line-items; managed from the `/admin` company detail card, **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Source for the Satış Kartı "Masraf kalemleri" dropdown (Step 7, `SaleExpenseItem`) |
+| `ApartmentTypeOption` (`apartment_type_options`) | companyId, name, isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of daire type options (1+1, 2+1, Penthouse, ...); managed from the `/admin` company detail card (Daire Tipleri), **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
+| `FacadeOption` (`facade_options`) | companyId, name, isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from the `/admin` company detail card (Cepheler), **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
+| `CurrencyOption` (`currency_options`) | companyId, name (currency code), isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of para birimi options (TRY, USD, EUR, GBP, RUB); managed from the `/admin` company detail card (Para Birimleri), **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
 | `ContractTemplate` (`contract_templates`) | companyId, fileKey (R2 object key for the uploaded **.docx**), originalFileName, uploadedByName (snapshot), isActive, uploadedAt — **company-scoped** (each tenant uploads its OWN Word contract template). Only **one active row per company**: uploading a new template deactivates the previous active row(s) in a transaction — old rows and their R2 objects are **retained** (history), never hard-deleted. Managed from the **Firma Kartı** (`tanimlar/firma-ayarlari`), FINANS read/write, YONETICI read-only, SATIS blocked. Its placeholder tags are filled from the sale's card data by the Phase-2 fill engine (`src/lib/contract/fill.ts`, docxtemplater + pizzip). Indexed on [companyId, isActive] |
 | `GeneratedContract` (`generated_contracts`) | saleId, templateId? (FK→ContractTemplate, SetNull), fileKey (R2 object key for the filled **.docx**), fileName, generatedByName (snapshot), generatedAt — one filled contract generated (Phase 2) for a Sale from the company's active template. **Regenerating just appends a new row** (a corrected regeneration is valid) — old rows/R2 objects are retained as history, surfaced in the Satış Kartı "Sözleşme Geçmişi" section (download via presigned URL). Created by the `generateContract` action (FINANS only). Indexed on [saleId, generatedAt] |
 

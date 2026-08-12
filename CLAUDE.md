@@ -71,8 +71,18 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   **re-fetches the user from the DB on every call** and returns null if the row is missing or
   `isActive` is false, so a deactivation or role change takes effect immediately instead of waiting
   out the JWT `maxAge`.
-- **There is no `middleware.ts`.** (The old middleware-based tenant/role gate was removed.) Route
-  protection is now enforced **per-page and per-layout**:
+- **Middleware lives in `src/proxy.ts`** (Next 16 renamed the `middleware.ts` convention to
+  `proxy.ts` — it shows as "Proxy (Middleware)" in the build; there is no `middleware.ts`). It is a
+  lightweight **JWT-shape** gate only, via `getToken` from `next-auth/jwt` (jose, edge-safe):
+  unauthenticated → `/login`, `SATIS` → `/musteri-fisi`, and `/admin*` / `/api/admin*` pass straight
+  through (they run their own cookie gate). **`proxy.ts` must never import Prisma** (or anything using
+  native modules / `import.meta.url`): the middleware runtime can't bundle it — Turbopack throws
+  `could not convert import.meta.url to filepath` — and it can't reach the DB at the edge anyway. Any
+  **DB-verified** check belongs in a Server Component / guard: e.g. bouncing an already-logged-in user
+  off `/login` is done in `app/login/page.tsx` via `getCurrentUser` (returns null for a deactivated
+  account, so a revoked session stays on `/login` instead of looping). The **authoritative** access
+  control — DB-verified — is enforced **per-page and per-layout** (middleware is defense-in-depth, not
+  the source of truth):
   - `src/app/(app)/layout.tsx` calls `getCurrentUser()` and `redirect("/login")` if unauthenticated —
     this covers the whole authenticated app shell.
   - Server Component pages use `requireUserPage()` (which `redirect()`s on no session — use this in

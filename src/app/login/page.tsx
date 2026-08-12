@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/session";
 import { VantaNetBackground } from "@/components/ui/vanta-net-background";
 import { FadeIn } from "@/components/ui/fade-in";
 import { LoginForm } from "./login-form";
@@ -12,6 +13,15 @@ export default async function LoginPage() {
   const companyCount = await prisma.company.count();
   if (companyCount === 0) {
     redirect("/setup");
+  }
+
+  // Bounce an already-authenticated user home. getCurrentUser re-fetches the
+  // user from the DB and returns null for a deactivated/removed account, so a
+  // revoked session simply sees the login page (no redirect loop). This used to
+  // live in the middleware, but a DB check can't run in that runtime.
+  const currentUser = await getCurrentUser();
+  if (currentUser) {
+    redirect(currentUser.role === "SATIS" ? "/musteri-fisi" : "/");
   }
 
   return (

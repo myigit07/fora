@@ -417,6 +417,17 @@ also pinned via `.node-version`/`.nvmrc` — packages require Node 20+), start c
 (see `prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_URL` defaults to `file:./prisma/dev.db`) and
 must live on a **persistent volume** (the logo data-URI-on-row design also depends on DB persistence).
 
+> **Local dev: keep the SQLite DB OUTSIDE the repo root** (set `DATABASE_URL` to an absolute
+> path outside `c:\MFP`, e.g. `file:C:/MFP-data/dev.db` — `.env` is gitignored, so this is
+> per-machine and does not affect prod). `next dev` (Turbopack) watches the whole project tree and
+> recompiles on **any** file change under it; better-sqlite3 churns `dev.db`/`dev.db-journal` on
+> every write, so a DB under `./prisma` turns each DB write into a recompile + full-reload — a
+> self-amplifying storm that **pegs the CPU (whole-machine freeze), floods the HMR/console, and hangs
+> Chrome**. This is a *separate* issue from the Prisma-in-`proxy.ts` edge-bundling crash (commit
+> 6f65a85); do **not** move the dev DB back under `./prisma` to "simplify". Verified by A/B test:
+> identical SQLite write-churn produced 0 recompiles outside the root vs a full Turbopack recompile
+> inside `./prisma`. Prod is unaffected (Railway has no dev watcher).
+
 Security headers + CSP are set in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS, and a
 CSP; `script-src`/`style-src` use `'unsafe-inline'` as a documented tradeoff for next-themes/Framer/
 Vanta/tsParticles, and `'unsafe-eval'` is dev-only for HMR). Server Actions body limit is raised to

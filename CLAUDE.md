@@ -120,9 +120,13 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     Geçmişi"** section lists prior generations with presigned download links (visible to all sale
     viewers). The dialog shows non-blocking pre-generation warnings (missing/empty contract fields, a
     prior-generation notice, or a "no active template — upload one in Firma Kartı" message) but never
-    hard-blocks. **Sale role access is unchanged and intentionally NOT SATIS-blocked**
-    (`requireUserPage`, edits gated by FINANS) — SATIS legitimately reads sales here and via
-    `/musteri-fisi`. The Daire Kartı
+    hard-blocks. The customer name (the "Müşteri" field) links to that customer's Müşteri Kartı, and a
+    **"Müşteri Kartına Git"** button sits in the top action row (alongside "Sözleşme Oluştur"); both
+    link to the real `/tanimlar/musteriler/[id]` URL and are shown to **every** role — for SATIS the
+    click just hits the Müşteri Kartı's existing PII guard (`redirect("/musteri-fisi")`), so there is
+    **no role special-casing** on the link itself. **Sale role access is unchanged and intentionally
+    NOT SATIS-blocked** (`requireUserPage`, edits gated by FINANS) — SATIS legitimately reads sales
+    here and via `/musteri-fisi`. The Daire Kartı
     (`tanimlar/daireler/[id]`) shows a read-only **Satış Bilgileri** section pulled live from the
     apartment's ACTIVE (status AKTIF) sale — fully hidden when there is no active sale.
   - `raporlar` — reports/charts, incl. `raporlar/aggregations.ts` (all report/dashboard data shaping —
@@ -134,7 +138,13 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     `firma-ayarlari` (the **Firma Kartı** — see below). `musteriler` is the **Müşteri Kartı** (Customer
     Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
     uploads (R2) and a history-tracked customer note (see below). FINANS read/write, YONETICI
-    read-only, SATIS blocked (`redirect("/musteri-fisi")`). `projeler` is likewise the **Proje
+    read-only, SATIS blocked (`redirect("/musteri-fisi")`). The **list** page has client-side,
+    AND-combinable filters (unpaginated, so all rows load and filtering is instant): free-text
+    Ad/Telefon search, Proje, Satın Alma Durumu (aktif satışı olanlar / hiç satışı olmayanlar), Ana
+    Uyruk, and a Sözleşme tarihi (contractDate) range; a **"Daire Bilgisi"** column shows each of the
+    customer's sales as `Proje Adı — Daire {unitNo}` linking to its own Satış Kartı (`/satislar/[id]`),
+    "(İptal)" tagged for cancelled sales, "—" when none. **Customer↔Sale is one-to-many** (a customer
+    can own several apartments across projects), so the column stacks every sale, not just one. `projeler` is likewise the **Proje
     Kartı** (Project Card) area: a list plus a per-project detail page (`projeler/[id]`) with location
     /land/block fields, a "Site özellikleri" checkbox list, a manual completion percentage, and
     computed (never stored) Toplam daire adedi + Daire tipi kırılımı; same role gating (SATIS blocked).

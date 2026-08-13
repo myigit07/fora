@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Building2, Download, Landmark, FileText } from "lucide-react";
+import { Building2, Download, Landmark, FileText, User } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -36,15 +36,25 @@ function Field({
   label,
   value,
   strong,
+  href,
 }: {
   label: string;
   value: string;
   strong?: boolean;
+  href?: string;
 }) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={strong ? "font-semibold" : ""}>{value}</dd>
+      <dd className={strong ? "font-semibold" : ""}>
+        {href ? (
+          <Link href={href} className="text-primary hover:underline">
+            {value}
+          </Link>
+        ) : (
+          value
+        )}
+      </dd>
     </div>
   );
 }
@@ -191,6 +201,15 @@ export default async function SatisDetayPage({
           </div>
         </div>
         <div className="flex gap-2">
+          {/* Visible to every role, including SATIS. SATIS clicking this hits the
+              existing PII guard on the Müşteri Kartı, which redirects to
+              /musteri-fisi — no role special-casing here on purpose. */}
+          <Link href={`/tanimlar/musteriler/${sale.customerId}`}>
+            <Button variant="outline">
+              <User className="h-4 w-4" />
+              Müşteri Kartına Git
+            </Button>
+          </Link>
           {canEdit && (
             <GenerateContractButton
               saleId={sale.id}
@@ -229,7 +248,11 @@ export default async function SatisDetayPage({
           <Field label="M²" value={sale.apartment.areaM2.toString()} />
           <Field label="Tip" value={sale.apartment.type} />
           <Field label="Cephe" value={sale.apartment.orientation ?? "—"} />
-          <Field label="Müşteri" value={sale.customer.name} />
+          <Field
+            label="Müşteri"
+            value={sale.customer.name}
+            href={`/tanimlar/musteriler/${sale.customerId}`}
+          />
           <Field label="Acente" value={sale.agent?.name ?? "Direkt Satış"} />
           <Field label="Acente Temsilcisi" value={sale.agencyRepName ?? "—"} />
           <Field

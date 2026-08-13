@@ -6,6 +6,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { SaleForm } from "../../sale-form";
+import {
+  parseApartmentFeatures,
+  NO_FEATURES_VALUE,
+} from "../../apartment-features";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +36,15 @@ export default async function SatisDuzenlePage({
     redirect(`/satislar/${sale.id}`);
   }
 
-  const [projects, apartments, customers, agents, salesReps, salesManagers] = await Promise.all([
+  const [
+    projects,
+    apartments,
+    customers,
+    agents,
+    salesReps,
+    salesManagers,
+    featureOptions,
+  ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -86,7 +98,20 @@ export default async function SatisDuzenlePage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Active "Daire Özellikleri" catalog for this company (required multi-select).
+    prisma.apartmentFeatureOption.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
+
+  // Pre-select stored features; an existing sale with no stored features maps to
+  // the "Yok" sentinel so the now-required field is valid without forcing a
+  // re-pick (historical sales stay editable).
+  const storedFeatures = parseApartmentFeatures(sale.apartmentFeatures);
+  const initialFeatures =
+    storedFeatures.length > 0 ? storedFeatures : [NO_FEATURES_VALUE];
 
   return (
     <div className="relative space-y-4">
@@ -118,6 +143,7 @@ export default async function SatisDuzenlePage({
             dueDate: inst.dueDate,
             amountEur: Number(inst.amountEur),
           })),
+          apartmentFeatures: initialFeatures,
           notes: sale.notes ?? "",
         }}
         projects={projects}
@@ -126,6 +152,7 @@ export default async function SatisDuzenlePage({
         agents={agents}
         salesReps={salesReps}
         salesManagers={salesManagers}
+        apartmentFeatureOptions={featureOptions.map((o) => o.name)}
       />
     </div>
   );

@@ -39,6 +39,13 @@ export const saleFormSchema = z
       .array(installmentSchema)
       .max(200, "Tek seferde en fazla 200 taksit eklenebilir."),
 
+    // Zorunlu "Daire Özellikleri" çoklu seçimi. Değerler katalog seçenek adları;
+    // özellik yoksa "Yok" sentinel'i (NO_FEATURES_VALUE) seçilir — depolamada boş
+    // diziye çevrilir. En az bir seçim gerekir (Yok ya da ≥1 özellik).
+    apartmentFeatures: z
+      .array(z.string())
+      .min(1, "Daire özelliği seçiniz (özellik yoksa 'Yok' seçin)."),
+
     notes: z.string().optional(),
   })
   .superRefine((data, ctx) => {

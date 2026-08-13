@@ -15,6 +15,7 @@ export type QuickSaleFormData = {
   customers: { id: string; name: string; phone: string | null }[];
   agents: { id: string; name: string; firmName: string | null }[];
   users: { id: string; name: string }[];
+  apartmentFeatureOptions: string[];
 };
 
 // Sidebar "Hızlı Yeni Satış Ekle" dialogu için form seçeneklerini yükler —
@@ -22,7 +23,8 @@ export type QuickSaleFormData = {
 export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
   const user = await requireFinans();
 
-  const [projects, apartments, customers, agents, users] = await Promise.all([
+  const [projects, apartments, customers, agents, users, featureOptions] =
+    await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -55,7 +57,20 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Active "Daire Özellikleri" catalog for this company (required multi-select).
+    prisma.apartmentFeatureOption.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
 
-  return { projects, apartments, customers, agents, users };
+  return {
+    projects,
+    apartments,
+    customers,
+    agents,
+    users,
+    apartmentFeatureOptions: featureOptions.map((o) => o.name),
+  };
 }

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { EXPENSE_PAYERS } from "@/lib/labels";
-import { APARTMENT_FEATURES } from "../apartment-features";
 
 export const paymentMethodEnum = z.enum(["BANKA", "NAKIT"]);
 export const exchangeRateTypeEnum = z.enum(["MERKEZ_BANKASI", "MANUEL"]);
@@ -61,9 +60,11 @@ export const saleExpenseItemSchema = z.object({
 
 export type SaleExpenseItemValues = z.infer<typeof saleExpenseItemSchema>;
 
-// Satış Kartı sale-specific "Daire özellikleri" Var/Yok checklist.
+// Satış Kartı sale-specific "Daire özellikleri" checklist. Values are catalog
+// option names (company-scoped ApartmentFeatureOption) stored as plain strings —
+// not a fixed enum — so admin-added options and historical values both validate.
 export const saleApartmentFeaturesSchema = z.object({
-  features: z.array(z.enum(APARTMENT_FEATURES)),
+  features: z.array(z.string()),
 });
 
 export type SaleApartmentFeaturesValues = z.infer<

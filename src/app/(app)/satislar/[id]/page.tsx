@@ -106,12 +106,19 @@ export default async function SatisDetayPage({
     notFound();
   }
 
-  // Active masraf kalemi catalog for the Satış Kartı dropdown (Step 1 catalog).
-  const expenseOptions = await prisma.expenseItemType.findMany({
-    where: { companyId: user.companyId, isActive: true },
-    select: { name: true },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-  });
+  // Active masraf kalemi + daire özelliği catalogs for the Satış Kartı editors.
+  const [expenseOptions, apartmentFeatureOptions] = await Promise.all([
+    prisma.expenseItemType.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.apartmentFeatureOption.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
 
   const canEdit = user.role === "FINANS";
 
@@ -386,6 +393,7 @@ export default async function SatisDetayPage({
       <SaleApartmentFeatures
         saleId={sale.id}
         initialFeatures={saleApartmentFeatures}
+        options={apartmentFeatureOptions.map((o) => o.name)}
         canEdit={canEdit && sale.status === "AKTIF"}
       />
 

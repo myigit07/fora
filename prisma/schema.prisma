@@ -96,6 +96,7 @@ enum AuditEntityType {
   APARTMENT_TYPE
   FACADE
   CURRENCY
+  APARTMENT_FEATURE
   CONTRACT_TEMPLATE
   GENERATED_CONTRACT
 }
@@ -130,6 +131,7 @@ model Company {
   apartmentTypeOptions   ApartmentTypeOption[]
   facadeOptions          FacadeOption[]
   currencyOptions        CurrencyOption[]
+  apartmentFeatureOptions ApartmentFeatureOption[]
 
   @@map("companies")
 }
@@ -693,6 +695,28 @@ model CurrencyOption {
   @@unique([companyId, name])
   @@index([companyId])
   @@map("currency_options")
+}
+
+// Configurable list of sale-specific "Daire özellikleri" options (Buzdolabı,
+// Çamaşır makinesi, ...) for the new-sale form's required multi-select and the
+// Satış Kartı editor. COMPANY-SCOPED, managed from the /admin company detail
+// card, mirroring the other four catalogs exactly: items are never deleted —
+// only deactivated (isActive=false); `sortOrder` controls display order; `name`
+// is unique per company for a clean, idempotently seedable catalog. The selected
+// option names are stored on Sale.apartmentFeatures (a JSON string array — only
+// the included features) and feed the contract {#esyalar} loop.
+model ApartmentFeatureOption {
+  id        String   @id @default(cuid())
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("apartment_feature_options")
 }
 
 // Per-company (tenant-scoped) Word (.docx) contract template. Each company

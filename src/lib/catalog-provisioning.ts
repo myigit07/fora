@@ -48,11 +48,32 @@ export const DEFAULT_FACADE_OPTIONS = [
 
 export const DEFAULT_CURRENCY_OPTIONS = ["TRY", "USD", "EUR", "GBP", "RUB"] as const;
 
-// Any client that exposes the four catalog delegates — the full PrismaClient or
+// Sale-specific "Daire özellikleri" starter set — this is exactly the previously
+// hardcoded APARTMENT_FEATURES list (see satislar/apartment-features.ts), moved
+// here so every company gets it provisioned and can then customise it per-company.
+export const DEFAULT_APARTMENT_FEATURES = [
+  "Buzdolabı",
+  "Çamaşır makinesi",
+  "Bulaşık makinesi",
+  "Davlumbaz",
+  "Ocak",
+  "Fırın",
+  "Mikrodalga",
+  "Ani su ısıtıcı",
+  "Odalarda klima",
+  "Banyolar yerden ısıtma",
+  "Tüm daireler yerden ısıtma",
+] as const;
+
+// Any client that exposes the five catalog delegates — the full PrismaClient or
 // an interactive-transaction client both satisfy this.
 type CatalogClient = Pick<
   PrismaClient,
-  "expenseItemType" | "apartmentTypeOption" | "facadeOption" | "currencyOption"
+  | "expenseItemType"
+  | "apartmentTypeOption"
+  | "facadeOption"
+  | "currencyOption"
+  | "apartmentFeatureOption"
 >;
 
 async function provisionOne(
@@ -79,7 +100,7 @@ async function provisionOne(
 }
 
 /**
- * Idempotently provision the four default catalogs for a company. Safe to
+ * Idempotently provision the five default catalogs for a company. Safe to
  * re-run: existing rows (matched by the [companyId, name] unique) are left
  * untouched, so no duplicates and no clobbering of admin edits.
  */
@@ -91,4 +112,9 @@ export async function provisionCompanyCatalogs(
   await provisionOne(client.apartmentTypeOption, companyId, DEFAULT_APARTMENT_TYPES);
   await provisionOne(client.facadeOption, companyId, DEFAULT_FACADE_OPTIONS);
   await provisionOne(client.currencyOption, companyId, DEFAULT_CURRENCY_OPTIONS);
+  await provisionOne(
+    client.apartmentFeatureOption,
+    companyId,
+    DEFAULT_APARTMENT_FEATURES
+  );
 }

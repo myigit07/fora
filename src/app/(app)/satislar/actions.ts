@@ -6,6 +6,7 @@ import { requireFinans } from "@/lib/guards";
 import { createAuditLog, getSaleAuditLabel, toAuditJson } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
+import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
   customerQuickSchema,
@@ -168,6 +169,8 @@ export async function createSale(input: SaleFormValues) {
           basePriceEur,
           extraWorksAmountEur: data.extraWorksAmountEur,
           deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
+          // "Yok" -> [] ; otherwise the selected catalog option names.
+          apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
           notes: data.notes || null,
           createdById: user.id,
           installments: {
@@ -287,6 +290,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           basePriceEur,
           extraWorksAmountEur: data.extraWorksAmountEur,
           deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
+          // "Yok" -> [] ; otherwise the selected catalog option names.
+          apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
           notes: data.notes || null,
           installments: {
             create: data.installments.map((inst, index) => ({

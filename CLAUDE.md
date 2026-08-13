@@ -109,7 +109,9 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     the **Satış Kartı** (Sale Card): it hosts collections, extra-works collections, commission
     payments, and installment schedule, plus the Step-7 additions — read-only Satış Kanalı / Acente
     Temsilcisi / Proje Teslim Tarihi (from Project) / Teslim Gecikmesi Ceza Tutarı, an editable
-    sale-specific **Daire Özellikleri** checklist (`sale-apartment-features.tsx`), a repeatable
+    sale-specific **Daire Özellikleri** editor (`sale-apartment-features.tsx`, now sourced from the
+    company's `ApartmentFeatureOption` catalog — the same field is a **required multi-select** on the
+    new/edit sale wizard), a repeatable
     **Masraf Kalemleri** list (`sale-expense-items.tsx`, add/remove), and read-only **Site
     Özellikleri** pulled from the Project. New sale fields are set in the create/edit wizard
     (`sale-form.tsx`, Satış Kanalı + Acente Temsilcisi in "temel", ceza tutarı in "fiyat"). It also
@@ -197,17 +199,19 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     and provisions its default catalogs (see below) in one transaction.
   - **`/admin/companies/[id]`** — the **company detail card**, everything scoped to that one company:
     Kullanıcılar (list + edit role/active), Telefon Numaraları (WhatsApp authorizations), Bildirim
-    Ayarları (`NotificationSetting` toggles), and the four managed catalogs. Users, phones and
+    Ayarları (`NotificationSetting` toggles), and the five managed catalogs. Users, phones and
     notification settings were already company-scoped in the schema — Faz 1b only relocated their UI
     here.
   - **`/admin/users/new?companyId=…`** — **create a user**, reachable **only** from a company detail
     page's Kullanıcılar section (never a top-level button). The company is fixed by the route param
     (shown locked, no selector); the page redirects to `/admin` if `companyId` is missing/unknown.
   - **`/admin/logs`** — the global audit-log viewer + Excel export (`api/admin/logs/export`).
-  The four managed catalogs — the **expense-item catalog** (Masraf Kalemleri), **apartment-type
-  catalog** (Daire Tipleri), **facade catalog** (Cepheler), and **currency catalog** (Para Birimleri) —
-  are now **company-scoped** (Faz 1b): each is edited from the company detail card and supports add /
-  activate-deactivate / reorder, no delete. All four share one implementation — the client UI is
+  The five managed catalogs — the **expense-item catalog** (Masraf Kalemleri), **apartment-type
+  catalog** (Daire Tipleri), **facade catalog** (Cepheler), **currency catalog** (Para Birimleri), and
+  the **apartment-feature catalog** (Daire Özellikleri — `ApartmentFeatureOption`, source for the
+  new-sale form's required "Daire Özellikleri" multi-select) —
+  are **company-scoped**: each is edited from the company detail card and supports add /
+  activate-deactivate / reorder, no delete. All five share one implementation — the client UI is
   `managed-list-section.tsx` (`ManagedListSection`) and the server logic is `managed-list-service.ts`
   (keyed by Prisma model + audit entityType, **threading `companyId` through every read/write**); the
   per-catalog `*-actions.ts` / `*-section.tsx` files are thin wrappers, so the logic is never forked.
@@ -233,7 +237,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `auth.ts` / `session.ts` / `guards.ts` | NextAuth config, current-user resolution, action/page guards |
 | `admin-secret.ts` | Constant-time `ADMIN_SECRET` check; now called only inside `admin-session.ts` to validate the secret POSTed at `/admin/login` |
 | `admin-session.ts` | Cookie-based admin session: `startAdminSession` (validate secret → set signed HttpOnly cookie), `hasAdminSession` (cookie check used by every `/admin/*` route/action + logs export), `endAdminSession` (logout). Replaces the old `?secret=` query-param gate |
-| `catalog-provisioning.ts` | The four default catalog lists + `provisionCompanyCatalogs(client, companyId)` — idempotent per-company provisioning of expense items / apartment types / facades / currencies. **Single source** reused by `prisma/seed.ts`, both company-creation paths (`setup/actions.ts`, admin `createCompanyAction`), and the `scripts/provision-company-catalogs.ts` backfill, so new companies never land with empty dropdowns |
+| `catalog-provisioning.ts` | The five default catalog lists + `provisionCompanyCatalogs(client, companyId)` — idempotent per-company provisioning of expense items / apartment types / facades / currencies / apartment features. **Single source** reused by `prisma/seed.ts`, both company-creation paths (`setup/actions.ts`, admin `createCompanyAction`), and the `scripts/provision-company-catalogs.ts` backfill, so new companies never land with empty dropdowns |
 | `with-current.ts` | `withCurrent(options, current)` — injects a stored/selected value into a catalog dropdown list when it's not in the active set (deactivated item), so controlled `<Select>`s never lose a value. Used by the Daire Kartı Tip/Cephe, currency, and masraf-kalemi dropdowns |
 | `rate-limit.ts` | In-memory sliding-window limiter (login throttle; single-instance only) |
 | `format.ts` | `formatEUR` — Turkish `tr-TR` thousands format, `€ 460.000` style |
@@ -338,7 +342,7 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
 WHATSAPP_NUMBER_ADDED/CONTRACT_GENERATED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/
 USER/COLLECTION/INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/
-CURRENCY/CONTRACT_TEMPLATE/GENERATED_CONTRACT).
+CURRENCY/APARTMENT_FEATURE/CONTRACT_TEMPLATE/GENERATED_CONTRACT).
 
 | Model (table) | Key fields |
 |---|---|
@@ -355,7 +359,7 @@ CURRENCY/CONTRACT_TEMPLATE/GENERATED_CONTRACT).
 | `AgentNote` (`agent_notes`) | agentId, content, createdAt, createdById? (FK→User, SetNull), createdByName (snapshot). **Append-only** — mirrors `CustomerNote`/`ApartmentNote` (Acente Kartı "Acente Not Tarihçesi" modal). Indexed on [agentId, createdAt] |
 | `AgentBankAccount` (`agent_bank_accounts`) | agentId, currency (from `CurrencyOption` catalog, stored as string), bankNameBranch, iban, swift?, sortOrder — mirrors `CompanyBankAccount` exactly (shared dialog/schema); IBAN/SWIFT normalised in the action |
 | `AgentOfficeAddress` (`agent_office_addresses`) | agentId, label?, address, sortOrder — repeatable office/branch addresses, **separate** from the single `Agent.legalAddress`; added/removed individually |
-| `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (UI label **"Satış Sorumlusu"**), **salesManagerId?** (UI label **"Satış Temsilcisi"**), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur (**Satış Fiyatı**), commissionRate, commissionAmountEur (**Komisyon**), basePriceEur (**Net fiyat** = salePrice − commission), extraWorksAmountEur, notes?, status, createdById + **Satış Kartı** fields: salesChannel? (Satış Kanalı), agencyRepName? (**Acente temsilcisi**, free text, NOT a system user), deliveryDelayPenaltyEur? (Decimal), apartmentFeatures? (Json — sale-specific "Daire özellikleri" Var/Yok checklist, see `satislar/apartment-features.ts`; distinct from Apartment attributes and Project.siteFeatures). `expenseItems` is the relation below. **Proje teslim tarihi** and **Site özellikleri** are NOT stored — pulled read-only from the linked Project (`plannedCompletionDate` / `siteFeatures`) |
+| `Sale` (`sales`) | companyId, projectId, apartmentId, customerId, agentId?, **salesRepId?** (UI label **"Satış Sorumlusu"**), **salesManagerId?** (UI label **"Satış Temsilcisi"**), contractDate, listPriceEur, companyDiscountEur, agentCommissionDiscountEur, salePriceEur (**Satış Fiyatı**), commissionRate, commissionAmountEur (**Komisyon**), basePriceEur (**Net fiyat** = salePrice − commission), extraWorksAmountEur, notes?, status, createdById + **Satış Kartı** fields: salesChannel? (Satış Kanalı), agencyRepName? (**Acente temsilcisi**, free text, NOT a system user), deliveryDelayPenaltyEur? (Decimal), apartmentFeatures? (Json — sale-specific "Daire özellikleri": a JSON array of the **selected `ApartmentFeatureOption` names** (only the included ones); an empty array `[]` means "Yok" (no features). **Storage format unchanged** — still a name-string array, so historical rows and the contract `{#esyalar}` loop keep working; `parseApartmentFeatures` no longer restricts to a fixed vocabulary so admin-added/custom names survive. Required on the new/edit wizard via a "Yok"-first mutually-exclusive multi-select; see `satislar/apartment-features.ts`. Distinct from Apartment attributes and Project.siteFeatures). `expenseItems` is the relation below. **Proje teslim tarihi** and **Site özellikleri** are NOT stored — pulled read-only from the linked Project (`plannedCompletionDate` / `siteFeatures`) |
 | `SaleExpenseItem` (`sale_expense_items`) | saleId, expenseItem (from `ExpenseItemType` catalog, stored as string), payer (`ExpensePayer` Alıcı/Satıcı), amountEur, sortOrder — repeatable **Masraf kalemleri** on a sale; added/removed individually from the Satış Kartı (like Ofis/Banka lists), not fixed fields |
 | `Installment` (`installments`) | saleId, installmentNo, dueDate, amountEur |
 | `Collection` (`collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, exchangeRateType, exchangeRate?, paymentMethod, notes |
@@ -368,6 +372,7 @@ CURRENCY/CONTRACT_TEMPLATE/GENERATED_CONTRACT).
 | `ApartmentTypeOption` (`apartment_type_options`) | companyId, name, isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of daire type options (1+1, 2+1, Penthouse, ...); managed from the `/admin` company detail card (Daire Tipleri), **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Source for the Daire Kartı "Tip" field (Step 4) and the grouping key for a project's computed "Daire tipi kırılımı" |
 | `FacadeOption` (`facade_options`) | companyId, name, isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of daire cephe (facade/orientation) options (Kuzey, Güney, Doğu, Batı, Kuzey-Doğu, ...); managed from the `/admin` company detail card (Cepheler), **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Mirrors ApartmentTypeOption exactly; source for the Daire Kartı "Cephe" field (Step 4) |
 | `CurrencyOption` (`currency_options`) | companyId, name (currency code), isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of para birimi options (TRY, USD, EUR, GBP, RUB); managed from the `/admin` company detail card (Para Birimleri), **never deleted, only deactivated**. Provisioned per company via `catalog-provisioning.ts`. Source for the Firma Kartı bank-account "Para birimi" field (Step 5). Separate from the hardcoded `CURRENCY_OPTIONS` in `labels.ts` used by collections |
+| `ApartmentFeatureOption` (`apartment_feature_options`) | companyId, name, isActive, sortOrder, createdAt — **company-scoped** config catalog (unique `[companyId, name]`, indexed on companyId) of sale-specific "Daire özellikleri" (Buzdolabı, Çamaşır makinesi, ...); managed from the `/admin` company detail card (Daire Özellikleri), **never deleted, only deactivated**. Mirrors the other catalogs exactly (`ApartmentFeatureOptionsSection` + `managed-list-service.ts`). Provisioned per company via `catalog-provisioning.ts` (`DEFAULT_APARTMENT_FEATURES` = the previously hardcoded list); existing companies were backfilled by migration `20260813113224_add_apartment_feature_option`. Source for the new-sale form's **required** Daire Özellikleri multi-select and the Satış Kartı editor; the selected option **names** are stored on `Sale.apartmentFeatures` |
 | `ContractTemplate` (`contract_templates`) | companyId, fileKey (R2 object key for the uploaded **.docx**), originalFileName, uploadedByName (snapshot), isActive, uploadedAt — **company-scoped** (each tenant uploads its OWN Word contract template). Only **one active row per company**: uploading a new template deactivates the previous active row(s) in a transaction — old rows and their R2 objects are **retained** (history), never hard-deleted. Managed from the **Firma Kartı** (`tanimlar/firma-ayarlari`), FINANS read/write, YONETICI read-only, SATIS blocked. Its placeholder tags are filled from the sale's card data by the Phase-2 fill engine (`src/lib/contract/fill.ts`, docxtemplater + pizzip). Indexed on [companyId, isActive] |
 | `GeneratedContract` (`generated_contracts`) | saleId, templateId? (FK→ContractTemplate, SetNull), fileKey (R2 object key for the filled **.docx**), fileName, generatedByName (snapshot), generatedAt — one filled contract generated (Phase 2) for a Sale from the company's active template. **Regenerating just appends a new row** (a corrected regeneration is valid) — old rows/R2 objects are retained as history, surfaced in the Satış Kartı "Sözleşme Geçmişi" section (download via presigned URL). Created by the `generateContract` action (FINANS only). Indexed on [saleId, generatedAt] |
 

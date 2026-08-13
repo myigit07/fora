@@ -38,6 +38,7 @@ import {
 import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/combobox";
 import { formatEUR } from "@/lib/format";
+import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { saleFormSchema, COMMISSION_RATE, type SaleFormValues } from "./sale-schema";
 import { createSale, updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
@@ -81,6 +82,7 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "salesRepId",
     "salesManagerId",
     "contractDate",
+    "apartmentFeatures",
   ],
   fiyat: [
     "listPriceEur",
@@ -106,6 +108,7 @@ export function SaleForm({
   agents: initialAgents,
   salesReps,
   salesManagers: initialSalesManagers,
+  apartmentFeatureOptions,
   onCancel,
   onCreated,
 }: {
@@ -117,6 +120,8 @@ export function SaleForm({
   agents: AgentOption[];
   salesReps: SalesRepOption[];
   salesManagers: SalesRepOption[];
+  // Active company-scoped "Daire Özellikleri" catalog option names.
+  apartmentFeatureOptions: string[];
   // Dialog içinde kullanım (Hızlı Yeni Satış): sayfa yönlendirmesi yerine
   // bu callback'ler çağrılır.
   onCancel?: () => void;
@@ -151,6 +156,7 @@ export function SaleForm({
       extraWorksAmountEur: 0,
       deliveryDelayPenaltyEur: 0,
       installments: [],
+      apartmentFeatures: [],
       notes: "",
     },
   });
@@ -568,6 +574,23 @@ export function SaleForm({
                     <FormItem>
                       <FormLabel>Sözleşme Tarihi</FormLabel>
                       <DatePicker value={field.value} onChange={field.onChange} />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="apartmentFeatures"
+                  render={({ field, fieldState }) => (
+                    <FormItem className="sm:col-span-2">
+                      <FormLabel>Daire Özellikleri</FormLabel>
+                      <ApartmentFeatureMultiSelect
+                        options={apartmentFeatureOptions}
+                        value={field.value ?? []}
+                        onChange={field.onChange}
+                        invalid={!!fieldState.error}
+                      />
                       <FormMessage />
                     </FormItem>
                   )}

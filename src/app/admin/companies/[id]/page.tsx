@@ -47,7 +47,13 @@ export default async function CompanyDetailPage({
     notFound();
   }
 
-  const [expenseItems, apartmentTypes, facadeOptions, currencyOptions] = await Promise.all([
+  const [
+    expenseItems,
+    apartmentTypes,
+    facadeOptions,
+    currencyOptions,
+    apartmentFeatureOptions,
+  ] = await Promise.all([
     prisma.expenseItemType.findMany({
       where: { companyId: id },
       select: catalogSelectFields,
@@ -64,6 +70,11 @@ export default async function CompanyDetailPage({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.currencyOption.findMany({
+      where: { companyId: id },
+      select: catalogSelectFields,
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.apartmentFeatureOption.findMany({
       where: { companyId: id },
       select: catalogSelectFields,
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -89,6 +100,7 @@ export default async function CompanyDetailPage({
       apartmentTypes={apartmentTypes}
       facadeOptions={facadeOptions}
       currencyOptions={currencyOptions}
+      apartmentFeatureOptions={apartmentFeatureOptions}
     />
   );
 }

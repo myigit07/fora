@@ -27,6 +27,10 @@ import {
   CurrencyOptionsSection,
   type CurrencyOptionData,
 } from "../../currency-options-section";
+import {
+  ApartmentFeatureOptionsSection,
+  type ApartmentFeatureOptionData,
+} from "../../apartment-feature-options-section";
 
 const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
 type Role = (typeof ROLE_OPTIONS)[number];
@@ -452,12 +456,14 @@ export function CompanyDetailClient({
   apartmentTypes,
   facadeOptions,
   currencyOptions,
+  apartmentFeatureOptions,
 }: {
   company: CompanyData;
   expenseItems: ExpenseItemData[];
   apartmentTypes: ApartmentTypeOptionData[];
   facadeOptions: FacadeOptionData[];
   currencyOptions: CurrencyOptionData[];
+  apartmentFeatureOptions: ApartmentFeatureOptionData[];
 }) {
   const router = useRouter();
   const [editingName, setEditingName] = useState(false);
@@ -519,6 +525,10 @@ export function CompanyDetailClient({
         <ApartmentTypeOptionsSection items={apartmentTypes} companyId={company.id} />
         <FacadeOptionsSection items={facadeOptions} companyId={company.id} />
         <CurrencyOptionsSection items={currencyOptions} companyId={company.id} />
+        <ApartmentFeatureOptionsSection
+          items={apartmentFeatureOptions}
+          companyId={company.id}
+        />
       </div>
     </div>
   );

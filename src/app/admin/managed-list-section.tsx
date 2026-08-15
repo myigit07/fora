@@ -18,6 +18,9 @@ import type { AdminActionState } from "./actions";
 export type ManagedListItemData = {
   id: string;
   name: string;
+  // Optional secondary value (e.g. Russian name) — only present for catalogs
+  // that opt in via `secondaryField`. Undefined/null for all others.
+  nameRu?: string | null;
   isActive: boolean;
   sortOrder: number;
 };
@@ -26,6 +29,15 @@ type CatalogAction = (
   prevState: AdminActionState,
   formData: FormData
 ) => Promise<AdminActionState>;
+
+// Opt-in second field (currently only "Rusça Adı" for Daire Özellikleri). When
+// passed, the section shows an extra column with an inline editor + an extra
+// input on the add form. Catalogs that don't pass it are entirely unaffected.
+export type SecondaryFieldConfig = {
+  label: string;
+  addPlaceholder: string;
+  updateAction: CatalogAction;
+};
 
 const initialState: AdminActionState = {};
 
@@ -66,6 +78,48 @@ function ReorderButton({ label, disabled }: { label: string; disabled: boolean }
   );
 }
 
+// Inline editor for a row's secondary value (Rusça Adı). Submits {companyId, id,
+// nameRu}; a blank value clears it. Rendered only when secondaryField is set.
+function SecondaryFieldCell({
+  item,
+  companyId,
+  secondaryField,
+  onChanged,
+}: {
+  item: ManagedListItemData;
+  companyId: string;
+  secondaryField: SecondaryFieldConfig;
+  onChanged: () => void;
+}) {
+  const [state, formAction] = useActionState(secondaryField.updateAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success(`${secondaryField.label} güncellendi.`);
+      onChanged();
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <td className="p-2">
+      <form action={formAction} className="flex items-center gap-1">
+        <input type="hidden" name="companyId" value={companyId} />
+        <input type="hidden" name="id" value={item.id} />
+        <Input
+          name="nameRu"
+          defaultValue={item.nameRu ?? ""}
+          placeholder={secondaryField.addPlaceholder}
+          className="h-8 max-w-[12rem]"
+        />
+        <SubmitButton label="Kaydet" pendingLabel="..." variant="outline" />
+      </form>
+    </td>
+  );
+}
+
 function ManagedListRow({
   item,
   isFirst,
@@ -74,6 +128,7 @@ function ManagedListRow({
   itemNoun,
   toggleAction,
   reorderAction,
+  secondaryField,
   onChanged,
 }: {
   item: ManagedListItemData;
@@ -83,6 +138,7 @@ function ManagedListRow({
   itemNoun: string;
   toggleAction: CatalogAction;
   reorderAction: CatalogAction;
+  secondaryField?: SecondaryFieldConfig;
   onChanged: () => void;
 }) {
   const [reorderState, reorderFormAction] = useActionState(reorderAction, initialState);
@@ -126,6 +182,14 @@ function ManagedListRow({
         </div>
       </td>
       <td className="p-2">{item.name}</td>
+      {secondaryField && (
+        <SecondaryFieldCell
+          item={item}
+          companyId={companyId}
+          secondaryField={secondaryField}
+          onChanged={onChanged}
+        />
+      )}
       <td className="p-2">
         <Badge variant={item.isActive ? "default" : "outline"}>
           {item.isActive ? "Aktif" : "Pasif"}
@@ -152,22 +216,26 @@ function AddItemForm({
   itemNoun,
   placeholder,
   createAction,
+  secondaryField,
   onAdded,
 }: {
   companyId: string;
   itemNoun: string;
   placeholder: string;
   createAction: CatalogAction;
+  secondaryField?: SecondaryFieldConfig;
   onAdded: () => void;
 }) {
   const [state, formAction] = useActionState(createAction, initialState);
   const [name, setName] = useState("");
+  const [nameRu, setNameRu] = useState("");
 
   useEffect(() => {
     if (state.success) {
       toast.success(`${itemNoun} eklendi.`);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setName("");
+      setNameRu("");
       onAdded();
     } else if (state.error) {
       toast.error(state.error);
@@ -186,6 +254,15 @@ function AddItemForm({
         className="h-8 max-w-xs"
         required
       />
+      {secondaryField && (
+        <Input
+          name="nameRu"
+          placeholder={secondaryField.addPlaceholder}
+          value={nameRu}
+          onChange={(e) => setNameRu(e.target.value)}
+          className="h-8 max-w-xs"
+        />
+      )}
       <SubmitButton label="Ekle" pendingLabel="Ekleniyor..." />
     </form>
   );
@@ -201,6 +278,7 @@ export function ManagedListSection({
   createAction,
   toggleAction,
   reorderAction,
+  secondaryField,
 }: {
   title: string;
   description: string;
@@ -211,8 +289,10 @@ export function ManagedListSection({
   createAction: CatalogAction;
   toggleAction: CatalogAction;
   reorderAction: CatalogAction;
+  secondaryField?: SecondaryFieldConfig;
 }) {
   const router = useRouter();
+  const columnCount = secondaryField ? 5 : 4;
 
   return (
     <section className="space-y-4">
@@ -229,6 +309,9 @@ export function ManagedListSection({
             <tr>
               <th className="p-2 font-medium">Sıra</th>
               <th className="p-2 font-medium">Ad</th>
+              {secondaryField && (
+                <th className="p-2 font-medium">{secondaryField.label}</th>
+              )}
               <th className="p-2 font-medium">Durum</th>
               <th className="p-2 font-medium" />
             </tr>
@@ -236,7 +319,10 @@ export function ManagedListSection({
           <tbody>
             {items.length === 0 && (
               <tr>
-                <td colSpan={4} className="p-3 text-center text-muted-foreground">
+                <td
+                  colSpan={columnCount}
+                  className="p-3 text-center text-muted-foreground"
+                >
                   Henüz kayıt yok.
                 </td>
               </tr>
@@ -251,6 +337,7 @@ export function ManagedListSection({
                 itemNoun={itemNoun}
                 toggleAction={toggleAction}
                 reorderAction={reorderAction}
+                secondaryField={secondaryField}
                 onChanged={() => router.refresh()}
               />
             ))}
@@ -263,6 +350,7 @@ export function ManagedListSection({
         itemNoun={itemNoun}
         placeholder={addPlaceholder}
         createAction={createAction}
+        secondaryField={secondaryField}
         onAdded={() => router.refresh()}
       />
     </section>

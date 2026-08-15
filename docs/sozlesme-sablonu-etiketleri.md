@@ -1,0 +1,207 @@
+# Sözleşme Şablonu Etiketleri (Word `.docx`)
+
+Bu doküman, Firma Kartından yüklenen Word (`.docx`) sözleşme şablonlarında
+kullanabileceğiniz etiketleri (placeholder) listeler. Etiketler
+[docxtemplater](https://docxtemplater.com/) sözdizimiyle yazılır: tekli alan
+`{etiket_adi}`, döngü `{#liste} ... {/liste}` şeklindedir.
+
+İki tür şablon vardır ve her firma her türden **bir adet aktif** şablon tutabilir:
+
+| Tür | Nereden kullanılır | Kapsam |
+|---|---|---|
+| **TEKLI** — Tekli Sözleşme Şablonu | Satış Kartı → "Sözleşme Oluştur" | Tek daire / tek satış |
+| **TOPLU** — Toplu Sözleşme Şablonu | Müşteri Kartı → "Toplu Sözleşme Oluştur" | Bir müşterinin birden fazla dairesi tek sözleşmede |
+
+> Boş bırakılan alanlar hata vermez — dolmayan etiket boş string olarak render
+> edilir (`nullGetter`), belgede elle doldurabilirsiniz. Bilinmeyen (listede
+> olmayan) bir etiket de hataya yol açmaz, boş kalır.
+
+---
+
+## 1. TEKLI — Tekli Sözleşme Şablonu
+
+### Tekli alanlar
+
+**Gayrimenkul (Daire + Proje)**
+```
+{proje_adi} {daire_no} {kat} {daire_tipi} {cephe} {brut_alan}
+{il} {ilce} {mahalle} {ada} {parsel} {adres}
+```
+
+**Alıcı (Müşteri)**
+```
+{alici_ad_soyad} {alici_ulke} {alici_pasaport_no} {alici_anne_adi}
+{alici_baba_adi} {alici_adres} {alici_telefon} {alici_email}
+```
+
+**Acente** (yalnızca "Acente İle Satış" kanalında dolar; diğer kanallarda boş)
+```
+{acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}
+```
+
+**Satıcı (Firma)**
+```
+{firma_adi} {firma_yetkili} {firma_adres} {firma_telefon} {firma_email}
+```
+`{firma_yetkili}` = bu satışın Satış Temsilcisi.
+
+**Fiyat / Teslim**
+```
+{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari}
+```
+
+### Döngüler
+
+```
+{#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
+{#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_tutari}{/masraflar}
+{#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
+{#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
+```
+
+> `{esya_adi_ru}` = eşyanın **Rusça adı** (Daire Özellikleri kataloğundaki "Rusça
+> Adı" alanı, /admin'den girilir); `{ozellik_adi_ru}` = site özelliğinin **Rusça
+> adı** (Site Özellikleri kataloğu). İkisi de opsiyoneldir — girilmemişse boş
+> kalır, şablonu bozmaz. Kullanmak istemiyorsanız etiketi hiç koymayabilirsiniz.
+
+### Firma banka hesapları (döngü)
+
+Firmanın (Firma Kartındaki) banka hesapları — **firma seviyesi** (satışa değil
+firmaya ait). Alıcının ödeme yapacağı hesaplar burada listelenir:
+
+```
+{#firma_banka_hesaplari}{banka_adi_sube} — {iban} — {swift_kodu} — {para_birimi}{/firma_banka_hesaplari}
+```
+
+- `{banka_adi_sube}` = Banka adı-şubesi, `{iban}` = IBAN, `{swift_kodu}` = Swift
+  (girilmemişse boş), `{para_birimi}` = para birimi (TRY/USD/EUR/GBP/RUB).
+- Firmanın hiç banka hesabı yoksa döngü **boş** render edilir (satır çıkmaz, hata olmaz).
+
+### Kat planı (görsel) — son sayfa
+
+Dairenin **kat planı görselini** (Daire Kartındaki "Daire planı") sözleşmenin
+**son sayfasına** eklemek için, şablonun sonuna koşullu bir blok ekleyin:
+
+```
+{#kat_plani_var}
+EK-2 KAT PLANI
+{%kat_plani}
+{/kat_plani_var}
+```
+
+- `{%kat_plani}` = kat planı görseli (sayfaya sığacak şekilde, en-boy oranı
+  korunarak, ortalanmış — kırpılmaz). `%` işareti görsel etiketidir.
+- `{#kat_plani_var}...{/kat_plani_var}` bloğu, **yalnızca yüklenmiş bir görsel
+  plan varsa** render edilir; yoksa tüm blok atlanır (boş sayfa/hata olmaz).
+- ⚠️ **Yalnızca resim (PNG/JPG) planlar gömülür.** Plan **PDF** ise gömülmez,
+  bloklamayan bir uyarı verilir ve sözleşme yine oluşturulur.
+
+---
+
+## 2. TOPLU — Toplu Sözleşme Şablonu
+
+Müşteri seviyesindeki alanlar (alıcı + firma) **üst seviyede tekli** kalır; her
+daire ise `{#daireler}` döngüsünün bir elemanıdır ve **kendi** daire bilgilerini +
+**kendi iç içe** taksit/masraf/eşya/site listelerini taşır.
+
+### Üst seviye tekli alanlar
+
+**Alıcı (Müşteri)** — tüm daireler için ortak
+```
+{alici_ad_soyad} {alici_ulke} {alici_pasaport_no} {alici_anne_adi}
+{alici_baba_adi} {alici_adres} {alici_telefon} {alici_email}
+```
+
+**Satıcı (Firma)** — tüm daireler için ortak
+```
+{firma_adi} {firma_adres} {firma_telefon} {firma_email}
+```
+
+**Firma banka hesapları** (firma seviyesi, üst seviyede — `{#daireler}` dışında)
+```
+{#firma_banka_hesaplari}{banka_adi_sube} — {iban} — {swift_kodu} — {para_birimi}{/firma_banka_hesaplari}
+```
+Tekli şablondaki ile aynı; firma hesabı yoksa boş render edilir.
+
+**Özet (kolaylık alanları)**
+```
+{daire_adedi}          → sözleşmedeki daire sayısı
+{toplam_satis_fiyati}  → seçilen dairelerin satış fiyatı toplamı
+```
+
+### `{#daireler}` döngüsü
+
+Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
+
+```
+{#daireler}
+  {daire_sira}                          → 1, 2, 3 ... (sıra numarası)
+  {proje_adi} {daire_no} {kat} {daire_tipi} {cephe} {brut_alan}
+  {il} {ilce} {mahalle} {ada} {parsel} {adres}
+  {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari}
+  {firma_yetkili}                       → bu satışın Satış Temsilcisi
+  {acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}
+
+  {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
+  {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_tutari}{/masraflar}
+  {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
+  {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
+{/daireler}
+```
+
+> **Not:** Her `{#daireler}` elemanı, üst seviyedeki `{alici_*}` ve
+> `{firma_adi/adres/telefon/email}` alanlarını da (aynı değerlerle) taşır — ama bu
+> alanları döngü **dışında**, üst seviyede kullanın. Döngü içinde daireye özgü
+> alanları (`{daire_no}`, `{satis_fiyati}`, `{acente_*}`, taksit/masraf listeleri)
+> kullanın; bunlar daireden daireye değişir.
+
+### Kat planları (görsel) — en sonda, ayrı döngü
+
+Toplu sözleşmede tüm kat planları belgenin **en sonunda**, **`{/daireler}`
+bloğundan SONRA**, her daire için bir sayfa olacak şekilde **ayrı bir döngüde**
+yer alır (dairelerin arasına serpiştirilmez):
+
+```
+{#kat_planlari}
+{daire_baslik}
+{%kat_plani}
+{/kat_planlari}
+```
+
+- `{daire_baslik}` = "1. Daire — Proje Adı / D34" (daire sırasında).
+- `{%kat_plani}` = o dairenin kat planı görseli (sayfaya sığar, kırpılmaz).
+- Döngü **yalnızca görsel planı olan** daireleri içerir (daire sırasında);
+  planı olmayan/PDF olan daireler atlanır — boş sayfa/hata olmaz.
+- Her `{%kat_plani}` sonrasına bir **sayfa sonu** koyarsanız her plan ayrı sayfaya
+  gelir. Bu döngüyü `{/daireler}`'den sonra, şablonun en sonuna yerleştirin.
+- ⚠️ **Yalnızca resim (PNG/JPG) planlar gömülür**; PDF planlar için bloklamayan
+  uyarı verilir.
+
+### Word'de döngü yazımı ipuçları
+
+- `{#daireler}` ve `{/daireler}` etiketlerini, tekrarlanmasını istediğiniz bloğun
+  **başına ve sonuna** (kendi paragrafında ya da bir tablo satırında) koyun.
+- İç içe döngüler (`{#taksitler}` vb.) `{#daireler}` bloğunun **içinde** yer almalı.
+- Taksit/masraf gibi listeleri **tablo satırı** olarak tekrarlatmak için döngü
+  etiketlerini tablonun ilgili satır hücrelerine yazın (paragraf döngüsü açık).
+
+---
+
+## Alan kaynakları (özet)
+
+| Etiket grubu | Kaynak |
+|---|---|
+| `proje_*`, `il/ilce/mahalle/ada/parsel/adres`, `teslim_tarihi`, `{#site_ozellikleri}` | Proje Kartı |
+| `daire_no/kat/daire_tipi/cephe/brut_alan` | Daire Kartı |
+| `alici_*` | Müşteri Kartı |
+| `firma_adi/adres/telefon/email` | Firma Kartı |
+| `firma_yetkili` | Satışın "Satış Temsilcisi" |
+| `acente_*` | Acente Kartı (yalnız "Acente İle Satış") |
+| `satis_fiyati/gecikme_ceza_tutari`, `{#taksitler}`, `{#masraflar}`, `{#esyalar}` ({esya_adi}) | Satış Kartı |
+| `{esya_adi_ru}` (eşyanın Rusça adı) | Daire Özellikleri kataloğu "Rusça Adı" (/admin) |
+| `{ozellik_adi_ru}` (site özelliğinin Rusça adı) | Site Özellikleri kataloğu "Rusça Adı" (/admin) |
+| `{%kat_plani}` / `{#kat_plani_var}` / `{#kat_planlari}` (kat planı görseli) | Daire Kartı "Daire planı" (R2) — yalnız PNG/JPG gömülür, PDF gömülmez |
+| `{#firma_banka_hesaplari}` ({banka_adi_sube}/{iban}/{swift_kodu}/{para_birimi}) | Firma Kartı Banka Hesapları (`CompanyBankAccount`) — firma seviyesi |
+| `daire_adedi`, `toplam_satis_fiyati`, `daire_sira` | Toplu sözleşme türetilmiş alanları |
+
+Tüm para alanları `€ 460.000` biçiminde (Türkçe binlik ayraç) yazılır.

@@ -10,6 +10,7 @@ import {
   type ProjectFormValues,
   type ProjectCardFormValues,
 } from "./schema";
+import { parseSiteFeatures } from "./site-features";
 
 export async function createProject(input: ProjectFormValues) {
   try {
@@ -121,7 +122,9 @@ export async function updateProjectCard(id: string, input: ProjectCardFormValues
         plannedCompletionDate: d.plannedCompletionDate ?? null,
         completionPercent: d.completionPercent,
         constructionStatus: d.constructionStatus || null,
-        siteFeatures: d.siteFeatures ?? [],
+        // Dedupe/trim; names are stored as-is (no fixed-list restriction) so
+        // company-added SiteFeatureOption names survive.
+        siteFeatures: parseSiteFeatures(d.siteFeatures ?? []),
       },
     });
 

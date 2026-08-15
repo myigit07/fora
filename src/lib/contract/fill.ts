@@ -4,6 +4,7 @@
 // -field warning) and the generate server action reuse the exact same mapping.
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
+import ImageModule from "docxtemplater-image-module-free";
 import type { Prisma } from "@/generated/prisma/client";
 import { formatEUR } from "@/lib/format";
 import { parseApartmentFeatures } from "@/app/(app)/satislar/apartment-features";
@@ -27,6 +28,15 @@ export interface ContractSaleInput {
     address: string | null;
     contactPhones: unknown;
     contactEmails: unknown;
+    // Firma Kartı bank accounts → {#firma_banka_hesaplari}. Optional so callers
+    // that don't need it (e.g. the page's missing-field check) stay valid; the
+    // builders default to [] so the loop renders empty when absent/none.
+    bankAccounts?: {
+      currency: string;
+      bankNameBranch: string;
+      iban: string;
+      swift: string | null;
+    }[];
   };
   project: {
     name: string;
@@ -40,11 +50,16 @@ export interface ContractSaleInput {
     siteFeatures: unknown;
   };
   apartment: {
+    id: string;
     unitNo: string;
     floor: number;
     type: string;
     orientation: string | null;
     areaM2: Decimalish;
+    // R2 object key for the "Daire planı"; embedded as {%kat_plani} when it's an
+    // image (png/jpg). The pure builders never read this — they only flag
+    // kat_plani_var from the embeddable-ids set the action supplies.
+    planKey: string | null;
   };
   customer: {
     name: string;
@@ -91,8 +106,24 @@ function isAgencySale(sale: ContractSaleInput): boolean {
 // Builds the flat + looped data object handed to docxtemplater. Every scalar tag
 // is always present (empty string when absent) so nothing throws; loops emit the
 // row objects for {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}.
+// Optional name -> Russian-name maps used to fill the *_ru tags inside the loops:
+//   featureNameRu     -> {esya_adi_ru} inside {#esyalar}
+//   siteFeatureNameRu -> {ozellik_adi_ru} inside {#site_ozellikleri}
+// Any omitted/blank entry renders "" (never breaks rendering; templates that
+// don't use the *_ru tags are unaffected).
+export type NameRuMaps = {
+  featureNameRu?: Record<string, string>;
+  siteFeatureNameRu?: Record<string, string>;
+};
+
+// imagePlanApartmentIds: the set of apartment ids the ACTION has confirmed carry
+// an EMBEDDABLE (image, not PDF) floor plan — the pure builder only reads this set
+// (no bytes, no I/O) to flag {#kat_plani_var}; the {%kat_plani} value is the
+// apartment id, which the action's images map is keyed by.
 export function buildContractTemplateData(
-  sale: ContractSaleInput
+  sale: ContractSaleInput,
+  nameRu?: NameRuMaps,
+  imagePlanApartmentIds?: ReadonlySet<string>
 ): Record<string, unknown> {
   const agency = isAgencySale(sale) ? sale.agent : null;
   const penalty =
@@ -159,13 +190,102 @@ export function buildContractTemplateData(
       masraf_tutari: money(e.amountEur),
     })),
     // Only "Var" items — the stored array already holds only the included ones.
+    // esya_adi_ru = the option's Russian name (blank when unmapped/not set).
     esyalar: parseApartmentFeatures(sale.apartmentFeatures).map((name) => ({
       esya_adi: name,
+      esya_adi_ru: nameRu?.featureNameRu?.[name] ?? "",
     })),
-    // Only checked project site features.
+    // Only checked project site features. ozellik_adi_ru = Russian name (blank
+    // when unmapped/not set).
     site_ozellikleri: parseSiteFeatures(sale.project.siteFeatures).map((name) => ({
       ozellik_adi: name,
+      ozellik_adi_ru: nameRu?.siteFeatureNameRu?.[name] ?? "",
     })),
+    // Firma (company-level) bank accounts — same for every apartment. Empty
+    // array when the company has none, so the loop just renders no rows.
+    firma_banka_hesaplari: (sale.company.bankAccounts ?? []).map((b) => ({
+      banka_adi_sube: b.bankNameBranch,
+      iban: b.iban,
+      swift_kodu: b.swift ?? "",
+      para_birimi: b.currency,
+    })),
+
+    // Kat planı (single-sale). kat_plani_var gates the {#kat_plani_var} block so
+    // {%kat_plani} only renders when an embeddable image plan exists; kat_plani is
+    // the apartment id, the key into the action's images map.
+    kat_plani_var: imagePlanApartmentIds?.has(sale.apartment.id) ?? false,
+    kat_plani: sale.apartment.id,
+  };
+}
+
+// Builds the data object for a BUNDLED ("Toplu Sözleşme") template covering all
+// of a customer's apartments. Customer + firma fields are singular at the top
+// (same across the customer's sales); each apartment becomes one {#daireler}
+// element carrying its OWN per-sale fields + nested taksitler/masraflar/esyalar/
+// site_ozellikleri/acente_* — produced by reusing buildContractTemplateData
+// unchanged, so there is zero mapping duplication.
+export function buildBundledContractTemplateData(
+  customer: ContractSaleInput["customer"],
+  sales: ContractSaleInput[],
+  nameRu?: NameRuMaps,
+  imagePlanApartmentIds?: ReadonlySet<string>
+): Record<string, unknown> {
+  const daireler = sales.map((sale, index) => ({
+    ...buildContractTemplateData(sale, nameRu, imagePlanApartmentIds),
+    daire_sira: String(index + 1),
+  }));
+
+  // Floor plans go in a SEPARATE final loop (not inside {#daireler}) so they land
+  // at the very END of the doc, one page per apartment, in daire_sira order —
+  // only apartments with an embeddable image plan. daire_baslik keeps the sira
+  // number even after filtering; kat_plani is the apartment id (images-map key).
+  const kat_planlari = sales
+    .map((sale, index) => ({ sale, index }))
+    .filter(({ sale }) => imagePlanApartmentIds?.has(sale.apartment.id) ?? false)
+    .map(({ sale, index }) => ({
+      daire_baslik: `${index + 1}. Daire — ${sale.project.name} / ${sale.apartment.unitNo}`,
+      kat_plani: sale.apartment.id,
+    }));
+
+  // Firma fields are identical across the customer's sales — hoist them from the
+  // first built daire so the mapping logic lives in exactly one place. (firma_
+  // yetkili stays INSIDE the loop: it's the per-sale Satış Temsilcisi.)
+  const shared: Record<string, unknown> = daireler[0] ?? {};
+  const pick = (key: string): string =>
+    typeof shared[key] === "string" ? (shared[key] as string) : "";
+
+  const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
+
+  return {
+    // Alıcı (customer-level, singular).
+    alici_ad_soyad: customer.name,
+    alici_ulke: customer.nationality ?? "",
+    alici_pasaport_no: customer.passportNo ?? "",
+    alici_anne_adi: customer.motherName ?? "",
+    alici_baba_adi: customer.fatherName ?? "",
+    alici_adres: customer.address ?? "",
+    alici_telefon: customer.phone ?? "",
+    alici_email: customer.email ?? "",
+
+    // Satıcı/Firma (company-level, singular — same company for every sale).
+    firma_adi: pick("firma_adi"),
+    firma_adres: pick("firma_adres"),
+    firma_telefon: pick("firma_telefon"),
+    firma_email: pick("firma_email"),
+    // Bank accounts are company-level (same for every apartment) — hoist the loop
+    // rows from the first built daire (reuses buildContractTemplateData's mapping).
+    firma_banka_hesaplari: Array.isArray(shared.firma_banka_hesaplari)
+      ? shared.firma_banka_hesaplari
+      : [],
+
+    // Özet (kolaylık alanları).
+    daire_adedi: String(sales.length),
+    toplam_satis_fiyati: money(toplamSatis),
+
+    // Her daire kendi tekli alanlarını + iç içe döngülerini taşır.
+    daireler,
+    // Tüm kat planları en sonda, ayrı döngüde (bkz. yukarı).
+    kat_planlari,
   };
 }
 
@@ -215,15 +335,59 @@ export function collectMissingContractFields(sale: ContractSaleInput): string[] 
   return missing;
 }
 
+// Bundled variant: aggregates each sale's missing fields, prefixed with the
+// apartment (daire) it belongs to, for the Toplu Sözleşme dialog's non-blocking
+// warning. Reuses collectMissingContractFields per sale (no duplicated rules).
+export function collectBundledMissingContractFields(
+  sales: ContractSaleInput[]
+): string[] {
+  return sales.flatMap((sale) =>
+    collectMissingContractFields(sale).map(
+      (label) => `Daire ${sale.apartment.unitNo}: ${label}`
+    )
+  );
+}
+
+// A floor-plan image ready to embed: raw bytes + on-page size in PIXELS (the
+// image module converts px→EMU at 96 DPI). The action pre-fetches these from R2
+// and computes the fit-to-page size (sharp), so fillContractTemplate stays sync.
+export type ContractImage = {
+  buffer: Buffer | Uint8Array;
+  width: number;
+  height: number;
+};
+
+// 1x1 transparent PNG — returned for an unexpected/missing {%kat_plani} value so
+// the image module never throws (our gating means this normally never happens).
+const TRANSPARENT_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64"
+);
+
 // Fills the template bytes with the data and returns the rendered .docx bytes.
 // `nullGetter` returns "" so any template tag outside our vocabulary renders
-// blank instead of throwing.
+// blank instead of throwing. The image module is always attached so `{%kat_plani}`
+// works; `images` is keyed by apartment id (the {%kat_plani}/kat_plani value).
+// When `images` is empty (no floor plans — the current norm), the module is inert
+// because {%kat_plani} only renders inside {#kat_plani_var}/{#kat_planlari}, which
+// are false/empty, so getImage is never called.
 export function fillContractTemplate(
   templateBytes: Uint8Array,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  images?: Record<string, ContractImage>
 ): Uint8Array {
+  const map = images ?? {};
+  const imageModule = new ImageModule({
+    centered: true,
+    getImage: (tagValue: string) => map[tagValue]?.buffer ?? TRANSPARENT_PNG,
+    getSize: (_img, tagValue: string) => {
+      const img = map[tagValue];
+      return img ? [img.width, img.height] : [1, 1];
+    },
+  });
   const zip = new PizZip(templateBytes);
   const doc = new Docxtemplater(zip, {
+    modules: [imageModule],
     paragraphLoop: true,
     linebreaks: true,
     nullGetter: () => "",

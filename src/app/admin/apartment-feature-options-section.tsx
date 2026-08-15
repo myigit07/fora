@@ -5,6 +5,7 @@ import {
   createApartmentFeatureOptionAction,
   toggleApartmentFeatureOptionAction,
   reorderApartmentFeatureOptionAction,
+  updateApartmentFeatureOptionNameRuAction,
 } from "./apartment-feature-options-actions";
 
 export type ApartmentFeatureOptionData = ManagedListItemData;
@@ -27,6 +28,11 @@ export function ApartmentFeatureOptionsSection({
       createAction={createApartmentFeatureOptionAction}
       toggleAction={toggleApartmentFeatureOptionAction}
       reorderAction={reorderApartmentFeatureOptionAction}
+      secondaryField={{
+        label: "Rusça Adı",
+        addPlaceholder: "Rusça adı (opsiyonel)",
+        updateAction: updateApartmentFeatureOptionNameRuAction,
+      }}
     />
   );
 }

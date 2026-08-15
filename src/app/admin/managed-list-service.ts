@@ -23,7 +23,8 @@ export type ManagedListModelKey =
   | "apartmentTypeOption"
   | "facadeOption"
   | "currencyOption"
-  | "apartmentFeatureOption";
+  | "apartmentFeatureOption"
+  | "siteFeatureOption";
 
 // audit entityType, typed straight off createAuditLog so a new catalog can't
 // pass an entity type the audit log doesn't know about.
@@ -33,12 +34,18 @@ export type ManagedListConfig = {
   // Turkish noun used in validation/error messages, e.g. "masraf kalemi".
   noun: string;
   auditEntityType: AuditEntityTypeArg;
+  // Opt-in: this catalog's model carries an optional `nameRu` column (only
+  // ApartmentFeatureOption today). When true, create accepts a `nameRu` form
+  // field and updateManagedListItemNameRu may edit it. All other catalogs leave
+  // this unset and behave exactly as before (name-only).
+  supportsNameRu?: boolean;
 };
 
 type ManagedListRecord = {
   id: string;
   companyId: string;
   name: string;
+  nameRu?: string | null;
   isActive: boolean;
   sortOrder: number;
 };
@@ -55,11 +62,11 @@ interface ManagedListModel {
     select?: { sortOrder: true };
   }): Promise<{ sortOrder: number } | ManagedListRecord | null>;
   create(args: {
-    data: { companyId: string; name: string; sortOrder: number };
+    data: { companyId: string; name: string; sortOrder: number; nameRu?: string | null };
   }): Promise<ManagedListRecord>;
   update(args: {
     where: { id: string };
-    data: { isActive?: boolean; sortOrder?: number };
+    data: { isActive?: boolean; sortOrder?: number; nameRu?: string | null };
   }): Promise<ManagedListRecord>;
   findMany(args: {
     where: { companyId: string };
@@ -75,6 +82,15 @@ function getModel(key: ManagedListModelKey): ManagedListModel {
 // Every managed-list form carries the target companyId (auth is the admin
 // session cookie, checked via hasAdminSession above).
 const companyIdSchema = z.string().min(1, "Şirket bulunamadı.");
+
+// Optional Russian name (only meaningful for catalogs with supportsNameRu).
+// A blank/whitespace value stores NULL so "not set" stays distinct from "".
+function parseNameRu(formData: FormData): string | null {
+  const raw = formData.get("nameRu");
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 120) : null;
+}
 
 export async function createManagedListItem(
   key: ManagedListModelKey,
@@ -121,8 +137,14 @@ export async function createManagedListItem(
     orderBy: { sortOrder: "desc" },
     select: { sortOrder: true },
   })) as { sortOrder: number } | null;
+  const nameRu = config.supportsNameRu ? parseNameRu(formData) : null;
   const created = await model.create({
-    data: { companyId, name: parsed.data.name, sortOrder: (last?.sortOrder ?? -1) + 1 },
+    data: {
+      companyId,
+      name: parsed.data.name,
+      sortOrder: (last?.sortOrder ?? -1) + 1,
+      ...(config.supportsNameRu ? { nameRu } : {}),
+    },
   });
 
   await createAuditLog({
@@ -131,7 +153,11 @@ export async function createManagedListItem(
     entityType: config.auditEntityType,
     entityId: created.id,
     entityName: created.name,
-    newValues: { name: created.name, sortOrder: created.sortOrder },
+    newValues: {
+      name: created.name,
+      sortOrder: created.sortOrder,
+      ...(config.supportsNameRu ? { nameRu } : {}),
+    },
     metadata: { source: "admin_panel" },
   });
 
@@ -247,6 +273,62 @@ export async function reorderManagedListItem(
     const m = tx[key] as unknown as ManagedListModel;
     await m.update({ where: { id: current.id }, data: { sortOrder: neighbor.sortOrder } });
     await m.update({ where: { id: neighbor.id }, data: { sortOrder: current.sortOrder } });
+  });
+
+  return { success: true };
+}
+
+// Edits the optional Russian name of an existing row. Only used by catalogs with
+// supportsNameRu (ApartmentFeatureOption) so existing rows — including the seeded
+// defaults — can be given a Russian name without re-creating them. A blank value
+// clears it back to NULL.
+export async function updateManagedListItemNameRu(
+  key: ManagedListModelKey,
+  config: ManagedListConfig,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!(await hasAdminSession())) {
+    return { error: "Yetkisiz erişim." };
+  }
+  if (!config.supportsNameRu) {
+    return { error: "Bu liste Rusça adı desteklemiyor." };
+  }
+
+  const companyParsed = companyIdSchema.safeParse(formData.get("companyId"));
+  if (!companyParsed.success) {
+    return { error: "Şirket bulunamadı." };
+  }
+  const companyId = companyParsed.data;
+
+  const idParsed = z.string().min(1, "Kayıt bulunamadı.").safeParse(formData.get("id"));
+  if (!idParsed.success) {
+    return { error: "Kayıt bulunamadı." };
+  }
+  const nameRu = parseNameRu(formData);
+
+  const model = getModel(key);
+  // Scope by companyId so an admin viewing company A can't edit company B's row.
+  const existing = (await model.findFirst({
+    where: { id: idParsed.data, companyId },
+  })) as ManagedListRecord | null;
+  if (!existing) {
+    return { error: "Kayıt bulunamadı." };
+  }
+
+  const updated = await model.update({
+    where: { id: idParsed.data },
+    data: { nameRu },
+  });
+
+  await createAuditLog({
+    companyId,
+    action: "UPDATE",
+    entityType: config.auditEntityType,
+    entityId: updated.id,
+    entityName: updated.name,
+    oldValues: { nameRu: existing.nameRu ?? null },
+    newValues: { nameRu },
+    metadata: { source: "admin_panel", field: "nameRu" },
   });
 
   return { success: true };

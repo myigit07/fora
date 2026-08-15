@@ -97,6 +97,7 @@ enum AuditEntityType {
   FACADE
   CURRENCY
   APARTMENT_FEATURE
+  SITE_FEATURE
   CONTRACT_TEMPLATE
   GENERATED_CONTRACT
 }
@@ -132,6 +133,7 @@ model Company {
   facadeOptions          FacadeOption[]
   currencyOptions        CurrencyOption[]
   apartmentFeatureOptions ApartmentFeatureOption[]
+  siteFeatureOptions      SiteFeatureOption[]
 
   @@map("companies")
 }
@@ -304,8 +306,9 @@ model Customer {
   photoKey        String?   @map("photo_key")
   passportPdfKey  String?   @map("passport_pdf_key")
 
-  sales Sale[]
-  notes CustomerNote[]
+  sales              Sale[]
+  notes              CustomerNote[]
+  generatedContracts GeneratedContract[]
 
   @@map("customers")
 }
@@ -473,6 +476,7 @@ model Sale {
   commissionPayments     CommissionPayment[]
   expenseItems           SaleExpenseItem[]
   generatedContracts     GeneratedContract[]
+  bundledContractLinks   GeneratedContractSale[]
 
   @@map("sales")
 }
@@ -710,6 +714,10 @@ model ApartmentFeatureOption {
   companyId String   @map("company_id")
   company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name      String
+  // Optional Russian display name, surfaced in generated contracts as the
+  // {esya_adi_ru} tag inside the {#esyalar} loop. Nullable/additive — existing
+  // rows and companies that don't need it simply leave it blank.
+  nameRu    String?  @map("name_ru")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -717,6 +725,28 @@ model ApartmentFeatureOption {
   @@unique([companyId, name])
   @@index([companyId])
   @@map("apartment_feature_options")
+}
+
+// Configurable "Site özellikleri" options (Kapalı otopark, Yüzme havuzu, ...) for
+// the Proje Kartı. COMPANY-SCOPED, managed from the /admin company detail card,
+// mirroring ApartmentFeatureOption exactly (including the optional nameRu). The
+// selected option names are stored on Project.siteFeatures (a JSON string array)
+// and feed the contract {#site_ozellikleri} loop ({ozellik_adi}/{ozellik_adi_ru}).
+model SiteFeatureOption {
+  id        String   @id @default(cuid())
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  // Optional Russian display name, surfaced in generated contracts as the
+  // {ozellik_adi_ru} tag inside the {#site_ozellikleri} loop.
+  nameRu    String?  @map("name_ru")
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("site_feature_options")
 }
 
 // Per-company (tenant-scoped) Word (.docx) contract template. Each company
@@ -728,19 +758,29 @@ model ApartmentFeatureOption {
 // them, so history stays queryable and R2 objects are retained. createdByName is
 // snapshotted (mirroring the *Note tables) so the record stays readable even if
 // the uploader is later renamed/removed.
+// TEKLI = the single-sale template filled from one Satış Kartı; TOPLU = the
+// multi-apartment ("Toplu Sözleşme") template with a top-level {#daireler} loop
+// covering all of a customer's apartments. A company keeps at most one ACTIVE
+// template PER type (see uploadContractTemplate) so the two flows never collide.
+enum ContractTemplateType {
+  TEKLI
+  TOPLU
+}
+
 model ContractTemplate {
-  id               String   @id @default(cuid())
-  companyId        String   @map("company_id")
-  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  fileKey          String   @map("file_key")
-  originalFileName String   @map("original_file_name")
-  uploadedByName   String   @map("uploaded_by_name")
-  isActive         Boolean  @default(true) @map("is_active")
-  uploadedAt       DateTime @default(now()) @map("uploaded_at")
+  id               String               @id @default(cuid())
+  companyId        String               @map("company_id")
+  company          Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type             ContractTemplateType @default(TEKLI)
+  fileKey          String               @map("file_key")
+  originalFileName String               @map("original_file_name")
+  uploadedByName   String               @map("uploaded_by_name")
+  isActive         Boolean              @default(true) @map("is_active")
+  uploadedAt       DateTime             @default(now()) @map("uploaded_at")
 
   generatedContracts GeneratedContract[]
 
-  @@index([companyId, isActive])
+  @@index([companyId, type, isActive])
   @@map("contract_templates")
 }
 
@@ -752,10 +792,20 @@ model ContractTemplate {
 // case). templateId is nullable/SetNull so history survives even if the source
 // template row is ever removed (templates are normally only deactivated, never
 // hard-deleted). generatedByName is a snapshot (mirrors the *Note tables).
+// A generated contract .docx. Two shapes share this table:
+//   • Single-sale (TEKLI): saleId set, customerId null, no includedSales rows —
+//     unchanged from Phase 2, read via the direct saleId relation.
+//   • Bundled (TOPLU): saleId null, customerId set, one GeneratedContractSale
+//     row per included apartment/sale. Surfaced on the Müşteri Kartı (by
+//     customerId) AND on each included Satış Kartı (via includedSales).
+// saleId is nullable so a bundled row isn't tied to a single sale; customerId is
+// nullable so existing single-sale rows are untouched.
 model GeneratedContract {
   id              String            @id @default(cuid())
-  saleId          String            @map("sale_id")
-  sale            Sale              @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  saleId          String?           @map("sale_id")
+  sale            Sale?             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  customerId      String?           @map("customer_id")
+  customer        Customer?         @relation(fields: [customerId], references: [id], onDelete: Cascade)
   templateId      String?           @map("template_id")
   template        ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   fileKey         String            @map("file_key")
@@ -763,6 +813,24 @@ model GeneratedContract {
   generatedByName String            @map("generated_by_name")
   generatedAt     DateTime          @default(now()) @map("generated_at")
 
+  includedSales GeneratedContractSale[]
+
   @@index([saleId, generatedAt])
+  @@index([customerId, generatedAt])
   @@map("generated_contracts")
+}
+
+// Join table: which sales/apartments a BUNDLED (TOPLU) GeneratedContract covers.
+// Single-sale contracts don't use this table (they carry saleId directly). Both
+// FKs cascade-delete, so removing a sale or the generated row cleans up the link.
+model GeneratedContractSale {
+  id                  String            @id @default(cuid())
+  generatedContractId String            @map("generated_contract_id")
+  generatedContract   GeneratedContract @relation(fields: [generatedContractId], references: [id], onDelete: Cascade)
+  saleId              String            @map("sale_id")
+  sale                Sale              @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@unique([generatedContractId, saleId])
+  @@index([saleId])
+  @@map("generated_contract_sales")
 }

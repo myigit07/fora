@@ -63,6 +63,9 @@ export function GenerateContractButton({
     }
     downloadDocx(result.fileBase64, result.fileName);
     toast.success("Sözleşme oluşturuldu ve indirildi.");
+    // Non-blocking floor-plan warnings (PDF plan / unreadable) — generation still
+    // completed; just inform the user the image wasn't embedded.
+    result.warnings?.forEach((w) => toast.warning(w));
     setOpen(false);
     router.refresh();
   }

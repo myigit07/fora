@@ -280,6 +280,12 @@ export async function uploadContractTemplate(formData: FormData) {
   try {
     const user = await requireFinans();
 
+    // TEKLI (single-sale) vs TOPLU (multi-apartment bundle) — a company keeps one
+    // active template PER type. Default to TEKLI so an older caller that omits the
+    // field keeps the pre-existing single-template behavior.
+    const rawType = formData.get("type");
+    const templateType = rawType === "TOPLU" ? "TOPLU" : "TEKLI";
+
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
       return { error: "Dosya bulunamadı." };
@@ -306,13 +312,16 @@ export async function uploadContractTemplate(formData: FormData) {
     const originalFileName = (file.name || "sablon.docx").slice(0, 255);
 
     const created = await prisma.$transaction(async (tx) => {
+      // Deactivate only the SAME type's active template — the other type's active
+      // template must stay untouched (single-sale and bundle templates coexist).
       await tx.contractTemplate.updateMany({
-        where: { companyId: user.companyId, isActive: true },
+        where: { companyId: user.companyId, type: templateType, isActive: true },
         data: { isActive: false },
       });
       return tx.contractTemplate.create({
         data: {
           companyId: user.companyId,
+          type: templateType,
           fileKey: result.key,
           originalFileName,
           uploadedByName: user.name,
@@ -332,7 +341,7 @@ export async function uploadContractTemplate(formData: FormData) {
       entityType: "CONTRACT_TEMPLATE",
       entityId: created.id,
       entityName: originalFileName,
-      metadata: { fileKey: result.key },
+      metadata: { fileKey: result.key, type: templateType },
     });
 
     return { success: true as const };

@@ -81,6 +81,85 @@ type ContractTemplate = {
   downloadUrl: string | null;
 };
 
+// One upload slot for a contract template (reused for TEKLI and TOPLU so the two
+// slots never diverge). Shows the active template's name/date/uploader with a
+// download link, plus a file picker for FINANS to replace it.
+function ContractTemplateSlot({
+  title,
+  description,
+  template,
+  inputRef,
+  isUploading,
+  onFileChange,
+  canEdit,
+}: {
+  title: string;
+  description: string;
+  template: ContractTemplate | null;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  isUploading: boolean;
+  onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  canEdit: boolean;
+}) {
+  return (
+    <div className="rounded-lg border bg-muted/10 p-3">
+      <h3 className="text-sm font-medium">{title}</h3>
+      <p className="mb-2 mt-0.5 text-xs text-muted-foreground">{description}</p>
+
+      {template ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 shrink-0 text-primary" />
+              <span className="truncate text-sm font-medium">
+                {template.originalFileName}
+              </span>
+              <Badge variant="secondary">Aktif</Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {format(new Date(template.uploadedAt), "dd MMMM yyyy HH:mm", {
+                locale: tr,
+              })}{" "}
+              • {template.uploadedByName}
+            </p>
+          </div>
+          {template.downloadUrl ? (
+            <a href={template.downloadUrl} target="_blank" rel="noopener noreferrer">
+              <Button type="button" variant="outline" size="sm">
+                <FileText className="h-4 w-4" />
+                İndir
+              </Button>
+            </a>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Belge görüntülenemedi (depolama yapılandırması).
+            </span>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">Henüz şablon yüklenmemiş.</p>
+      )}
+
+      {canEdit && (
+        <div className="mt-3">
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={onFileChange}
+            disabled={isUploading}
+            className="block text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            Yalnızca Word (.docx) — maksimum 10 MB. Yeni şablon yüklerseniz mevcut
+            aktif şablonun yerini alır.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Repeatable single-line string list (İletişim no / E-mail). Edits the array in
 // place; empty rows are filtered out on save (server-side too).
 function RepeatableInputs({
@@ -223,13 +302,15 @@ export function FirmaAyarlariClient({
   company,
   users,
   currencyOptions,
-  contractTemplate,
+  tekliTemplate,
+  topluTemplate,
   canEdit,
 }: {
   company: CompanyCard;
   users: CompanyUser[];
   currencyOptions: string[];
-  contractTemplate: ContractTemplate | null;
+  tekliTemplate: ContractTemplate | null;
+  topluTemplate: ContractTemplate | null;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -237,8 +318,11 @@ export function FirmaAyarlariClient({
   const [isUploading, setIsUploading] = useState(false);
   const [logoUrl, setLogoUrl] = useState(company.logoUrl);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isUploadingTemplate, setIsUploadingTemplate] = useState(false);
-  const templateInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingTemplateType, setUploadingTemplateType] = useState<
+    "TEKLI" | "TOPLU" | null
+  >(null);
+  const tekliTemplateInputRef = useRef<HTMLInputElement>(null);
+  const topluTemplateInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(company.name);
   const [address, setAddress] = useState(company.address ?? "");
@@ -312,23 +396,32 @@ export function FirmaAyarlariClient({
     router.refresh();
   }
 
-  async function handleTemplateChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleTemplateChange(
+    e: React.ChangeEvent<HTMLInputElement>,
+    type: "TEKLI" | "TOPLU"
+  ) {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const formData = new FormData();
     formData.set("file", file);
+    formData.set("type", type);
 
-    setIsUploadingTemplate(true);
+    setUploadingTemplateType(type);
     const result = await uploadContractTemplate(formData);
-    setIsUploadingTemplate(false);
-    if (templateInputRef.current) templateInputRef.current.value = "";
+    setUploadingTemplateType(null);
+    const ref = type === "TEKLI" ? tekliTemplateInputRef : topluTemplateInputRef;
+    if (ref.current) ref.current.value = "";
 
     if (result.error) {
       toast.error(result.error);
       return;
     }
-    toast.success("Sözleşme şablonu yüklendi.");
+    toast.success(
+      type === "TEKLI"
+        ? "Tekli sözleşme şablonu yüklendi."
+        : "Toplu sözleşme şablonu yüklendi."
+    );
     router.refresh();
   }
 
@@ -509,74 +602,38 @@ export function FirmaAyarlariClient({
         </div>
       </div>
 
-      {/* Sözleşme şablonu */}
+      {/* Sözleşme şablonları (tekli + toplu) */}
       <div className="card-surface p-4">
         <h2 className="mb-1 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
           <FileText className="h-4 w-4" />
-          Sözleşme Şablonu
+          Sözleşme Şablonları
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
-          Firmanıza ait Word (.docx) sözleşme şablonunu yükleyin. Şablondaki
-          etiketler ({"{alici_ad_soyad}"} gibi) ilerleyen aşamada kart
-          verileriyle otomatik doldurulacaktır.
+          Firmanıza ait Word (.docx) sözleşme şablonlarını yükleyin. Şablondaki
+          etiketler ({"{alici_ad_soyad}"} gibi) satış/müşteri kartı verileriyle
+          otomatik doldurulur.
         </p>
 
-        {contractTemplate ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 shrink-0 text-primary" />
-                <span className="truncate text-sm font-medium">
-                  {contractTemplate.originalFileName}
-                </span>
-                <Badge variant="secondary">Aktif</Badge>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {format(new Date(contractTemplate.uploadedAt), "dd MMMM yyyy HH:mm", {
-                  locale: tr,
-                })}{" "}
-                • {contractTemplate.uploadedByName}
-              </p>
-            </div>
-            {contractTemplate.downloadUrl ? (
-              <a
-                href={contractTemplate.downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Button type="button" variant="outline" size="sm">
-                  <FileText className="h-4 w-4" />
-                  İndir
-                </Button>
-              </a>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                Belge görüntülenemedi (depolama yapılandırması).
-              </span>
-            )}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Henüz sözleşme şablonu yüklenmemiş.
-          </p>
-        )}
-
-        {canEdit && (
-          <div className="mt-3">
-            <input
-              ref={templateInputRef}
-              type="file"
-              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={handleTemplateChange}
-              disabled={isUploadingTemplate}
-              className="block text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Yalnızca Word (.docx) — maksimum 10 MB. Yeni şablon yüklerseniz
-              mevcut aktif şablonun yerini alır.
-            </p>
-          </div>
-        )}
+        <div className="grid gap-3 md:grid-cols-2">
+          <ContractTemplateSlot
+            title="Tekli Sözleşme Şablonu"
+            description="Satış Kartından tek daire için oluşturulan sözleşmede kullanılır."
+            template={tekliTemplate}
+            inputRef={tekliTemplateInputRef}
+            isUploading={uploadingTemplateType === "TEKLI"}
+            onFileChange={(e) => handleTemplateChange(e, "TEKLI")}
+            canEdit={canEdit}
+          />
+          <ContractTemplateSlot
+            title="Toplu Sözleşme Şablonu"
+            description="Müşteri Kartından, bir müşterinin birden fazla dairesi için tek sözleşmede kullanılır ({#daireler} döngülü)."
+            template={topluTemplate}
+            inputRef={topluTemplateInputRef}
+            isUploading={uploadingTemplateType === "TOPLU"}
+            onFileChange={(e) => handleTemplateChange(e, "TOPLU")}
+            canEdit={canEdit}
+          />
+        </div>
       </div>
 
       {/* Log kayıtları */}

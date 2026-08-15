@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { SITE_FEATURES } from "./site-features";
 
 // Used by the "Yeni Proje Ekle" quick dialog on the list — the full detail is
 // filled in on the Proje Kartı afterwards.
@@ -38,7 +37,11 @@ export const projectCardSchema = z.object({
     .min(0, "0'dan küçük olamaz.")
     .max(100, "100'den büyük olamaz."),
   constructionStatus: z.string().optional(),
-  siteFeatures: z.array(z.enum(SITE_FEATURES)).optional(),
+  // Free-form names now (was z.enum(SITE_FEATURES)): the option set is the
+  // per-company SiteFeatureOption catalog, so the fixed enum would reject
+  // admin-added names. Stored as-is (deduped via parseSiteFeatures in the
+  // action), mirroring the new-sale apartmentFeatures multiselect.
+  siteFeatures: z.array(z.string()).optional(),
 });
 
 export type ProjectCardFormValues = z.infer<typeof projectCardSchema>;

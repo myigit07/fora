@@ -126,13 +126,20 @@ export default async function SatisDetayPage({
   // action); the history + downloads are visible to every viewer of the sale.
   const [activeTemplateCount, generatedContracts] = await Promise.all([
     prisma.contractTemplate.count({
-      where: { companyId: user.companyId, isActive: true },
+      where: { companyId: user.companyId, type: "TEKLI", isActive: true },
     }),
+    // Both this sale's own single-sale contracts (saleId) AND any bundled (TOPLU)
+    // contracts that INCLUDE this sale (via the join table) — the latter also
+    // appear here so a viewer sees the multi-apartment contract from any of its
+    // apartments. `saleId === null` marks a bundled row (rendered with a badge).
     prisma.generatedContract.findMany({
-      where: { saleId: sale.id },
+      where: {
+        OR: [{ saleId: sale.id }, { includedSales: { some: { saleId: sale.id } } }],
+      },
       orderBy: { generatedAt: "desc" },
       select: {
         id: true,
+        saleId: true,
         fileKey: true,
         fileName: true,
         generatedAt: true,
@@ -148,6 +155,7 @@ export default async function SatisDetayPage({
       fileName: g.fileName,
       generatedAt: g.generatedAt,
       generatedByName: g.generatedByName,
+      bundled: g.saleId === null,
       downloadUrl: await safePresign(g.fileKey),
     }))
   );
@@ -457,6 +465,11 @@ export default async function SatisDetayPage({
                   <div className="flex items-center gap-2">
                     <FileText className="h-4 w-4 shrink-0 text-primary" />
                     <span className="truncate text-sm font-medium">{c.fileName}</span>
+                    {c.bundled && (
+                      <Badge variant="secondary" className="shrink-0">
+                        Toplu Sözleşme
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {c.generatedAt.toLocaleString("tr-TR")} • {c.generatedByName}

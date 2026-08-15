@@ -38,11 +38,28 @@ export default async function ProjeKartiPage({
     .map((g) => ({ type: g.type, count: g._count._all }))
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type, "tr"));
 
+  // Site-özellikleri checkbox list is now sourced from the company's active
+  // SiteFeatureOption catalog. withCurrent tolerance: any value already SAVED on
+  // this project that is no longer active (deactivated) is appended so it stays
+  // visible + checked and isn't silently dropped from the picker.
+  const storedSiteFeatures = parseSiteFeatures(project.siteFeatures);
+  const activeSiteFeatures = await prisma.siteFeatureOption.findMany({
+    where: { companyId: user.companyId, isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { name: true },
+  });
+  const activeNames = activeSiteFeatures.map((o) => o.name);
+  const siteFeatureOptions = [
+    ...activeNames,
+    ...storedSiteFeatures.filter((s) => !activeNames.includes(s)),
+  ];
+
   return (
     <ProjeKartiClient
       canEdit={user.role === "FINANS"}
       totalApartments={project._count.apartments}
       typeBreakdown={typeBreakdown}
+      siteFeatureOptions={siteFeatureOptions}
       project={{
         id: project.id,
         name: project.name,

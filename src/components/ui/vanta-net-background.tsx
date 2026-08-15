@@ -6,7 +6,15 @@ import { cn } from "@/lib/utils";
 export function VantaNetBackground({ className }: { className?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Yerel geliştirmede sürekli çalışan WebGL (three.js/Vanta) sahnesi zayıf GPU'lu
+  // veya donanım hızlandırması yazılımsala düşen makinelerde tüm sistemi
+  // dondurabiliyor. `NEXT_PUBLIC_DISABLE_WEBGL=1` ise efekti hiç başlatma; arka plan
+  // düz koyu renk kalır. Prod'da bayrak set edilmediği için davranış değişmez.
+  const webglDisabled = process.env.NEXT_PUBLIC_DISABLE_WEBGL === "1";
+
   useEffect(() => {
+    if (webglDisabled) return;
+
     let effect: { destroy: () => void } | null = null;
     let cancelled = false;
 
@@ -35,7 +43,7 @@ export function VantaNetBackground({ className }: { className?: string }) {
       cancelled = true;
       effect?.destroy();
     };
-  }, []);
+  }, [webglDisabled]);
 
   return <div ref={containerRef} className={cn("h-full w-full", className)} />;
 }

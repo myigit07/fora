@@ -15,7 +15,14 @@ import {
   History,
   Trash2,
   IdCard,
+  Download,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  BundledContractButton,
+  type BundledSaleOption,
+} from "./bundled-contract-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,18 +65,32 @@ type CustomerCard = {
   hasPassportPdf: boolean;
 };
 
+type BundledContractEntry = {
+  id: string;
+  fileName: string;
+  generatedAt: string;
+  generatedByName: string;
+  downloadUrl: string | null;
+};
+
 export function MusteriKartiClient({
   customer,
   photoUrl,
   passportUrl,
   notes,
   canEdit,
+  bundledSales,
+  hasTopluTemplate,
+  bundledHistory,
 }: {
   customer: CustomerCard;
   photoUrl: string | null;
   passportUrl: string | null;
   notes: CustomerNoteEntry[];
   canEdit: boolean;
+  bundledSales: BundledSaleOption[];
+  hasTopluTemplate: boolean;
+  bundledHistory: BundledContractEntry[];
 }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -183,6 +204,15 @@ export function MusteriKartiClient({
           icon={IdCard}
           title={customer.name}
           description="Müşteri Kartı — kişisel bilgiler, belgeler ve not tarihçesi."
+          actions={
+            canEdit && bundledSales.length >= 2 ? (
+              <BundledContractButton
+                customerId={customer.id}
+                sales={bundledSales}
+                hasTemplate={hasTopluTemplate}
+              />
+            ) : undefined
+          }
         />
       </FadeIn>
 
@@ -495,6 +525,63 @@ export function MusteriKartiClient({
           </div>
         )}
       </div>
+
+      {bundledSales.length >= 2 && (
+        <div className="card-surface p-4">
+          <h2 className="mb-3 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+            <FileText className="h-4 w-4" />
+            Toplu Sözleşme Geçmişi
+          </h2>
+          {bundledHistory.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="Henüz toplu sözleşme oluşturulmadı"
+              description={
+                canEdit
+                  ? 'Yukarıdaki "Toplu Sözleşme Oluştur" ile bu müşterinin daireleri için tek bir Word sözleşmesi oluşturabilirsiniz.'
+                  : "Bu müşteri için henüz bir toplu sözleşme oluşturulmamış."
+              }
+            />
+          ) : (
+            <ul className="space-y-2">
+              {bundledHistory.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate text-sm font-medium">
+                        {c.fileName}
+                      </span>
+                      <Badge variant="secondary" className="shrink-0">
+                        Toplu Sözleşme
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {new Date(c.generatedAt).toLocaleString("tr-TR")} •{" "}
+                      {c.generatedByName}
+                    </p>
+                  </div>
+                  {c.downloadUrl ? (
+                    <a href={c.downloadUrl} target="_blank" rel="noopener noreferrer">
+                      <Button variant="outline" size="sm">
+                        <Download className="h-4 w-4" />
+                        İndir
+                      </Button>
+                    </a>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Dosya görüntülenemedi (depolama yapılandırması).
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <NoteHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} notes={notes} />
     </div>

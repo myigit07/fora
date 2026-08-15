@@ -60,11 +60,12 @@ export default async function FirmaAyarlariPage() {
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
-    prisma.contractTemplate.findFirst({
+    prisma.contractTemplate.findMany({
       where: { companyId: user.companyId, isActive: true },
       orderBy: { uploadedAt: "desc" },
       select: {
         id: true,
+        type: true,
         fileKey: true,
         originalFileName: true,
         uploadedByName: true,
@@ -73,7 +74,25 @@ export default async function FirmaAyarlariPage() {
     }),
   ]);
 
-  const contractTemplateUrl = await safePresign(contractTemplate?.fileKey ?? null);
+  // One active template per type (TEKLI single-sale / TOPLU multi-apartment).
+  const tekliTemplate = contractTemplate.find((t) => t.type === "TEKLI") ?? null;
+  const topluTemplate = contractTemplate.find((t) => t.type === "TOPLU") ?? null;
+  const [tekliTemplateUrl, topluTemplateUrl] = await Promise.all([
+    safePresign(tekliTemplate?.fileKey ?? null),
+    safePresign(topluTemplate?.fileKey ?? null),
+  ]);
+  const toTemplateProp = (
+    t: typeof tekliTemplate,
+    url: string | null
+  ) =>
+    t
+      ? {
+          originalFileName: t.originalFileName,
+          uploadedByName: t.uploadedByName,
+          uploadedAt: t.uploadedAt.toISOString(),
+          downloadUrl: url,
+        }
+      : null;
 
   return (
     <FirmaAyarlariClient
@@ -94,16 +113,8 @@ export default async function FirmaAyarlariPage() {
         isActive: u.isActive,
       }))}
       currencyOptions={currencyOptions.map((c) => c.name)}
-      contractTemplate={
-        contractTemplate
-          ? {
-              originalFileName: contractTemplate.originalFileName,
-              uploadedByName: contractTemplate.uploadedByName,
-              uploadedAt: contractTemplate.uploadedAt.toISOString(),
-              downloadUrl: contractTemplateUrl,
-            }
-          : null
-      }
+      tekliTemplate={toTemplateProp(tekliTemplate, tekliTemplateUrl)}
+      topluTemplate={toTemplateProp(topluTemplate, topluTemplateUrl)}
     />
   );
 }

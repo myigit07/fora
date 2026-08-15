@@ -31,6 +31,10 @@ import {
   ApartmentFeatureOptionsSection,
   type ApartmentFeatureOptionData,
 } from "../../apartment-feature-options-section";
+import {
+  SiteFeatureOptionsSection,
+  type SiteFeatureOptionData,
+} from "../../site-feature-options-section";
 
 const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
 type Role = (typeof ROLE_OPTIONS)[number];
@@ -457,6 +461,7 @@ export function CompanyDetailClient({
   facadeOptions,
   currencyOptions,
   apartmentFeatureOptions,
+  siteFeatureOptions,
 }: {
   company: CompanyData;
   expenseItems: ExpenseItemData[];
@@ -464,6 +469,7 @@ export function CompanyDetailClient({
   facadeOptions: FacadeOptionData[];
   currencyOptions: CurrencyOptionData[];
   apartmentFeatureOptions: ApartmentFeatureOptionData[];
+  siteFeatureOptions: SiteFeatureOptionData[];
 }) {
   const router = useRouter();
   const [editingName, setEditingName] = useState(false);
@@ -527,6 +533,10 @@ export function CompanyDetailClient({
         <CurrencyOptionsSection items={currencyOptions} companyId={company.id} />
         <ApartmentFeatureOptionsSection
           items={apartmentFeatureOptions}
+          companyId={company.id}
+        />
+        <SiteFeatureOptionsSection
+          items={siteFeatureOptions}
           companyId={company.id}
         />
       </div>

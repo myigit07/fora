@@ -25,7 +25,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { projectCardSchema, type ProjectCardFormValues } from "../schema";
-import { SITE_FEATURES, type SiteFeature } from "../site-features";
 import { updateProjectCard } from "../actions";
 
 type ProjectCard = {
@@ -57,11 +56,15 @@ export function ProjeKartiClient({
   project,
   totalApartments,
   typeBreakdown,
+  siteFeatureOptions,
   canEdit,
 }: {
   project: ProjectCard;
   totalApartments: number;
   typeBreakdown: { type: string; count: number }[];
+  // Company's active SiteFeatureOption names + any deactivated-but-selected value
+  // (withCurrent tolerance), computed server-side.
+  siteFeatureOptions: string[];
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -86,8 +89,8 @@ export function ProjeKartiClient({
         : undefined,
       completionPercent: project.completionPercent,
       constructionStatus: project.constructionStatus ?? "",
-      // Already narrowed to valid features server-side via parseSiteFeatures.
-      siteFeatures: project.siteFeatures as SiteFeature[],
+      // Names as stored (deduped server-side via parseSiteFeatures).
+      siteFeatures: project.siteFeatures,
     },
   });
 
@@ -430,7 +433,12 @@ export function ProjeKartiClient({
                 return (
                   <FormItem>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {SITE_FEATURES.map((feature) => {
+                      {siteFeatureOptions.length === 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          Tanımlı site özelliği yok.
+                        </p>
+                      )}
+                      {siteFeatureOptions.map((feature) => {
                         const checked = selected.includes(feature);
                         return (
                           <label

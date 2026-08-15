@@ -1,21 +1,66 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import {
   uploadFile,
   deleteFile,
+  getFileBytes,
   MAX_PHOTO_SIZE_BYTES,
   IMAGE_ONLY_TYPES,
+  DOCX_ONLY_TYPES,
+  MAX_DOCX_SIZE_BYTES,
 } from "@/lib/storage";
+import {
+  buildBundledContractTemplateData,
+  fillContractTemplate,
+} from "@/lib/contract/fill";
+import {
+  getFeatureNameRuMap,
+  getSiteFeatureNameRuMap,
+} from "@/lib/contract/feature-name-ru";
+import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import {
   customerSchema,
   customerNoteSchema,
   type CustomerFormValues,
   type CustomerNoteValues,
 } from "./schema";
+
+// Contract include shape (mirrors the single-sale generateContract include) so
+// each sale satisfies ContractSaleInput for the bundled fill engine.
+const CONTRACT_SALE_INCLUDE = {
+  company: {
+    select: {
+      name: true,
+      address: true,
+      contactPhones: true,
+      contactEmails: true,
+      bankAccounts: {
+        select: { currency: true, bankNameBranch: true, iban: true, swift: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      },
+    },
+  },
+  project: true,
+  apartment: true,
+  customer: true,
+  agent: true,
+  salesManager: { select: { name: true } },
+  installments: { orderBy: { installmentNo: "asc" } },
+  expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+} satisfies Prisma.SaleInclude;
+
+function slugify(value: string): string {
+  const slug = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "musteri";
+}
 
 // Loads a customer and enforces tenant isolation — every action re-verifies the
 // row belongs to the caller's company (there is no automatic Prisma scoping).
@@ -319,6 +364,165 @@ export async function addCustomerNote(customerId: string, input: CustomerNoteVal
     });
 
     return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// Multi-apartment ("Toplu Sözleşme") generation from the Müşteri Kartı: fills the
+// company's active TOPLU template with the customer's SELECTED sales (one
+// {#daireler} element each), stores the result in R2, records ONE
+// GeneratedContract (saleId null, customerId set) + one GeneratedContractSale per
+// included sale + an audit row, and returns the .docx (base64) for download.
+// FINANS-only; every sale is re-verified to belong to this customer + company.
+export async function generateBundledContract(
+  customerId: string,
+  saleIds: string[]
+) {
+  try {
+    const user = await requireFinans();
+
+    const customer = await getOwnedCustomer(customerId, user.companyId);
+    if (!customer) {
+      return { error: "Müşteri bulunamadı." };
+    }
+
+    const uniqueIds = Array.from(new Set(saleIds));
+    if (uniqueIds.length === 0) {
+      return { error: "En az bir daire seçin." };
+    }
+
+    // Tenant + ownership check: every id must resolve to a sale of THIS customer
+    // in THIS company. A mismatch (count differs) means a stale/forged id.
+    const sales = await prisma.sale.findMany({
+      where: {
+        id: { in: uniqueIds },
+        customerId,
+        companyId: user.companyId,
+      },
+      include: CONTRACT_SALE_INCLUDE,
+      orderBy: { contractDate: "asc" },
+    });
+    if (sales.length !== uniqueIds.length) {
+      return { error: "Seçilen satışların bazıları bu müşteriye ait değil." };
+    }
+
+    const template = await prisma.contractTemplate.findFirst({
+      where: { companyId: user.companyId, type: "TOPLU", isActive: true },
+      orderBy: { uploadedAt: "desc" },
+    });
+    if (!template) {
+      return {
+        error:
+          "Aktif toplu sözleşme şablonu bulunamadı. Firma Kartından bir toplu sözleşme şablonu yükleyin.",
+      };
+    }
+
+    let templateBytes: Uint8Array;
+    try {
+      templateBytes = await getFileBytes(template.fileKey);
+    } catch {
+      return { error: "Sözleşme şablonu dosyası okunamadı." };
+    }
+
+    const [featureNameRu, siteFeatureNameRu] = await Promise.all([
+      getFeatureNameRuMap(user.companyId),
+      getSiteFeatureNameRuMap(user.companyId),
+    ]);
+
+    // Floor plans for every included apartment (image plans embedded at the end;
+    // PDF/missing → per-daire non-blocking warning; generation always continues).
+    const { images: planImages, warnings: planWarnings } = await buildFloorPlanImages(
+      sales.map((s) => ({
+        id: s.apartment.id,
+        planKey: s.apartment.planKey,
+        label: s.apartment.unitNo,
+      }))
+    );
+    const imagePlanIds = new Set(Object.keys(planImages));
+
+    let filled: Uint8Array;
+    try {
+      const data = buildBundledContractTemplateData(
+        customer,
+        sales,
+        { featureNameRu, siteFeatureNameRu },
+        imagePlanIds
+      );
+      filled = fillContractTemplate(templateBytes, data, planImages);
+    } catch {
+      return {
+        error:
+          "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
+      };
+    }
+
+    const upload = await uploadFile({
+      bytes: filled,
+      keyPrefix: `companies/${user.companyId}/generated-contracts/bundled/${customerId}`,
+      constraints: { maxBytes: MAX_DOCX_SIZE_BYTES, allowedTypes: DOCX_ONLY_TYPES },
+    });
+    if (!upload.ok) {
+      return { error: upload.error };
+    }
+
+    const stamp = new Date()
+      .toISOString()
+      .slice(0, 16)
+      .replace(/[-:T]/g, "")
+      .replace(/(\d{8})(\d{4})/, "$1-$2");
+    const fileName = `toplu-sozlesme-${slugify(customer.name)}-${stamp}.docx`;
+
+    const generated = await prisma.$transaction(async (tx) => {
+      const row = await tx.generatedContract.create({
+        data: {
+          saleId: null,
+          customerId,
+          templateId: template.id,
+          fileKey: upload.key,
+          fileName,
+          generatedByName: user.name,
+        },
+      });
+      await tx.generatedContractSale.createMany({
+        data: sales.map((s) => ({
+          generatedContractId: row.id,
+          saleId: s.id,
+        })),
+      });
+      return row;
+    });
+
+    revalidatePath(`/tanimlar/musteriler/${customerId}`);
+    for (const s of sales) {
+      revalidatePath(`/satislar/${s.id}`);
+    }
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CONTRACT_GENERATED",
+      entityType: "GENERATED_CONTRACT",
+      entityId: generated.id,
+      entityName: customer.name,
+      metadata: {
+        bundled: true,
+        customerId,
+        saleIds: sales.map((s) => s.id),
+        templateId: template.id,
+        fileKey: upload.key,
+        fileName,
+      },
+    });
+
+    return {
+      success: true as const,
+      fileName,
+      fileBase64: Buffer.from(filled).toString("base64"),
+      warnings: planWarnings,
+    };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

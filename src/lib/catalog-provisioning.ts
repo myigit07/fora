@@ -65,7 +65,38 @@ export const DEFAULT_APARTMENT_FEATURES = [
   "Tüm daireler yerden ısıtma",
 ] as const;
 
-// Any client that exposes the five catalog delegates — the full PrismaClient or
+// "Site özellikleri" starter set — exactly the previously hardcoded SITE_FEATURES
+// list (see tanimlar/projeler/site-features.ts), moved here as {name, nameRu}
+// pairs so every company gets it provisioned WITH Russian translations (contracts
+// render {ozellik_adi_ru} from day one instead of blank). Order = initial sortOrder.
+export const DEFAULT_SITE_FEATURES = [
+  { name: "Kapalı otopark", nameRu: "Крытая парковка" },
+  { name: "Açık otopark", nameRu: "Открытая парковка" },
+  { name: "Kapalı yüzme havuzu", nameRu: "Крытый бассейн" },
+  { name: "Açık yüzme havuzu", nameRu: "Открытый бассейн" },
+  { name: "Fitness/spor salonu", nameRu: "Фитнес/спортзал" },
+  { name: "7/24 güvenlik", nameRu: "Охрана 24/7" },
+  { name: "Kamera sistemi", nameRu: "Система видеонаблюдения" },
+  { name: "Çocuk oyun alanı", nameRu: "Детская площадка" },
+  { name: "Sosyal tesis/clubhouse", nameRu: "Клубный дом" },
+  { name: "Jeneratör", nameRu: "Генератор" },
+  { name: "Kreş", nameRu: "Детский сад" },
+  { name: "Sauna", nameRu: "Сауна" },
+  { name: "Türk hamamı", nameRu: "Турецкая баня (хамам)" },
+  { name: "Tenis kortu", nameRu: "Теннисный корт" },
+  { name: "Basketbol sahası", nameRu: "Баскетбольная площадка" },
+  { name: "Yürüyüş parkuru", nameRu: "Беговая дорожка" },
+  { name: "Engelli erişimi", nameRu: "Доступ для инвалидов" },
+  { name: "Elektrikli araç şarj istasyonu", nameRu: "Зарядная станция для электромобилей" },
+  { name: "Concierge/resepsiyon", nameRu: "Консьерж/ресепшн" },
+  { name: "Peyzaj/yeşil alan", nameRu: "Ландшафт/зелёная зона" },
+] as const;
+
+// A default item is either a bare name (name-only catalogs) or a {name, nameRu}
+// pair (catalogs whose model has the optional nameRu column, e.g. site features).
+type CatalogDefault = string | { name: string; nameRu?: string };
+
+// Any client that exposes the six catalog delegates — the full PrismaClient or
 // an interactive-transaction client both satisfy this.
 type CatalogClient = Pick<
   PrismaClient,
@@ -74,33 +105,36 @@ type CatalogClient = Pick<
   | "facadeOption"
   | "currencyOption"
   | "apartmentFeatureOption"
+  | "siteFeatureOption"
 >;
 
 async function provisionOne(
   delegate: {
     upsert(args: {
       where: { companyId_name: { companyId: string; name: string } };
-      create: { companyId: string; name: string; sortOrder: number };
+      create: { companyId: string; name: string; sortOrder: number; nameRu?: string };
       update: Record<string, never>;
     }): Promise<unknown>;
   },
   companyId: string,
-  names: readonly string[]
+  items: readonly CatalogDefault[]
 ): Promise<void> {
-  for (let i = 0; i < names.length; i++) {
-    const name = names[i];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const name = typeof item === "string" ? item : item.name;
+    const nameRu = typeof item === "string" ? undefined : item.nameRu;
     await delegate.upsert({
       where: { companyId_name: { companyId, name } },
-      // Only set sortOrder on first insert; never clobber an admin's reordering
-      // or deactivation on re-run (idempotent).
-      create: { companyId, name, sortOrder: i },
+      // Only set sortOrder/nameRu on first insert; never clobber an admin's
+      // reordering, deactivation or nameRu edits on re-run (idempotent).
+      create: { companyId, name, sortOrder: i, ...(nameRu ? { nameRu } : {}) },
       update: {},
     });
   }
 }
 
 /**
- * Idempotently provision the five default catalogs for a company. Safe to
+ * Idempotently provision the six default catalogs for a company. Safe to
  * re-run: existing rows (matched by the [companyId, name] unique) are left
  * untouched, so no duplicates and no clobbering of admin edits.
  */
@@ -117,4 +151,5 @@ export async function provisionCompanyCatalogs(
     companyId,
     DEFAULT_APARTMENT_FEATURES
   );
+  await provisionOne(client.siteFeatureOption, companyId, DEFAULT_SITE_FEATURES);
 }

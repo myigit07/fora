@@ -1,8 +1,24 @@
 import { notFound, redirect } from "next/navigation";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
+import { collectMissingContractFields } from "@/lib/contract/fill";
 import { MusteriKartiClient } from "./musteri-karti-client";
+
+// Every sale needs this shape to satisfy ContractSaleInput (missing-field check).
+const CONTRACT_SALE_INCLUDE = {
+  company: {
+    select: { name: true, address: true, contactPhones: true, contactEmails: true },
+  },
+  project: true,
+  apartment: true,
+  customer: true,
+  agent: true,
+  salesManager: { select: { name: true } },
+  installments: { orderBy: { installmentNo: "asc" } },
+  expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+} satisfies Prisma.SaleInclude;
 
 export const dynamic = "force-dynamic";
 
@@ -39,14 +55,56 @@ export default async function MusteriKartiPage({
     notFound();
   }
 
-  const [photoUrl, passportUrl] = await Promise.all([
-    safePresign(customer.photoKey),
-    safePresign(customer.passportPdfKey),
-  ]);
+  const [photoUrl, passportUrl, sales, topluTemplateCount, bundledContracts] =
+    await Promise.all([
+      safePresign(customer.photoKey),
+      safePresign(customer.passportPdfKey),
+      prisma.sale.findMany({
+        where: { customerId: id, companyId: user.companyId },
+        include: CONTRACT_SALE_INCLUDE,
+        orderBy: [{ status: "asc" }, { contractDate: "asc" }],
+      }),
+      prisma.contractTemplate.count({
+        where: { companyId: user.companyId, type: "TOPLU", isActive: true },
+      }),
+      prisma.generatedContract.findMany({
+        where: { customerId: id },
+        orderBy: { generatedAt: "desc" },
+        select: {
+          id: true,
+          fileKey: true,
+          fileName: true,
+          generatedAt: true,
+          generatedByName: true,
+        },
+      }),
+    ]);
+
+  // Checkbox options for the Toplu Sözleşme dialog: AKTIF sales pre-checked,
+  // İPTAL shown but not pre-checked. missingFields drive the non-blocking warning.
+  const bundledSales = sales.map((s) => ({
+    id: s.id,
+    label: `${s.project.name} — Daire ${s.apartment.unitNo}`,
+    isActive: s.status === "AKTIF",
+    missingFields: collectMissingContractFields(s),
+  }));
+
+  const bundledHistory = await Promise.all(
+    bundledContracts.map(async (g) => ({
+      id: g.id,
+      fileName: g.fileName,
+      generatedAt: g.generatedAt.toISOString(),
+      generatedByName: g.generatedByName,
+      downloadUrl: await safePresign(g.fileKey),
+    }))
+  );
 
   return (
     <MusteriKartiClient
       canEdit={user.role === "FINANS"}
+      bundledSales={bundledSales}
+      hasTopluTemplate={topluTemplateCount > 0}
+      bundledHistory={bundledHistory}
       customer={{
         id: customer.id,
         name: customer.name,

@@ -19,6 +19,11 @@ import {
   fillContractTemplate,
 } from "@/lib/contract/fill";
 import {
+  getFeatureNameRuMap,
+  getSiteFeatureNameRuMap,
+} from "@/lib/contract/feature-name-ru";
+import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
+import {
   collectionSchema,
   extraWorksCollectionSchema,
   commissionPaymentSchema,
@@ -528,6 +533,10 @@ export async function generateContract(saleId: string) {
             address: true,
             contactPhones: true,
             contactEmails: true,
+            bankAccounts: {
+              select: { currency: true, bankNameBranch: true, iban: true, swift: true },
+              orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            },
           },
         },
         project: true,
@@ -543,8 +552,11 @@ export async function generateContract(saleId: string) {
       return { error: "Satış bulunamadı." };
     }
 
+    // type: "TEKLI" is REQUIRED here — a company may also have an active TOPLU
+    // (multi-apartment) template, which must never be picked up by the single-sale
+    // flow. This is the only touch to the single-sale path (compat-critical).
     const template = await prisma.contractTemplate.findFirst({
-      where: { companyId: user.companyId, isActive: true },
+      where: { companyId: user.companyId, type: "TEKLI", isActive: true },
       orderBy: { uploadedAt: "desc" },
     });
     if (!template) {
@@ -561,10 +573,26 @@ export async function generateContract(saleId: string) {
       return { error: "Sözleşme şablonu dosyası okunamadı." };
     }
 
+    const [featureNameRu, siteFeatureNameRu] = await Promise.all([
+      getFeatureNameRuMap(user.companyId),
+      getSiteFeatureNameRuMap(user.companyId),
+    ]);
+
+    // Floor plan: fetch + size the apartment's image plan (PDF/missing → skipped
+    // with a non-blocking warning; generation always continues).
+    const { images: planImages, warnings: planWarnings } = await buildFloorPlanImages([
+      { id: sale.apartment.id, planKey: sale.apartment.planKey },
+    ]);
+    const imagePlanIds = new Set(Object.keys(planImages));
+
     let filled: Uint8Array;
     try {
-      const data = buildContractTemplateData(sale);
-      filled = fillContractTemplate(templateBytes, data);
+      const data = buildContractTemplateData(
+        sale,
+        { featureNameRu, siteFeatureNameRu },
+        imagePlanIds
+      );
+      filled = fillContractTemplate(templateBytes, data, planImages);
     } catch {
       return {
         error:
@@ -616,6 +644,7 @@ export async function generateContract(saleId: string) {
       success: true as const,
       fileName,
       fileBase64: Buffer.from(filled).toString("base64"),
+      warnings: planWarnings,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

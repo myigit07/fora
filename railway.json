@@ -12,7 +12,7 @@
     }
   },
   "deploy": {
-    "startCommand": "prisma migrate deploy && npm run start",
+    "startCommand": "prisma migrate deploy && (npx tsx scripts/provision-company-catalogs.ts || echo '[provision] katalog backfill hatasi - uygulama yine de baslatiliyor') && npm run start",
     "healthcheckPath": "/"
   }
 }

@@ -1,13 +1,64 @@
 #!/bin/sh
-# FORA / MFP — CLAUDE.md staleness reminder (advisory, never blocks).
+# FORA / MFP — post-commit staleness guards (advisory, never block).
 #
-# After each commit, checks whether the commit touched a "significant" area
-# (schema/enums, routes/pages, server actions, lib integrations, env, deps)
-# WITHOUT also updating CLAUDE.md, and prints a reminder if so. Purely
-# informational — the commit has already succeeded by the time this runs.
+# Two independent, best-effort steps run after every commit. Neither can fail
+# the commit (it has already succeeded by the time this runs) and neither
+# touches git history or the network:
+#   1. codebase-memory graph refresh — keep the local knowledge graph in sync.
+#   2. CLAUDE.md reminder — nag if a "significant" area changed without a
+#      matching CLAUDE.md edit.
 #
 # Install with:  npm run hooks:install   (or)  bash scripts/hooks/install.sh
 
+# ── 1) codebase-memory graph refresh ──────────────────────────────────────
+# Keep the local codebase-memory knowledge graph fresh after every commit.
+# `index_repository` is hash-INCREMENTAL (it stores per-file hashes and only
+# re-processes changed/deleted files — a no-op when nothing changed) and runs
+# in `fast` mode, so this is a sub-second local background operation. It is
+# purely local: it never touches git and never gets pushed. It degrades
+# gracefully — if the codebase-memory binary isn't installed here (fresh clone,
+# CI, a teammate without it) the step is silently skipped and the commit is
+# unaffected. Runs detached so a slow/failed index can never block the commit.
+refresh_codebase_memory() {
+  bin=""
+  if command -v codebase-memory-mcp >/dev/null 2>&1; then
+    bin="codebase-memory-mcp"
+  elif [ -x "$HOME/.local/bin/codebase-memory-mcp.exe" ]; then
+    bin="$HOME/.local/bin/codebase-memory-mcp.exe"
+  elif [ -x "$HOME/.local/bin/codebase-memory-mcp" ]; then
+    bin="$HOME/.local/bin/codebase-memory-mcp"
+  fi
+  [ -z "$bin" ] && return 0   # not installed here — skip silently
+
+  root="$(git rev-parse --show-toplevel 2>/dev/null)"
+  [ -z "$root" ] && return 0
+
+  # The codebase-memory data dir lives under $HOME; a NON-ASCII Windows home
+  # (e.g. C:\Users\Göçer) breaks its DB writer (exit 1), so resolve the 8.3
+  # short path (C:\Users\GER~1) via the Windows FSO and run under that. On any
+  # ASCII/other home this is a harmless equivalent; if PowerShell isn't present
+  # we fall back to the real home and let the background step degrade on its own.
+  cm_home="$USERPROFILE"
+  if command -v powershell.exe >/dev/null 2>&1; then
+    sp="$(powershell.exe -NoProfile -NonInteractive -Command \
+      "(New-Object -ComObject Scripting.FileSystemObject).GetFolder(\$env:USERPROFILE).ShortPath" \
+      2>/dev/null | tr -d '\r')"
+    [ -n "$sp" ] && cm_home="$sp"
+  fi
+  [ -z "$cm_home" ] && cm_home="$HOME"
+
+  log="$root/.git/codebase-memory-refresh.log"
+  # Detached + fully redirected: the commit returns immediately and nothing the
+  # index does can surface as a commit error.
+  ( USERPROFILE="$cm_home" HOME="$cm_home" \
+      "$bin" cli index_repository \
+      --repo-path "$root" --name "MFP" --mode fast \
+      >"$log" 2>&1 ) &
+  return 0
+}
+refresh_codebase_memory
+
+# ── 2) CLAUDE.md staleness reminder ───────────────────────────────────────
 # Files changed in the commit just made.
 changed="$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
 [ -z "$changed" ] && exit 0

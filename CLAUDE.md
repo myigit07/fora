@@ -476,6 +476,19 @@ installed into `.git/hooks/`) prints a reminder when a commit touches those sign
 also touching CLAUDE.md — it's advisory (never blocks the commit). Run `npm run hooks:install` (or
 `bash scripts/hooks/install.sh`) after cloning to enable it.
 
+**Standing rule — codebase-memory graph auto-refresh on every commit.** The same `post-commit` hook
+also refreshes the local **codebase-memory** knowledge graph after each commit, so the graph never
+drifts from the code. It runs `codebase-memory-mcp cli index_repository --name MFP --mode fast`, which
+is **hash-incremental** (only changed/deleted files are re-processed — a no-op when nothing changed)
+and takes well under a second. This is a purely local, **detached background** step: it never touches
+git, never gets pushed, and **degrades gracefully** — if the codebase-memory binary isn't installed
+(fresh clone, CI, a teammate without it) it is silently skipped and the commit is unaffected. On this
+Windows dev box the hook resolves the 8.3 short home path (`C:\Users\GER~1`) via the Windows FSO before
+invoking the binary, because a non-ASCII home (`C:\Users\Göçer`) breaks the graph DB writer — mirroring
+the `USERPROFILE`/`HOME` override in `.mcp.json`. Output goes to `.git/codebase-memory-refresh.log`.
+**This is now a standing part of the commit workflow — it happens automatically, no need to ask about
+or run a manual re-index each time.**
+
 ## ECC reference rules
 
 Installed from the ECC plugin (`~/.claude/rules/ecc/`) as static reference material — nothing

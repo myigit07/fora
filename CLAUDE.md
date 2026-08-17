@@ -501,6 +501,16 @@ the `USERPROFILE`/`HOME` override in `.mcp.json`. Output goes to `.git/codebase-
 **This is now a standing part of the commit workflow — it happens automatically, no need to ask about
 or run a manual re-index each time.**
 
+**When to actually query the codebase-memory graph (scope discipline).** The graph earns its token
+cost on **relationship / impact questions** — "who calls this function", "what breaks if I change
+this", "the dependency path between these two modules", "the call/usage neighbourhood of a symbol".
+For those, prefer `search_graph` / `search_code` / `trace_path` (deferred tools — load via
+`ToolSearch` first): one graph query replaces a dozen greps. For **plain find-and-read** ("where is
+X defined", "show me this file"), keep using the always-loaded `Grep`/`Glob`/`Read` — they return
+lean output, whereas graph nodes carry verbose `fp`/`sp`/`bt` payloads that make blanket graph use a
+net token *increase*, not a saving. Rule of thumb: **Grep by default; reach for the graph when the
+question is about relationships, not locations.**
+
 ## ECC reference rules
 
 Installed from the ECC plugin (`~/.claude/rules/ecc/`) as static reference material — nothing

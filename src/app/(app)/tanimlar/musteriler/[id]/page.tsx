@@ -16,6 +16,7 @@ const CONTRACT_SALE_INCLUDE = {
   customer: true,
   agent: true,
   salesManager: { select: { name: true } },
+  companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
 } satisfies Prisma.SaleInclude;

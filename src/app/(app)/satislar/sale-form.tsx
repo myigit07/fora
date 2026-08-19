@@ -10,7 +10,12 @@ import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { SALES_CHANNEL_LABELS, SALES_CHANNELS } from "@/lib/labels";
+import {
+  SALES_CHANNEL_LABELS,
+  SALES_CHANNELS,
+  EXPENSE_PAYERS,
+  EXPENSE_PAYER_LABELS,
+} from "@/lib/labels";
 import {
   Select,
   SelectContent,
@@ -81,6 +86,7 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "salesChannel",
     "salesRepId",
     "salesManagerId",
+    "companyAuthorityId",
     "contractDate",
     "apartmentFeatures",
   ],
@@ -90,6 +96,7 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "agentCommissionDiscountEur",
     "extraWorksAmountEur",
     "deliveryDelayPenaltyEur",
+    "masrafKimOder",
   ],
   taksit: ["installments"],
   notlar: ["notes"],
@@ -108,6 +115,7 @@ export function SaleForm({
   agents: initialAgents,
   salesReps,
   salesManagers: initialSalesManagers,
+  companyAuthorities,
   apartmentFeatureOptions,
   onCancel,
   onCreated,
@@ -120,6 +128,9 @@ export function SaleForm({
   agents: AgentOption[];
   salesReps: SalesRepOption[];
   salesManagers: SalesRepOption[];
+  // Firma Yetkilisi seçenekleri — yalnızca firmanın "Firma Yetkilileri" havuzu
+  // (CompanySalesContact), tüm kullanıcılar değil.
+  companyAuthorities: SalesRepOption[];
   // Active company-scoped "Daire Özellikleri" catalog option names.
   apartmentFeatureOptions: string[];
   // Dialog içinde kullanım (Hızlı Yeni Satış): sayfa yönlendirmesi yerine
@@ -149,12 +160,14 @@ export function SaleForm({
       salesChannel: undefined,
       salesRepId: "",
       salesManagerId: "",
+      companyAuthorityId: "",
       contractDate: new Date(),
       listPriceEur: 0,
       companyDiscountEur: 0,
       agentCommissionDiscountEur: 0,
       extraWorksAmountEur: 0,
       deliveryDelayPenaltyEur: 0,
+      masrafKimOder: undefined,
       installments: [],
       apartmentFeatures: [],
       notes: "",
@@ -569,6 +582,28 @@ export function SaleForm({
 
                 <FormField
                   control={form.control}
+                  name="companyAuthorityId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Firma Yetkilisi</FormLabel>
+                      <Combobox
+                        options={companyAuthorities.map((u) => ({
+                          value: u.id,
+                          label: u.name,
+                        }))}
+                        value={field.value}
+                        onChange={field.onChange}
+                        placeholder="Firma yetkilisi seçin"
+                        searchPlaceholder="Kullanıcı ara..."
+                        emptyText="Firma Kartında 'Firma Yetkilileri' tanımlı değil."
+                      />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="contractDate"
                   render={({ field }) => (
                     <FormItem>
@@ -734,6 +769,38 @@ export function SaleForm({
                           onChange={field.onChange}
                         />
                       </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="masrafKimOder"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Masrafları Kim Öder</FormLabel>
+                      <Select
+                        value={field.value ?? ""}
+                        onValueChange={(v) => field.onChange(v || undefined)}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Belirtilmemiş">
+                              {(v: string) =>
+                                v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş"
+                              }
+                            </SelectValue>
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {EXPENSE_PAYERS.map((p) => (
+                            <SelectItem key={p} value={p}>
+                              {EXPENSE_PAYER_LABELS[p]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}

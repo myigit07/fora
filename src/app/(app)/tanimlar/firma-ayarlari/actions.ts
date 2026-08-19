@@ -12,9 +12,9 @@ import {
 } from "@/lib/storage";
 import { companyCardSchema, type CompanyCardValues } from "./schema";
 import {
-  bankAccountSchema,
+  companyBankAccountSchema,
   normalizeBankCode,
-  type BankAccountValues,
+  type CompanyBankAccountValues,
 } from "@/lib/bank-account-schema";
 
 const ALLOWED_TYPES: Record<string, string> = {
@@ -60,7 +60,7 @@ export async function updateCompanyCard(input: CompanyCardValues) {
         where: { id: { in: userIds }, companyId: user.companyId },
       });
       if (validCount !== userIds.length) {
-        return { error: "Seçilen satış yetkililerinden bazıları bulunamadı." };
+        return { error: "Seçilen firma yetkililerinden bazıları bulunamadı." };
       }
     }
 
@@ -116,10 +116,10 @@ export async function updateCompanyCard(input: CompanyCardValues) {
   }
 }
 
-export async function addCompanyBankAccount(input: BankAccountValues) {
+export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
   try {
     const user = await requireFinans();
-    const parsed = bankAccountSchema.safeParse(input);
+    const parsed = companyBankAccountSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
@@ -150,7 +150,12 @@ export async function addCompanyBankAccount(input: BankAccountValues) {
       data: {
         companyId: user.companyId,
         currency: d.currency,
-        bankNameBranch: d.bankNameBranch,
+        // The legacy combined `bankNameBranch` is intentionally left null on new
+        // rows; the 6 separated fields below are the source of truth going forward.
+        bankName: d.bankName,
+        branchName: d.branchName || null,
+        accountName: d.accountName || null,
+        bankAddress: d.bankAddress || null,
         iban,
         swift,
         sortOrder: (last?.sortOrder ?? -1) + 1,
@@ -167,7 +172,7 @@ export async function addCompanyBankAccount(input: BankAccountValues) {
       action: "UPDATE",
       entityType: "COMPANY",
       entityId: user.companyId,
-      entityName: d.bankNameBranch,
+      entityName: d.bankName,
       metadata: { field: "bankAccountAdded", bankAccountId: created.id, currency: d.currency },
     });
 
@@ -197,7 +202,7 @@ export async function deleteCompanyBankAccount(id: string) {
       action: "UPDATE",
       entityType: "COMPANY",
       entityId: user.companyId,
-      entityName: existing.bankNameBranch,
+      entityName: existing.bankName ?? existing.bankNameBranch ?? existing.iban,
       metadata: { field: "bankAccountRemoved", bankAccountId: id },
     });
 

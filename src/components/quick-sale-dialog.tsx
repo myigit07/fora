@@ -73,6 +73,7 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
                 agents={data.agents}
                 salesReps={data.users}
                 salesManagers={data.users}
+                companyAuthorities={data.companyAuthorities}
                 apartmentFeatureOptions={data.apartmentFeatureOptions}
                 onCancel={() => setOpen(false)}
                 onCreated={(saleId) => {

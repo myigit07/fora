@@ -80,7 +80,8 @@ async function validateSaleReferences(
   companyId: string,
   options: { allowApartmentId?: string } = {}
 ) {
-  const [project, apartment, customer, agent, salesRep, salesManager] = await Promise.all([
+  const [project, apartment, customer, agent, salesRep, salesManager, companyAuthority] =
+    await Promise.all([
     prisma.project.findUnique({ where: { id: data.projectId } }),
     prisma.apartment.findUnique({ where: { id: data.apartmentId } }),
     prisma.customer.findUnique({ where: { id: data.customerId } }),
@@ -92,6 +93,15 @@ async function validateSaleReferences(
       : Promise.resolve(null),
     data.salesManagerId
       ? prisma.user.findUnique({ where: { id: data.salesManagerId } })
+      : Promise.resolve(null),
+    // Firma Yetkilisi: yalnızca firmanın "Firma Yetkilileri" havuzundan
+    // (CompanySalesContact) seçilebilir — herhangi bir kullanıcı değil.
+    data.companyAuthorityId
+      ? prisma.companySalesContact.findUnique({
+          where: {
+            companyId_userId: { companyId, userId: data.companyAuthorityId },
+          },
+        })
       : Promise.resolve(null),
   ]);
 
@@ -119,8 +129,22 @@ async function validateSaleReferences(
   if (!salesManager || salesManager.companyId !== companyId) {
     return { error: "Satış temsilcisi bulunamadı." } as const;
   }
+  // companyAuthority OPSİYONEL — ama seçildiyse Firma Kartındaki havuzda olmalı.
+  if (data.companyAuthorityId && !companyAuthority) {
+    return {
+      error: "Firma yetkilisi geçersiz — Firma Kartında 'Firma Yetkilileri' olarak tanımlı olmalı.",
+    } as const;
+  }
 
-  return { project, apartment, customer, agent, salesRep, salesManager } as const;
+  return {
+    project,
+    apartment,
+    customer,
+    agent,
+    salesRep,
+    salesManager,
+    companyAuthority,
+  } as const;
 }
 
 export async function createSale(input: SaleFormValues) {
@@ -157,6 +181,7 @@ export async function createSale(input: SaleFormValues) {
           agentId: isAgentChannel ? data.agentId || null : null,
           salesRepId: data.salesRepId || null,
           salesManagerId: data.salesManagerId || null,
+          companyAuthorityId: data.companyAuthorityId || null,
           salesChannel: data.salesChannel,
           agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
           contractDate: data.contractDate,
@@ -169,6 +194,7 @@ export async function createSale(input: SaleFormValues) {
           basePriceEur,
           extraWorksAmountEur: data.extraWorksAmountEur,
           deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
+          masrafKimOder: data.masrafKimOder ?? null,
           // "Yok" -> [] ; otherwise the selected catalog option names.
           apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
           notes: data.notes || null,
@@ -278,6 +304,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           agentId: isAgentChannel ? data.agentId || null : null,
           salesRepId: data.salesRepId || null,
           salesManagerId: data.salesManagerId || null,
+          companyAuthorityId: data.companyAuthorityId || null,
           salesChannel: data.salesChannel,
           agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
           contractDate: data.contractDate,
@@ -290,6 +317,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           basePriceEur,
           extraWorksAmountEur: data.extraWorksAmountEur,
           deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
+          masrafKimOder: data.masrafKimOder ?? null,
           // "Yok" -> [] ; otherwise the selected catalog option names.
           apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
           notes: data.notes || null,

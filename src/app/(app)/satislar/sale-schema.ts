@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SALES_CHANNELS } from "@/lib/labels";
+import { SALES_CHANNELS, EXPENSE_PAYERS } from "@/lib/labels";
 
 export const installmentSchema = z.object({
   dueDate: z.date({ message: "Vade tarihi gereklidir." }),
@@ -21,6 +21,11 @@ export const saleFormSchema = z
     // salesManagerId = "Satış Temsilcisi". No functional change (column names stay).
     salesRepId: z.string().min(1, "Satış sorumlusu seçiniz."),
     salesManagerId: z.string().min(1, "Satış temsilcisi seçiniz."),
+    // Firma Yetkilisi — bu satışa özel firma yetkilisi; firmanın "Firma
+    // Yetkilileri" havuzundan (CompanySalesContact) seçilir. OPSİYONEL: hiç
+    // "Firma Yetkilisi" tanımlamamış bir firma yeni satış oluşturmaktan
+    // engellenmesin (havuz boşsa dropdown boş kalır, satış yine açılabilir).
+    companyAuthorityId: z.string().optional(),
     // Satış Kanalı is required (enforced in the superRefine below so the field
     // can start unset in the form state) — it drives Acente visibility and
     // commission.
@@ -34,6 +39,9 @@ export const saleFormSchema = z
     agentCommissionDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
     extraWorksAmountEur: z.number().min(0, "Tutar negatif olamaz."),
     deliveryDelayPenaltyEur: z.number().min(0, "Tutar negatif olamaz."),
+    // Masrafları kim öder (Alıcı/Satıcı) — tek genel atama, opsiyonel. Sözleşme
+    // {masraf_kim_oder} etiketini besler.
+    masrafKimOder: z.enum(EXPENSE_PAYERS).optional(),
 
     installments: z
       .array(installmentSchema)

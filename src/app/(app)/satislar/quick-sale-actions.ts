@@ -15,6 +15,8 @@ export type QuickSaleFormData = {
   customers: { id: string; name: string; phone: string | null }[];
   agents: { id: string; name: string; firmName: string | null }[];
   users: { id: string; name: string }[];
+  // Firma Yetkilisi havuzu (CompanySalesContact) — tüm kullanıcılar değil.
+  companyAuthorities: { id: string; name: string }[];
   apartmentFeatureOptions: string[];
 };
 
@@ -23,8 +25,15 @@ export type QuickSaleFormData = {
 export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
   const user = await requireFinans();
 
-  const [projects, apartments, customers, agents, users, featureOptions] =
-    await Promise.all([
+  const [
+    projects,
+    apartments,
+    customers,
+    agents,
+    users,
+    companyAuthorities,
+    featureOptions,
+  ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -57,6 +66,17 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Firma Yetkilisi havuzu: yalnızca "Firma Yetkilileri" olarak işaretlenmiş
+    // aktif kullanıcılar (CompanySalesContact).
+    prisma.user.findMany({
+      where: {
+        companyId: user.companyId,
+        isActive: true,
+        salesContactFor: { some: {} },
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     // Active "Daire Özellikleri" catalog for this company (required multi-select).
     prisma.apartmentFeatureOption.findMany({
       where: { companyId: user.companyId, isActive: true },
@@ -71,6 +91,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
     customers,
     agents,
     users,
+    companyAuthorities,
     apartmentFeatureOptions: featureOptions.map((o) => o.name),
   };
 }

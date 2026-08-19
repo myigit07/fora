@@ -22,6 +22,8 @@ export interface ContractSaleInput {
   salesChannel: string | null;
   salePriceEur: Decimalish;
   deliveryDelayPenaltyEur: Decimalish | null;
+  // Single "kim öder" designation (Alıcı/Satıcı) → top-level {masraf_kim_oder}.
+  masrafKimOder: string | null;
   apartmentFeatures: unknown;
   company: {
     name: string;
@@ -31,9 +33,15 @@ export interface ContractSaleInput {
     // Firma Kartı bank accounts → {#firma_banka_hesaplari}. Optional so callers
     // that don't need it (e.g. the page's missing-field check) stay valid; the
     // builders default to [] so the loop renders empty when absent/none.
+    // `bankNameBranch` is the DEPRECATED legacy combined field (kept only for the
+    // pre-existing rows); the 6 separated fields feed the contract tags.
     bankAccounts?: {
       currency: string;
-      bankNameBranch: string;
+      bankNameBranch: string | null;
+      bankName: string | null;
+      branchName: string | null;
+      accountName: string | null;
+      bankAddress: string | null;
       iban: string;
       swift: string | null;
     }[];
@@ -77,7 +85,12 @@ export interface ContractSaleInput {
     phone: string | null;
     legalAddress: string | null;
   } | null;
+  // salesManager ("Satış Temsilcisi") is intentionally NOT wired to any tag now
+  // (it used to feed firma_yetkili). Kept on the shape so existing selects/callers
+  // still satisfy it; a future template tag may use it.
   salesManager: { name: string } | null;
+  // Firma Yetkilisi — the company authority for this sale. Source of {firma_yetkili}.
+  companyAuthority: { name: string } | null;
   installments: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
   expenseItems: { expenseItem: string; payer: string; amountEur: Decimalish }[];
 }
@@ -157,6 +170,10 @@ export function buildContractTemplateData(
     alici_email: sale.customer.email ?? "",
 
     // Acente (only for Acente İle Satış; blank otherwise, never an error).
+    // acente_var flags whether this is an agency sale so the template can wrap
+    // its whole Emlakçı/Acente block in {#acente_var}...{/acente_var} and hide it
+    // entirely for direct sales (same pattern as {#kat_plani_var}).
+    acente_var: !!agency,
     // acente_yetkili = the Acente's "Sahibi" (Agent.name), NOT the sale-level
     // "Acente Temsilcisi" (Sale.agencyRepName, which no longer feeds the contract).
     acente_adi: agency ? agency.firmName?.trim() || agency.name : "",
@@ -164,10 +181,11 @@ export function buildContractTemplateData(
     acente_adres: agency ? agency.legalAddress ?? "" : "",
     acente_telefon: agency ? agency.phone ?? "" : "",
 
-    // Satıcı (Firma). firma_yetkili = the sale's own "Satış Temsilcisi"
-    // (salesManager) — the user who represented the company in THIS sale.
+    // Satıcı (Firma). firma_yetkili = the sale's "Firma Yetkilisi"
+    // (companyAuthority), chosen from the company's Firma Yetkilileri pool — NOT
+    // salesManager ("Satış Temsilcisi"), which is a distinct role.
     firma_adi: sale.company.name,
-    firma_yetkili: sale.salesManager?.name ?? "",
+    firma_yetkili: sale.companyAuthority?.name ?? "",
     firma_adres: sale.company.address ?? "",
     firma_telefon: firstString(sale.company.contactPhones),
     firma_email: firstString(sale.company.contactEmails),
@@ -176,6 +194,12 @@ export function buildContractTemplateData(
     satis_fiyati: money(sale.salePriceEur),
     teslim_tarihi: formatDateTr(sale.project.plannedCompletionDate),
     gecikme_ceza_tutari: penalty,
+    // Sale-level general-expense payer designation (Alıcı/Satıcı). Used OUTSIDE
+    // the {#masraflar} loop; inside the loop {masraf_kim_oder} is the per-line
+    // SaleExpenseItem.payer (loop scope shadows this top-level value).
+    masraf_kim_oder: sale.masrafKimOder
+      ? EXPENSE_PAYER_LABELS[sale.masrafKimOder] ?? sale.masrafKimOder
+      : "",
 
     // Loops.
     taksitler: [...sale.installments]
@@ -202,11 +226,16 @@ export function buildContractTemplateData(
       ozellik_adi_ru: nameRu?.siteFeatureNameRu?.[name] ?? "",
     })),
     // Firma (company-level) bank accounts — same for every apartment. Empty
-    // array when the company has none, so the loop just renders no rows.
+    // array when the company has none, so the loop just renders no rows. The 6
+    // separated fields; {banka_adi} falls back to the deprecated combined
+    // bankNameBranch for the pre-existing row that predates the split.
     firma_banka_hesaplari: (sale.company.bankAccounts ?? []).map((b) => ({
-      banka_adi_sube: b.bankNameBranch,
-      iban: b.iban,
+      banka_adi: b.bankName ?? b.bankNameBranch ?? "",
+      sube_adi: b.branchName ?? "",
       swift_kodu: b.swift ?? "",
+      hesap_adi: b.accountName ?? "",
+      iban: b.iban,
+      banka_adres: b.bankAddress ?? "",
       para_birimi: b.currency,
     })),
 
@@ -272,6 +301,13 @@ export function buildBundledContractTemplateData(
     firma_adres: pick("firma_adres"),
     firma_telefon: pick("firma_telefon"),
     firma_email: pick("firma_email"),
+    // The TOPLU template shows Yetkili ONCE in the top-level TARAFLAR section (the
+    // "keep Emlakçı/Satış Temsilcisi single" decision). Sourced from the FIRST
+    // (earliest contractDate — the sales arrive ordered) included sale's Satış
+    // Temsilcisi. Each daire still carries its own {firma_yetkili} inside the loop
+    // for templates that vary it per apartment. NOTE: if the customer's sales have
+    // different reps this uses the primary/earliest one — a deliberate choice.
+    firma_yetkili: pick("firma_yetkili"),
     // Bank accounts are company-level (same for every apartment) — hoist the loop
     // rows from the first built daire (reuses buildContractTemplateData's mapping).
     firma_banka_hesaplari: Array.isArray(shared.firma_banka_hesaplari)
@@ -319,7 +355,7 @@ export function collectMissingContractFields(sale: ContractSaleInput): string[] 
   add(sale.company.address, "Firma adresi");
   add(firstString(sale.company.contactPhones), "Firma telefonu");
   add(firstString(sale.company.contactEmails), "Firma e-postası");
-  if (!sale.salesManager) missing.push("Firma yetkilisi (Satış Temsilcisi)");
+  if (!sale.companyAuthority) missing.push("Firma yetkilisi");
 
   // Teslim
   if (!sale.project.plannedCompletionDate) missing.push("Proje teslim tarihi");

@@ -47,12 +47,18 @@ import {
   addCompanyBankAccount,
   uploadContractTemplate,
 } from "./actions";
-import { BankAccountDialog } from "@/components/bank-account-dialog";
+import { CompanyBankAccountDialog } from "@/components/company-bank-account-dialog";
 
 type BankAccount = {
   id: string;
   currency: string;
-  bankNameBranch: string;
+  // DEPRECATED legacy combined field — present only on rows created before the
+  // 6-field split; new rows use bankName/branchName instead.
+  bankNameBranch: string | null;
+  bankName: string | null;
+  branchName: string | null;
+  accountName: string | null;
+  bankAddress: string | null;
   iban: string;
   swift: string | null;
 };
@@ -236,7 +242,7 @@ function RepeatableInputs({
   );
 }
 
-// "Satış Yetkilileri" — a dropdown (popover) with a checkbox list of the
+// "Firma Yetkilileri" — a dropdown (popover) with a checkbox list of the
 // company's existing users. The trigger summarises the current selection; the
 // popover stays viewable when read-only (checkboxes disabled) so YONETICI can
 // still see who is selected.
@@ -255,7 +261,7 @@ function SalesContactSelect({
   const summary =
     selected.length > 0
       ? selected.map((u) => u.name).join(", ")
-      : "Satış yetkilisi seçin";
+      : "Firma yetkilisi seçin";
 
   return (
     <Popover>
@@ -432,7 +438,7 @@ export function FirmaAyarlariClient({
         <PageHeader
           icon={Settings2}
           title="Firma Bilgileri"
-          description="Firma Kartı — unvan, iletişim bilgileri, satış yetkilileri, banka hesapları ve logo."
+          description="Firma Kartı — unvan, iletişim bilgileri, firma yetkilileri, banka hesapları ve logo."
         />
       </FadeIn>
 
@@ -483,11 +489,11 @@ export function FirmaAyarlariClient({
             canEdit={canEdit}
           />
 
-          {/* Satış yetkilileri */}
+          {/* Firma yetkilileri */}
           <div className="space-y-2">
             <span className="flex items-center gap-2 text-sm font-medium">
               <Users className="h-4 w-4 text-primary" />
-              Satış Yetkilileri
+              Firma Yetkilileri
             </span>
             <SalesContactSelect
               users={users}
@@ -496,7 +502,8 @@ export function FirmaAyarlariClient({
               canEdit={canEdit}
             />
             <p className="text-xs text-muted-foreground">
-              Satış yetkilileri, sistemdeki mevcut kullanıcılar arasından seçilir.
+              Bu kullanıcılar, satışlarda &quot;Firma Yetkilisi&quot; olarak
+              seçilebilir (mevcut kullanıcılar arasından seçilir).
             </p>
           </div>
         </div>
@@ -545,11 +552,20 @@ export function FirmaAyarlariClient({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary">{acc.currency}</Badge>
-                    <span className="text-sm font-medium">{acc.bankNameBranch}</span>
+                    <span className="text-sm font-medium">
+                      {acc.bankName ?? acc.bankNameBranch ?? "—"}
+                    </span>
+                    {acc.branchName && (
+                      <span className="text-sm text-muted-foreground">
+                        {acc.branchName}
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                    {acc.accountName && <span>Hesap: {acc.accountName}</span>}
                     <span className="font-mono">IBAN: {acc.iban}</span>
                     {acc.swift && <span className="font-mono">SWIFT: {acc.swift}</span>}
+                    {acc.bankAddress && <span>Adres: {acc.bankAddress}</span>}
                   </div>
                 </div>
                 {canEdit && (
@@ -658,7 +674,7 @@ export function FirmaAyarlariClient({
       </div>
 
       {canEdit && (
-        <BankAccountDialog
+        <CompanyBankAccountDialog
           open={bankDialogOpen}
           onOpenChange={setBankDialogOpen}
           currencyOptions={currencyOptions}
@@ -673,7 +689,7 @@ export function FirmaAyarlariClient({
             <DialogTitle>Banka Hesabını Sil</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            &quot;{deletingBank?.bankNameBranch}&quot; banka hesabını silmek
+            &quot;{deletingBank?.bankName ?? deletingBank?.bankNameBranch ?? deletingBank?.iban}&quot; banka hesabını silmek
             istediğinize emin misiniz?
           </p>
           <DialogFooter>

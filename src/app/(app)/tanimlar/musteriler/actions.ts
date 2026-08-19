@@ -40,7 +40,16 @@ const CONTRACT_SALE_INCLUDE = {
       contactPhones: true,
       contactEmails: true,
       bankAccounts: {
-        select: { currency: true, bankNameBranch: true, iban: true, swift: true },
+        select: {
+          currency: true,
+          bankNameBranch: true,
+          bankName: true,
+          branchName: true,
+          accountName: true,
+          bankAddress: true,
+          iban: true,
+          swift: true,
+        },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       },
     },
@@ -50,6 +59,7 @@ const CONTRACT_SALE_INCLUDE = {
   customer: true,
   agent: true,
   salesManager: { select: { name: true } },
+  companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
 } satisfies Prisma.SaleInclude;

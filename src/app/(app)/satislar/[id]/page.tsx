@@ -6,7 +6,11 @@ import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { formatEUR } from "@/lib/format";
 import { collectMissingContractFields } from "@/lib/contract/fill";
-import { PAYMENT_METHOD_LABELS, SALES_CHANNEL_LABELS } from "@/lib/labels";
+import {
+  PAYMENT_METHOD_LABELS,
+  SALES_CHANNEL_LABELS,
+  EXPENSE_PAYER_LABELS,
+} from "@/lib/labels";
 import { parseSiteFeatures } from "../../tanimlar/projeler/site-features";
 import { parseApartmentFeatures } from "../apartment-features";
 import { SaleExpenseItems } from "./sale-expense-items";
@@ -94,6 +98,7 @@ export default async function SatisDetayPage({
       agent: true,
       salesRep: true,
       salesManager: true,
+      companyAuthority: true,
       installments: { orderBy: { installmentNo: "asc" } },
       collections: { orderBy: { collectionDate: "desc" } },
       extraWorksCollections: { orderBy: { collectionDate: "desc" } },
@@ -283,6 +288,10 @@ export default async function SatisDetayPage({
             value={sale.salesRep?.name ?? "—"}
           />
           <Field
+            label="Firma Yetkilisi"
+            value={sale.companyAuthority?.name ?? "—"}
+          />
+          <Field
             label="Sözleşme Tarihi"
             value={sale.contractDate.toLocaleDateString("tr-TR")}
           />
@@ -297,6 +306,14 @@ export default async function SatisDetayPage({
           <Field
             label="Teslim Gecikmesi Ceza Tutarı"
             value={deliveryDelayPenalty > 0 ? formatEUR(deliveryDelayPenalty) : "—"}
+          />
+          <Field
+            label="Masrafları Kim Öder"
+            value={
+              sale.masrafKimOder
+                ? EXPENSE_PAYER_LABELS[sale.masrafKimOder] ?? sale.masrafKimOder
+                : "—"
+            }
           />
         </dl>
       </section>

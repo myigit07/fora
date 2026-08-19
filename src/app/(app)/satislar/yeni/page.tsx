@@ -15,8 +15,15 @@ export default async function YeniSatisPage() {
     redirect("/");
   }
 
-  const [projects, apartments, customers, agents, companyUsers, featureOptions] =
-    await Promise.all([
+  const [
+    projects,
+    apartments,
+    customers,
+    agents,
+    companyUsers,
+    companyAuthorities,
+    featureOptions,
+  ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
       select: { id: true, name: true },
@@ -54,6 +61,17 @@ export default async function YeniSatisPage() {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Firma Yetkilisi havuzu: yalnızca Firma Kartında "Firma Yetkilileri" olarak
+    // işaretlenmiş aktif kullanıcılar (CompanySalesContact) — tüm kullanıcılar değil.
+    prisma.user.findMany({
+      where: {
+        companyId: user.companyId,
+        isActive: true,
+        salesContactFor: { some: {} },
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     // Active "Daire Özellikleri" catalog for this company (required multi-select).
     prisma.apartmentFeatureOption.findMany({
       where: { companyId: user.companyId, isActive: true },
@@ -76,6 +94,7 @@ export default async function YeniSatisPage() {
           agents={agents}
           salesReps={companyUsers}
           salesManagers={companyUsers}
+          companyAuthorities={companyAuthorities}
           apartmentFeatureOptions={featureOptions.map((o) => o.name)}
         />
       </div>

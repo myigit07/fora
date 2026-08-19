@@ -165,7 +165,18 @@ model CompanyBankAccount {
   companyId      String   @map("company_id")
   company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   currency       String
-  bankNameBranch String   @map("bank_name_branch")
+  // DEPRECATED (kept for the pre-existing rows only): the old combined
+  // "Banka Adı – Şubesi" free-text field. Made nullable and NO LONGER written by
+  // the Firma Kartı dialog, which now collects the 6 separate fields below. Left
+  // in place so historical rows are never lost; new rows leave it null.
+  bankNameBranch String?  @map("bank_name_branch")
+  // Firma Kartı bank-account fields (separated in the contract-linkage revision).
+  // All nullable/additive so the one pre-existing row is untouched (its data
+  // stays in bankNameBranch until re-entered here manually).
+  bankName       String?  @map("bank_name")
+  branchName     String?  @map("branch_name")
+  accountName    String?  @map("account_name")
+  bankAddress    String?  @map("bank_address")
   iban           String
   swift          String?
   sortOrder      Int      @default(0) @map("sort_order")
@@ -189,6 +200,7 @@ model User {
   createdSales      Sale[] @relation("SaleCreatedBy")
   salesRepSales     Sale[] @relation("SaleSalesRep")
   salesManagerSales Sale[] @relation("SaleSalesManager")
+  companyAuthoritySales Sale[] @relation("SaleCompanyAuthority")
   auditLogs         AuditLog[]
   customerNotes     CustomerNote[]
   apartmentNotes    ApartmentNote[]
@@ -437,6 +449,13 @@ model Sale {
   salesRep    User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
   salesManagerId String? @map("sales_manager_id")
   salesManager   User?   @relation("SaleSalesManager", fields: [salesManagerId], references: [id])
+  // Firma Yetkilisi — the company authority signing off on THIS sale (owner /
+  // general manager). Chosen from the company's designated "Firma Yetkilileri"
+  // pool (CompanySalesContact), NOT all users, and distinct from salesManager
+  // ("Satış Temsilcisi"). Feeds the contract {firma_yetkili} tag. Nullable so
+  // pre-existing sales are untouched.
+  companyAuthorityId String? @map("company_authority_id")
+  companyAuthority   User?   @relation("SaleCompanyAuthority", fields: [companyAuthorityId], references: [id])
 
   contractDate DateTime @map("contract_date")
 
@@ -457,6 +476,10 @@ model Sale {
   agencyRepName           String?       @map("agency_rep_name")
   // Manual penalty amount for delivery delay.
   deliveryDelayPenaltyEur Decimal?      @map("delivery_delay_penalty_eur")
+  // Single "kim öder" designation for the contract's general expenses (tapu
+  // devir / abonelik) — Alıcı vs Satıcı. Distinct from the per-line
+  // SaleExpenseItem.payer; feeds the top-level {masraf_kim_oder} contract tag.
+  masrafKimOder           ExpensePayer? @map("masraf_kim_oder")
   // SALE-SPECIFIC "Daire özellikleri" Var/Yok checklist (what's included in the
   // contract) — a JSON array of feature keys (see satislar/apartment-features.ts).
   // Distinct from the Apartment's permanent attributes and from the Project's

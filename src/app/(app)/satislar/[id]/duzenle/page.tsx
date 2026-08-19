@@ -43,6 +43,7 @@ export default async function SatisDuzenlePage({
     agents,
     salesReps,
     salesManagers,
+    companyAuthorities,
     featureOptions,
   ] = await Promise.all([
     prisma.project.findMany({
@@ -98,6 +99,20 @@ export default async function SatisDuzenlePage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Firma Yetkilisi havuzu: aktif "Firma Yetkilileri" (CompanySalesContact) +
+    // pasifleşmiş/havuzdan çıkmış olsa bile satışın mevcut yetkilisi (seçili
+    // değer düzenlemede kaybolmasın).
+    prisma.user.findMany({
+      where: {
+        companyId: user.companyId,
+        OR: [
+          { isActive: true, salesContactFor: { some: {} } },
+          ...(sale.companyAuthorityId ? [{ id: sale.companyAuthorityId }] : []),
+        ],
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     // Active "Daire Özellikleri" catalog for this company (required multi-select).
     prisma.apartmentFeatureOption.findMany({
       where: { companyId: user.companyId, isActive: true },
@@ -130,6 +145,7 @@ export default async function SatisDuzenlePage({
           salesChannel: sale.salesChannel ?? undefined,
           salesRepId: sale.salesRepId ?? "",
           salesManagerId: sale.salesManagerId ?? "",
+          companyAuthorityId: sale.companyAuthorityId ?? "",
           contractDate: sale.contractDate,
           listPriceEur: Number(sale.listPriceEur),
           companyDiscountEur: Number(sale.companyDiscountEur),
@@ -139,6 +155,7 @@ export default async function SatisDuzenlePage({
             sale.deliveryDelayPenaltyEur !== null
               ? Number(sale.deliveryDelayPenaltyEur)
               : 0,
+          masrafKimOder: sale.masrafKimOder ?? undefined,
           installments: sale.installments.map((inst) => ({
             dueDate: inst.dueDate,
             amountEur: Number(inst.amountEur),
@@ -152,6 +169,7 @@ export default async function SatisDuzenlePage({
         agents={agents}
         salesReps={salesReps}
         salesManagers={salesManagers}
+        companyAuthorities={companyAuthorities}
         apartmentFeatureOptions={featureOptions.map((o) => o.name)}
       />
     </div>

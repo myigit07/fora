@@ -43,7 +43,7 @@ function formatIban(raw: string): string {
   return `TR${digits}`.replace(/(.{4})/g, "$1 ").trim();
 }
 
-function IbanInput({
+export function IbanInput({
   value,
   onChange,
 }: {

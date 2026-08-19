@@ -39,16 +39,35 @@ kullanabileceğiniz etiketleri (placeholder) listeler. Etiketler
 {acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}
 ```
 
+`{acente_var}` = bu satış acenteli mi (boolean). Tüm Emlakçı/Acente bölümünü
+**doğrudan satışlarda tamamen gizlemek** için bloğu koşula alın (kat planındaki
+`{#kat_plani_var}` ile aynı desen):
+```
+{#acente_var}
+... Emlakçı / Acente bölümü (başlıklar dahil) ...
+{/acente_var}
+```
+Doğrudan satışta (`FIRMA_DIREKT` / `FIRMA_TEMSILCISI_DIREKT`) `{#acente_var}`
+bloğu hiç render edilmez — sadece alanlar değil, blok başlıkları da çıkmaz.
+
 **Satıcı (Firma)**
 ```
 {firma_adi} {firma_yetkili} {firma_adres} {firma_telefon} {firma_email}
 ```
-`{firma_yetkili}` = bu satışın Satış Temsilcisi.
+`{firma_yetkili}` = bu satışın **Firma Yetkilisi** (Firma Kartındaki "Firma
+Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 
 **Fiyat / Teslim**
 ```
-{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari}
+{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder}
 ```
+- `{gecikme_ceza_tutari}` = Satış Kartındaki "Teslim Gecikmesi Ceza Tutarı"
+  (girilmemişse boş).
+- `{masraf_kim_oder}` (döngü DIŞINDA) = satışın **genel masraf ödeyeni**
+  (Alıcı/Satıcı) — tek atama; Satış formundaki "Masrafları Kim Öder" alanından
+  gelir. ⚠️ Aynı ad `{#masraflar}` döngüsü İÇİNDE farklı anlama gelir (aşağıya
+  bakın): döngü içinde satır bazlı ödeyeni verir, döngü dışında satış geneli
+  atamayı verir.
 
 ### Döngüler
 
@@ -58,6 +77,11 @@ kullanabileceğiniz etiketleri (placeholder) listeler. Etiketler
 {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
 {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
 ```
+
+> `{#masraflar}` İÇİNDEKİ `{masraf_kim_oder}` = o **masraf satırının** ödeyeni
+> (her `SaleExpenseItem`'in kendi Alıcı/Satıcı değeri). Döngü dışındaki aynı
+> etiket ise satış geneli tek atamadır (yukarı bkz). İkisi çakışmaz — Word
+> döngü kapsamı içeride satır değerini, dışarıda satış değerini gösterir.
 
 > `{esya_adi_ru}` = eşyanın **Rusça adı** (Daire Özellikleri kataloğundaki "Rusça
 > Adı" alanı, /admin'den girilir); `{ozellik_adi_ru}` = site özelliğinin **Rusça
@@ -70,12 +94,19 @@ Firmanın (Firma Kartındaki) banka hesapları — **firma seviyesi** (satışa 
 firmaya ait). Alıcının ödeme yapacağı hesaplar burada listelenir:
 
 ```
-{#firma_banka_hesaplari}{banka_adi_sube} — {iban} — {swift_kodu} — {para_birimi}{/firma_banka_hesaplari}
+{#firma_banka_hesaplari}{banka_adi} — {sube_adi} — {swift_kodu} — {hesap_adi} — {iban} — {banka_adres} — {para_birimi}{/firma_banka_hesaplari}
 ```
 
-- `{banka_adi_sube}` = Banka adı-şubesi, `{iban}` = IBAN, `{swift_kodu}` = Swift
-  (girilmemişse boş), `{para_birimi}` = para birimi (TRY/USD/EUR/GBP/RUB).
+- `{banka_adi}` = Banka Adı, `{sube_adi}` = Şube Adı, `{swift_kodu}` = Swift
+  (opsiyonel), `{hesap_adi}` = Hesap Adı (opsiyonel), `{iban}` = IBAN,
+  `{banka_adres}` = Banka Adresi (opsiyonel), `{para_birimi}` = para birimi
+  (TRY/USD/EUR/GBP/RUB).
 - Firmanın hiç banka hesabı yoksa döngü **boş** render edilir (satır çıkmaz, hata olmaz).
+
+> ⚠️ **Etiket adı değişikliği:** Eski tek `{banka_adi_sube}` etiketi **kaldırıldı**;
+> yerine ayrı `{banka_adi}` + `{sube_adi}` geldi ve yeni `{hesap_adi}` +
+> `{banka_adres}` eklendi. Mevcut `.docx` şablonlarını yeni etiketlerle
+> güncelleyin. (`{banka_adi_sube}` şablonda kalırsa boş render edilir — hata vermez.)
 
 ### Kat planı (görsel) — son sayfa
 
@@ -114,14 +145,18 @@ daire ise `{#daireler}` döngüsünün bir elemanıdır ve **kendi** daire bilgi
 
 **Satıcı (Firma)** — tüm daireler için ortak
 ```
-{firma_adi} {firma_adres} {firma_telefon} {firma_email}
+{firma_adi} {firma_yetkili} {firma_adres} {firma_telefon} {firma_email}
 ```
+`{firma_yetkili}` = **üst seviyede** artık dolar (birden çok dairede ortak Yetkili
+tek gösterilir). Kaynak: sözleşmedeki **ilk** (en erken sözleşme tarihli) satışın
+**Firma Yetkilisi**. Not: her daire kendi `{firma_yetkili}`'sini döngü İÇİNDE de
+taşır — daire başına farklıysa döngü içinde kullanabilirsiniz.
 
 **Firma banka hesapları** (firma seviyesi, üst seviyede — `{#daireler}` dışında)
 ```
-{#firma_banka_hesaplari}{banka_adi_sube} — {iban} — {swift_kodu} — {para_birimi}{/firma_banka_hesaplari}
+{#firma_banka_hesaplari}{banka_adi} — {sube_adi} — {swift_kodu} — {hesap_adi} — {iban} — {banka_adres} — {para_birimi}{/firma_banka_hesaplari}
 ```
-Tekli şablondaki ile aynı; firma hesabı yoksa boş render edilir.
+Tekli şablondaki ile aynı (6 ayrı alan); firma hesabı yoksa boş render edilir.
 
 **Özet (kolaylık alanları)**
 ```
@@ -138,9 +173,9 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {daire_sira}                          → 1, 2, 3 ... (sıra numarası)
   {proje_adi} {daire_no} {kat} {daire_tipi} {cephe} {brut_alan}
   {il} {ilce} {mahalle} {ada} {parsel} {adres}
-  {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari}
-  {firma_yetkili}                       → bu satışın Satış Temsilcisi
-  {acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}
+  {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder}
+  {firma_yetkili}                       → bu satışın Firma Yetkilisi
+  {#acente_var}{acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}{/acente_var}
 
   {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
   {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_tutari}{/masraflar}
@@ -195,13 +230,13 @@ yer alır (dairelerin arasına serpiştirilmez):
 | `daire_no/kat/daire_tipi/cephe/brut_alan` | Daire Kartı |
 | `alici_*` | Müşteri Kartı |
 | `firma_adi/adres/telefon/email` | Firma Kartı |
-| `firma_yetkili` | Satışın "Satış Temsilcisi" |
-| `acente_*` | Acente Kartı (yalnız "Acente İle Satış") |
-| `satis_fiyati/gecikme_ceza_tutari`, `{#taksitler}`, `{#masraflar}`, `{#esyalar}` ({esya_adi}) | Satış Kartı |
+| `firma_yetkili` | Satışın "Firma Yetkilisi" (Firma Kartı → Firma Yetkilileri havuzundan; TOPLU'da üst seviyede ilk satışın yetkilisi) |
+| `acente_*`, `acente_var` | Acente Kartı / Satış Kanalı (yalnız "Acente İle Satış") |
+| `satis_fiyati/gecikme_ceza_tutari/masraf_kim_oder` (satış geneli), `{#taksitler}`, `{#masraflar}` ({masraf_kim_oder} satır bazlı), `{#esyalar}` ({esya_adi}) | Satış Kartı |
 | `{esya_adi_ru}` (eşyanın Rusça adı) | Daire Özellikleri kataloğu "Rusça Adı" (/admin) |
 | `{ozellik_adi_ru}` (site özelliğinin Rusça adı) | Site Özellikleri kataloğu "Rusça Adı" (/admin) |
 | `{%kat_plani}` / `{#kat_plani_var}` / `{#kat_planlari}` (kat planı görseli) | Daire Kartı "Daire planı" (R2) — yalnız PNG/JPG gömülür, PDF gömülmez |
-| `{#firma_banka_hesaplari}` ({banka_adi_sube}/{iban}/{swift_kodu}/{para_birimi}) | Firma Kartı Banka Hesapları (`CompanyBankAccount`) — firma seviyesi |
+| `{#firma_banka_hesaplari}` ({banka_adi}/{sube_adi}/{swift_kodu}/{hesap_adi}/{iban}/{banka_adres}/{para_birimi}) | Firma Kartı Banka Hesapları (`CompanyBankAccount`) — firma seviyesi |
 | `daire_adedi`, `toplam_satis_fiyati`, `daire_sira` | Toplu sözleşme türetilmiş alanları |
 
 Tüm para alanları `€ 460.000` biçiminde (Türkçe binlik ayraç) yazılır.

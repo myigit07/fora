@@ -21,6 +21,7 @@ import {
 import {
   getFeatureNameRuMap,
   getSiteFeatureNameRuMap,
+  getStoreFeatureNameRuMap,
 } from "@/lib/contract/feature-name-ru";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import {
@@ -435,9 +436,10 @@ export async function generateBundledContract(
       return { error: "Sözleşme şablonu dosyası okunamadı." };
     }
 
-    const [featureNameRu, siteFeatureNameRu] = await Promise.all([
+    const [featureNameRu, siteFeatureNameRu, storeFeatureNameRu] = await Promise.all([
       getFeatureNameRuMap(user.companyId),
       getSiteFeatureNameRuMap(user.companyId),
+      getStoreFeatureNameRuMap(user.companyId),
     ]);
 
     // Floor plans for every included apartment (image plans embedded at the end;
@@ -456,7 +458,7 @@ export async function generateBundledContract(
       const data = buildBundledContractTemplateData(
         customer,
         sales,
-        { featureNameRu, siteFeatureNameRu },
+        { featureNameRu, siteFeatureNameRu, storeFeatureNameRu },
         imagePlanIds
       );
       filled = fillContractTemplate(templateBytes, data, planImages);

@@ -21,6 +21,7 @@ import {
 import {
   getFeatureNameRuMap,
   getSiteFeatureNameRuMap,
+  getStoreFeatureNameRuMap,
 } from "@/lib/contract/feature-name-ru";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import {
@@ -583,9 +584,10 @@ export async function generateContract(saleId: string) {
       return { error: "Sözleşme şablonu dosyası okunamadı." };
     }
 
-    const [featureNameRu, siteFeatureNameRu] = await Promise.all([
+    const [featureNameRu, siteFeatureNameRu, storeFeatureNameRu] = await Promise.all([
       getFeatureNameRuMap(user.companyId),
       getSiteFeatureNameRuMap(user.companyId),
+      getStoreFeatureNameRuMap(user.companyId),
     ]);
 
     // Floor plan: fetch + size the apartment's image plan (PDF/missing → skipped
@@ -599,7 +601,7 @@ export async function generateContract(saleId: string) {
     try {
       const data = buildContractTemplateData(
         sale,
-        { featureNameRu, siteFeatureNameRu },
+        { featureNameRu, siteFeatureNameRu, storeFeatureNameRu },
         imagePlanIds
       );
       filled = fillContractTemplate(templateBytes, data, planImages);

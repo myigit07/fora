@@ -54,6 +54,7 @@ export default async function CompanyDetailPage({
     currencyOptions,
     apartmentFeatureOptions,
     siteFeatureOptions,
+    storeFeatureOptions,
   ] = await Promise.all([
     prisma.expenseItemType.findMany({
       where: { companyId: id },
@@ -87,6 +88,12 @@ export default async function CompanyDetailPage({
       select: { ...catalogSelectFields, nameRu: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    prisma.storeFeatureOption.findMany({
+      where: { companyId: id },
+      // Carries the optional Russian name (→ {ozellik_adi_ru}).
+      select: { ...catalogSelectFields, nameRu: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
 
   return (
@@ -110,6 +117,7 @@ export default async function CompanyDetailPage({
       currencyOptions={currencyOptions}
       apartmentFeatureOptions={apartmentFeatureOptions}
       siteFeatureOptions={siteFeatureOptions}
+      storeFeatureOptions={storeFeatureOptions}
     />
   );
 }

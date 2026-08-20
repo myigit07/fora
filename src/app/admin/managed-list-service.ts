@@ -24,7 +24,8 @@ export type ManagedListModelKey =
   | "facadeOption"
   | "currencyOption"
   | "apartmentFeatureOption"
-  | "siteFeatureOption";
+  | "siteFeatureOption"
+  | "storeFeatureOption";
 
 // audit entityType, typed straight off createAuditLog so a new catalog can't
 // pass an entity type the audit log doesn't know about.

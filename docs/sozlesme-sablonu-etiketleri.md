@@ -59,7 +59,7 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 
 **Fiyat / Teslim**
 ```
-{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder}
+{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
 ```
 - `{gecikme_ceza_tutari}` = Satış Kartındaki "Teslim Gecikmesi Ceza Tutarı"
   (girilmemişse boş).
@@ -68,25 +68,37 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
   gelir. ⚠️ Aynı ad `{#masraflar}` döngüsü İÇİNDE farklı anlama gelir (aşağıya
   bakın): döngü içinde satır bazlı ödeyeni verir, döngü dışında satış geneli
   atamayı verir.
+- `{masraf_kim_oder_ru}` = aynı değerin **Rusça** karşılığı (Alıcı→Покупатель,
+  Satıcı→Продавец) — çift dilli şablonun Rusça tarafı için. Girilmemişse boş.
+  Sabit 2 değerli çeviri (katalog değil).
 
 ### Döngüler
 
 ```
 {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
-{#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_tutari}{/masraflar}
+{#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
 {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
 {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
+{#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
 ```
 
 > `{#masraflar}` İÇİNDEKİ `{masraf_kim_oder}` = o **masraf satırının** ödeyeni
 > (her `SaleExpenseItem`'in kendi Alıcı/Satıcı değeri). Döngü dışındaki aynı
 > etiket ise satış geneli tek atamadır (yukarı bkz). İkisi çakışmaz — Word
 > döngü kapsamı içeride satır değerini, dışarıda satış değerini gösterir.
+> `{masraf_kim_oder_ru}` (döngü içinde) = o satır ödeyeninin **Rusça** karşılığı
+> (çift dilli masraf tablosu için; kullanılmıyorsa boş kalır, zararsızdır).
 
 > `{esya_adi_ru}` = eşyanın **Rusça adı** (Daire Özellikleri kataloğundaki "Rusça
-> Adı" alanı, /admin'den girilir); `{ozellik_adi_ru}` = site özelliğinin **Rusça
-> adı** (Site Özellikleri kataloğu). İkisi de opsiyoneldir — girilmemişse boş
-> kalır, şablonu bozmaz. Kullanmak istemiyorsanız etiketi hiç koymayabilirsiniz.
+> Adı" alanı, /admin'den girilir); `{ozellik_adi_ru}` = site/dükkan özelliğinin
+> **Rusça adı** (Site Özellikleri / Dükkan Özellikleri kataloğu). Hepsi opsiyoneldir —
+> girilmemişse boş kalır, şablonu bozmaz. Kullanmak istemiyorsanız etiketi hiç
+> koymayabilirsiniz.
+
+> `{#dukkan_ozellikleri}` = projenin **Dükkan özellikleri** listesi (Proje
+> Kartında seçilir; kaynak = /admin'deki şirket "Dükkan Özellikleri" kataloğu).
+> `{#site_ozellikleri}` ile birebir aynı yapıdadır. Şablondaki eski **sabit metin**
+> "8.2. DÜKKAN ÖZELLİKLERİ" bölümünün yerini alır — artık veriye bağlıdır.
 
 ### Firma banka hesapları (döngü)
 
@@ -173,14 +185,15 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {daire_sira}                          → 1, 2, 3 ... (sıra numarası)
   {proje_adi} {daire_no} {kat} {daire_tipi} {cephe} {brut_alan}
   {il} {ilce} {mahalle} {ada} {parsel} {adres}
-  {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder}
+  {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
   {firma_yetkili}                       → bu satışın Firma Yetkilisi
   {#acente_var}{acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}{/acente_var}
 
   {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
-  {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_tutari}{/masraflar}
+  {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
   {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
   {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
+  {#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
 {/daireler}
 ```
 
@@ -226,15 +239,17 @@ yer alır (dairelerin arasına serpiştirilmez):
 
 | Etiket grubu | Kaynak |
 |---|---|
-| `proje_*`, `il/ilce/mahalle/ada/parsel/adres`, `teslim_tarihi`, `{#site_ozellikleri}` | Proje Kartı |
+| `proje_*`, `il/ilce/mahalle/ada/parsel/adres`, `teslim_tarihi`, `{#site_ozellikleri}`, `{#dukkan_ozellikleri}` | Proje Kartı |
 | `daire_no/kat/daire_tipi/cephe/brut_alan` | Daire Kartı |
 | `alici_*` | Müşteri Kartı |
 | `firma_adi/adres/telefon/email` | Firma Kartı |
 | `firma_yetkili` | Satışın "Firma Yetkilisi" (Firma Kartı → Firma Yetkilileri havuzundan; TOPLU'da üst seviyede ilk satışın yetkilisi) |
 | `acente_*`, `acente_var` | Acente Kartı / Satış Kanalı (yalnız "Acente İle Satış") |
-| `satis_fiyati/gecikme_ceza_tutari/masraf_kim_oder` (satış geneli), `{#taksitler}`, `{#masraflar}` ({masraf_kim_oder} satır bazlı), `{#esyalar}` ({esya_adi}) | Satış Kartı |
+| `satis_fiyati/gecikme_ceza_tutari/masraf_kim_oder` + `masraf_kim_oder_ru` (satış geneli), `{#taksitler}`, `{#masraflar}` ({masraf_kim_oder}/{masraf_kim_oder_ru} satır bazlı), `{#esyalar}` ({esya_adi}) | Satış Kartı |
+| `masraf_kim_oder_ru` (Rusça: Alıcı→Покупатель, Satıcı→Продавец) | Sabit çeviri (`EXPENSE_PAYER_RU_LABELS`, katalog değil) |
 | `{esya_adi_ru}` (eşyanın Rusça adı) | Daire Özellikleri kataloğu "Rusça Adı" (/admin) |
 | `{ozellik_adi_ru}` (site özelliğinin Rusça adı) | Site Özellikleri kataloğu "Rusça Adı" (/admin) |
+| `{ozellik_adi_ru}` (dükkan özelliğinin Rusça adı) | Dükkan Özellikleri kataloğu "Rusça Adı" (/admin) |
 | `{%kat_plani}` / `{#kat_plani_var}` / `{#kat_planlari}` (kat planı görseli) | Daire Kartı "Daire planı" (R2) — yalnız PNG/JPG gömülür, PDF gömülmez |
 | `{#firma_banka_hesaplari}` ({banka_adi}/{sube_adi}/{swift_kodu}/{hesap_adi}/{iban}/{banka_adres}/{para_birimi}) | Firma Kartı Banka Hesapları (`CompanyBankAccount`) — firma seviyesi |
 | `daire_adedi`, `toplam_satis_fiyati`, `daire_sira` | Toplu sözleşme türetilmiş alanları |

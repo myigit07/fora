@@ -42,6 +42,10 @@ export const projectCardSchema = z.object({
   // admin-added names. Stored as-is (deduped via parseSiteFeatures in the
   // action), mirroring the new-sale apartmentFeatures multiselect.
   siteFeatures: z.array(z.string()).optional(),
+  // "Dükkan özellikleri" — same free-form pattern as siteFeatures (option set is
+  // the per-company StoreFeatureOption catalog; NO fixed z.enum so admin-added
+  // names survive). Deduped via parseStoreFeatures in the action.
+  storeFeatures: z.array(z.string()).optional(),
 });
 
 export type ProjectCardFormValues = z.infer<typeof projectCardSchema>;

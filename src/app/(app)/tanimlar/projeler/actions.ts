@@ -11,6 +11,7 @@ import {
   type ProjectCardFormValues,
 } from "./schema";
 import { parseSiteFeatures } from "./site-features";
+import { parseStoreFeatures } from "./store-features";
 
 export async function createProject(input: ProjectFormValues) {
   try {
@@ -125,6 +126,8 @@ export async function updateProjectCard(id: string, input: ProjectCardFormValues
         // Dedupe/trim; names are stored as-is (no fixed-list restriction) so
         // company-added SiteFeatureOption names survive.
         siteFeatures: parseSiteFeatures(d.siteFeatures ?? []),
+        // Same for Dükkan özellikleri (StoreFeatureOption names).
+        storeFeatures: parseStoreFeatures(d.storeFeatures ?? []),
       },
     });
 

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { parseSiteFeatures } from "../site-features";
+import { parseStoreFeatures } from "../store-features";
 import { ProjeKartiClient } from "./proje-karti-client";
 
 export const dynamic = "force-dynamic";
@@ -54,12 +55,28 @@ export default async function ProjeKartiPage({
     ...storedSiteFeatures.filter((s) => !activeNames.includes(s)),
   ];
 
+  // Dükkan-özellikleri checkbox list — identical withCurrent pattern to site
+  // features above (active StoreFeatureOption names + any deactivated-but-saved
+  // value appended so it stays visible + checked).
+  const storedStoreFeatures = parseStoreFeatures(project.storeFeatures);
+  const activeStoreFeatures = await prisma.storeFeatureOption.findMany({
+    where: { companyId: user.companyId, isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { name: true },
+  });
+  const activeStoreNames = activeStoreFeatures.map((o) => o.name);
+  const storeFeatureOptions = [
+    ...activeStoreNames,
+    ...storedStoreFeatures.filter((s) => !activeStoreNames.includes(s)),
+  ];
+
   return (
     <ProjeKartiClient
       canEdit={user.role === "FINANS"}
       totalApartments={project._count.apartments}
       typeBreakdown={typeBreakdown}
       siteFeatureOptions={siteFeatureOptions}
+      storeFeatureOptions={storeFeatureOptions}
       project={{
         id: project.id,
         name: project.name,
@@ -79,6 +96,7 @@ export default async function ProjeKartiPage({
         completionPercent: project.completionPercent,
         constructionStatus: project.constructionStatus,
         siteFeatures: parseSiteFeatures(project.siteFeatures),
+        storeFeatures: parseStoreFeatures(project.storeFeatures),
       }}
     />
   );

@@ -9,7 +9,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { formatEUR } from "@/lib/format";
 import { parseApartmentFeatures } from "@/app/(app)/satislar/apartment-features";
 import { parseSiteFeatures } from "@/app/(app)/tanimlar/projeler/site-features";
-import { EXPENSE_PAYER_LABELS } from "@/lib/labels";
+import { parseStoreFeatures } from "@/app/(app)/tanimlar/projeler/store-features";
+import { EXPENSE_PAYER_LABELS, EXPENSE_PAYER_RU_LABELS } from "@/lib/labels";
 
 export const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -56,6 +57,7 @@ export interface ContractSaleInput {
     address: string | null;
     plannedCompletionDate: Date | null;
     siteFeatures: unknown;
+    storeFeatures: unknown;
   };
   apartment: {
     id: string;
@@ -118,15 +120,18 @@ function isAgencySale(sale: ContractSaleInput): boolean {
 
 // Builds the flat + looped data object handed to docxtemplater. Every scalar tag
 // is always present (empty string when absent) so nothing throws; loops emit the
-// row objects for {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}.
+// row objects for {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}/
+// {#dukkan_ozellikleri}.
 // Optional name -> Russian-name maps used to fill the *_ru tags inside the loops:
-//   featureNameRu     -> {esya_adi_ru} inside {#esyalar}
-//   siteFeatureNameRu -> {ozellik_adi_ru} inside {#site_ozellikleri}
+//   featureNameRu      -> {esya_adi_ru} inside {#esyalar}
+//   siteFeatureNameRu  -> {ozellik_adi_ru} inside {#site_ozellikleri}
+//   storeFeatureNameRu -> {ozellik_adi_ru} inside {#dukkan_ozellikleri}
 // Any omitted/blank entry renders "" (never breaks rendering; templates that
 // don't use the *_ru tags are unaffected).
 export type NameRuMaps = {
   featureNameRu?: Record<string, string>;
   siteFeatureNameRu?: Record<string, string>;
+  storeFeatureNameRu?: Record<string, string>;
 };
 
 // imagePlanApartmentIds: the set of apartment ids the ACTION has confirmed carry
@@ -200,6 +205,11 @@ export function buildContractTemplateData(
     masraf_kim_oder: sale.masrafKimOder
       ? EXPENSE_PAYER_LABELS[sale.masrafKimOder] ?? sale.masrafKimOder
       : "",
+    // Russian word for the sale-level payer → {masraf_kim_oder_ru} on the Russian
+    // side of a bilingual template. Empty when unset (nullGetter never throws).
+    masraf_kim_oder_ru: sale.masrafKimOder
+      ? EXPENSE_PAYER_RU_LABELS[sale.masrafKimOder] ?? ""
+      : "",
 
     // Loops.
     taksitler: [...sale.installments]
@@ -211,6 +221,10 @@ export function buildContractTemplateData(
     masraflar: sale.expenseItems.map((e) => ({
       masraf_adi: e.expenseItem,
       masraf_kim_oder: EXPENSE_PAYER_LABELS[e.payer] ?? e.payer,
+      // Russian per-line payer for a bilingual masraf table ({masraf_kim_oder_ru}
+      // inside {#masraflar}). Additive — blank/unused when the template's masraf
+      // table has no Russian payer column.
+      masraf_kim_oder_ru: EXPENSE_PAYER_RU_LABELS[e.payer] ?? "",
       masraf_tutari: money(e.amountEur),
     })),
     // Only "Var" items — the stored array already holds only the included ones.
@@ -224,6 +238,14 @@ export function buildContractTemplateData(
     site_ozellikleri: parseSiteFeatures(sale.project.siteFeatures).map((name) => ({
       ozellik_adi: name,
       ozellik_adi_ru: nameRu?.siteFeatureNameRu?.[name] ?? "",
+    })),
+    // Only checked project store (Dükkan) features — project-level, same shape as
+    // {#site_ozellikleri}. ozellik_adi_ru = Russian name (blank when unset). The
+    // template's former hardcoded "8.2 DÜKKAN ÖZELLİKLERİ" static list is now
+    // data-backed via this loop.
+    dukkan_ozellikleri: parseStoreFeatures(sale.project.storeFeatures).map((name) => ({
+      ozellik_adi: name,
+      ozellik_adi_ru: nameRu?.storeFeatureNameRu?.[name] ?? "",
     })),
     // Firma (company-level) bank accounts — same for every apartment. Empty
     // array when the company has none, so the loop just renders no rows. The 6

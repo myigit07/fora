@@ -92,11 +92,47 @@ export const DEFAULT_SITE_FEATURES = [
   { name: "Peyzaj/yeşil alan", nameRu: "Ландшафт/зелёная зона" },
 ] as const;
 
+// "Dükkan özellikleri" starter set — replaces the previously hardcoded static
+// "8.2 DÜKKAN ÖZELLİKLERİ" text in the sample Word template, now data-backed like
+// site features. {name, nameRu} pairs so contracts render {ozellik_adi_ru} from
+// day one. Order = initial sortOrder; every company can customise it afterwards.
+export const DEFAULT_STORE_FEATURES = [
+  { name: "Çelik giriş kapısı", nameRu: "Стальная входная дверь" },
+  { name: "Antrede gömme vestiyer", nameRu: "Встроенный гардероб в прихожей" },
+  {
+    name: "Lake veya ahşap kaplama mutfak dolapları",
+    nameRu: "Кухонные шкафы с лаковым или деревянным покрытием",
+  },
+  {
+    name: "Granit veya mermer mutfak tezgahı",
+    nameRu: "Гранитная или мраморная кухонная столешница",
+  },
+  {
+    name: "Islak zeminler seramik kaplama",
+    nameRu: "Керамическое покрытие полов в мокрых зонах",
+  },
+  { name: "Duşakabin", nameRu: "Душевая кабина" },
+  {
+    name: "Vitrifiye ve batarya takımları",
+    nameRu: "Комплект сантехники и смесителей",
+  },
+  {
+    name: "PVC ısı yalıtımlı çift cam doğrama",
+    nameRu: "ПВХ-окна с двойным энергосберегающим стеклопакетом",
+  },
+  { name: "Görüntülü diafon", nameRu: "Видеодомофон" },
+  { name: "Klima altyapısı", nameRu: "Инфраструктура для кондиционера" },
+  { name: "Yerden ısıtma", nameRu: "Тёплый пол" },
+  { name: "Vitrin camı", nameRu: "Витринное стекло" },
+  { name: "Otomatik kepenk", nameRu: "Автоматические рольставни" },
+  { name: "Bağımsız tuvalet", nameRu: "Отдельный туалет" },
+] as const;
+
 // A default item is either a bare name (name-only catalogs) or a {name, nameRu}
 // pair (catalogs whose model has the optional nameRu column, e.g. site features).
 type CatalogDefault = string | { name: string; nameRu?: string };
 
-// Any client that exposes the six catalog delegates — the full PrismaClient or
+// Any client that exposes the seven catalog delegates — the full PrismaClient or
 // an interactive-transaction client both satisfy this.
 type CatalogClient = Pick<
   PrismaClient,
@@ -106,6 +142,7 @@ type CatalogClient = Pick<
   | "currencyOption"
   | "apartmentFeatureOption"
   | "siteFeatureOption"
+  | "storeFeatureOption"
 >;
 
 async function provisionOne(
@@ -134,7 +171,7 @@ async function provisionOne(
 }
 
 /**
- * Idempotently provision the six default catalogs for a company. Safe to
+ * Idempotently provision the seven default catalogs for a company. Safe to
  * re-run: existing rows (matched by the [companyId, name] unique) are left
  * untouched, so no duplicates and no clobbering of admin edits.
  */
@@ -152,4 +189,5 @@ export async function provisionCompanyCatalogs(
     DEFAULT_APARTMENT_FEATURES
   );
   await provisionOne(client.siteFeatureOption, companyId, DEFAULT_SITE_FEATURES);
+  await provisionOne(client.storeFeatureOption, companyId, DEFAULT_STORE_FEATURES);
 }

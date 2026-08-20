@@ -44,6 +44,7 @@ type ProjectCard = {
   completionPercent: number;
   constructionStatus: string | null;
   siteFeatures: string[];
+  storeFeatures: string[];
 };
 
 const PROJECT_TYPE_SUGGESTIONS = [
@@ -57,6 +58,7 @@ export function ProjeKartiClient({
   totalApartments,
   typeBreakdown,
   siteFeatureOptions,
+  storeFeatureOptions,
   canEdit,
 }: {
   project: ProjectCard;
@@ -65,6 +67,8 @@ export function ProjeKartiClient({
   // Company's active SiteFeatureOption names + any deactivated-but-selected value
   // (withCurrent tolerance), computed server-side.
   siteFeatureOptions: string[];
+  // Same for the StoreFeatureOption ("Dükkan özellikleri") catalog.
+  storeFeatureOptions: string[];
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -91,6 +95,7 @@ export function ProjeKartiClient({
       constructionStatus: project.constructionStatus ?? "",
       // Names as stored (deduped server-side via parseSiteFeatures).
       siteFeatures: project.siteFeatures,
+      storeFeatures: project.storeFeatures,
     },
   });
 
@@ -439,6 +444,54 @@ export function ProjeKartiClient({
                         </p>
                       )}
                       {siteFeatureOptions.map((feature) => {
+                        const checked = selected.includes(feature);
+                        return (
+                          <label
+                            key={feature}
+                            className="flex items-center gap-2 text-sm"
+                          >
+                            <Checkbox
+                              checked={checked}
+                              disabled={!canEdit}
+                              onCheckedChange={(value) => {
+                                if (value) {
+                                  field.onChange([...selected, feature]);
+                                } else {
+                                  field.onChange(selected.filter((f) => f !== feature));
+                                }
+                              }}
+                            />
+                            <span>{feature}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                );
+              }}
+            />
+          </div>
+
+          {/* Dükkan özellikleri */}
+          <div className="card-surface p-4">
+            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+              Dükkan Özellikleri
+            </h2>
+            <FormField
+              control={form.control}
+              name="storeFeatures"
+              render={({ field }) => {
+                const selected = field.value ?? [];
+                return (
+                  <FormItem>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {storeFeatureOptions.length === 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          Tanımlı dükkan özelliği yok.
+                        </p>
+                      )}
+                      {storeFeatureOptions.map((feature) => {
                         const checked = selected.includes(feature);
                         return (
                           <label

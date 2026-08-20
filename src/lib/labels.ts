@@ -32,6 +32,14 @@ export const EXPENSE_PAYER_LABELS: Record<string, string> = {
   SATICI: "Satıcı",
 };
 
+// Russian labels for the ExpensePayer enum — used to fill the {masraf_kim_oder_ru}
+// contract tag on the Russian side of a bilingual template. A static 2-value map
+// (not a DB catalog) because ExpensePayer is a fixed enum, never company-configured.
+export const EXPENSE_PAYER_RU_LABELS: Record<string, string> = {
+  ALICI: "Покупатель",
+  SATICI: "Продавец",
+};
+
 export const EXPENSE_PAYERS = ["ALICI", "SATICI"] as const;
 
 export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {

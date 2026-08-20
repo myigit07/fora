@@ -109,6 +109,12 @@ function SecondaryFieldCell({
         <input type="hidden" name="companyId" value={companyId} />
         <input type="hidden" name="id" value={item.id} />
         <Input
+          // Remount when the saved value changes (after a successful save +
+          // router.refresh) so the uncontrolled input re-initialises with the new
+          // defaultValue instead of Base UI warning that an uncontrolled field's
+          // default changed after mount. Stable during typing (item.nameRu is
+          // unchanged until save), so it never interrupts editing.
+          key={item.nameRu ?? ""}
           name="nameRu"
           defaultValue={item.nameRu ?? ""}
           placeholder={secondaryField.addPlaceholder}

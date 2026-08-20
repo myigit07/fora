@@ -98,6 +98,7 @@ enum AuditEntityType {
   CURRENCY
   APARTMENT_FEATURE
   SITE_FEATURE
+  STORE_FEATURE
   CONTRACT_TEMPLATE
   GENERATED_CONTRACT
 }
@@ -134,6 +135,7 @@ model Company {
   currencyOptions        CurrencyOption[]
   apartmentFeatureOptions ApartmentFeatureOption[]
   siteFeatureOptions      SiteFeatureOption[]
+  storeFeatureOptions     StoreFeatureOption[]
 
   @@map("companies")
 }
@@ -234,6 +236,11 @@ model Project {
   // "Site özellikleri" — a JSON array of selected feature keys (see
   // SITE_FEATURES in tanimlar/projeler/site-features.ts). Var/Yok checkbox list.
   siteFeatures          Json?     @map("site_features")
+  // "Dükkan özellikleri" — a JSON array of selected StoreFeatureOption names,
+  // mirroring siteFeatures exactly (parseStoreFeatures in
+  // tanimlar/projeler/store-features.ts). Feeds the contract {#dukkan_ozellikleri}
+  // loop; NEW field, no legacy data.
+  storeFeatures         Json?     @map("store_features")
   createdAt   DateTime @default(now()) @map("created_at")
 
   apartments Apartment[]
@@ -770,6 +777,28 @@ model SiteFeatureOption {
   @@unique([companyId, name])
   @@index([companyId])
   @@map("site_feature_options")
+}
+
+// Configurable "Dükkan özellikleri" options (Çelik giriş kapısı, Duşakabin, ...)
+// for the Proje Kartı. COMPANY-SCOPED, managed from the /admin company detail
+// card, mirroring SiteFeatureOption exactly (including the optional nameRu). The
+// selected option names are stored on Project.storeFeatures (a JSON string array)
+// and feed the contract {#dukkan_ozellikleri} loop ({ozellik_adi}/{ozellik_adi_ru}).
+model StoreFeatureOption {
+  id        String   @id @default(cuid())
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  // Optional Russian display name, surfaced in generated contracts as the
+  // {ozellik_adi_ru} tag inside the {#dukkan_ozellikleri} loop.
+  nameRu    String?  @map("name_ru")
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("store_feature_options")
 }
 
 // Per-company (tenant-scoped) Word (.docx) contract template. Each company

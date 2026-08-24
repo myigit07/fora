@@ -22,6 +22,13 @@ const CSP = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // sharp is a native addon (loads a platform .node that in turn depends on
+  // sibling libvips DLLs). It must be require()d straight from node_modules,
+  // never bundled — bundling relocates/rewrites the load so the native binary
+  // can't find its sibling DLLs (Windows: ERR_DLOPEN_FAILED, error 127). Keeping
+  // it external makes Next load it exactly the way plain Node does (which works).
+  // Used by src/lib/contract/floor-plan.ts for contract floor-plan embedding.
+  serverExternalPackages: ["sharp"],
   experimental: {
     serverActions: {
       // Server Actions default to a 1 MB body limit, which silently rejects

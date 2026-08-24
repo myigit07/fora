@@ -194,8 +194,35 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
   {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
   {#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
+
+  {#son_daire_degil}<<sayfa sonu>>{/son_daire_degil}   → son daire HARİÇ her dairede
 {/daireler}
 ```
+
+#### Daireler arasına sayfa sonu (`{#son_daire_degil}`)
+
+`son_daire_degil` her daire elemanında bulunan bir **boolean** alandır: dizideki
+**son daire hariç** her daire için `true`, son daire için `false`. Amacı: her
+dairenin içeriğinden sonra bir sayfa sonu koyup **sonuncudan sonra koymamak** —
+böylece sözleşmenin sonunda boş bir sayfa oluşmaz.
+
+Kullanım — sayfa sonu içeren bir paragrafı bu koşula sarın ve her dairenin
+içeriğinin **en sonuna**, `{/daireler}`'den hemen **önce** yerleştirin:
+
+```
+{#daireler}
+  ... (dairenin tüm içeriği: bilgiler, taksitler, masraflar, özellikler) ...
+
+  {#son_daire_degil}
+  <bu paragrafa Word'de "Önce Sayfa Sonu Ekle" özelliği verilmiş bir boş paragraf,
+   ya da Ctrl+Enter ile eklenmiş bir sayfa sonu>
+  {/son_daire_degil}
+{/daireler}
+```
+
+Böylece 1., 2. ... dairelerden sonra sayfa sonu gelir, **son daireden sonra
+gelmez**. (`{%kat_plani}` görselleri zaten `{/daireler}` sonrasındaki ayrı
+`{#kat_planlari}` döngüsünde olduğundan bundan etkilenmez.)
 
 > **Not:** Her `{#daireler}` elemanı, üst seviyedeki `{alici_*}` ve
 > `{firma_adi/adres/telefon/email}` alanlarını da (aynı değerlerle) taşır — ama bu
@@ -252,6 +279,6 @@ yer alır (dairelerin arasına serpiştirilmez):
 | `{ozellik_adi_ru}` (dükkan özelliğinin Rusça adı) | Dükkan Özellikleri kataloğu "Rusça Adı" (/admin) |
 | `{%kat_plani}` / `{#kat_plani_var}` / `{#kat_planlari}` (kat planı görseli) | Daire Kartı "Daire planı" (R2) — yalnız PNG/JPG gömülür, PDF gömülmez |
 | `{#firma_banka_hesaplari}` ({banka_adi}/{sube_adi}/{swift_kodu}/{hesap_adi}/{iban}/{banka_adres}/{para_birimi}) | Firma Kartı Banka Hesapları (`CompanyBankAccount`) — firma seviyesi |
-| `daire_adedi`, `toplam_satis_fiyati`, `daire_sira` | Toplu sözleşme türetilmiş alanları |
+| `daire_adedi`, `toplam_satis_fiyati`, `daire_sira`, `son_daire_degil` | Toplu sözleşme türetilmiş alanları (`son_daire_degil` = son daire hariç `true`, daireler arası sayfa sonu için) |
 
 Tüm para alanları `€ 460.000` biçiminde (Türkçe binlik ayraç) yazılır.

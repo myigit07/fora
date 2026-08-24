@@ -284,6 +284,11 @@ export function buildBundledContractTemplateData(
   const daireler = sales.map((sale, index) => ({
     ...buildContractTemplateData(sale, nameRu, imagePlanApartmentIds),
     daire_sira: String(index + 1),
+    // true for every apartment EXCEPT the last one — lets a template wrap a
+    // page-break paragraph in {#son_daire_degil}...{/son_daire_degil} so the
+    // break fires BETWEEN apartments but not after the final one (no trailing
+    // blank page).
+    son_daire_degil: index < sales.length - 1,
   }));
 
   // Floor plans go in a SEPARATE final loop (not inside {#daireler}) so they land

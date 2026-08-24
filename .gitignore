@@ -36,6 +36,14 @@ dev.db
 /prisma/*.db
 /prisma/*.db-journal
 /prisma/*.db.backup-*
+/prisma/*.db.bak-*
+
+# local machine-specific MCP config (paths hardcode this box's user/home;
+# recreate per machine — see codebase-memory ASCII-path setup)
+.mcp.json
+
+# stray local dev-server logs
+_dev_*.log
 
 # vercel
 .vercel

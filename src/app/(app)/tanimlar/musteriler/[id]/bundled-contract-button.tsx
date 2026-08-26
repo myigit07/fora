@@ -41,7 +41,14 @@ export type BundledSaleOption = {
   label: string;
   isActive: boolean;
   missingFields: string[];
+  // Effective Acente identity for the top-level Emlakçı consistency check:
+  // agentId is null for a direct sale / no Acente. agentName is the display label
+  // (firma adı ya da sahibi) for the mismatch breakdown, null when no Acente.
+  agentId: string | null;
+  agentName: string | null;
 };
+
+type AgentChoice = "first" | "empty";
 
 export function BundledContractButton({
   customerId,
@@ -60,19 +67,39 @@ export function BundledContractButton({
     Object.fromEntries(sales.map((s) => [s.id, s.isActive]))
   );
 
-  const selectedIds = useMemo(
-    () => sales.filter((s) => selected[s.id]).map((s) => s.id),
+  // On agent mismatch the user picks how to fill the top-level Emlakçı block.
+  // Default "empty" (block shown but blank — filled by hand in Word); the user can
+  // switch to "first" (use the earliest sale-with-an-agent's Acente).
+  const [agentChoice, setAgentChoice] = useState<AgentChoice>("empty");
+
+  const selectedSales = useMemo(
+    () => sales.filter((s) => selected[s.id]),
     [sales, selected]
+  );
+  const selectedIds = useMemo(
+    () => selectedSales.map((s) => s.id),
+    [selectedSales]
   );
 
   // Aggregated missing-field warnings for the CURRENTLY selected sales, prefixed
   // by daire (same non-blocking warning idea as the single-sale dialog).
   const missingWarnings = useMemo(
-    () =>
-      sales
-        .filter((s) => selected[s.id])
-        .flatMap((s) => s.missingFields.map((f) => `${s.label} — ${f}`)),
-    [sales, selected]
+    () => selectedSales.flatMap((s) => s.missingFields.map((f) => `${s.label} — ${f}`)),
+    [selectedSales]
+  );
+
+  // Top-level Emlakçı consistency: all selected daireler must share the same Acente
+  // (identity by agentId; a direct sale / no Acente counts as one "none" bucket).
+  // Mismatch ("some differ" or "some have one, some don't") is non-blocking — we
+  // surface it and let the user choose. Mirrors resolveBundledAgent server-side.
+  const agentConsistent = useMemo(() => {
+    const ids = new Set(selectedSales.map((s) => s.agentId ?? "__none__"));
+    return ids.size <= 1;
+  }, [selectedSales]);
+
+  const agentBreakdown = useMemo(
+    () => selectedSales.map((s) => `${s.label}: ${s.agentName ?? "Acente yok"}`),
+    [selectedSales]
   );
 
   function toggle(id: string, value: boolean) {
@@ -85,7 +112,13 @@ export function BundledContractButton({
       return;
     }
     setIsGenerating(true);
-    const result = await generateBundledContract(customerId, selectedIds);
+    // Choice only matters on mismatch; send undefined when consistent so the server
+    // takes the normal path (same as today).
+    const result = await generateBundledContract(
+      customerId,
+      selectedIds,
+      agentConsistent ? undefined : agentChoice
+    );
     setIsGenerating(false);
 
     if (result.error || !result.fileBase64) {
@@ -174,6 +207,58 @@ export function BundledContractButton({
                           <li key={i}>{w}</li>
                         ))}
                       </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!agentConsistent && selectedIds.length > 0 && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">
+                        Seçili dairelerin acente bilgileri farklı/eksik. Sözleşmedeki
+                        tek Emlakçı bölümünü nasıl dolduralım?
+                      </p>
+                      <ul className="mt-2 max-h-32 list-inside list-disc overflow-y-auto text-muted-foreground">
+                        {agentBreakdown.map((w, i) => (
+                          <li key={i}>{w}</li>
+                        ))}
+                      </ul>
+                      <fieldset className="mt-3 space-y-2">
+                        <label className="flex cursor-pointer items-start gap-2.5">
+                          <input
+                            type="radio"
+                            name="bundled-agent-choice"
+                            className="mt-0.5 accent-primary"
+                            checked={agentChoice === "first"}
+                            onChange={() => setAgentChoice("first")}
+                          />
+                          <span>
+                            İlk satışın acente bilgisini kullan
+                            <span className="block text-xs text-muted-foreground">
+                              (En erken sözleşme tarihli, acentesi olan daire)
+                            </span>
+                          </span>
+                        </label>
+                        <label className="flex cursor-pointer items-start gap-2.5">
+                          <input
+                            type="radio"
+                            name="bundled-agent-choice"
+                            className="mt-0.5 accent-primary"
+                            checked={agentChoice === "empty"}
+                            onChange={() => setAgentChoice("empty")}
+                          />
+                          <span>
+                            Boş bırak
+                            <span className="block text-xs text-muted-foreground">
+                              (Emlakçı bölümü sözleşmede görünür ama alanları boş;
+                              Word&apos;de elle doldurulur)
+                            </span>
+                          </span>
+                        </label>
+                      </fieldset>
                     </div>
                   </div>
                 </div>

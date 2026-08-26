@@ -170,6 +170,23 @@ taşır — daire başına farklıysa döngü içinde kullanabilirsiniz.
 ```
 Tekli şablondaki ile aynı (6 ayrı alan); firma hesabı yoksa boş render edilir.
 
+**Emlakçı / Acente** — üst seviyede **tekil** (tekli şablonla **birebir** aynı düzen)
+```
+{#acente_var}
+{acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}
+{/acente_var}
+```
+Emlakçı bölümü artık **üst seviyededir** (`{#daireler}` DIŞINDA), tekli şablondaki
+gibi. Seçilen dairelerin acentesi tek kaynaktan çözülür (kimlik = `agentId`, isim
+değil):
+- **Tüm daireler aynı acente** → `{#acente_var}` açılır, o acentenin bilgileriyle dolar.
+- **Hiçbir dairede acente yok** (doğrudan satış) → `{#acente_var}` boştur (bölüm gizli) —
+  tekli doğrudan satışla aynı davranış.
+- **Daireler arasında acente farklı/eksik** → oluşturmadan önce (Müşteri Kartı → Toplu
+  Sözleşme Oluştur) **engellemeyen** bir uyarı çıkar ve kullanıcı seçer: *"İlk satışın
+  acente bilgisini kullan"* (en erken sözleşme tarihli, acentesi olan daire) **veya**
+  *"Boş bırak"* (`{#acente_var}` açık kalır ama alanlar boş — Word'de elle doldurulur).
+
 **Özet (kolaylık alanları)**
 ```
 {daire_adedi}          → sözleşmedeki daire sayısı
@@ -187,7 +204,6 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {il} {ilce} {mahalle} {ada} {parsel} {adres}
   {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
   {firma_yetkili}                       → bu satışın Firma Yetkilisi
-  {#acente_var}{acente_adi} {acente_yetkili} {acente_adres} {acente_telefon}{/acente_var}
 
   {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
   {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
@@ -227,8 +243,12 @@ gelmez**. (`{%kat_plani}` görselleri zaten `{/daireler}` sonrasındaki ayrı
 > **Not:** Her `{#daireler}` elemanı, üst seviyedeki `{alici_*}` ve
 > `{firma_adi/adres/telefon/email}` alanlarını da (aynı değerlerle) taşır — ama bu
 > alanları döngü **dışında**, üst seviyede kullanın. Döngü içinde daireye özgü
-> alanları (`{daire_no}`, `{satis_fiyati}`, `{acente_*}`, taksit/masraf listeleri)
-> kullanın; bunlar daireden daireye değişir.
+> alanları (`{daire_no}`, `{satis_fiyati}`, taksit/masraf listeleri) kullanın;
+> bunlar daireden daireye değişir. **Emlakçı/Acente artık döngü içinde DEĞİL** —
+> üst seviyede tekildir (yukarı bkz.); `{acente_*}` alanları `{#daireler}`
+> elemanlarından kaldırıldı. (Eski bir şablon hâlâ döngü içinde `{acente_*}`
+> kullanıyorsa docxtemplater üst seviyedeki değere düşer, yani her dairede aynı tek
+> acente görünür — bozulmaz.)
 
 ### Kat planları (görsel) — en sonda, ayrı döngü
 

@@ -17,6 +17,7 @@ import {
 import {
   buildBundledContractTemplateData,
   fillContractTemplate,
+  type BundledAgentChoice,
 } from "@/lib/contract/fill";
 import {
   getFeatureNameRuMap,
@@ -388,7 +389,10 @@ export async function addCustomerNote(customerId: string, input: CustomerNoteVal
 // FINANS-only; every sale is re-verified to belong to this customer + company.
 export async function generateBundledContract(
   customerId: string,
-  saleIds: string[]
+  saleIds: string[],
+  // Only consulted when the selected sales DISAGREE on their Acente (the dialog
+  // forces one of these on mismatch; ignored when they agree). See resolveBundledAgent.
+  agentChoice?: BundledAgentChoice
 ) {
   try {
     const user = await requireFinans();
@@ -459,7 +463,8 @@ export async function generateBundledContract(
         customer,
         sales,
         { featureNameRu, siteFeatureNameRu, storeFeatureNameRu },
-        imagePlanIds
+        imagePlanIds,
+        agentChoice
       );
       filled = fillContractTemplate(templateBytes, data, planImages);
     } catch {

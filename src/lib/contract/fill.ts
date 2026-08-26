@@ -82,6 +82,10 @@ export interface ContractSaleInput {
     email: string | null;
   };
   agent: {
+    // id is compared for BUNDLED agent-consistency (identity, not display name —
+    // two distinct agents can coincidentally share a name). `agent: true` in the
+    // Prisma include already fetches it.
+    id: string;
     name: string;
     firmName: string | null;
     phone: string | null;
@@ -117,6 +121,80 @@ function firstString(value: unknown): string {
 function isAgencySale(sale: ContractSaleInput): boolean {
   return sale.salesChannel === "ACENTE_ILE";
 }
+
+// The agent record shape that fills the Acente/Emlakçı block.
+type ContractAgent = ContractSaleInput["agent"];
+
+// A sale's EFFECTIVE agent for contract purposes: only an "Acente İle Satış" sale
+// carries one; every other channel — or an agency sale whose Acente is missing —
+// counts as "no agent" (null). Used for the bundled top-level agent + its
+// consistency check.
+function effectiveAgent(sale: ContractSaleInput): ContractAgent {
+  return isAgencySale(sale) && sale.agent ? sale.agent : null;
+}
+
+// How to fill a BUNDLED contract's TOP-LEVEL Emlakçı block when the selected sales
+// DISAGREE on their agent (the dialog forces one of these; ignored when they agree).
+export type BundledAgentChoice = "first" | "empty";
+
+export type BundledAgentResolution = {
+  // true when every selected sale shares the same agentId — all the same real agent
+  // OR all with no agent. false when they differ (incl. "some have one, some don't").
+  consistent: boolean;
+  // Whether the top-level {#acente_var} block renders at all.
+  acenteVar: boolean;
+  // The agent whose fields fill the top-level acente_* tags (null → empty fields).
+  agent: ContractAgent;
+};
+
+// Resolves the SINGLE top-level agent for a bundled contract + whether the selected
+// sales agree on it. Consistency is by agentId (identity), NOT display name.
+//   consistent + real agent  → acente_var TRUE with that agent's data
+//   consistent + no agent     → acente_var FALSE (block hidden) — matches single-sale direct
+//   inconsistent + "first"    → earliest sale-with-an-agent's data (sales arrive contractDate asc)
+//   inconsistent + "empty"    → acente_var TRUE but blank fields (block SHOWN for manual fill-in)
+// `choice` only applies on the inconsistent path.
+export function resolveBundledAgent(
+  sales: ContractSaleInput[],
+  choice: BundledAgentChoice = "empty"
+): BundledAgentResolution {
+  const effective = sales.map(effectiveAgent);
+  const distinctIds = new Set(effective.map((a) => a?.id ?? null));
+  const consistent = distinctIds.size <= 1;
+
+  if (consistent) {
+    const agent = effective[0] ?? null;
+    return { consistent: true, acenteVar: !!agent, agent };
+  }
+  if (choice === "first") {
+    const agent = effective.find((a) => a != null) ?? null;
+    return { consistent: false, acenteVar: !!agent, agent };
+  }
+  // "empty": Emlakçı block shown, fields blank (kullanıcı Word'de kendisi doldurur).
+  return { consistent: false, acenteVar: true, agent: null };
+}
+
+// Maps an agent (or null) onto the flat acente_* contract tags. Shared by the
+// single-sale builder's inline mapping shape and the bundled top-level block.
+function acenteFields(agent: ContractAgent): Record<string, unknown> {
+  return {
+    acente_var: !!agent,
+    acente_adi: agent ? agent.firmName?.trim() || agent.name : "",
+    acente_yetkili: agent ? agent.name : "",
+    acente_adres: agent ? agent.legalAddress ?? "" : "",
+    acente_telefon: agent ? agent.phone ?? "" : "",
+  };
+}
+
+// The acente_* keys stripped from each {#daireler} item — the Emlakçı block now
+// lives ONLY at the top level (see buildBundledContractTemplateData).
+const DAIRE_ACENTE_KEYS = [
+  "acente_var",
+  "acente_adi",
+  "acente_yetkili",
+  "acente_adres",
+  "acente_telefon",
+] as const;
 
 // Builds the flat + looped data object handed to docxtemplater. Every scalar tag
 // is always present (empty string when absent) so nothing throws; loops emit the
@@ -270,26 +348,49 @@ export function buildContractTemplateData(
 }
 
 // Builds the data object for a BUNDLED ("Toplu Sözleşme") template covering all
-// of a customer's apartments. Customer + firma fields are singular at the top
-// (same across the customer's sales); each apartment becomes one {#daireler}
+// of a customer's apartments. Customer + firma + AGENT fields are singular at the
+// top (same across the customer's sales); each apartment becomes one {#daireler}
 // element carrying its OWN per-sale fields + nested taksitler/masraflar/esyalar/
-// site_ozellikleri/acente_* — produced by reusing buildContractTemplateData
-// unchanged, so there is zero mapping duplication.
+// site_ozellikleri — produced by reusing buildContractTemplateData unchanged, so
+// there is zero mapping duplication.
+//
+// Emlakçı/Acente: the block is TOP-LEVEL (matching the single-sale template layout),
+// resolved once via resolveBundledAgent across the selected sales — so the per-daire
+// acente_* keys are STRIPPED from each {#daireler} item. `agentChoice` is only
+// consulted when the sales disagree on their agent (the dialog forces it); see
+// resolveBundledAgent. (Even a not-yet-updated template that still references
+// {acente_*} INSIDE {#daireler} keeps working: docxtemplater falls back to the
+// top-level scope, so it shows the single resolved agent for every daire.)
 export function buildBundledContractTemplateData(
   customer: ContractSaleInput["customer"],
   sales: ContractSaleInput[],
   nameRu?: NameRuMaps,
-  imagePlanApartmentIds?: ReadonlySet<string>
+  imagePlanApartmentIds?: ReadonlySet<string>,
+  agentChoice?: BundledAgentChoice
 ): Record<string, unknown> {
-  const daireler = sales.map((sale, index) => ({
-    ...buildContractTemplateData(sale, nameRu, imagePlanApartmentIds),
-    daire_sira: String(index + 1),
-    // true for every apartment EXCEPT the last one — lets a template wrap a
-    // page-break paragraph in {#son_daire_degil}...{/son_daire_degil} so the
-    // break fires BETWEEN apartments but not after the final one (no trailing
-    // blank page).
-    son_daire_degil: index < sales.length - 1,
-  }));
+  const daireler = sales.map((sale, index) => {
+    const built = buildContractTemplateData(sale, nameRu, imagePlanApartmentIds);
+    // Emlakçı artık üst seviyede → daire içi acente_* alanlarını kaldır.
+    for (const key of DAIRE_ACENTE_KEYS) delete built[key];
+    return {
+      ...built,
+      daire_sira: String(index + 1),
+      // true for every apartment EXCEPT the last one — lets a template wrap a
+      // page-break paragraph in {#son_daire_degil}...{/son_daire_degil} so the
+      // break fires BETWEEN apartments but not after the final one (no trailing
+      // blank page).
+      son_daire_degil: index < sales.length - 1,
+    };
+  });
+
+  // Single top-level Emlakçı block resolved across the selected sales (identity by
+  // agentId). acenteFields() gives the field values; acente_var is overridden with
+  // the resolution's flag so the "empty" choice keeps the block SHOWN but blank.
+  const agentResolution = resolveBundledAgent(sales, agentChoice);
+  const acente = {
+    ...acenteFields(agentResolution.agent),
+    acente_var: agentResolution.acenteVar,
+  };
 
   // Floor plans go in a SEPARATE final loop (not inside {#daireler}) so they land
   // at the very END of the doc, one page per apartment, in daire_sira order —
@@ -340,6 +441,12 @@ export function buildBundledContractTemplateData(
     firma_banka_hesaplari: Array.isArray(shared.firma_banka_hesaplari)
       ? shared.firma_banka_hesaplari
       : [],
+
+    // Emlakçı/Acente (üst seviyede tekil — tekli şablonla birebir). acente_var
+    // yalnız tüm dairelerin AYNI acentesi varsa true+veri; hiçbirinde yoksa false;
+    // uyuşmazlıkta dialog'un seçimine göre (ilk acente / boş-ama-görünür). Bkz.
+    // resolveBundledAgent.
+    ...acente,
 
     // Özet (kolaylık alanları).
     daire_adedi: String(sales.length),

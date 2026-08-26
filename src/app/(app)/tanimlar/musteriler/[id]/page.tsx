@@ -83,12 +83,19 @@ export default async function MusteriKartiPage({
 
   // Checkbox options for the Toplu Sözleşme dialog: AKTIF sales pre-checked,
   // İPTAL shown but not pre-checked. missingFields drive the non-blocking warning.
-  const bundledSales = sales.map((s) => ({
-    id: s.id,
-    label: `${s.project.name} — Daire ${s.apartment.unitNo}`,
-    isActive: s.status === "AKTIF",
-    missingFields: collectMissingContractFields(s),
-  }));
+  // agentId/agentName drive the top-level Emlakçı consistency check across the
+  // CURRENTLY selected daireler (agentId = null when direct sale / no Acente).
+  const bundledSales = sales.map((s) => {
+    const hasAgent = s.salesChannel === "ACENTE_ILE" && s.agent != null;
+    return {
+      id: s.id,
+      label: `${s.project.name} — Daire ${s.apartment.unitNo}`,
+      isActive: s.status === "AKTIF",
+      missingFields: collectMissingContractFields(s),
+      agentId: hasAgent ? s.agent!.id : null,
+      agentName: hasAgent ? s.agent!.firmName?.trim() || s.agent!.name : null,
+    };
+  });
 
   const bundledHistory = await Promise.all(
     bundledContracts.map(async (g) => ({

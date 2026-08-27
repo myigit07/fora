@@ -35,8 +35,8 @@ export default async function MusteriFisiPage() {
     <div className="min-h-screen bg-muted/20">
       <header className="flex h-14 items-center justify-between border-b bg-sidebar px-4">
         <div className="flex items-center gap-2.5 text-sidebar-foreground">
-          <div className="icon-chip-accent shadow-sm">
-            <Building2 className="h-4 w-4 text-primary" />
+          <div className="icon-chip-accent">
+            <Building2 className="h-4 w-4 text-muted-foreground" />
           </div>
           <span className="font-heading text-sm font-semibold tracking-tight">
             {company?.name ?? "FORA"}

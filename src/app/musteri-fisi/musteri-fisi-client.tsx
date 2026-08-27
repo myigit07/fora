@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 
 type SaleRow = {
   id: string;
@@ -75,9 +75,9 @@ export function MusteriFisiClient({ sales }: { sales: SaleRow[] }) {
                 <TableCell className="font-medium">{sale.customerName}</TableCell>
                 <TableCell>{sale.projectName}</TableCell>
                 <TableCell>{sale.unitNo}</TableCell>
-                <TableCell>{formatEUR(sale.salePriceEur)}</TableCell>
+                <TableCell><Money value={sale.salePriceEur} /></TableCell>
                 <TableCell>
-                  <Badge variant={sale.status === "AKTIF" ? "default" : "outline"}>
+                  <Badge variant={sale.status === "AKTIF" ? "success" : "danger"}>
                     {sale.status === "AKTIF" ? "Aktif" : "İptal"}
                   </Badge>
                 </TableCell>

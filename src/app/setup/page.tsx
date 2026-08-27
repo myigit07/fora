@@ -16,8 +16,8 @@ export default async function SetupPage() {
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-4 flex items-center justify-center gap-2">
-            <div className="icon-chip-accent shadow-sm">
-              <Building2 className="h-4 w-4 text-primary" />
+            <div className="icon-chip-accent">
+              <Building2 className="h-4 w-4 text-muted-foreground" />
             </div>
             <span className="font-heading text-base font-semibold tracking-tight text-foreground">
               FORA

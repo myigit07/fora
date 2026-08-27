@@ -105,7 +105,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 
 **Folder layout** (`src/`):
 - `app/(app)/` — authenticated app shell (sidebar layout):
-  - `satislar` — sales list/detail/new/edit + Excel import (`ice-aktar`). The detail page (`[id]`) is
+  - `satislar` — sales list/detail/new/edit + Excel import (`ice-aktar`). On the **list** page the
+    Müşteri and Daire No columns are clickable links (to `/tanimlar/musteriler/[id]` and
+    `/tanimlar/daireler/[id]`, `stopPropagation` so they don't trigger the row → Satış Kartı navigation).
+    The detail page (`[id]`) is
     the **Satış Kartı** (Sale Card): it hosts collections, extra-works collections, commission
     payments, and installment schedule, plus the Step-7 additions — read-only Satış Kanalı / Acente
     Temsilcisi / Proje Teslim Tarihi (from Project) / Teslim Gecikmesi Ceza Tutarı, an editable
@@ -131,15 +134,25 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     here and via `/musteri-fisi`. The Daire Kartı
     (`tanimlar/daireler/[id]`) shows a read-only **Satış Bilgileri** section pulled live from the
     apartment's ACTIVE (status AKTIF) sale — fully hidden when there is no active sale.
-  - `raporlar` — reports/charts, incl. `raporlar/aggregations.ts` (all report/dashboard data shaping —
-    also reused by the WhatsApp bot) and `raporlar/emlakcilar/[agentId]` agent drill-down.
+  - `raporlar` — reports/charts. **Split into five dedicated routes** (previously one tabbed page),
+    each its own sidebar link under an expandable "Raporlar" parent: `raporlar/satis` (Satış Raporları),
+    `raporlar/tahsilat-alacak` (Tahsilat & Alacak Raporları), `raporlar/acente-komisyon` (Acente &
+    Komisyon Raporları), `raporlar/gerceklesen-tahsilat` (Gerçekleşen Tahsilat Raporu), and
+    `raporlar/satis-ekibi` (Satış Ekibi Raporu). Bare `raporlar/` **redirects** to `raporlar/satis`. All
+    five share one data loader (`raporlar/get-report-sales.ts`) + shell (`report-page.tsx`), and each
+    lazy-loads its recharts tab via `report-view.tsx` (per-route code-split). Data shaping still lives in
+    `raporlar/aggregations.ts` (also reused by the WhatsApp bot); the `raporlar/emlakcilar/[agentId]`
+    agent drill-down is unchanged.
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
     export (`api/log-kayitlari/disa-aktar`). Reached via a link at the bottom of the Firma Bilgileri
     page (`tanimlar/firma-ayarlari`), not the sidebar (removed from `nav-items.ts`).
   - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `musteriler`, `kullanicilar`,
     `firma-ayarlari` (the **Firma Kartı** — see below). `musteriler` is the **Müşteri Kartı** (Customer
     Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
-    uploads (R2) and a history-tracked customer note (see below). The detail card also hosts **"Toplu
+    uploads (R2) and a history-tracked customer note (see below). When the customer has one or more
+    sales, the card shows a concise **"Satış Bilgileri"** summary table (Proje / Daire No / Satış Fiyatı
+    / Durum, the Daire No linking to that apartment's Daire Kartı) and a **"… Kartına Git"** button per
+    distinct apartment in the header action row (linking to `/tanimlar/daireler/[id]`). The detail card also hosts **"Toplu
     Sözleşme Oluştur"** (FINANS only, shown when the customer has **2+ sales** total) — a checkbox
     dialog (AKTIF sales pre-checked, İPTAL shown-but-unchecked) that calls `generateBundledContract`
     to fill the company's active **TOPLU** template with all selected apartments in one `.docx`, plus a
@@ -191,7 +204,8 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     `emlakcilar`/`raporlar/emlakcilar` route + folder names, and the Prisma field `agent*` are kept as
     is. The sale-import Excel column is now "Acente Adı" (the parser still accepts the legacy
     "Emlakçı Adı" header for backward compatibility).
-- `app/(app)/page.tsx` — the dashboard (Kontrol Paneli).
+- `app/(app)/page.tsx` — the dashboard (**Genel Bakış**; the sidebar's top item, renamed from "Kontrol
+  Paneli"). Same route/page.
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
 - `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
 - `app/musteri-fisi` — the restricted SATIS-role view (sales list + "Müşteri Bilgilendirme Formu"

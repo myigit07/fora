@@ -20,7 +20,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { DatePicker } from "@/components/ui/date-picker";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { PAYMENT_METHOD_LABELS, EXCHANGE_RATE_TYPE_LABELS } from "@/lib/labels";
 import { CurrencyField } from "./currency-field";
 import { previewTcmbRate } from "./actions";
@@ -205,9 +205,11 @@ export function CollectionFormFields({
             </span>
           ) : (
             <span className="font-semibold">
-              {amountEurPreview !== null
-                ? formatEUR(amountEurPreview)
-                : "—"}
+              {amountEurPreview !== null ? (
+                <Money value={amountEurPreview} />
+              ) : (
+                "—"
+              )}
             </span>
           )}
         </div>

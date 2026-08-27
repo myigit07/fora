@@ -92,9 +92,9 @@ export function GenerateContractButton({
           </DialogHeader>
 
           {!hasTemplate ? (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
               <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-text" />
                 <div>
                   <p className="font-medium">Aktif sözleşme şablonu bulunamadı.</p>
                   <p className="mt-1 text-muted-foreground">
@@ -113,9 +113,9 @@ export function GenerateContractButton({
           ) : (
             <div className="space-y-3">
               {priorCount > 0 && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
                   <div className="flex items-start gap-2">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-text" />
                     <p>
                       Bu satış için daha önce{" "}
                       <span className="font-medium">{priorCount} sözleşme</span>{" "}

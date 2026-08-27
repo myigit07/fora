@@ -83,9 +83,9 @@ const ALL_PROJECTS = "__all__";
 const ALL_STATUS = "__all__";
 
 function statusBadgeVariant(status: ApartmentRow["status"]) {
-  if (status === "MUSAIT") return "default";
-  if (status === "SATILDI") return "destructive";
-  return "secondary";
+  if (status === "MUSAIT") return "success";
+  if (status === "SATILDI") return "neutral";
+  return "warning"; // REZERVE
 }
 
 // Merges the active catalog options with the row's current value so editing a

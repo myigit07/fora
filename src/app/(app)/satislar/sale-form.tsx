@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/form";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/combobox";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { saleFormSchema, COMMISSION_RATE, type SaleFormValues } from "./sale-schema";
 import { createSale, updateSale } from "./actions";
@@ -292,7 +292,7 @@ export function SaleForm({
           className="space-y-4"
         >
           <div className="card-surface overflow-hidden">
-            <div className="flex items-center gap-3 border-b border-[#222222] bg-[#0d0d0d]/50 px-4 py-5 sm:gap-4 sm:px-6">
+            <div className="flex items-center gap-3 border-b border-border bg-muted/50 px-4 py-5 sm:gap-4 sm:px-6">
               {STEPS.map((step, index) => {
                 const isActive = step === activeStep;
                 const isCompleted = index < activeStepIndex;
@@ -321,9 +321,6 @@ export function SaleForm({
                         }`}
                       >
                         {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
-                        {isActive && (
-                          <span className="absolute inset-0 -m-1 animate-pulse rounded-full bg-primary/10 blur-sm" />
-                        )}
                       </span>
                       <span
                         className={`text-sm font-medium ${
@@ -692,14 +689,14 @@ export function SaleForm({
                 <FormItem>
                   <FormLabel>İndirim Tutarı (otomatik)</FormLabel>
                   <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm">
-                    {formatEUR(discountTotal)}
+                    <Money value={discountTotal} />
                   </div>
                 </FormItem>
 
                 <FormItem>
                   <FormLabel>Satış Fiyatı (otomatik)</FormLabel>
-                  <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold text-primary">
-                    {formatEUR(salePriceEur)}
+                  <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold tabular-nums text-foreground">
+                    <Money value={salePriceEur} />
                   </div>
                 </FormItem>
 
@@ -708,7 +705,7 @@ export function SaleForm({
                     <FormItem>
                       <FormLabel>Komisyon Tutarı (otomatik)</FormLabel>
                       <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm">
-                        {formatEUR(commissionAmountEur)}
+                        <Money value={commissionAmountEur} />
                       </div>
                     </FormItem>
 
@@ -734,7 +731,7 @@ export function SaleForm({
                 <FormItem>
                   <FormLabel>Baz Fiyat (otomatik)</FormLabel>
                   <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold">
-                    {formatEUR(basePriceEur)}
+                    <Money value={basePriceEur} />
                   </div>
                 </FormItem>
 
@@ -885,16 +882,16 @@ export function SaleForm({
                 <div className="flex items-center justify-between border-t pt-3 text-sm">
                   <span className="text-muted-foreground">Taksit Toplamı</span>
                   <span className="font-semibold">
-                    {formatEUR(installmentsTotal)}
+                    <Money value={installmentsTotal} />
                   </span>
                 </div>
 
                 {installmentsMismatch && (
-                  <Alert className="border-amber-300 bg-amber-50 text-amber-900">
+                  <Alert className="border-warning-border bg-warning-bg text-warning-text">
                     <TriangleAlert className="h-4 w-4" />
-                    <AlertDescription className="text-amber-900/90">
-                      Taksit toplamı ({formatEUR(installmentsTotal)}) satış
-                      fiyatına ({formatEUR(salePriceEur)}) eşit değil.
+                    <AlertDescription className="text-warning-text/90">
+                      Taksit toplamı (<Money value={installmentsTotal} />) satış
+                      fiyatına (<Money value={salePriceEur} />) eşit değil.
                     </AlertDescription>
                   </Alert>
                 )}

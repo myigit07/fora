@@ -14,7 +14,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { DatePicker } from "@/components/ui/date-picker";
 import { PageHeader } from "@/components/layout/page-header";
-import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import {
   Form,
@@ -112,9 +111,8 @@ export function ProjeKartiClient({
   }
 
   return (
-    <div className="relative space-y-4">
-      <Spotlight className="opacity-60" />
-      <FadeIn className="relative z-10">
+    <div className="space-y-4">
+      <FadeIn>
         <Link
           href="/tanimlar/projeler"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -134,11 +132,11 @@ export function ProjeKartiClient({
         <div className="flex flex-wrap items-center gap-6">
           <div>
             <p className="text-xs text-muted-foreground">Toplam Daire Adedi</p>
-            <p className="flex items-center gap-2 text-2xl font-semibold">
-              <Building2 className="h-5 w-5 text-primary" />
+            <p className="flex items-center gap-2 text-2xl font-semibold tabular-nums">
+              <Building2 className="h-5 w-5 text-muted-foreground" />
               {totalApartments}
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Projeye bağlı daire kayıtlarından otomatik hesaplanır.
             </p>
           </div>
@@ -165,7 +163,7 @@ export function ProjeKartiClient({
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           {/* Genel bilgiler */}
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Genel Bilgiler
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -223,7 +221,7 @@ export function ProjeKartiClient({
 
           {/* Konum & arsa */}
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Konum &amp; Arsa
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -334,7 +332,7 @@ export function ProjeKartiClient({
 
           {/* Yapı & ilerleme */}
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Yapı &amp; İlerleme
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -427,7 +425,7 @@ export function ProjeKartiClient({
 
           {/* Site özellikleri */}
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Site Özellikleri
             </h2>
             <FormField
@@ -475,7 +473,7 @@ export function ProjeKartiClient({
 
           {/* Dükkan özellikleri */}
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Dükkan Özellikleri
             </h2>
             <FormField

@@ -416,7 +416,7 @@ export function KullanicilarClient({
                 </TableCell>
                 <TableCell>{ROLE_LABELS[user.role]}</TableCell>
                 <TableCell>
-                  <Badge variant={user.isActive ? "default" : "outline"}>
+                  <Badge variant={user.isActive ? "success" : "neutral"}>
                     {user.isActive ? "Aktif" : "Pasif"}
                   </Badge>
                 </TableCell>

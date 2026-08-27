@@ -30,7 +30,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
 import { apartmentCardSchema, type ApartmentCardFormValues } from "../schema";
 import {
@@ -253,7 +253,7 @@ export function DaireKartiClient({
       {/* Proje bilgileri (salt okunur — kaynak: Proje Kartı) */}
       <div className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <MapPin className="h-4 w-4" />
             Proje Bilgileri
           </h2>
@@ -282,7 +282,7 @@ export function DaireKartiClient({
             <p className="text-sm font-medium">{project.address || "—"}</p>
           </div>
         </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Ada, parsel ve adres bilgileri projeden gelir ve yalnızca Proje
           Kartından düzenlenebilir.
         </p>
@@ -292,7 +292,7 @@ export function DaireKartiClient({
       {saleInfo && (
         <div className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <Receipt className="h-4 w-4" />
               Satış Bilgileri
             </h2>
@@ -320,28 +320,28 @@ export function DaireKartiClient({
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Satış Fiyatı</dt>
-              <dd className="font-semibold text-primary">
-                {formatEUR(saleInfo.salePriceEur)}
+              <dd className="font-semibold tabular-nums text-foreground">
+                <Money value={saleInfo.salePriceEur} />
               </dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Komisyon</dt>
-              <dd className="font-medium">{formatEUR(saleInfo.commissionAmountEur)}</dd>
+              <dd className="font-medium"><Money value={saleInfo.commissionAmountEur} /></dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Baz Fiyat</dt>
-              <dd className="font-medium">{formatEUR(saleInfo.basePriceEur)}</dd>
+              <dd className="font-medium"><Money value={saleInfo.basePriceEur} /></dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Tahsil Edilen</dt>
-              <dd className="font-medium">{formatEUR(saleInfo.collectedEur)}</dd>
+              <dd className="font-medium"><Money value={saleInfo.collectedEur} /></dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Kalan</dt>
-              <dd className="font-medium">{formatEUR(saleInfo.remainingEur)}</dd>
+              <dd className="font-medium"><Money value={saleInfo.remainingEur} /></dd>
             </div>
           </dl>
-          <p className="mt-2 text-[11px] text-muted-foreground">
+          <p className="mt-2 text-xs text-muted-foreground">
             Ödeme planı: {saleInfo.installmentCount} taksit. Bu bilgiler satıştan
             gelir ve yalnızca Satış Kartından düzenlenir.
           </p>
@@ -352,7 +352,7 @@ export function DaireKartiClient({
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Daire Bilgileri
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -564,7 +564,7 @@ export function DaireKartiClient({
                     </FormControl>
                     {typeof field.value === "number" && !Number.isNaN(field.value) && (
                       <p className="text-xs text-muted-foreground">
-                        {formatEUR(field.value)}
+                        <Money value={field.value} />
                       </p>
                     )}
                     <FormMessage />
@@ -586,7 +586,7 @@ export function DaireKartiClient({
 
       {/* Daire planı */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           Daire Planı
         </h2>
         <div className="flex flex-wrap items-center gap-4">
@@ -632,7 +632,7 @@ export function DaireKartiClient({
       {/* Daire notları */}
       <div className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Daire Notları
           </h2>
           <Button

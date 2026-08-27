@@ -259,7 +259,7 @@ export function AcenteKartiClient({
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="card-surface p-4">
-            <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
               Genel Bilgiler
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -391,7 +391,7 @@ export function AcenteKartiClient({
 
       {/* İmza sirküleri */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           İmza Sirküleri
         </h2>
         <div className="flex flex-wrap items-center gap-4">
@@ -445,7 +445,7 @@ export function AcenteKartiClient({
       {/* Banka hesapları */}
       <div className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Landmark className="h-4 w-4" />
             Banka Hesapları
           </h2>
@@ -502,7 +502,7 @@ export function AcenteKartiClient({
 
       {/* Ofis adresleri */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
           <MapPin className="h-4 w-4" />
           Ofis Adresleri
         </h2>
@@ -572,7 +572,7 @@ export function AcenteKartiClient({
       {/* Acente notları */}
       <div className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Acente Notları
           </h2>
           <Button

@@ -4,7 +4,8 @@ import { Building2, Download, Landmark, FileText, User } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
-import { formatEUR } from "@/lib/format";
+import type { ReactNode } from "react";
+import { Money } from "@/components/ui/money";
 import { collectMissingContractFields } from "@/lib/contract/fill";
 import {
   PAYMENT_METHOD_LABELS,
@@ -19,7 +20,6 @@ import { GenerateContractButton } from "./generate-contract-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import {
   Table,
@@ -43,16 +43,20 @@ function Field({
   href,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   strong?: boolean;
   href?: string;
 }) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={strong ? "font-semibold" : ""}>
+    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={
+          "min-w-0 truncate text-right " + (strong ? "font-semibold" : "font-medium")
+        }
+      >
         {href ? (
-          <Link href={href} className="text-primary hover:underline">
+          <Link href={href} className="hover:underline">
             {value}
           </Link>
         ) : (
@@ -188,10 +192,10 @@ export default async function SatisDetayPage({
   );
   const commissionRemaining = commissionAmount - commissionPaid;
 
+  const listPriceEur = Number(sale.listPriceEur);
+
   return (
     <div className="relative space-y-4">
-      <Spotlight className="opacity-60" />
-
       <div className="relative z-10 text-sm text-muted-foreground">
         <Link href="/satislar" className="hover:underline">
           Satışlar
@@ -205,15 +209,15 @@ export default async function SatisDetayPage({
       <FadeIn className="relative z-10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="icon-chip">
-            <Building2 className="h-4.5 w-4.5 text-primary" />
+            <Building2 className="h-4.5 w-4.5 text-muted-foreground" />
           </div>
           <div>
-            <h1 className="text-gradient-gold font-heading text-xl leading-tight font-semibold sm:text-2xl">
+            <h1 className="font-heading text-xl leading-tight font-semibold tracking-[-0.017em] text-foreground sm:text-2xl">
               {sale.project.name} · Daire {sale.apartment.unitNo} ·{" "}
               {sale.customer.name}
             </h1>
             <Badge
-              variant={sale.status === "AKTIF" ? "default" : "outline"}
+              variant={sale.status === "AKTIF" ? "success" : "danger"}
               className="mt-1.5"
             >
               {sale.status === "AKTIF" ? "Aktif" : "İptal Edildi"}
@@ -258,11 +262,23 @@ export default async function SatisDetayPage({
         </div>
       </FadeIn>
 
+      <div className="relative z-10 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <Money
+          value={salePriceEur}
+          className="text-3xl font-semibold tracking-tight sm:text-4xl"
+        />
+        {listPriceEur > salePriceEur && (
+          <span className="text-base text-muted-foreground line-through">
+            <Money value={listPriceEur} /> liste
+          </span>
+        )}
+      </div>
+
       <section className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           Temel Bilgiler
         </h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
           <Field label="Daire No" value={sale.apartment.unitNo} />
           <Field label="Kat" value={String(sale.apartment.floor)} />
           <Field label="M²" value={sale.apartment.areaM2.toString()} />
@@ -305,7 +321,7 @@ export default async function SatisDetayPage({
           />
           <Field
             label="Teslim Gecikmesi Ceza Tutarı"
-            value={deliveryDelayPenalty > 0 ? formatEUR(deliveryDelayPenalty) : "—"}
+            value={deliveryDelayPenalty > 0 ? <Money value={deliveryDelayPenalty} /> : "—"}
           />
           <Field
             label="Masrafları Kim Öder"
@@ -353,15 +369,15 @@ export default async function SatisDetayPage({
       {extraWorksAmount > 0 && (
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-heading text-sm font-semibold text-primary">Ek İşler</h2>
+            <h2 className="text-sm font-semibold text-foreground">Ek İşler</h2>
             {canEdit && sale.status === "AKTIF" && (
               <ExtraWorksDialog saleId={sale.id} />
             )}
           </div>
           <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Ek İşler Tutarı" value={formatEUR(extraWorksAmount)} />
-            <Field label="Tahsil Edilen" value={formatEUR(extraWorksCollected)} />
-            <Field label="Kalan" value={formatEUR(extraWorksRemaining)} />
+            <Field label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} />} />
+            <Field label="Tahsil Edilen" value={<Money value={extraWorksCollected} />} />
+            <Field label="Kalan" value={<Money value={extraWorksRemaining} />} />
           </dl>
         </section>
       )}
@@ -369,15 +385,15 @@ export default async function SatisDetayPage({
       {sale.agentId && (
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-heading text-sm font-semibold text-primary">Komisyon</h2>
+            <h2 className="text-sm font-semibold text-foreground">Komisyon</h2>
             {canEdit && sale.status === "AKTIF" && (
               <CommissionPaymentDialog saleId={sale.id} />
             )}
           </div>
           <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Toplam Komisyon" value={formatEUR(commissionAmount)} />
-            <Field label="Ödenen" value={formatEUR(commissionPaid)} />
-            <Field label="Kalan" value={formatEUR(commissionRemaining)} />
+            <Field label="Toplam Komisyon" value={<Money value={commissionAmount} />} />
+            <Field label="Ödenen" value={<Money value={commissionPaid} />} />
+            <Field label="Kalan" value={<Money value={commissionRemaining} />} />
           </dl>
           <Table>
             <TableHeader>
@@ -403,7 +419,7 @@ export default async function SatisDetayPage({
               {sale.commissionPayments.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell>{formatEUR(p.amountEur.toString())}</TableCell>
+                  <TableCell><Money value={p.amountEur.toString()} /></TableCell>
                   <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
                   <TableCell className="text-muted-foreground">
                     {p.notes ?? "—"}
@@ -423,7 +439,7 @@ export default async function SatisDetayPage({
       />
 
       <section className="card-surface p-4">
-        <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
           Site Özellikleri
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
@@ -457,7 +473,7 @@ export default async function SatisDetayPage({
       />
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
           <FileText className="h-4 w-4" />
           Sözleşme Geçmişi
         </h2>
@@ -480,7 +496,7 @@ export default async function SatisDetayPage({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 shrink-0 text-primary" />
+                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <span className="truncate text-sm font-medium">{c.fileName}</span>
                     {c.bundled && (
                       <Badge variant="secondary" className="shrink-0">
@@ -511,7 +527,7 @@ export default async function SatisDetayPage({
       </section>
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Notlar</h2>
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Notlar</h2>
         <p className="text-sm text-muted-foreground">
           {sale.notes || "Not eklenmemiş."}
         </p>

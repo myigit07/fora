@@ -52,7 +52,7 @@ export function SaleApartmentFeatures({
 
   return (
     <section className="card-surface p-4">
-      <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
+      <h2 className="mb-1 text-sm font-semibold text-foreground">
         Daire Özellikleri
       </h2>
       <p className="mb-3 text-xs text-muted-foreground">

@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CalendarClock, Pencil, Wallet } from "lucide-react";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import {
   computeInstallmentStatuses,
   INSTALLMENT_STATUS_LABELS,
@@ -29,13 +29,20 @@ function Field({
   strong,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   strong?: boolean;
 }) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={strong ? "font-semibold" : ""}>{value}</dd>
+    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={
+          "min-w-0 truncate text-right tabular-nums " +
+          (strong ? "font-semibold" : "font-medium")
+        }
+      >
+        {value}
+      </dd>
     </div>
   );
 }
@@ -109,23 +116,23 @@ export function SaleFinancials({
   return (
     <>
       <section className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Fiyat Özeti</h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-5">
-          <Field label="Liste Fiyatı" value={formatEUR(listPriceEur)} />
-          <Field label="Firma İndirimi" value={formatEUR(companyDiscountEur)} />
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Fiyat Özeti</h2>
+        <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
+          <Field label="Liste Fiyatı" value={<Money value={listPriceEur} />} />
+          <Field label="Firma İndirimi" value={<Money value={companyDiscountEur} />} />
           {agentId && (
             <Field
               label="Komisyon İndirimi"
-              value={formatEUR(agentCommissionDiscountEur)}
+              value={<Money value={agentCommissionDiscountEur} />}
             />
           )}
           <Field
             label="İndirim Tutarı"
-            value={formatEUR(companyDiscountEur + agentCommissionDiscountEur)}
+            value={<Money value={companyDiscountEur + agentCommissionDiscountEur} />}
           />
-          <Field label="Satış Fiyatı" value={formatEUR(salePriceEur)} strong />
+          <Field label="Satış Fiyatı" value={<Money value={salePriceEur} />} strong />
         </dl>
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t pt-3 text-sm sm:grid-cols-5">
+        <dl className="mt-3 grid grid-cols-1 gap-x-10 border-t pt-3 text-sm sm:grid-cols-2">
           {agentId ? (
             <>
               <Field
@@ -134,12 +141,12 @@ export function SaleFinancials({
                   maximumFractionDigits: 1,
                 })}`}
               />
-              <Field label="Komisyon Tutarı" value={formatEUR(commissionAmountEur)} />
+              <Field label="Komisyon Tutarı" value={<Money value={commissionAmountEur} />} />
             </>
           ) : (
             <Field label="Satış Tipi" value="Direkt Satış" />
           )}
-          <Field label="Baz Fiyat" value={formatEUR(basePriceEur)} strong />
+          <Field label="Baz Fiyat" value={<Money value={basePriceEur} />} strong />
         </dl>
         <div className="mt-5">
           <div className="mb-1.5 flex items-center justify-between">
@@ -148,12 +155,12 @@ export function SaleFinancials({
             </span>
             <span
               className={
-                "text-2xl font-bold tabular-nums " +
+                "text-2xl font-semibold tabular-nums " +
                 (collectedPercent >= 100
-                  ? "text-emerald-600 dark:text-emerald-400"
+                  ? "text-success-text"
                   : collectedPercent >= 50
-                    ? "text-primary"
-                    : "text-amber-600 dark:text-amber-400")
+                    ? "text-foreground"
+                    : "text-warning-text")
               }
             >
               %{collectedPercent}
@@ -161,7 +168,7 @@ export function SaleFinancials({
           </div>
           <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-400 via-primary to-emerald-500 transition-all duration-500"
+              className="h-full rounded-full bg-primary transition-all duration-500"
               style={{ width: `${collectedPercent}%` }}
             />
           </div>
@@ -169,7 +176,7 @@ export function SaleFinancials({
       </section>
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Taksit Planı</h2>
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Taksit Planı</h2>
         <Table>
           <TableHeader>
             <TableRow>
@@ -197,15 +204,15 @@ export function SaleFinancials({
                 <TableRow key={inst.id}>
                   <TableCell>{inst.installmentNo}</TableCell>
                   <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell>{formatEUR(inst.amountEur)}</TableCell>
+                  <TableCell><Money value={inst.amountEur} /></TableCell>
                   <TableCell>
                     <Badge
                       variant={
                         status === "ODENDI"
-                          ? "default"
+                          ? "success"
                           : status === "GECIKMIS"
-                            ? "destructive"
-                            : "secondary"
+                            ? "danger"
+                            : "neutral"
                       }
                     >
                       {INSTALLMENT_STATUS_LABELS[status]}
@@ -220,7 +227,7 @@ export function SaleFinancials({
 
       <section className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-heading text-sm font-semibold text-primary">Tahsilatlar</h2>
+          <h2 className="text-sm font-semibold text-foreground">Tahsilatlar</h2>
           {canEditCollections && (
             <CollectionDialog
               saleId={saleId}
@@ -268,7 +275,7 @@ export function SaleFinancials({
                     </span>
                   )}
                 </TableCell>
-                <TableCell>{formatEUR(c.amountEur)}</TableCell>
+                <TableCell><Money value={c.amountEur} /></TableCell>
                 <TableCell>{PAYMENT_METHOD_LABELS[c.paymentMethod]}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {c.notes ?? "—"}
@@ -310,9 +317,9 @@ export function SaleFinancials({
           </TableBody>
         </Table>
         <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 text-sm sm:grid-cols-3">
-          <Field label="Toplam Tahsilat" value={formatEUR(totalCollected)} />
-          <Field label="Kalan Borç" value={formatEUR(remainingBalance)} />
-          <Field label="Vadesi Geçmiş Tutar" value={formatEUR(overdueAmount)} />
+          <Field label="Toplam Tahsilat" value={<Money value={totalCollected} />} />
+          <Field label="Kalan Borç" value={<Money value={remainingBalance} />} />
+          <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} />} />
         </div>
       </section>
     </>

@@ -219,7 +219,7 @@ export function MusteriKartiClient({
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Fotoğraf */}
         <div className="card-surface flex flex-col items-center gap-3 p-4">
-          <h2 className="self-start font-heading text-sm font-semibold text-primary">
+          <h2 className="self-start text-sm font-semibold text-foreground">
             Fotoğraf
           </h2>
           <div className="flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border bg-muted/30">
@@ -266,7 +266,7 @@ export function MusteriKartiClient({
 
         {/* Kişisel bilgiler formu */}
         <div className="card-surface p-4 lg:col-span-2">
-          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
             Kişisel Bilgiler
           </h2>
           <Form {...form}>
@@ -422,7 +422,7 @@ export function MusteriKartiClient({
 
       {/* Pasaport PDF */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           Pasaport PDF&apos;i
         </h2>
         <div className="flex flex-wrap items-center gap-4">
@@ -476,7 +476,7 @@ export function MusteriKartiClient({
       {/* Müşteri notu */}
       <div className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-heading text-sm font-semibold text-primary">Müşteri Notu</h2>
+          <h2 className="text-sm font-semibold text-foreground">Müşteri Notu</h2>
           <Button
             type="button"
             variant="outline"
@@ -528,7 +528,7 @@ export function MusteriKartiClient({
 
       {bundledSales.length >= 2 && (
         <div className="card-surface p-4">
-          <h2 className="mb-3 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
             <FileText className="h-4 w-4" />
             Toplu Sözleşme Geçmişi
           </h2>
@@ -551,7 +551,7 @@ export function MusteriKartiClient({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 shrink-0 text-primary" />
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate text-sm font-medium">
                         {c.fileName}
                       </span>

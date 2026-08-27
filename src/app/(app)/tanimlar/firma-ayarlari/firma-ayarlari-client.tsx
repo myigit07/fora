@@ -116,11 +116,11 @@ function ContractTemplateSlot({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 shrink-0 text-primary" />
+              <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate text-sm font-medium">
                 {template.originalFileName}
               </span>
-              <Badge variant="secondary">Aktif</Badge>
+              <Badge variant="success">Aktif</Badge>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               {format(new Date(template.uploadedAt), "dd MMMM yyyy HH:mm", {
@@ -444,7 +444,7 @@ export function FirmaAyarlariClient({
 
       {/* Firma bilgileri */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           Firma Bilgileri
         </h2>
         <div className="space-y-5">
@@ -492,7 +492,7 @@ export function FirmaAyarlariClient({
           {/* Firma yetkilileri */}
           <div className="space-y-2">
             <span className="flex items-center gap-2 text-sm font-medium">
-              <Users className="h-4 w-4 text-primary" />
+              <Users className="h-4 w-4 text-muted-foreground" />
               Firma Yetkilileri
             </span>
             <SalesContactSelect
@@ -520,7 +520,7 @@ export function FirmaAyarlariClient({
       {/* Banka hesapları */}
       <div className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Landmark className="h-4 w-4" />
             Banka Hesapları
           </h2>
@@ -586,7 +586,7 @@ export function FirmaAyarlariClient({
 
       {/* Firma logosu */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Firma Logosu</h2>
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Firma Logosu</h2>
         <div className="flex items-center gap-4">
           <div className="flex h-20 w-20 items-center justify-center rounded-lg border bg-muted/30">
             {logoUrl ? (
@@ -620,7 +620,7 @@ export function FirmaAyarlariClient({
 
       {/* Sözleşme şablonları (tekli + toplu) */}
       <div className="card-surface p-4">
-        <h2 className="mb-1 flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
           <FileText className="h-4 w-4" />
           Sözleşme Şablonları
         </h2>
@@ -656,7 +656,7 @@ export function FirmaAyarlariClient({
       <div className="card-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-primary">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <ScrollText className="h-4 w-4" />
               Log Kayıtları
             </h2>

@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { EXPENSE_PAYER_LABELS, EXPENSE_PAYERS } from "@/lib/labels";
 import { withCurrent } from "@/lib/with-current";
 import { addSaleExpenseItem, deleteSaleExpenseItem } from "./actions";
@@ -83,7 +83,7 @@ export function SaleExpenseItems({
 
   return (
     <section className="card-surface p-4">
-      <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+      <h2 className="mb-3 text-sm font-semibold text-foreground">
         Masraf Kalemleri
       </h2>
 
@@ -111,7 +111,7 @@ export function SaleExpenseItems({
                 </Badge>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-sm font-semibold">{formatEUR(item.amountEur)}</span>
+                <Money value={item.amountEur} className="text-sm font-semibold" />
                 {canEdit && (
                   <Button
                     variant="ghost"

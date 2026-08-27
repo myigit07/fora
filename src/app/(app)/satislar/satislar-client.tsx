@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 
 type SaleRow = {
@@ -453,11 +453,11 @@ export function SatislarClient({
                   <TableCell>
                     {new Date(sale.contractDate).toLocaleDateString("tr-TR")}
                   </TableCell>
-                  <TableCell>{formatEUR(salePrice)}</TableCell>
+                  <TableCell><Money value={salePrice} /></TableCell>
                   <TableCell>%{collectedPercent}</TableCell>
-                  <TableCell>{formatEUR(remaining)}</TableCell>
+                  <TableCell><Money value={remaining} /></TableCell>
                   <TableCell>
-                    <Badge variant={sale.status === "AKTIF" ? "default" : "outline"}>
+                    <Badge variant={sale.status === "AKTIF" ? "success" : "danger"}>
                       {sale.status === "AKTIF" ? "Aktif" : "İptal"}
                     </Badge>
                   </TableCell>

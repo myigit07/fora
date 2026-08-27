@@ -5,20 +5,19 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
+  Banknote,
   BarChart3,
   Building2,
-  Landmark,
+  HandCoins,
   LayoutDashboard,
   Percent,
-  PiggyBank,
   ReceiptText,
   Tag,
-  Users,
+  TrendingUp,
   Wallet,
   XCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { CollectionProgressBar } from "@/components/ui/collection-progress-bar";
@@ -110,7 +109,7 @@ export function DashboardClient({
       destructive: cancelledSalesCount > 0,
       icon: XCircle,
     },
-    { label: "Toplam Gelir", value: totals.totalRevenueEur, eur: true, icon: Landmark },
+    { label: "Toplam Gelir", value: totals.totalRevenueEur, eur: true, icon: TrendingUp },
     { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, icon: Wallet },
     { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, icon: ReceiptText },
     {
@@ -122,8 +121,8 @@ export function DashboardClient({
     },
     { label: "Toplam Liste Fiyatı", value: totals.totalListPriceEur, eur: true, icon: Tag },
     { label: "Toplam İndirim Tutarı", value: totals.totalDiscountEur, eur: true, icon: Percent },
-    { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, icon: Users },
-    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, icon: PiggyBank },
+    { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, icon: HandCoins },
+    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, icon: Banknote },
   ];
 
   const percent = totals.collectedPercent;
@@ -134,7 +133,7 @@ export function DashboardClient({
         <FadeIn>
           <PageHeader
             icon={LayoutDashboard}
-            title="Kontrol Paneli"
+            title="Genel Bakış"
             description="Projelerinize genel bakış ve finansal özet."
             actions={
               <div className="w-full sm:w-64">
@@ -173,7 +172,7 @@ export function DashboardClient({
         >
           {cards.map((c) => (
             <motion.div key={c.label} variants={staggerItem}>
-              <div className="card-surface p-4">
+              <div className="card-surface p-4 transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md">
                 <div className="flex items-center gap-3">
                   <div
                     className={cn(
@@ -191,7 +190,7 @@ export function DashboardClient({
                     </p>
                     <p
                       className={cn(
-                        "mt-0.5 text-lg font-semibold tabular-nums",
+                        "mt-0.5 text-sm font-semibold tabular-nums",
                         c.eur && "font-money",
                         c.destructive ? "text-danger-text" : "text-foreground"
                       )}
@@ -268,11 +267,12 @@ export function DashboardClient({
           </Table>
         </FadeIn>
 
+        <div className="grid gap-4 xl:grid-cols-2">
         <FadeIn delay={0.25} className="glass-panel p-5">
           <h2 className="mb-3 text-sm font-semibold text-foreground">
             Son Yapılan Satışlar
           </h2>
-          <Table className="text-sm">
+          <Table className="text-xs">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -280,13 +280,12 @@ export function DashboardClient({
                 <TableHead>Müşteri</TableHead>
                 <TableHead>Satış Fiyatı</TableHead>
                 <TableHead>Sözleşme Tarihi</TableHead>
-                <TableHead>Durum</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {recentSales.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={5}>
                     <EmptyState
                       icon={ReceiptText}
                       title="Henüz satış yok"
@@ -306,11 +305,6 @@ export function DashboardClient({
                   <TableCell className="font-medium">{s.customerName}</TableCell>
                   <TableCell><Money value={s.salePriceEur} /></TableCell>
                   <TableCell>{s.contractDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell>
-                    <Badge variant={s.status === "AKTIF" ? "success" : "danger"}>
-                      {s.status === "AKTIF" ? "Aktif" : "İptal"}
-                    </Badge>
-                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -321,7 +315,7 @@ export function DashboardClient({
           <h2 className="mb-3 text-sm font-semibold text-foreground">
             Son Yapılan Tahsilatlar
           </h2>
-          <Table className="text-sm">
+          <Table className="text-xs">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -363,6 +357,7 @@ export function DashboardClient({
             </TableBody>
           </Table>
         </FadeIn>
+        </div>
       </div>
     </div>
   );

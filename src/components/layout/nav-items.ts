@@ -13,12 +13,25 @@ export type NavItem = {
   children?: NavChild[];
   action?: "quick-collection" | "quick-sale";
   roles?: string[];
+  /** Render a divider line directly below this item in the sidebar. */
+  separatorAfter?: boolean;
 };
 
 export const NAV_ITEMS: NavItem[] = [
-  { label: "Kontrol Paneli", href: "/", icon: LayoutDashboard },
-  { label: "Satışlar", href: "/satislar", icon: Building2 },
-  { label: "Raporlar", href: "/raporlar", icon: BarChart3 },
+  { label: "Genel Bakış", href: "/", icon: LayoutDashboard, separatorAfter: true },
+  { label: "Satışlar", href: "/satislar", icon: Building2, separatorAfter: true },
+  {
+    label: "Raporlar",
+    icon: BarChart3,
+    separatorAfter: true,
+    children: [
+      { label: "Satış Raporları", href: "/raporlar/satis" },
+      { label: "Tahsilat & Alacak Raporları", href: "/raporlar/tahsilat-alacak" },
+      { label: "Acente & Komisyon Raporları", href: "/raporlar/acente-komisyon" },
+      { label: "Gerçekleşen Tahsilat Raporu", href: "/raporlar/gerceklesen-tahsilat" },
+      { label: "Satış Ekibi Raporu", href: "/raporlar/satis-ekibi" },
+    ],
+  },
   {
     label: "Hızlı Yeni Satış Ekle",
     icon: PlusCircle,
@@ -30,6 +43,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Wallet,
     action: "quick-collection",
     roles: ["FINANS"],
+    separatorAfter: true,
   },
   {
     label: "Kartlar",

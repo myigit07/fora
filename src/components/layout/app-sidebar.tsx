@@ -57,7 +57,7 @@ export function AppSidebar({
       }`}
       style={mounted ? undefined : { transitionDuration: "0ms" }}
     >
-      <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
+      <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
         <div className="icon-chip-accent shrink-0 p-1.5">
           <Image
             src={companyLogoUrl || "/fora-logo.png"}

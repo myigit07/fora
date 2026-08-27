@@ -47,9 +47,7 @@ export function SidebarNav({
     (item) => !item.roles || (!!userRole && item.roles.includes(userRole))
   );
 
-  return (
-    <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
-      {visibleItems.map((item) => {
+  function renderItem(item: (typeof visibleItems)[number]) {
         const Icon = item.icon;
 
         if (item.action) {
@@ -153,6 +151,23 @@ export function SidebarNav({
             <Icon className="h-4 w-4 shrink-0" />
             {!collapsed && item.label}
           </Link>
+        );
+  }
+
+  return (
+    <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
+      {visibleItems.map((item, idx) => {
+        const isLastVisible = idx === visibleItems.length - 1;
+        return (
+          <div key={item.label} className="contents">
+            {renderItem(item)}
+            {item.separatorAfter && !isLastVisible && (
+              <div
+                role="separator"
+                className="my-2 h-px bg-sidebar-border"
+              />
+            )}
+          </div>
         );
       })}
     </nav>

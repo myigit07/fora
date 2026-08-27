@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -70,6 +70,19 @@ export function EmlakcilarClient({
   const [deleting, setDeleting] = useState<AgentRow | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [nameQuery, setNameQuery] = useState("");
+  const [firmQuery, setFirmQuery] = useState("");
+
+  const filteredAgents = useMemo(() => {
+    const nq = nameQuery.trim().toLocaleLowerCase("tr-TR");
+    const fq = firmQuery.trim().toLocaleLowerCase("tr-TR");
+    return agents.filter((a) => {
+      if (nq && !a.name.toLocaleLowerCase("tr-TR").includes(nq)) return false;
+      if (fq && !(a.firmName ?? "").toLocaleLowerCase("tr-TR").includes(fq))
+        return false;
+      return true;
+    });
+  }, [agents, nameQuery, firmQuery]);
 
   const form = useForm<AgentFormValues>({
     resolver: zodResolver(agentSchema),
@@ -182,6 +195,29 @@ export function EmlakcilarClient({
       />
       </FadeIn>
 
+      <FadeIn delay={0.08} className="relative z-10 card-surface p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Ad Soyad</span>
+            <Input
+              value={nameQuery}
+              onChange={(e) => setNameQuery(e.target.value)}
+              placeholder="Ara..."
+              className="w-full"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Firma</span>
+            <Input
+              value={firmQuery}
+              onChange={(e) => setFirmQuery(e.target.value)}
+              placeholder="Ara..."
+              className="w-full"
+            />
+          </div>
+        </div>
+      </FadeIn>
+
       <div className="card-surface">
         <Table>
           <TableHeader>
@@ -197,18 +233,26 @@ export function EmlakcilarClient({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {agents.length === 0 && (
+            {filteredAgents.length === 0 && (
               <TableRow>
                 <TableCell colSpan={canEdit ? 6 : 5}>
                   <EmptyState
                     icon={Users}
-                    title="Henüz acente eklenmemiş"
-                    description="Yeni bir acente ekleyerek listeyi oluşturmaya başlayın."
+                    title={
+                      agents.length === 0
+                        ? "Henüz acente eklenmemiş"
+                        : "Sonuç bulunamadı"
+                    }
+                    description={
+                      agents.length === 0
+                        ? "Yeni bir acente ekleyerek listeyi oluşturmaya başlayın."
+                        : "Seçili filtrelere uyan bir acente bulunmuyor."
+                    }
                   />
                 </TableCell>
               </TableRow>
             )}
-            {agents.map((agent) => (
+            {filteredAgents.map((agent) => (
               <TableRow
                 key={agent.id}
                 className="cursor-pointer"

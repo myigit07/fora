@@ -56,7 +56,9 @@ export default async function SatislarPage({
       sales={pageSales.map((s) => ({
         id: s.id,
         projectName: s.projectName,
+        customerId: s.customerId,
         customerName: s.customerName,
+        apartmentId: s.apartmentId,
         unitNo: s.unitNo,
         type: s.type,
         floor: s.floor,

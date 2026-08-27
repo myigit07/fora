@@ -692,15 +692,17 @@ export function DairelerClient({
   const [deleting, setDeleting] = useState<ApartmentRow | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUS);
+  const [unitNoQuery, setUnitNoQuery] = useState("");
 
   const isAllProjects = selectedProjectId === ALL_PROJECTS;
-  const filteredApartments = useMemo(
-    () =>
-      statusFilter === ALL_STATUS
-        ? apartments
-        : apartments.filter((a) => a.status === statusFilter),
-    [apartments, statusFilter]
-  );
+  const filteredApartments = useMemo(() => {
+    const q = unitNoQuery.trim().toLocaleLowerCase("tr-TR");
+    return apartments.filter((a) => {
+      if (statusFilter !== ALL_STATUS && a.status !== statusFilter) return false;
+      if (q && !a.unitNo.toLocaleLowerCase("tr-TR").includes(q)) return false;
+      return true;
+    });
+  }, [apartments, statusFilter, unitNoQuery]);
 
   function onProjectChange(projectId: string | null) {
     if (projectId) {
@@ -763,44 +765,59 @@ export function DairelerClient({
         description="Proje bazında daire envanterini yönetin."
         actions={
           <>
-            <Select value={selectedProjectId} onValueChange={onProjectChange}>
-              <SelectTrigger className="w-56">
-                <SelectValue>
-                  {(value: string) =>
-                    value === ALL_PROJECTS
-                      ? "Tümü"
-                      : projects.find((p) => p.id === value)?.name ?? value
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v ?? ALL_STATUS)}>
-              <SelectTrigger className="w-36">
-                <SelectValue>
-                  {(value: string) =>
-                    value === ALL_STATUS
-                      ? "Tümü"
-                      : APARTMENT_STATUS_LABELS[value] ?? value
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_STATUS}>Tümü</SelectItem>
-                {STATUS_OPTIONS.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {APARTMENT_STATUS_LABELS[status]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Daire No</span>
+              <Input
+                value={unitNoQuery}
+                onChange={(e) => setUnitNoQuery(e.target.value)}
+                placeholder="Ara..."
+                className="w-32"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select value={selectedProjectId} onValueChange={onProjectChange}>
+                <SelectTrigger className="w-56">
+                  <SelectValue>
+                    {(value: string) =>
+                      value === ALL_PROJECTS
+                        ? "Tümü"
+                        : projects.find((p) => p.id === value)?.name ?? value
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Durum</span>
+              <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v ?? ALL_STATUS)}>
+                <SelectTrigger className="w-36">
+                  <SelectValue>
+                    {(value: string) =>
+                      value === ALL_STATUS
+                        ? "Tümü"
+                        : APARTMENT_STATUS_LABELS[value] ?? value
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_STATUS}>Tümü</SelectItem>
+                  {STATUS_OPTIONS.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {APARTMENT_STATUS_LABELS[status]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button variant="outline" onClick={handleExportExcel}>
               <Download className="h-4 w-4" />
               Excel&apos;e Aktar

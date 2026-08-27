@@ -46,7 +46,9 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
 export type FilteredSaleRow = {
   id: string;
   projectName: string;
+  customerId: string;
   customerName: string;
+  apartmentId: string;
   unitNo: string;
   type: string;
   floor: number;
@@ -78,8 +80,8 @@ export async function fetchFilteredSales(
       salePriceEur: true,
       status: true,
       project: { select: { name: true } },
-      apartment: { select: { unitNo: true, type: true, floor: true } },
-      customer: { select: { name: true } },
+      apartment: { select: { id: true, unitNo: true, type: true, floor: true } },
+      customer: { select: { id: true, name: true } },
       salesManager: { select: { name: true } },
       collections: { select: { amountEur: true } },
     },
@@ -98,7 +100,9 @@ export async function fetchFilteredSales(
     return {
       id: s.id,
       projectName: s.project.name,
+      customerId: s.customer.id,
       customerName: s.customer.name,
+      apartmentId: s.apartment.id,
       unitNo: s.apartment.unitNo,
       type: s.apartment.type,
       floor: s.apartment.floor,

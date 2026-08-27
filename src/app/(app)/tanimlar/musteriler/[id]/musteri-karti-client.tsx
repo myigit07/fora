@@ -13,11 +13,21 @@ import {
   User as UserIcon,
   FileText,
   History,
+  Home,
   Trash2,
   IdCard,
   Download,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Money } from "@/components/ui/money";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   BundledContractButton,
@@ -73,6 +83,15 @@ type BundledContractEntry = {
   downloadUrl: string | null;
 };
 
+type SaleSummary = {
+  id: string;
+  apartmentId: string;
+  unitNo: string;
+  projectName: string;
+  salePriceEur: number;
+  status: "AKTIF" | "IPTAL";
+};
+
 export function MusteriKartiClient({
   customer,
   photoUrl,
@@ -80,6 +99,7 @@ export function MusteriKartiClient({
   notes,
   canEdit,
   bundledSales,
+  saleSummaries,
   hasTopluTemplate,
   bundledHistory,
 }: {
@@ -89,6 +109,7 @@ export function MusteriKartiClient({
   notes: CustomerNoteEntry[];
   canEdit: boolean;
   bundledSales: BundledSaleOption[];
+  saleSummaries: SaleSummary[];
   hasTopluTemplate: boolean;
   bundledHistory: BundledContractEntry[];
 }) {
@@ -103,6 +124,14 @@ export function MusteriKartiClient({
   const passportInputRef = useRef<HTMLInputElement>(null);
 
   const currentNote = notes[0] ?? null;
+
+  // One "Daire Kartına Git" button per distinct apartment the customer owns
+  // (a customer can own several apartments across projects).
+  const apartmentTargets = Array.from(
+    new Map(saleSummaries.map((s) => [s.apartmentId, s])).values()
+  );
+  const hasHeaderActions =
+    apartmentTargets.length > 0 || (canEdit && bundledSales.length >= 2);
 
   const form = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
@@ -205,16 +234,72 @@ export function MusteriKartiClient({
           title={customer.name}
           description="Müşteri Kartı — kişisel bilgiler, belgeler ve not tarihçesi."
           actions={
-            canEdit && bundledSales.length >= 2 ? (
-              <BundledContractButton
-                customerId={customer.id}
-                sales={bundledSales}
-                hasTemplate={hasTopluTemplate}
-              />
+            hasHeaderActions ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {apartmentTargets.map((a) => (
+                  <Link
+                    key={a.apartmentId}
+                    href={`/tanimlar/daireler/${a.apartmentId}`}
+                  >
+                    <Button variant="outline" size="sm">
+                      <Home className="h-4 w-4" />
+                      {a.unitNo} Kartına Git
+                    </Button>
+                  </Link>
+                ))}
+                {canEdit && bundledSales.length >= 2 && (
+                  <BundledContractButton
+                    customerId={customer.id}
+                    sales={bundledSales}
+                    hasTemplate={hasTopluTemplate}
+                  />
+                )}
+              </div>
             ) : undefined
           }
         />
       </FadeIn>
+
+      {saleSummaries.length > 0 && (
+        <div className="card-surface p-4">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
+            Satış Bilgileri
+          </h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Proje</TableHead>
+                <TableHead>Daire No</TableHead>
+                <TableHead>Satış Fiyatı</TableHead>
+                <TableHead>Durum</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {saleSummaries.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell className="font-medium">{s.projectName}</TableCell>
+                  <TableCell>
+                    <Link
+                      href={`/tanimlar/daireler/${s.apartmentId}`}
+                      className="font-medium hover:underline"
+                    >
+                      {s.unitNo}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Money value={s.salePriceEur} />
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={s.status === "AKTIF" ? "success" : "danger"}>
+                      {s.status === "AKTIF" ? "Aktif" : "İptal"}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Fotoğraf */}

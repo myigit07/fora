@@ -34,7 +34,9 @@ import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 type SaleRow = {
   id: string;
   projectName: string;
+  customerId: string;
   customerName: string;
+  apartmentId: string;
   unitNo: string;
   type: string;
   floor: number;
@@ -443,11 +445,27 @@ export function SatislarClient({
                   onClick={() => router.push(`/satislar/${sale.id}`)}
                 >
                   <TableCell>{sale.projectName}</TableCell>
-                  <TableCell className="font-medium">{sale.customerName}</TableCell>
+                  <TableCell className="font-medium">
+                    <Link
+                      href={`/tanimlar/musteriler/${sale.customerId}`}
+                      className="hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {sale.customerName}
+                    </Link>
+                  </TableCell>
                   {showSalesManager && (
                     <TableCell>{sale.salesManagerName ?? "—"}</TableCell>
                   )}
-                  <TableCell>{sale.unitNo}</TableCell>
+                  <TableCell>
+                    <Link
+                      href={`/tanimlar/daireler/${sale.apartmentId}`}
+                      className="hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {sale.unitNo}
+                    </Link>
+                  </TableCell>
                   <TableCell>{sale.type}</TableCell>
                   <TableCell>{sale.floor}</TableCell>
                   <TableCell>

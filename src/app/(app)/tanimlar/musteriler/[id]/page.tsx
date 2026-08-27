@@ -97,6 +97,17 @@ export default async function MusteriKartiPage({
     };
   });
 
+  // Concise per-sale summary for the "Satış Bilgileri" table + header
+  // "Daire Kartına Git" buttons on the customer card.
+  const saleSummaries = sales.map((s) => ({
+    id: s.id,
+    apartmentId: s.apartment.id,
+    unitNo: s.apartment.unitNo,
+    projectName: s.project.name,
+    salePriceEur: Number(s.salePriceEur),
+    status: s.status,
+  }));
+
   const bundledHistory = await Promise.all(
     bundledContracts.map(async (g) => ({
       id: g.id,
@@ -111,6 +122,7 @@ export default async function MusteriKartiPage({
     <MusteriKartiClient
       canEdit={user.role === "FINANS"}
       bundledSales={bundledSales}
+      saleSummaries={saleSummaries}
       hasTopluTemplate={topluTemplateCount > 0}
       bundledHistory={bundledHistory}
       customer={{

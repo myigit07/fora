@@ -7,7 +7,7 @@ export default async function HakkindaPage() {
   await requireUserPage();
 
   return (
-    <div className="dark bg-background text-foreground">
+    <div className="legacy-theme dark bg-background text-foreground">
       <HakkindaClient />
     </div>
   );

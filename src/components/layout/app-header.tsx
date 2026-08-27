@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { MobileNav } from "./mobile-nav";
 import { UserMenu } from "./user-menu";
 import { HeaderSearch } from "./header-search";
+import { ThemeToggle } from "./theme-toggle";
 
 export function AppHeader({
   userName,
@@ -20,7 +21,7 @@ export function AppHeader({
 
   if (mobileSearchOpen) {
     return (
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-white/10 bg-background px-4">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
         <HeaderSearch className="flex flex-1" userRole={userRole} />
         <Button
           variant="ghost"
@@ -35,7 +36,7 @@ export function AppHeader({
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-background px-4">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4">
       <div className="flex items-center gap-2">
         <MobileNav userRole={userRole} companyLogoUrl={companyLogoUrl} />
       </div>
@@ -50,6 +51,7 @@ export function AppHeader({
           <Search className="h-5 w-5" />
           <span className="sr-only">Ara</span>
         </Button>
+        <ThemeToggle />
         <UserMenu name={userName} role={userRole} />
       </div>
     </header>

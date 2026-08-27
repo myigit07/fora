@@ -19,7 +19,9 @@
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: var(--font-sans);
-  --font-mono: var(--font-sans);
+  /* v2 §2.1: mono artık gerçek para fontu (IBM Plex Mono, layout.tsx). Inter'e
+     haritalanmaz — yalnızca .font-money / font-mono ile parasal değerlere uygulanır. */
+  --font-mono: var(--font-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -39,6 +41,22 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  /* Semantik durum tonları — status-pill (design-system.md §1.3/§8.4) */
+  --color-success-text: var(--success-text);
+  --color-success-border: var(--success-border);
+  --color-success-bg: var(--success-bg);
+  --color-warning-text: var(--warning-text);
+  --color-warning-border: var(--warning-border);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger-text: var(--danger-text);
+  --color-danger-border: var(--danger-border);
+  --color-danger-bg: var(--danger-bg);
+  --color-neutral-text: var(--neutral-text);
+  --color-neutral-border: var(--neutral-border);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-info-text: var(--info-text);
+  --color-info-border: var(--info-border);
+  --color-info-bg: var(--info-bg);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -85,19 +103,22 @@
 
   /* Beast Insights flat card recipe — the one card surface used everywhere in the
      app now that the whole product is dark-by-default. No blur, no gradient. */
+  /* REDESIGN: crisp, static shadcn card surface — white card, 1px border, 24px radius
+     (rounded-xl = --radius-xl = 24px), subtle shadow. No hover border shift, no glass. */
   .glass-panel,
   .card-surface {
     background-color: var(--card);
-    @apply rounded-xl border border-[#222222] transition-colors duration-150 hover:border-[#2c2c2c];
+    /* Spec §5: kart = 1px hairline kenarlık, gölge YOK (yapı = kenarlık). */
+    @apply rounded-xl border border-border;
   }
 
-  /* Small brand icon chip used on KPI cards, list rows, empty states */
+  /* Small monochrome icon chip used on KPI cards, list rows, empty states */
   .icon-chip {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#222222] bg-card;
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-foreground;
   }
 
   .icon-chip-accent {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#222222] bg-card;
+    @apply flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card;
   }
 
   .text-gradient-gold {
@@ -128,73 +149,32 @@
     animation: count-pulse 0.4s ease-out;
   }
 
-  .animate-glow-pulse {
-    animation: glow-pulse 3.2s ease-in-out infinite;
-  }
-
-  .animate-sparkle {
-    animation: sparkle-fade 3s ease-in-out infinite;
-  }
-
-  .animate-border-rotate {
-    animation: border-rotate 3s linear infinite;
-  }
-
-  .animate-border-spin {
-    animation: border-spin 2s linear infinite;
-  }
-
-  .animate-shine {
-    animation: shine var(--duration, 7s) linear infinite;
-  }
-
-  .animate-shimmer-slide {
-    animation: shimmer-slide var(--speed, 3s) ease-in-out infinite alternate;
-  }
-
+  /* REDESIGN: decorative glow/sparkle/shine/spin animations neutralized to keep the
+     monochrome system restrained. Functional motion (page-in, skeleton shimmer,
+     count-pulse, dropdown stagger) is kept below. */
+  .animate-glow-pulse,
+  .animate-sparkle,
+  .animate-border-rotate,
+  .animate-border-spin,
+  .animate-shine,
+  .animate-shimmer-slide,
   .animate-spin-around {
-    animation: spin-around calc(var(--speed, 3s) * 2) infinite linear;
+    animation: none;
   }
 }
 
+/* REDESIGN: eski translucent/gradient "glass-card" → düz, sakin shadcn kartı. */
 .glass-card {
   width: 280px;
   height: 360px;
-  /* Dark, mostly-opaque base so the card reads clearly even on devices where
-     backdrop-filter doesn't blur a WebGL canvas backdrop (common on Android
-     Chrome — the canvas is promoted to its own hardware overlay and bypasses
-     the compositor's blur pass). The blur below is a progressive enhancement
-     for browsers/GPUs where it does work; readability never depends on it. */
-  background: rgba(15, 15, 18, 0.78);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background-color: var(--card);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
   box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
-    inset 0 0 0px 0px rgba(255, 255, 255, 0);
+    0 1px 2px -1px rgba(0, 0, 0, 0.08),
+    0 4px 12px -4px rgba(0, 0, 0, 0.08);
   position: relative;
   overflow: hidden;
-}
-.glass-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
-}
-.glass-card::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 100%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent, rgba(255, 255, 255, 0.3));
 }
 
 @keyframes page-fade-in {
@@ -310,99 +290,170 @@
   top: 0;
   left: 0;
   width: 100%;
-  height: 2.5px;
+  height: 2px;
   background-color: var(--primary);
-  box-shadow: 0 0 10px 1px color-mix(in oklch, var(--accent) 70%, transparent);
 }
 
 #nprogress .peg {
-  display: block;
-  position: absolute;
-  right: 0;
-  width: 100px;
-  height: 100%;
-  box-shadow:
-    0 0 10px var(--accent),
-    0 0 5px var(--accent);
-  opacity: 1;
-  transform: rotate(3deg) translate(0, -4px);
+  display: none;
 }
 
+/* === FORA Design System v2 tokens — light-first, tek kromatik aksan (mavi #2563EB) ===
+   Kaynak: design-system.md (tek doğruluk kaynağı). Nötr gri skalası + TEK aksan mavi;
+   semantik success/warning/danger YALNIZCA durum göstergelerinde. --radius 8px (buton/input),
+   kart/dialog 12px (xl). Linear disiplini: hairline kenarlık = yapı, gölge = yalnızca yüzen katman. */
 :root {
-  --background: #fafaf8;
-  --foreground: #12192b;
+  /* Nötr gri skalası (design-system.md §1.1) */
+  --gray-0: #ffffff;
+  --gray-25: #fcfcfd;
+  --gray-50: #f7f8fa;
+  --gray-100: #f0f1f4;
+  --gray-150: #e8eaee;
+  --gray-200: #e0e3e8;
+  --gray-300: #cdd1d8;
+  --gray-400: #a6acb6;
+  --gray-500: #7a828e;
+  --gray-600: #565e6b;
+  --gray-700: #3a414c;
+  --gray-800: #232932;
+  --gray-900: #141920;
+  --gray-950: #0b0e13;
+
+  /* Kromatik aksan — mavi (design-system.md §1.2) */
+  --accent-50: #eff4ff;
+  --accent-100: #dbe6fe;
+  --accent-200: #bfd3fd;
+  --accent-500: #3b7bf6;
+  --accent-600: #2563eb;
+  --accent-700: #1d4fd7;
+  --accent-800: #1a43b8;
+
+  /* Semantik durum tonları — REZERVE (design-system.md §1.3) */
+  --success-text: #067647;
+  --success-border: #a6e9c5;
+  --success-bg: #ecfdf3;
+  --warning-text: #b54708;
+  --warning-border: #fddcab;
+  --warning-bg: #fffaeb;
+  --danger-text: #b42318;
+  --danger-border: #fda29b;
+  --danger-bg: #fef3f2;
+  --neutral-text: #3a414c;
+  --neutral-border: #e0e3e8;
+  --neutral-bg: #f0f1f4;
+  --info-text: #1849a9;
+  --info-border: #bfd3fd;
+  --info-bg: #eff4ff;
+
+  /* shadcn semantik eşlemesi */
+  --background: #f7f8fa;
+  --foreground: #141920;
   --card: #ffffff;
-  --card-foreground: #12192b;
+  --card-foreground: #141920;
   --popover: #ffffff;
-  --popover-foreground: #12192b;
-  --primary: #1a2744;
+  --popover-foreground: #141920;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
-  --secondary: #eef1f6;
-  --secondary-foreground: #1a2744;
-  --muted: #eef1f6;
-  --muted-foreground: #64748b;
-  --accent: #c9a84c;
-  --accent-foreground: #1a2744;
-  --destructive: #ef4444;
-  --success: #10b981;
+  /* Dolgu-secondary beyaz kart üstünde görünsün diye açık gri (spec §8.1 secondary/outline).
+     "outline" varyantı beyaz+kenarlık; "secondary" varyantı bu açık gri dolgu. */
+  --secondary: #f0f1f4;
+  --secondary-foreground: #232932;
+  --muted: #f0f1f4;
+  --muted-foreground: #7a828e;
+  --accent: #eff4ff;
+  --accent-foreground: #1d4fd7;
+  --destructive: #dc2626;
+  --success: #16a34a;
   --success-foreground: #ffffff;
-  --warning: #f59e0b;
-  --warning-foreground: #1a2744;
-  --border: #e3e7ee;
-  --input: #e3e7ee;
-  --ring: #1a2744;
-  --chart-1: #1a2744;
-  --chart-2: #c9a84c;
-  --chart-3: #0f766e;
-  --chart-4: #64748b;
-  --chart-5: #94734f;
-  --radius: 0.75rem;
-  --sidebar: #1a2744;
-  --sidebar-foreground: #f5f5f5;
-  --sidebar-primary: #c9a84c;
-  --sidebar-primary-foreground: #1a2744;
-  --sidebar-accent: #24345a;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #24345a;
-  --sidebar-ring: #c9a84c;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
+  --border: #e0e3e8;
+  --input: #e0e3e8;
+  --ring: #2563eb;
+  --chart-1: #2563eb;
+  --chart-2: #7aa5f5;
+  --chart-3: #b8cffb;
+  --chart-4: #565e6b;
+  --chart-5: #a6acb6;
+  --radius: 8px;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #3a414c;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eff4ff;
+  --sidebar-accent-foreground: #1d4fd7;
+  --sidebar-border: #e8eaee;
+  --sidebar-ring: #2563eb;
 }
 
+/* Dark (ikincil — aynı disiplin, yalnızca renk rolleri değişir; design-system.md §11) */
 .dark {
-  --background: #0a0a0a;
-  --foreground: #f2f2f2;
-  --card: #141414;
-  --card-foreground: #f2f2f2;
-  --popover: #141414;
-  --popover-foreground: #f2f2f2;
-  --primary: #4dbfa8;
-  --primary-foreground: #06110d;
-  --secondary: #1a1a1a;
-  --secondary-foreground: #f2f2f2;
-  --muted: #1a1a1a;
-  --muted-foreground: #9a9a9a;
-  --accent: #4dbfa8;
-  --accent-foreground: #06110d;
+  --gray-0: #141920;
+  --gray-25: #12161c;
+  --gray-50: #10141a;
+  --gray-100: #1a1f27;
+  --gray-150: #232932;
+  --gray-200: #2b323c;
+  --gray-300: #3a414c;
+  --gray-400: #565e6b;
+  --gray-500: #7a828e;
+  --gray-600: #a6acb6;
+  --gray-700: #cdd1d8;
+  --gray-800: #e0e3e8;
+  --gray-900: #f0f1f4;
+  --gray-950: #ffffff;
+
+  --success-text: #6ee7b7;
+  --success-border: #14603f;
+  --success-bg: #06231a;
+  --warning-text: #fcd34d;
+  --warning-border: #7c4a08;
+  --warning-bg: #2a1c05;
+  --danger-text: #fca5a5;
+  --danger-border: #7f1d1d;
+  --danger-bg: #2a0f0f;
+  --neutral-text: #cdd1d8;
+  --neutral-border: #2b323c;
+  --neutral-bg: #1a1f27;
+  --info-text: #93b4fb;
+  --info-border: #1e3a8a;
+  --info-bg: #0e1a33;
+
+  --background: #0b0e13;
+  --foreground: #f0f1f4;
+  --card: #141920;
+  --card-foreground: #f0f1f4;
+  --popover: #141920;
+  --popover-foreground: #f0f1f4;
+  --primary: #3b7bf6;
+  --primary-foreground: #ffffff;
+  --secondary: #1a1f27;
+  --secondary-foreground: #f0f1f4;
+  --muted: #1a1f27;
+  --muted-foreground: #a6acb6;
+  --accent: #172554;
+  --accent-foreground: #bfd3fd;
   --destructive: #f87171;
   --success: #34d399;
-  --success-foreground: #08130f;
+  --success-foreground: #06231a;
   --warning: #fbbf24;
-  --warning-foreground: #12192b;
-  --border: #222222;
-  --input: #222222;
-  --ring: #4dbfa8;
-  --chart-1: #4dbfa8;
-  --chart-2: #8fa6d6;
-  --chart-3: #4fd1b5;
-  --chart-4: #96a0b8;
-  --chart-5: #d0b98a;
-  --sidebar: #0f0f0f;
-  --sidebar-foreground: #f2f2f2;
-  --sidebar-primary: #4dbfa8;
-  --sidebar-primary-foreground: #06110d;
-  --sidebar-accent: #1e1e1e;
-  --sidebar-accent-foreground: #f2f2f2;
-  --sidebar-border: #222222;
-  --sidebar-ring: #4dbfa8;
+  --warning-foreground: #2a1c05;
+  --border: #232932;
+  --input: #232932;
+  --ring: #3b7bf6;
+  --chart-1: #3b7bf6;
+  --chart-2: #7aa5f5;
+  --chart-3: #b8cffb;
+  --chart-4: #a6acb6;
+  --chart-5: #565e6b;
+  --sidebar: #10141a;
+  --sidebar-foreground: #cdd1d8;
+  --sidebar-primary: #3b7bf6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #172554;
+  --sidebar-accent-foreground: #bfd3fd;
+  --sidebar-border: #232932;
+  --sidebar-ring: #3b7bf6;
 }
 
 @layer base {
@@ -412,9 +463,26 @@
   body {
     @apply text-foreground;
     background-color: var(--background);
+    /* Inter OpenType + finansal rakamlarda tabular hizalama (design-system.md §2) */
+    font-feature-settings: "cv01", "cv02", "ss01";
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
   }
   html {
     @apply font-sans;
+  }
+}
+
+@layer components {
+  /* FORA v2 §2.1 — PARA FONTU. Parasal değerler (tutarlar) IBM Plex Mono ile
+     sabit genişlikte render edilir; tabular rakamlar tutar sütunlarını hizalar.
+     SADECE tutarlara uygulanır (via <Money> bileşeni). Tarih, telefon, ID, IBAN,
+     m², adet gibi diğer sayısal alanlar Inter'de kalır. */
+  .font-money {
+    font-family: var(--font-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+    letter-spacing: -0.01em;
   }
 }
 
@@ -499,4 +567,112 @@
 .compact-forms .text-xs {
   font-size: 0.6875rem;
   line-height: 1rem;
+}
+
+/* ============================================================================
+   LEGACY TEMA KİLİDİ — SADECE /login ve /hakkinda için.
+   Bu iki sayfa yeni tasarım sistemine GEÇMEZ; pre-migration production ile
+   PIXEL-IDENTICAL kalmalı (hard requirement). Yeni global varsayılan (light-first,
+   Inter, düz kartlar, nötrlenmiş dekoratif animasyonlar) onları etkilemesin diye,
+   bu iki sayfanın kullandığı ESKİ token / font / utility'leri bu scope altında
+   geri tanımlarız. Sayfa wrapper'larına `legacy-theme` sınıfı eklenir.
+
+   Kapsam (kod incelemesiyle doğrulandı):
+   - /login  : glass-card (login kartı), LightBeamButton→.animate-border-spin,
+               text-gradient-gold, Input/Form, VantaNetBackground, font-heading
+   - /hakkinda: font-heading, text-foreground/muted, TubesBackground
+   Kurallar KATMANSIZ (unlayered) yazıldı → Tailwind @layer bileşen stillerini
+   ve v2 nötrlemelerini kesin olarak geçersiz kılar.
+   ============================================================================ */
+.legacy-theme {
+  /* Eski font (Plus Jakarta) — yeni global Inter'i override et. */
+  --font-sans: var(--font-legacy);
+
+  /* Eski dark token değerleri (pre-migration production `.dark`) */
+  --background: #0a0a0a;
+  --foreground: #f2f2f2;
+  --card: #141414;
+  --card-foreground: #f2f2f2;
+  --popover: #141414;
+  --popover-foreground: #f2f2f2;
+  --primary: #4dbfa8;
+  --primary-foreground: #06110d;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #f2f2f2;
+  --muted: #1a1a1a;
+  --muted-foreground: #9a9a9a;
+  --accent: #4dbfa8;
+  --accent-foreground: #06110d;
+  --destructive: #ef4444;
+  --success: #10b981;
+  --success-foreground: #08130f;
+  --warning: #f59e0b;
+  --warning-foreground: #12192b;
+  --border: #222222;
+  --input: #222222;
+  --ring: #4dbfa8;
+  --chart-1: #4dbfa8;
+  --chart-2: #8fa6d6;
+  --chart-3: #4fd1b5;
+  --chart-4: #96a0b8;
+  --chart-5: #d0b98a;
+
+  /* Body/html seviyesi sızıntı kalkanı: yeni global body arka planı, metin rengi,
+     Inter fontu ve tabular-nums/OpenType feature'ları bu scope'a SIZMASIN diye
+     kökte AÇIKÇA yeniden uygula. */
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: normal;
+  font-variant-numeric: normal;
+}
+
+/* Eski dekoratif utility'ler — v2 global'de nötrlendi/değişti; legacy scope'ta geri getir. */
+.legacy-theme .text-gradient-gold {
+  color: var(--foreground);
+}
+.legacy-theme .animate-border-spin {
+  animation: border-spin 2s linear infinite;
+}
+.legacy-theme .animate-shine {
+  animation: shine var(--duration, 7s) linear infinite;
+}
+.legacy-theme .animate-spin-around {
+  animation: spin-around calc(var(--speed, 3s) * 2) infinite linear;
+}
+
+/* Eski glass-card (login form kartı) — v2 düz shadcn kartına çevirdi; eski glass hâli. */
+.legacy-theme .glass-card {
+  width: 280px;
+  height: 360px;
+  background: rgba(15, 15, 18, 0.78);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0px 0px rgba(255, 255, 255, 0);
+  position: relative;
+  overflow: hidden;
+}
+.legacy-theme .glass-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
+}
+.legacy-theme .glass-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent, rgba(255, 255, 255, 0.3));
 }

@@ -25,7 +25,7 @@ export default async function LoginPage() {
   }
 
   return (
-    <div className="dark relative flex h-dvh items-center justify-center overflow-hidden bg-background text-foreground sm:min-h-screen sm:h-auto">
+    <div className="legacy-theme dark relative flex h-dvh items-center justify-center overflow-hidden bg-background text-foreground sm:min-h-screen sm:h-auto">
       <div className="absolute inset-0 h-full w-full">
         <VantaNetBackground className="h-full w-full" />
       </div>

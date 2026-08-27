@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { MultiSeriesToggleableChart } from "./multi-series-chart";
 import { ChartDataTable } from "./report-data-table";
@@ -33,9 +34,7 @@ function ChangeBadge({ percent }: { percent: number }) {
     <span
       className={
         "inline-flex items-center gap-1 font-medium " +
-        (isUp
-          ? "text-emerald-600 dark:text-emerald-400"
-          : "text-red-600 dark:text-red-400")
+        (isUp ? "text-success-text" : "text-danger-text")
       }
     >
       {isUp ? (
@@ -67,7 +66,7 @@ function PersonBreakdown({
   return (
     <>
       <div className="card-surface p-5">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           {heading} Bazlı Özet
         </h2>
         <Table>
@@ -91,8 +90,8 @@ function PersonBreakdown({
               <TableRow key={r.personId}>
                 <TableCell className="font-medium">{r.personName}</TableCell>
                 <TableCell>{r.salesCount}</TableCell>
-                <TableCell>{formatEUR(r.totalRevenueEur)}</TableCell>
-                <TableCell>{formatEUR(r.totalBasePriceEur)}</TableCell>
+                <TableCell><Money value={r.totalRevenueEur} /></TableCell>
+                <TableCell><Money value={r.totalBasePriceEur} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -100,7 +99,7 @@ function PersonBreakdown({
       </div>
 
       <div className="card-surface p-5">
-        <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
           {heading} — Geçen Ay / Bu Ay Karşılaştırması
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
@@ -129,9 +128,9 @@ function PersonBreakdown({
               <TableRow key={r.personId}>
                 <TableCell className="font-medium">{r.personName}</TableCell>
                 <TableCell>{r.thisMonthCount}</TableCell>
-                <TableCell>{formatEUR(r.thisMonthRevenue)}</TableCell>
+                <TableCell><Money value={r.thisMonthRevenue} /></TableCell>
                 <TableCell>{r.lastMonthCount}</TableCell>
-                <TableCell>{formatEUR(r.lastMonthRevenue)}</TableCell>
+                <TableCell><Money value={r.lastMonthRevenue} /></TableCell>
                 <TableCell>
                   <ChangeBadge percent={r.revenueChangePercent} />
                 </TableCell>
@@ -142,7 +141,7 @@ function PersonBreakdown({
       </div>
 
       <div className="card-surface p-5">
-        <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
           {heading} Bazlı Aylık Performans
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">

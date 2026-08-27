@@ -23,8 +23,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { CollectionProgressBar } from "@/components/ui/collection-progress-bar";
 import { PageHeader } from "@/components/layout/page-header";
-import { Spotlight } from "@/components/ui/spotlight";
-import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { FadeIn } from "@/components/ui/fade-in";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -44,6 +42,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import {
   computeDashboardTotals,
   computePerProjectDashboardSummary,
@@ -130,15 +129,12 @@ export function DashboardClient({
   const percent = totals.collectedPercent;
 
   return (
-    <div className="dark relative -m-4 min-h-[calc(100vh-3.5rem)] overflow-hidden bg-background px-4 pt-4 pb-8 text-foreground sm:-m-6 sm:px-6 sm:pt-6">
-      <Spotlight className="opacity-80" />
-
-      <div className="relative z-10 space-y-4">
+    <div className="text-foreground">
+      <div className="space-y-6">
         <FadeIn>
           <PageHeader
             icon={LayoutDashboard}
             title="Kontrol Paneli"
-            titleClassName="text-gradient-gold"
             description="Projelerinize genel bakış ve finansal özet."
             actions={
               <div className="w-full sm:w-64">
@@ -177,26 +173,27 @@ export function DashboardClient({
         >
           {cards.map((c) => (
             <motion.div key={c.label} variants={staggerItem}>
-              <SpotlightCard className="p-4">
+              <div className="card-surface p-4">
                 <div className="flex items-center gap-3">
                   <div
                     className={cn(
-                      "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                      "flex size-9 shrink-0 items-center justify-center rounded-lg border",
                       c.destructive
-                        ? "bg-destructive/15 text-destructive"
-                        : "bg-primary/15 text-primary"
+                        ? "border-danger-border bg-danger-bg text-danger-text"
+                        : "border-border bg-muted text-muted-foreground"
                     )}
                   >
                     <c.icon className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                    <p className="truncate text-xs font-medium tracking-[0.03em] text-muted-foreground uppercase">
                       {c.label}
                     </p>
                     <p
                       className={cn(
-                        "mt-0.5 text-base font-semibold tabular-nums",
-                        c.destructive ? "text-destructive" : "text-foreground"
+                        "mt-0.5 text-lg font-semibold tabular-nums",
+                        c.eur && "font-money",
+                        c.destructive ? "text-danger-text" : "text-foreground"
                       )}
                     >
                       <AnimatedCounter
@@ -206,24 +203,24 @@ export function DashboardClient({
                     </p>
                   </div>
                 </div>
-              </SpotlightCard>
+              </div>
             </motion.div>
           ))}
         </motion.div>
 
-        <FadeIn delay={0.15} className="glass-panel p-4">
+        <FadeIn delay={0.15} className="glass-panel p-5">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="font-heading text-sm font-semibold text-primary">
+            <span className="text-sm font-semibold text-foreground">
               Tahsilat Durumu
             </span>
             <span
               className={
-                "text-xl font-bold tabular-nums " +
+                "text-xl font-semibold tabular-nums " +
                 (percent >= 75
-                  ? "text-teal-300"
+                  ? "text-foreground"
                   : percent >= 40
-                    ? "text-amber-200"
-                    : "text-rose-300")
+                    ? "text-muted-foreground"
+                    : "text-danger-text")
               }
             >
               %<AnimatedCounter value={percent} />
@@ -232,11 +229,11 @@ export function DashboardClient({
           <CollectionProgressBar percent={percent} />
         </FadeIn>
 
-        <FadeIn delay={0.2} className="glass-panel p-4">
-          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <FadeIn delay={0.2} className="glass-panel p-5">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
             Proje Bazlı Özet
           </h2>
-          <Table className="text-xs [&_th]:text-[11px]">
+          <Table className="text-sm">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -262,20 +259,20 @@ export function DashboardClient({
                 <TableRow key={p.projectName}>
                   <TableCell className="font-medium">{p.projectName}</TableCell>
                   <TableCell>{p.salesCount}</TableCell>
-                  <TableCell>{formatEUR(p.totalRevenueEur)}</TableCell>
+                  <TableCell><Money value={p.totalRevenueEur} /></TableCell>
                   <TableCell>%{p.collectedPercent}</TableCell>
-                  <TableCell>{formatEUR(p.remainingEur)}</TableCell>
+                  <TableCell><Money value={p.remainingEur} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </FadeIn>
 
-        <FadeIn delay={0.25} className="glass-panel p-4">
-          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <FadeIn delay={0.25} className="glass-panel p-5">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
             Son Yapılan Satışlar
           </h2>
-          <Table className="text-xs [&_th]:text-[11px]">
+          <Table className="text-sm">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -301,16 +298,16 @@ export function DashboardClient({
               {recentSales.map((s) => (
                 <TableRow
                   key={s.id}
-                  className="cursor-pointer hover:bg-white/5"
+                  className="cursor-pointer hover:bg-muted/50"
                   onClick={() => router.push(`/satislar/${s.id}`)}
                 >
-                  <TableCell className="text-primary">{s.projectName}</TableCell>
+                  <TableCell className="font-medium">{s.projectName}</TableCell>
                   <TableCell>{s.unitNo}</TableCell>
                   <TableCell className="font-medium">{s.customerName}</TableCell>
-                  <TableCell>{formatEUR(s.salePriceEur)}</TableCell>
+                  <TableCell><Money value={s.salePriceEur} /></TableCell>
                   <TableCell>{s.contractDate.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell>
-                    <Badge variant={s.status === "AKTIF" ? "default" : "outline"}>
+                    <Badge variant={s.status === "AKTIF" ? "success" : "danger"}>
                       {s.status === "AKTIF" ? "Aktif" : "İptal"}
                     </Badge>
                   </TableCell>
@@ -320,11 +317,11 @@ export function DashboardClient({
           </Table>
         </FadeIn>
 
-        <FadeIn delay={0.3} className="glass-panel p-4">
-          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <FadeIn delay={0.3} className="glass-panel p-5">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
             Son Yapılan Tahsilatlar
           </h2>
-          <Table className="text-xs [&_th]:text-[11px]">
+          <Table className="text-sm">
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -350,13 +347,13 @@ export function DashboardClient({
               {recentCollections.map((c) => (
                 <TableRow
                   key={c.id}
-                  className="cursor-pointer hover:bg-white/5"
+                  className="cursor-pointer hover:bg-muted/50"
                   onClick={() => router.push(`/satislar/${c.saleId}`)}
                 >
-                  <TableCell className="text-primary">{c.projectName}</TableCell>
+                  <TableCell className="font-medium">{c.projectName}</TableCell>
                   <TableCell>{c.unitNo}</TableCell>
                   <TableCell className="font-medium">{c.customerName}</TableCell>
-                  <TableCell>{formatEUR(c.amountEur)}</TableCell>
+                  <TableCell><Money value={c.amountEur} /></TableCell>
                   <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell>
                     {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}

@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { fadeInUp } from "@/lib/motion";
 import { CATEGORICAL_PALETTE, CHART_AQUA, CHART_BLUE } from "./chart-colors";
@@ -141,7 +142,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card-surface p-5">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-heading text-sm font-semibold text-primary">
+            <h2 className="text-sm font-semibold text-foreground">
               {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
             </h2>
             <div className="flex items-end gap-3">
@@ -219,7 +220,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
 
         <div className="card-surface p-5">
-          <h2 className="mb-1 font-heading text-sm font-semibold text-primary">
+          <h2 className="mb-1 text-sm font-semibold text-foreground">
             {isAllTime ? "Yıllık Satış Tutarı" : "Aylık Satış Tutarı"}
           </h2>
           <p className="mb-3 text-xs text-muted-foreground">
@@ -257,7 +258,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card-surface p-5">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <h2 className="font-heading text-sm font-semibold text-primary">
+            <h2 className="text-sm font-semibold text-foreground">
               Daire Tipi Dağılımı
             </h2>
             <div className="flex flex-col gap-1.5">
@@ -368,7 +369,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
 
         <div className="card-surface p-5">
-          <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
             Proje Bazlı Satış Özeti
           </h2>
           <Table>
@@ -391,7 +392,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableRow key={p.projectName}>
                   <TableCell className="font-medium">{p.projectName}</TableCell>
                   <TableCell>{p.salesCount}</TableCell>
-                  <TableCell>{formatEUR(p.totalSalesEur)}</TableCell>
+                  <TableCell><Money value={p.totalSalesEur} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>

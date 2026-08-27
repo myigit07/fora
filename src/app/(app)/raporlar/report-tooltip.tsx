@@ -27,7 +27,7 @@ export function ChartTooltip({
   if (!active || !payload || payload.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-white/15 bg-popover/95 px-4 py-3 text-sm shadow-2xl backdrop-blur-md">
+    <div className="rounded-lg border border-border bg-popover px-4 py-3 text-sm shadow-md">
       {label !== undefined && (
         <p className="mb-1.5 text-sm font-semibold text-foreground">{label}</p>
       )}

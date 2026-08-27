@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
 import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { CHART_BLUE } from "./chart-colors";
 import { ToggleableChart, type ChartType } from "./toggleable-chart";
@@ -173,7 +174,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
       </div>
 
       <div className="card-surface p-5">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           Proje Bazlı Alacak Durumu
         </h2>
         <Table>
@@ -197,11 +198,11 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             {perProjectReceivables.map((p) => (
               <TableRow key={p.projectName}>
                 <TableCell className="font-medium">{p.projectName}</TableCell>
-                <TableCell>{formatEUR(p.totalReceivable)}</TableCell>
-                <TableCell>{formatEUR(p.collected)}</TableCell>
-                <TableCell>{formatEUR(p.remaining)}</TableCell>
+                <TableCell><Money value={p.totalReceivable} /></TableCell>
+                <TableCell><Money value={p.collected} /></TableCell>
+                <TableCell><Money value={p.remaining} /></TableCell>
                 <TableCell className={p.overdue > 0 ? "text-destructive" : ""}>
-                  {formatEUR(p.overdue)}
+                  <Money value={p.overdue} />
                 </TableCell>
               </TableRow>
             ))}
@@ -211,7 +212,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="card-surface p-5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Ay Bazlı Beklenen Tahsilatlar
           </h2>
           <div className="flex flex-wrap items-end gap-3">
@@ -309,7 +310,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
       </div>
 
       <div className="card-surface p-5">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
           Yıl Bazlı Beklenen Tahsilat
         </h2>
         <Table>
@@ -330,7 +331,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             {yearlyExpected.map((y) => (
               <TableRow key={y.year}>
                 <TableCell className="font-medium">{y.year}</TableCell>
-                <TableCell>{formatEUR(y.amount)}</TableCell>
+                <TableCell><Money value={y.amount} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -339,7 +340,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="card-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Tahsilat Vadesi Geçmiş Müşteriler
           </h2>
           <div className="flex flex-wrap items-end gap-3">
@@ -415,7 +416,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableCell>{c.projectName}</TableCell>
                 <TableCell>{c.unitNo}</TableCell>
                 <TableCell className="text-destructive">
-                  {formatEUR(c.overdueAmountEur)}
+                  <Money value={c.overdueAmountEur} />
                 </TableCell>
               </TableRow>
             ))}

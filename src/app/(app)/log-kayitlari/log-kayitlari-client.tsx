@@ -57,10 +57,10 @@ const GREEN_ACTIONS = new Set([
 const BLUE_ACTIONS = new Set(["UPDATE", "PASSWORD_CHANGED", "LOGO_UPLOADED"]);
 
 function actionBadgeClass(action: string) {
-  if (RED_ACTIONS.has(action)) return "bg-red-500/10 text-red-600 dark:text-red-400";
+  if (RED_ACTIONS.has(action)) return "border-danger-border bg-danger-bg text-danger-text";
   if (GREEN_ACTIONS.has(action))
-    return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-  if (BLUE_ACTIONS.has(action)) return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
+    return "border-success-border bg-success-bg text-success-text";
+  if (BLUE_ACTIONS.has(action)) return "border-info-border bg-info-bg text-info-text";
   return "";
 }
 
@@ -80,7 +80,7 @@ function SummaryCard({
   return (
     <div className="card-surface flex items-center gap-3 p-4">
       <div className="icon-chip">
-        <Icon className="h-4.5 w-4.5 text-primary" />
+        <Icon className="h-4.5 w-4.5 text-muted-foreground" />
       </div>
       <div>
         <p className="text-xs text-muted-foreground">{label}</p>

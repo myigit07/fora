@@ -30,7 +30,7 @@ export function ChartDataTable<T extends Record<string, unknown>>({
   emptyMessage?: string;
 }) {
   return (
-    <div className="mt-3 max-h-72 overflow-auto rounded-lg border border-white/10">
+    <div className="mt-3 max-h-72 overflow-auto rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>

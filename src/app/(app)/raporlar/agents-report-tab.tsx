@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { computePerAgentSummary, type SaleForReports } from "./aggregations";
 
@@ -128,35 +128,35 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="card-surface flex items-center gap-3 p-5">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Landmark className="h-4 w-4" />
           </div>
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Toplam Ödenecek Komisyon</p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-              {formatEUR(totals.totalPayable)}
+              <Money value={totals.totalPayable} />
             </p>
           </div>
         </div>
         <div className="card-surface flex items-center gap-3 p-5">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Wallet className="h-4 w-4" />
           </div>
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ödenen Komisyon</p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-              {formatEUR(totals.totalPaid)}
+              <Money value={totals.totalPaid} />
             </p>
           </div>
         </div>
         <div className="card-surface flex items-center gap-3 p-5">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Clock3 className="h-4 w-4" />
           </div>
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Kalan Komisyon</p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-              {formatEUR(totals.totalRemaining)}
+              <Money value={totals.totalRemaining} />
             </p>
           </div>
         </div>
@@ -164,7 +164,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
 
       <div className="card-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Acente Bazlı Komisyon Özeti
           </h2>
           <div className="flex flex-wrap items-end gap-3">
@@ -259,13 +259,13 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                   {a.firmName || "—"}
                 </TableCell>
                 <TableCell>{a.salesCount}</TableCell>
-                <TableCell>{formatEUR(a.totalSalesEur)}</TableCell>
+                <TableCell><Money value={a.totalSalesEur} /></TableCell>
                 <TableCell className="text-muted-foreground">
                   {a.apartmentTypes}
                 </TableCell>
-                <TableCell>{formatEUR(a.totalCommission)}</TableCell>
-                <TableCell>{formatEUR(a.paidCommission)}</TableCell>
-                <TableCell>{formatEUR(a.remainingCommission)}</TableCell>
+                <TableCell><Money value={a.totalCommission} /></TableCell>
+                <TableCell><Money value={a.paidCommission} /></TableCell>
+                <TableCell><Money value={a.remainingCommission} /></TableCell>
               </TableRow>
             ))}
           </TableBody>

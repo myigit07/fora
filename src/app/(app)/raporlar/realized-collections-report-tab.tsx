@@ -35,6 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { fadeInUp } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -189,7 +190,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
 
       <div className="card-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Son Tahsilatlar
           </h2>
           <div className="flex flex-wrap items-end gap-3">
@@ -295,12 +296,12 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
                     {r.customerName}
                     {showOverdueBadge && r.overdueAmountEur > 0 && (
                       <Badge variant="destructive" className="whitespace-nowrap">
-                        {formatEUR(r.overdueAmountEur)} geçmiş borcu bulunmaktadır
+                        <Money value={r.overdueAmountEur} /> geçmiş borcu bulunmaktadır
                       </Badge>
                     )}
                   </div>
                 </TableCell>
-                <TableCell>{formatEUR(r.amountEur)}</TableCell>
+                <TableCell><Money value={r.amountEur} /></TableCell>
                 <TableCell>{r.paymentMethod === "BANKA" ? "Banka" : "Nakit"}</TableCell>
               </TableRow>
             ))}
@@ -310,7 +311,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
 
       <div className="card-surface p-5">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-heading text-sm font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-foreground">
             Ay Bazlı Gerçekleşen Tahsilat
           </h2>
           <ViewModeToggle value={viewMode} onChange={setViewMode} />

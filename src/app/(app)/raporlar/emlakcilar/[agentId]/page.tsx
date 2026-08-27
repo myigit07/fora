@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Building2, Landmark, Users } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
-import { formatEUR } from "@/lib/format";
+import { Money } from "@/components/ui/money";
 import { Badge } from "@/components/ui/badge";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -68,10 +68,10 @@ export default async function AgentDrilldownPage({
 
       <FadeIn className="relative z-10 flex items-center gap-3">
         <div className="icon-chip">
-          <Users className="h-4.5 w-4.5 text-primary" />
+          <Users className="h-4.5 w-4.5 text-muted-foreground" />
         </div>
         <div>
-          <h1 className="text-gradient-gold font-heading text-xl font-semibold sm:text-2xl">
+          <h1 className="font-heading text-xl font-semibold tracking-[-0.017em] text-foreground sm:text-2xl">
             {agent.name}
           </h1>
           {agent.firmName && (
@@ -82,7 +82,7 @@ export default async function AgentDrilldownPage({
 
       <div className="relative z-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="card-surface flex items-center gap-3 p-4">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Building2 className="h-4 w-4" />
           </div>
           <div>
@@ -91,13 +91,13 @@ export default async function AgentDrilldownPage({
           </div>
         </div>
         <div className="card-surface flex items-center gap-3 p-4">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Landmark className="h-4 w-4" />
           </div>
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Toplam Satış</p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-              {formatEUR(totalSales)}
+              <Money value={totalSales} />
             </p>
           </div>
         </div>
@@ -108,14 +108,14 @@ export default async function AgentDrilldownPage({
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Toplam Komisyon</p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-              {formatEUR(totalCommission)}
+              <Money value={totalCommission} />
             </p>
           </div>
         </div>
       </div>
 
       <div className="card-surface p-4">
-        <h2 className="mb-3 font-heading text-sm font-semibold text-primary">Satışlar</h2>
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Satışlar</h2>
         <Table>
           <TableHeader>
             <TableRow>
@@ -160,10 +160,10 @@ export default async function AgentDrilldownPage({
                   <TableCell>
                     {s.contractDate.toLocaleDateString("tr-TR")}
                   </TableCell>
-                  <TableCell>{formatEUR(s.salePriceEur.toString())}</TableCell>
-                  <TableCell>{formatEUR(commission)}</TableCell>
+                  <TableCell><Money value={s.salePriceEur.toString()} /></TableCell>
+                  <TableCell><Money value={commission} /></TableCell>
                   <TableCell>
-                    <Badge variant={fullyPaid ? "default" : "secondary"}>
+                    <Badge variant={fullyPaid ? "success" : "warning"}>
                       {fullyPaid ? "Ödendi" : "Kısmi/Bekliyor"}
                     </Badge>
                   </TableCell>

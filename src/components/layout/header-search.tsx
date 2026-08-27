@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Search } from "lucide-react";
-import { LightBeamSearchBar } from "@/components/ui/light-beam-search-bar";
 import { Button } from "@/components/ui/button";
 import { QuickCollectionDialog } from "@/components/quick-collection-dialog";
 import { cn } from "@/lib/utils";
@@ -81,7 +80,7 @@ export function HeaderSearch({
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
-      <LightBeamSearchBar className="w-full">
+      <div className="group/search flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-card px-2.5 transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-focus-within/search:text-primary" />
         <input
           type="search"
@@ -95,12 +94,12 @@ export function HeaderSearch({
         {isLoading && (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
         )}
-      </LightBeamSearchBar>
+      </div>
 
       {hasQuery && (
         <div
           className={cn(
-            "absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-y-auto rounded-lg border border-white/10 bg-card shadow-lg",
+            "absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-y-auto rounded-lg border border-border bg-card shadow-sm",
             !isOpen && "hidden"
           )}
         >
@@ -110,7 +109,7 @@ export function HeaderSearch({
             results?.map((r) => (
               <div
                 key={r.id}
-                className="flex items-center justify-between gap-2 border-b border-white/5 px-3 py-2 last:border-b-0"
+                className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 last:border-b-0"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-foreground">

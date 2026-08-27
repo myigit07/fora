@@ -26,13 +26,13 @@ export function PageHeader({
       <div className="flex items-center gap-3">
         {Icon && (
           <div className="icon-chip">
-            <Icon className="h-4.5 w-4.5 text-primary" />
+            <Icon className="h-4.5 w-4.5 text-muted-foreground" />
           </div>
         )}
         <div>
           <h1
             className={cn(
-              "text-gradient-gold font-heading text-xl leading-tight font-semibold sm:text-2xl",
+              "font-heading text-xl leading-tight font-semibold tracking-[-0.017em] text-foreground sm:text-2xl",
               titleClassName
             )}
           >

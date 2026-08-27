@@ -58,7 +58,7 @@ export function SidebarNav({
               type="button"
               title={collapsed ? item.label : undefined}
               className={cn(
-                "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-muted hover:text-foreground",
                 collapsed && "justify-center"
               )}
             >
@@ -94,7 +94,7 @@ export function SidebarNav({
                   setOpenLabel(isOpen ? null : item.label);
                 }}
                 className={cn(
-                  "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  "relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-muted hover:text-foreground",
                   collapsed && "justify-center",
                   hasActiveChild && "bg-sidebar-accent/60 text-sidebar-primary"
                 )}
@@ -121,7 +121,7 @@ export function SidebarNav({
                       href={child.href}
                       onClick={onNavigate}
                       className={cn(
-                        "relative rounded-md px-3 py-1.5 text-sm text-sidebar-foreground/80 transition-all duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:translate-x-0.5",
+                        "relative rounded-md px-3 py-1.5 text-sm text-sidebar-foreground/80 transition-colors duration-150 hover:bg-muted hover:text-foreground",
                         isActive(pathname, child.href) &&
                           "bg-sidebar-accent font-medium text-sidebar-primary"
                       )}
@@ -144,7 +144,7 @@ export function SidebarNav({
             onClick={onNavigate}
             title={collapsed ? item.label : undefined}
             className={cn(
-              "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/90 transition-all duration-150 hover:bg-muted hover:text-foreground",
               collapsed && "justify-center",
               active && "bg-sidebar-accent text-sidebar-primary"
             )}

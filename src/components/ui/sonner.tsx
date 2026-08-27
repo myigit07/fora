@@ -37,7 +37,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast card-surface !shadow-lg !gap-3 !p-4",
+          toast: "cn-toast card-surface !shadow-md !gap-3 !p-4",
           title: "!font-semibold",
           description: "!text-muted-foreground",
           success: "[&_[data-icon]]:!text-success",

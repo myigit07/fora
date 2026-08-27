@@ -58,7 +58,7 @@ export function AppSidebar({
       style={mounted ? undefined : { transitionDuration: "0ms" }}
     >
       <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
-        <div className="icon-chip-accent shrink-0 p-1.5 shadow-sm">
+        <div className="icon-chip-accent shrink-0 p-1.5">
           <Image
             src={companyLogoUrl || "/fora-logo.png"}
             alt="FORA"
@@ -104,8 +104,8 @@ export function AppSidebar({
             collapsed ? "justify-center" : ""
           }`}
         >
-          <Avatar className="h-8 w-8 shrink-0 ring-2 ring-sidebar-primary/40">
-            <AvatarFallback className="bg-gradient-accent text-xs font-semibold text-primary">
+          <Avatar className="h-8 w-8 shrink-0">
+            <AvatarFallback className="bg-muted text-xs font-semibold text-foreground">
               {initials(userName)}
             </AvatarFallback>
           </Avatar>
@@ -137,7 +137,7 @@ export function AppSidebar({
         <div className="border-t border-sidebar-border py-2 text-center">
           <Link
             href="/hakkinda"
-            className="text-[11px] text-sidebar-foreground/40 transition-colors hover:text-sidebar-foreground/70"
+            className="text-xs text-sidebar-foreground/40 transition-colors hover:text-sidebar-foreground/70"
           >
             Hakkında
           </Link>

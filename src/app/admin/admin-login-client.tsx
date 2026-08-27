@@ -30,7 +30,7 @@ export function AdminLoginClient() {
     <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
       <form action={action} className="w-full max-w-xs space-y-4 rounded-lg border p-6">
         <div>
-          <h1 className="text-lg font-bold">FORA Admin</h1>
+          <h1 className="text-lg font-semibold tracking-[-0.014em]">FORA Admin</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Devam etmek için yönetici anahtarını girin.
           </p>

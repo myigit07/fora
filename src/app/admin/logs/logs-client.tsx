@@ -101,7 +101,7 @@ export function LogsClient({ companies }: { companies: CompanyOption[] }) {
     <div className="min-h-screen bg-background p-6 text-foreground">
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">Denetim Kayıtları</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.017em]">Denetim Kayıtları</h1>
           <a href="/admin">
             <Button type="button" variant="ghost" size="sm">
               Admin Paneline Dön

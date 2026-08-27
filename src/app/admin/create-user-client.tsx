@@ -49,7 +49,7 @@ export function CreateUserClient({
     <div className="min-h-screen bg-background p-6 text-foreground">
       <div className="mx-auto max-w-md space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">Kullanıcı Oluştur</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.017em]">Kullanıcı Oluştur</h1>
           <Link href={`/admin/companies/${company.id}`}>
             <Button type="button" variant="ghost" size="sm">
               Geri

@@ -16,7 +16,7 @@ export function CompanyListClient({ companies }: { companies: CompanyCard[] }) {
     <div className="min-h-screen bg-background p-6 text-foreground">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-bold">FORA Admin</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.017em]">FORA Admin</h1>
           <div className="flex items-center gap-2">
             <Link href="/admin/logs">
               <Button type="button" variant="outline" size="sm">
@@ -56,7 +56,7 @@ export function CompanyListClient({ companies }: { companies: CompanyCard[] }) {
                   {c.userCount} kullanıcı · Oluşturulma:{" "}
                   {new Date(c.createdAt).toLocaleDateString("tr-TR")}
                 </p>
-                <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{c.id}</p>
+                <p className="mt-0.5 font-mono text-xs text-muted-foreground">{c.id}</p>
               </Link>
             ))}
           </div>

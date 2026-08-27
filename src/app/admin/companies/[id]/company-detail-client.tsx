@@ -188,7 +188,7 @@ function UserRowItem({ user, onChanged }: { user: UserRowData; onChanged: () => 
       <td className="p-2">{user.email}</td>
       <td className="p-2">{ROLE_LABELS[user.role]}</td>
       <td className="p-2">
-        <Badge variant={user.isActive ? "default" : "outline"}>
+        <Badge variant={user.isActive ? "success" : "neutral"}>
           {user.isActive ? "Aktif" : "Pasif"}
         </Badge>
       </td>
@@ -272,7 +272,7 @@ function WhatsAppNumberRow({
     <tr className="border-t">
       <td className="p-2 font-mono">{entry.phoneNumber}</td>
       <td className="p-2">
-        <Badge variant={entry.role === "FINANS" ? "default" : "outline"}>
+        <Badge variant={entry.role === "FINANS" ? "neutral" : "outline"}>
           {ROLE_LABELS[entry.role]}
         </Badge>
       </td>
@@ -503,7 +503,7 @@ export function CompanyDetailClient({
             />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold">{company.name}</h1>
+              <h1 className="text-xl font-semibold tracking-[-0.017em]">{company.name}</h1>
               <Button
                 type="button"
                 variant="ghost"

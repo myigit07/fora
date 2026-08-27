@@ -197,7 +197,7 @@ function ManagedListRow({
         />
       )}
       <td className="p-2">
-        <Badge variant={item.isActive ? "default" : "outline"}>
+        <Badge variant={item.isActive ? "success" : "neutral"}>
           {item.isActive ? "Aktif" : "Pasif"}
         </Badge>
       </td>

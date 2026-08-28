@@ -203,7 +203,16 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     user-facing Turkish text as **"Acente"** (never "Emlakçı") — but the `Agent` model, the
     `emlakcilar`/`raporlar/emlakcilar` route + folder names, and the Prisma field `agent*` are kept as
     is. The sale-import Excel column is now "Acente Adı" (the parser still accepts the legacy
-    "Emlakçı Adı" header for backward compatibility).
+    "Emlakçı Adı" header for backward compatibility). The card also hosts a **"Satışlar ve
+    Komisyonlar"** table (Proje / Daire / Satış Tarihi / Firma Satış Temsilcisi / Satış Fiyatı /
+    Toplam-Ödenen-Kalan Komisyon + a Toplam row) sourced from `src/lib/agent-commissions.ts`
+    (`getAgentSalesWithCommission` — the agent's **AKTIF + `ACENTE_ILE`** sales with per-sale
+    commission paid/remaining; **shared with** the `raporlar/emlakcilar/[agentId]` drill-down so the
+    logic lives in one place). Since the page is `force-dynamic` and `createCommissionPayment`
+    `revalidatePath`s the agent card, a new commission payment added from the Satış Kartı shows up here
+    with no manual reload. An **"Acente Fişi PDF İndir"** button (FINANS/YONETICI only) hits
+    `/api/tanimlar/emlakcilar/[agentId]/acente-fisi` (see the API section) — a per-agent commission
+    statement mirroring the Müşteri Fişi document family.
 - `app/(app)/page.tsx` — the dashboard (**Genel Bakış**; the sidebar's top item, renamed from "Kontrol
   Paneli"). Same route/page.
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
@@ -243,8 +252,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   The panel's own auth is still outside the tenant/session model (cookie, not a user session), but the
   data it manages is company-scoped.
 - `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
-  webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, and
-  Daireler/Acenteler (agents) list-PDF endpoints.
+  webhook (`api/whatsapp`), Excel template + export downloads, per-sale Müşteri Fişi PDF, the
+  Daireler/Acenteler (agents) list-PDF endpoints, and the per-agent **Acente Fişi PDF**
+  (`api/tanimlar/emlakcilar/[agentId]/acente-fisi` — a commission statement; **FINANS/YONETICI only**,
+  returns 403 for SATIS, company-scoped).
 - `lib/` — see the "Key modules" table below.
 - `components/ui/` — shadcn/ui primitives + custom animated components (light-beam-button,
   glowing/light-beam search bars, spotlight, neon-flow, sparkles, animated-counter, vanta-net-
@@ -278,7 +289,8 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `passive-user.ts` | "Pasif" user convention (`@pasif.fora.local` placeholder emails) — see below |
 | `storage/` | Cloudflare R2 (S3-compatible) file storage: `uploadFile`, `getPresignedDownloadUrl`, `deleteFile` (`index.ts`), the R2 `S3Client` singleton (`r2-client.ts`), and content-signature upload validation (`validation.ts`) — see "File Storage" below |
 | `excel/` | `export-workbook`, `sale-import-columns`, `sanitize-cell` (formula-injection guard) |
-| `pdf/` | `@react-pdf/renderer` documents: `musteri-fisi-document`, `daireler-document`, `emlakcilar-document`, shared `fonts` |
+| `pdf/` | `@react-pdf/renderer` documents: `musteri-fisi-document`, `acente-fisi-document` (per-agent commission statement, landscape A4, same navy/gold family + Firma/Acente signature boxes), `daireler-document`, `emlakcilar-document`, shared `fonts` |
+| `agent-commissions.ts` | `getAgentSalesWithCommission(agentId, companyId)` — an agent's **AKTIF + `ACENTE_ILE`** sales with per-sale commission paid/remaining (paid = sum of that sale's `CommissionPayment` rows). Shared by the Acente Kartı "Satışlar ve Komisyonlar" table and the `raporlar/emlakcilar/[agentId]` drill-down so the query lives in one place |
 | `contract/fill.ts` | Phase-2 contract fill engine (pizzip + docxtemplater). `buildContractTemplateData(sale)` maps a Sale's linked records onto the agreed tag vocabulary ({alici_ad_soyad}, loops {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}, …); `collectMissingContractFields(sale)` returns the non-blocking missing-field warning list; `fillContractTemplate(bytes, data)` renders the .docx (`nullGetter` → "" so unknown tags never throw). The Acente block only opens when `salesChannel === "ACENTE_ILE"`; `{acente_adi}` = `Agent.firmName?.trim() \|\| Agent.name`, and **`{acente_yetkili}` = `Agent.name` (the Acente's "Sahibi")** — NOT `Sale.agencyRepName`, which stays a field but no longer feeds the contract. Also emits **`acente_var`** (boolean, = `salesChannel === "ACENTE_ILE"`) so a template can wrap its whole Emlakçı block in `{#acente_var}…{/acente_var}` and hide it entirely for direct sales (same pattern as `{#kat_plani_var}`), and a top-level **`{masraf_kim_oder}`** = `Sale.masrafKimOder` label (sale-level general-expense payer; distinct from the per-line `{masraf_kim_oder}` INSIDE `{#masraflar}`, which stays the `SaleExpenseItem.payer` — loop scope shadows the top-level one, no collision). Pure/no-"use server" — shared by the Satış Kartı page + the `generateContract` action. **Multi-apartment (TOPLU):** `buildBundledContractTemplateData(customer, sales[], nameRu?, imagePlanIds?, agentChoice?)` builds top-level singular `alici_*`/`firma_*` once + a `{#daireler}` array by reusing `buildContractTemplateData` per sale (each daire carries its own nested `{#taksitler}`/`{#masraflar}`/`{#esyalar}`/`{#site_ozellikleri}`/`{#dukkan_ozellikleri}` + `masraf_kim_oder`/`masraf_kim_oder_ru`/`gecikme_ceza_tutari`), plus `daire_adedi`/`toplam_satis_fiyati`/`daire_sira`. **Emlakçı/Acente is TOP-LEVEL for TOPLU** (matching the single-sale layout — the per-daire `acente_*`/`acente_var` keys are STRIPPED from each `{#daireler}` item; a stale template that still references them inside the loop falls back to the top-level scope via docxtemplater, so it just shows the one resolved agent per daire). `resolveBundledAgent(sales, choice)` resolves the single top-level agent by **`agentId` identity** (not display name): all sales share the same agent → `acente_var` true with that agent's data; all have no agent → `acente_var` false (hidden), same as single-sale direct; agents **differ/some-missing** → the Müşteri Kartı dialog shows a non-blocking warning + two choices fed back as `agentChoice`: `"first"` (earliest-contractDate sale-with-an-agent's data) or `"empty"` (`acente_var` stays **true but fields blank** — block shown for manual fill-in). `acenteFields(agent)` maps an agent→tags; the single-sale `buildContractTemplateData` is unchanged. **`firma_yetkili` = `Sale.companyAuthority.name` (the "Firma Yetkilisi", chosen from the company's Firma Yetkilileri pool — NOT `salesManager`/"Satış Temsilcisi", which is no longer wired to any tag). Top-level `firma_yetkili` is emitted** (hoisted from the first/earliest-contractDate sale's Firma Yetkilisi) — previously it was only per-daire, so a top-level `{firma_yetkili}` in a TOPLU template rendered empty (fixed); `collectBundledMissingContractFields(sales)` aggregates per-daire warnings. Consumed by the Müşteri Kartı `generateBundledContract` action. Tag reference: `docs/sozlesme-sablonu-etiketleri.md`. `fillContractTemplate` is data-shape agnostic — nested loops work on the MIT docxtemplater core (`paragraphLoop: true`), no paid module. **`{#esyalar}` rows emit `{esya_adi_ru}`, `{#site_ozellikleri}` and `{#dukkan_ozellikleri}` rows emit `{ozellik_adi_ru}`** (optional Russian names): both builders take an optional `NameRuMaps` options object `{ featureNameRu?, siteFeatureNameRu?, storeFeatureNameRu? }` (blank when unset — never breaks rendering), fetched by the generate actions via `src/lib/contract/feature-name-ru.ts` (`getFeatureNameRuMap` / `getSiteFeatureNameRuMap` / `getStoreFeatureNameRuMap`). **`{#dukkan_ozellikleri}`** is a project-level loop (from `Project.storeFeatures`, mirroring `{#site_ozellikleri}` exactly — per-daire in TOPLU) that replaces the sample template's former hardcoded "8.2 DÜKKAN ÖZELLİKLERİ" static text. Also a top-level **`{masraf_kim_oder_ru}`** (+ a per-line one inside `{#masraflar}`) = the Russian word for the payer (ALICI→Покупатель, SATICI→Продавец) via the static `EXPENSE_PAYER_RU_LABELS` map in `labels.ts` (NOT a DB catalog — ExpensePayer is a fixed enum); empty when unset. **Floor-plan image embedding** (`{%kat_plani}`): `fillContractTemplate` always attaches `docxtemplater-image-module-free` (MIT); the generate actions call `src/lib/contract/floor-plan.ts` (`buildFloorPlanImages`) which fetches each `Apartment.planKey` from R2, **embeds only PNG/JPG** (magic-byte checked), **downscaled + re-encoded via `sharp` to the fit-to-page pixel size** (A4 printable, aspect-preserving, centered, no crop) so a large plan can't bloat the generated `.docx` past the 10 MB R2 limit; **PDF plans → a non-blocking warning** (not embedded). Builders stay pure — they set `kat_plani_var`/`kat_planlari` from the embeddable-ids set; single-sale uses `{#kat_plani_var}{%kat_plani}{/kat_plani_var}`, bundled a separate final `{#kat_planlari}` loop (after `{/daireler}`). Missing plan (current norm — 0/388) → omitted, no warning. **Company bank accounts** (`{#firma_banka_hesaplari}` → `{banka_adi}`/`{sube_adi}`/`{swift_kodu}`/`{hesap_adi}`/`{iban}`/`{banka_adres}`/`{para_birimi}` — 6 separated fields; `{banka_adi}` falls back to the deprecated `bankNameBranch` for the one pre-split row): a top-level (company-level, same for every apartment) loop from the sale's company `CompanyBankAccount` rows — included in both builders (bundled hoists it from the first daire), empty array when the company has none. ⚠️ The old single `{banka_adi_sube}` tag was replaced — `.docx` templates must be updated |
 | `sale-filters.ts` / `sale-filter-options.ts` | Sales-list filtering logic + option derivation |
 | `motion.ts` | Shared framer-motion tokens/variants |
@@ -390,7 +402,7 @@ CURRENCY/APARTMENT_FEATURE/SITE_FEATURE/STORE_FEATURE/CONTRACT_TEMPLATE/GENERATE
 | `Installment` (`installments`) | saleId, installmentNo, dueDate, amountEur |
 | `Collection` (`collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, exchangeRateType, exchangeRate?, paymentMethod, notes |
 | `ExtraWorksCollection` (`extra_works_collections`) | saleId, collectionDate, amountEur, originalAmount, originalCurrency, paymentMethod, notes |
-| `CommissionPayment` (`commission_payments`) | saleId, agentId, paymentDate, amountEur, paymentMethod, notes |
+| `CommissionPayment` (`commission_payments`) | saleId, agentId, **companyId? (nullable relation → Company, mirrors AuditLog.companyId; backfilled from the related Sale for pre-existing rows, populated by the write path going forward; indexed)**, paymentDate, amountEur, paymentMethod, notes, **createdAt (@default(now()))** |
 | `WhatsAppAuthorization` (`whatsapp_authorizations`) | companyId, phoneNumber (unique), role (FINANS/YONETICI only — never SATIS) |
 | `NotificationSetting` (`notification_settings`) | companyId, eventType, enabled (unique [companyId, eventType]; missing row = enabled) |
 | `AuditLog` (`audit_logs`) | companyId?, userId?, userEmail?, userRole?, action, entityType, entityId?, entityName?, oldValues? (Json), newValues? (Json), ipAddress?, userAgent?, metadata? (Json); indexed on companyId/userId/action/entityType/createdAt |
@@ -417,6 +429,14 @@ CURRENCY/APARTMENT_FEATURE/SITE_FEATURE/STORE_FEATURE/CONTRACT_TEMPLATE/GENERATE
 > `salesChannel === "ACENTE_ILE"`, **not** agent presence; the create/edit actions also null
 > `agentId`/`agencyRepName` for direct channels (defense in depth), and the wizard shows/hides those
 > fields reactively when the channel changes.
+>
+> **Commission VISIBILITY is gated on `salesChannel === "ACENTE_ILE"` consistently everywhere** (not on
+> `agentId` presence, so a legacy/inconsistent row with a stray `agentId` but a null/direct channel
+> never leaks commission): the Satış Kartı Komisyon section + Fiyat Özeti commission fields render only
+> for `ACENTE_ILE`; the shared `getAgentSalesWithCommission` helper (Acente Kartı "Satışlar ve
+> Komisyonlar" + `raporlar/emlakcilar/[agentId]` drill-down) filters `salesChannel: "ACENTE_ILE"`; and
+> the Acente Fişi PDF route applies the same filter. A sale therefore never shows commission in one
+> place while hiding it in another.
 
 All tables/fields are `@map`'ed to snake_case; Prisma model/field names in code stay camelCase.
 Schema targets SQLite now but is deliberately kept portable for a future PostgreSQL migration —

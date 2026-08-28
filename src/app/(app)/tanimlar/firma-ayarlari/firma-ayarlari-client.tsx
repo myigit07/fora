@@ -107,22 +107,31 @@ function ContractTemplateSlot({
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   canEdit: boolean;
 }) {
+    // min-w-0 lets this grid item shrink below its content's min-content — without
+    // it the (nowrap) filename's intrinsic width forces the whole slot (and its
+    // wrapping helper text) wider than a mobile viewport. Grid analog of the flex
+    // min-w-0 gotcha.
   return (
-    <div className="rounded-lg border bg-muted/10 p-3">
+    <div className="min-w-0 rounded-lg border bg-muted/10 p-3">
       <h3 className="text-sm font-medium">{title}</h3>
       <p className="mb-2 mt-0.5 text-xs text-muted-foreground">{description}</p>
 
       {template ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+        <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
               <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="truncate text-sm font-medium">
+              <span
+                className="min-w-0 flex-1 truncate text-sm font-medium"
+                title={template.originalFileName}
+              >
                 {template.originalFileName}
               </span>
-              <Badge variant="success">Aktif</Badge>
+              <Badge variant="success" className="shrink-0">
+                Aktif
+              </Badge>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 truncate text-xs text-muted-foreground">
               {format(new Date(template.uploadedAt), "dd MMMM yyyy HH:mm", {
                 locale: tr,
               })}{" "}
@@ -130,14 +139,19 @@ function ContractTemplateSlot({
             </p>
           </div>
           {template.downloadUrl ? (
-            <a href={template.downloadUrl} target="_blank" rel="noopener noreferrer">
+            <a
+              href={template.downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0"
+            >
               <Button type="button" variant="outline" size="sm">
                 <FileText className="h-4 w-4" />
                 İndir
               </Button>
             </a>
           ) : (
-            <span className="text-xs text-muted-foreground">
+            <span className="max-w-[45%] shrink-0 text-right text-xs text-muted-foreground">
               Belge görüntülenemedi (depolama yapılandırması).
             </span>
           )}
@@ -551,8 +565,8 @@ export function FirmaAyarlariClient({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary">{acc.currency}</Badge>
-                    <span className="text-sm font-medium">
+                    <Badge variant="secondary" className="shrink-0">{acc.currency}</Badge>
+                    <span className="break-words text-sm font-medium">
                       {acc.bankName ?? acc.bankNameBranch ?? "—"}
                     </span>
                     {acc.branchName && (
@@ -562,10 +576,10 @@ export function FirmaAyarlariClient({
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-                    {acc.accountName && <span>Hesap: {acc.accountName}</span>}
-                    <span className="font-mono">IBAN: {acc.iban}</span>
-                    {acc.swift && <span className="font-mono">SWIFT: {acc.swift}</span>}
-                    {acc.bankAddress && <span>Adres: {acc.bankAddress}</span>}
+                    {acc.accountName && <span className="break-words">Hesap: {acc.accountName}</span>}
+                    <span className="font-mono break-all">IBAN: {acc.iban}</span>
+                    {acc.swift && <span className="font-mono break-all">SWIFT: {acc.swift}</span>}
+                    {acc.bankAddress && <span className="break-words">Adres: {acc.bankAddress}</span>}
                   </div>
                 </div>
                 {canEdit && (

@@ -108,6 +108,12 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             Ödenen: a.paidCommission,
             Kalan: a.remainingCommission,
           })),
+          currencyColumns: [
+            "Toplam Satış",
+            "Toplam Komisyon",
+            "Ödenen",
+            "Kalan",
+          ],
         },
       ],
       "acente-komisyon-raporlari.xlsx"

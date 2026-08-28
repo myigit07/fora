@@ -213,6 +213,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
             "Toplam Ciro": r.totalRevenueEur,
             "Baz Fiyat Toplamı": r.totalBasePriceEur,
           })),
+          currencyColumns: ["Toplam Ciro", "Baz Fiyat Toplamı"],
         },
         {
           name: "Sorumlu Ay Karşılaştırma",
@@ -224,6 +225,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
             "Geçen Ay Ciro": r.lastMonthRevenue,
             "Değişim (%)": r.revenueChangePercent,
           })),
+          currencyColumns: ["Bu Ay Ciro", "Geçen Ay Ciro"],
         },
         {
           name: "Temsilci Özeti",
@@ -233,6 +235,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
             "Toplam Ciro": r.totalRevenueEur,
             "Baz Fiyat Toplamı": r.totalBasePriceEur,
           })),
+          currencyColumns: ["Toplam Ciro", "Baz Fiyat Toplamı"],
         },
         {
           name: "Temsilci Ay Karşılaştırma",
@@ -244,6 +247,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
             "Geçen Ay Ciro": r.lastMonthRevenue,
             "Değişim (%)": r.revenueChangePercent,
           })),
+          currencyColumns: ["Bu Ay Ciro", "Geçen Ay Ciro"],
         },
       ],
       "satis-ekibi-raporu.xlsx"

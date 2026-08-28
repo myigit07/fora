@@ -137,14 +137,22 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             Kalan: p.remaining,
             "Vadesi Geçmiş": p.overdue,
           })),
+          currencyColumns: [
+            "Toplam Alacak",
+            "Tahsil Edilen",
+            "Kalan",
+            "Vadesi Geçmiş",
+          ],
         },
         {
           name: "Ay Bazlı Beklenen Tahsilatlar",
           rows: expectedCollections.map((u) => ({ Ay: u.label, Tutar: u.amount })),
+          currencyColumns: ["Tutar"],
         },
         {
           name: "Yıl Bazlı Beklenen Tahsilat",
           rows: yearlyExpected.map((y) => ({ Yıl: y.year, Tutar: y.amount })),
+          currencyColumns: ["Tutar"],
         },
         {
           name: "Tahsilat Vadesi Geçmiş Müşteriler",
@@ -154,6 +162,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             Daire: c.unitNo,
             "Vadesi Geçmiş Tutar": c.overdueAmountEur,
           })),
+          currencyColumns: ["Vadesi Geçmiş Tutar"],
         },
       ],
       "tahsilat-alacak-raporlari.xlsx"

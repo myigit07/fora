@@ -166,10 +166,12 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
             Tutar: r.amountEur,
             "Ödeme Yöntemi": r.paymentMethod === "BANKA" ? "Banka" : "Nakit",
           })),
+          currencyColumns: ["Tutar"],
         },
         {
           name: "Aylık Toplam",
           rows: monthlyChartData.map((m) => ({ Ay: m.label, Tutar: m.totalEur })),
+          currencyColumns: ["Tutar"],
         },
       ],
       "gerceklesen-tahsilat-raporu.xlsx"

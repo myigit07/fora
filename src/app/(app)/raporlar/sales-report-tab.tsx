@@ -104,6 +104,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             Adet: m.count,
             Tutar: m.totalEur,
           })),
+          currencyColumns: ["Tutar"],
         },
         {
           name: "Daire Tipi Dağılımı",
@@ -120,6 +121,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             "Satış Adedi": p.salesCount,
             "Toplam Satış": p.totalSalesEur,
           })),
+          currencyColumns: ["Toplam Satış"],
         },
       ],
       "satis-raporlari.xlsx"

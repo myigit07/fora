@@ -211,15 +211,24 @@ export default async function SatisDetayPage({
         </span>
       </div>
 
-      <FadeIn className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+      <FadeIn className="relative z-10 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="icon-chip">
             <Building2 className="h-4.5 w-4.5 text-muted-foreground" />
           </div>
           <div>
-            <h1 className="font-heading text-xl leading-tight font-semibold tracking-[-0.017em] text-foreground sm:text-2xl">
-              {sale.project.name} · Daire {sale.apartment.unitNo} ·{" "}
-              {sale.customer.name}
+            {/* Mobile: stack Proje / Daire No / Müşteri vertically; desktop: one
+                middot-joined line (sm+). */}
+            <h1 className="flex flex-col font-heading text-xl leading-tight font-semibold tracking-[-0.017em] text-foreground sm:block sm:text-2xl">
+              <span>{sale.project.name}</span>
+              <span className="text-muted-foreground sm:hidden">
+                Daire {sale.apartment.unitNo}
+              </span>
+              <span className="sm:hidden">{sale.customer.name}</span>
+              <span className="hidden sm:inline">
+                {" "}
+                · Daire {sale.apartment.unitNo} · {sale.customer.name}
+              </span>
             </h1>
             <Badge
               variant={sale.status === "AKTIF" ? "success" : "danger"}
@@ -229,7 +238,11 @@ export default async function SatisDetayPage({
             </Badge>
           </div>
         </div>
-        <div className="flex gap-2">
+        {/* Mobile: full-width buttons stacked one per row; desktop: horizontal row.
+            Targets both the wrapper <a>/<Link> and the inner <button> so a
+            Link-wrapped button also fills the row. Dialog buttons are portaled
+            outside this container, so they're unaffected. */}
+        <div className="flex flex-col gap-2 [&_a]:w-full [&_button]:w-full sm:flex-row sm:flex-wrap sm:items-center sm:[&_a]:w-auto sm:[&_button]:w-auto">
           {/* Visible to every role, including SATIS. SATIS clicking this hits the
               existing PII guard on the Müşteri Kartı, which redirects to
               /musteri-fisi — no role special-casing here on purpose. */}

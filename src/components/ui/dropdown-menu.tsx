@@ -6,8 +6,12 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "@/lib/utils"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
+// Base UI Menu defaults to `modal={true}` (MenuStore: `state.modal ?? true`),
+// which adds a fullscreen backdrop + body scroll-lock on open. Our dropdown
+// menus are non-blocking in-page controls (e.g. the header user menu), so force
+// non-modal to avoid locking or shifting the page. Overridable via props.
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  return <MenuPrimitive.Root data-slot="dropdown-menu" modal={false} {...props} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {

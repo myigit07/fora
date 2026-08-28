@@ -7,7 +7,17 @@ import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon } from "lucide-react"
 import { useDropdownDensity } from "@/components/dropdown-density"
 
-const Select = SelectPrimitive.Root
+// Base UI Select defaults to `modal={true}`, which mounts a fullscreen
+// InternalBackdrop + locks body scroll (scrollbar-gutter/overflow toggling)
+// on EVERY open — inappropriate for in-page filter/form dropdowns (it made
+// the whole page briefly un-scrollable/un-clickable + shifted layout). Force
+// non-modal here; real modals use the separate Dialog/Sheet primitives.
+// `modal` stays overridable via props. Cast back to the primitive's type so the
+// generic Value/Multiple inference (typed onValueChange, SelectValue children)
+// is preserved for consumers — a plain wrapper would erase it.
+const Select = ((props: React.ComponentProps<typeof SelectPrimitive.Root>) => (
+  <SelectPrimitive.Root data-slot="select" modal={false} {...props} />
+)) as typeof SelectPrimitive.Root
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

@@ -303,6 +303,9 @@
    semantik success/warning/danger YALNIZCA durum göstergelerinde. --radius 8px (buton/input),
    kart/dialog 12px (xl). Linear disiplini: hairline kenarlık = yapı, gölge = yalnızca yüzen katman. */
 :root {
+  /* Native tarayıcı kontrolleri (scrollbar, form widget'ları) temayı izlesin —
+     bu olmadan dark mode'da native scrollbar beyaz/light kalır (A1). */
+  color-scheme: light;
   /* Nötr gri skalası (design-system.md §1.1) */
   --gray-0: #ffffff;
   --gray-25: #fcfcfd;
@@ -388,6 +391,8 @@
 
 /* Dark (ikincil — aynı disiplin, yalnızca renk rolleri değişir; design-system.md §11) */
 .dark {
+  /* Native scrollbar/form kontrolleri dark boyansın (A1). */
+  color-scheme: dark;
   --gray-0: #141920;
   --gray-25: #12161c;
   --gray-50: #10141a;

@@ -431,57 +431,82 @@ export function AcenteKartiClient({
         </form>
       </Form>
 
-      {/* İmza sirküleri */}
+      {/* Satışlar ve Komisyonlar */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">
-          İmza Sirküleri
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Landmark className="h-4 w-4" />
+          Satışlar ve Komisyonlar
         </h2>
-        <div className="flex flex-wrap items-center gap-4">
-          {agent.hasSignatureCircular ? (
-            signatureUrl ? (
-              <a href={signatureUrl} target="_blank" rel="noopener noreferrer">
-                <Button type="button" variant="outline">
-                  <FileText className="h-4 w-4" />
-                  İmza Sirkülerini Görüntüle
-                </Button>
-              </a>
-            ) : (
-              <span className="text-sm text-muted-foreground">
-                Belge görüntülenemedi (depolama yapılandırması).
-              </span>
-            )
-          ) : (
-            <span className="text-sm text-muted-foreground">
-              Henüz imza sirküleri eklenmemiş.
-            </span>
-          )}
-          {canEdit && agent.hasSignatureCircular && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleRemoveSignature}
-            >
-              <Trash2 className="h-4 w-4" />
-              Kaldır
-            </Button>
-          )}
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Proje</TableHead>
+                <TableHead>Daire</TableHead>
+                <TableHead>Satış Tarihi</TableHead>
+                <TableHead>Firma Satış Temsilcisi</TableHead>
+                <TableHead>Satış Fiyatı</TableHead>
+                <TableHead>Toplam Komisyon</TableHead>
+                <TableHead>Ödenen Komisyon</TableHead>
+                <TableHead>Kalan Komisyon</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {salesCommissions.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8}>
+                    <EmptyState
+                      icon={Landmark}
+                      title="Bu acenteye ait aktif satış yok"
+                      description="Bu acente üzerinden yapılmış bir satış olduğunda burada listelenecek."
+                    />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                <>
+                  {salesCommissions.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="font-medium">
+                        <Link
+                          href={`/satislar/${s.id}`}
+                          className="hover:underline"
+                        >
+                          {s.projectName}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{s.unitNo}</TableCell>
+                      <TableCell>
+                        {new Date(s.contractDate).toLocaleDateString("tr-TR")}
+                      </TableCell>
+                      <TableCell>{s.salesManagerName ?? "—"}</TableCell>
+                      <TableCell><Money value={s.salePriceEur} /></TableCell>
+                      <TableCell><Money value={s.commissionAmountEur} /></TableCell>
+                      <TableCell><Money value={s.commissionPaidEur} /></TableCell>
+                      <TableCell>
+                        <span
+                          className={
+                            s.commissionRemainingEur > 0.01
+                              ? "text-warning-text"
+                              : "text-success-text"
+                          }
+                        >
+                          <Money value={s.commissionRemainingEur} />
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow className="border-t-2 font-semibold">
+                    <TableCell colSpan={4}>Toplam</TableCell>
+                    <TableCell><Money value={commissionTotals.sale} /></TableCell>
+                    <TableCell><Money value={commissionTotals.commission} /></TableCell>
+                    <TableCell><Money value={commissionTotals.paid} /></TableCell>
+                    <TableCell><Money value={commissionTotals.remaining} /></TableCell>
+                  </TableRow>
+                </>
+              )}
+            </TableBody>
+          </Table>
         </div>
-        {canEdit && (
-          <div className="mt-3">
-            <input
-              ref={signatureInputRef}
-              type="file"
-              accept="application/pdf,image/png,image/jpeg"
-              onChange={handleSignatureChange}
-              disabled={isUploading}
-              className="block text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              PDF, PNG veya JPG — maksimum 10 MB. (Opsiyonel)
-            </p>
-          </div>
-        )}
       </div>
 
       {/* Banka hesapları */}
@@ -518,12 +543,12 @@ export function AcenteKartiClient({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary">{acc.currency}</Badge>
-                    <span className="text-sm font-medium">{acc.bankNameBranch}</span>
+                    <Badge variant="secondary" className="shrink-0">{acc.currency}</Badge>
+                    <span className="break-words text-sm font-medium">{acc.bankNameBranch}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-                    <span className="font-mono">IBAN: {acc.iban}</span>
-                    {acc.swift && <span className="font-mono">SWIFT: {acc.swift}</span>}
+                    <span className="font-mono break-all">IBAN: {acc.iban}</span>
+                    {acc.swift && <span className="font-mono break-all">SWIFT: {acc.swift}</span>}
                   </div>
                 </div>
                 {canEdit && (
@@ -611,82 +636,57 @@ export function AcenteKartiClient({
         )}
       </div>
 
-      {/* Satışlar ve Komisyonlar */}
+      {/* İmza sirküleri */}
       <div className="card-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Landmark className="h-4 w-4" />
-          Satışlar ve Komisyonlar
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
+          İmza Sirküleri
         </h2>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Proje</TableHead>
-                <TableHead>Daire</TableHead>
-                <TableHead>Satış Tarihi</TableHead>
-                <TableHead>Firma Satış Temsilcisi</TableHead>
-                <TableHead>Satış Fiyatı</TableHead>
-                <TableHead>Toplam Komisyon</TableHead>
-                <TableHead>Ödenen Komisyon</TableHead>
-                <TableHead>Kalan Komisyon</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {salesCommissions.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8}>
-                    <EmptyState
-                      icon={Landmark}
-                      title="Bu acenteye ait aktif satış yok"
-                      description="Bu acente üzerinden yapılmış bir satış olduğunda burada listelenecek."
-                    />
-                  </TableCell>
-                </TableRow>
-              ) : (
-                <>
-                  {salesCommissions.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell className="font-medium">
-                        <Link
-                          href={`/satislar/${s.id}`}
-                          className="hover:underline"
-                        >
-                          {s.projectName}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{s.unitNo}</TableCell>
-                      <TableCell>
-                        {new Date(s.contractDate).toLocaleDateString("tr-TR")}
-                      </TableCell>
-                      <TableCell>{s.salesManagerName ?? "—"}</TableCell>
-                      <TableCell><Money value={s.salePriceEur} /></TableCell>
-                      <TableCell><Money value={s.commissionAmountEur} /></TableCell>
-                      <TableCell><Money value={s.commissionPaidEur} /></TableCell>
-                      <TableCell>
-                        <span
-                          className={
-                            s.commissionRemainingEur > 0.01
-                              ? "text-warning-text"
-                              : "text-success-text"
-                          }
-                        >
-                          <Money value={s.commissionRemainingEur} />
-                        </span>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  <TableRow className="border-t-2 font-semibold">
-                    <TableCell colSpan={4}>Toplam</TableCell>
-                    <TableCell><Money value={commissionTotals.sale} /></TableCell>
-                    <TableCell><Money value={commissionTotals.commission} /></TableCell>
-                    <TableCell><Money value={commissionTotals.paid} /></TableCell>
-                    <TableCell><Money value={commissionTotals.remaining} /></TableCell>
-                  </TableRow>
-                </>
-              )}
-            </TableBody>
-          </Table>
+        <div className="flex flex-wrap items-center gap-4">
+          {agent.hasSignatureCircular ? (
+            signatureUrl ? (
+              <a href={signatureUrl} target="_blank" rel="noopener noreferrer">
+                <Button type="button" variant="outline">
+                  <FileText className="h-4 w-4" />
+                  İmza Sirkülerini Görüntüle
+                </Button>
+              </a>
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                Belge görüntülenemedi (depolama yapılandırması).
+              </span>
+            )
+          ) : (
+            <span className="text-sm text-muted-foreground">
+              Henüz imza sirküleri eklenmemiş.
+            </span>
+          )}
+          {canEdit && agent.hasSignatureCircular && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleRemoveSignature}
+            >
+              <Trash2 className="h-4 w-4" />
+              Kaldır
+            </Button>
+          )}
         </div>
+        {canEdit && (
+          <div className="mt-3">
+            <input
+              ref={signatureInputRef}
+              type="file"
+              accept="application/pdf,image/png,image/jpeg"
+              onChange={handleSignatureChange}
+              disabled={isUploading}
+              className="block text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:opacity-90"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              PDF, PNG veya JPG — maksimum 10 MB. (Opsiyonel)
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Acente notları */}

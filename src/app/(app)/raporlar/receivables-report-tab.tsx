@@ -26,6 +26,7 @@ import { CHART_BLUE } from "./chart-colors";
 import { ToggleableChart, type ChartType } from "./toggleable-chart";
 import { ChartDataTable } from "./report-data-table";
 import {
+  buildOverdueCommentary,
   computeExpectedCollectionsByRange,
   computeOverdueCustomers,
   computePerProjectReceivables,
@@ -161,6 +162,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             Proje: c.projectName,
             Daire: c.unitNo,
             "Vadesi Geçmiş Tutar": c.overdueAmountEur,
+            Açıklama: buildOverdueCommentary(c),
           })),
           currencyColumns: ["Vadesi Geçmiş Tutar"],
         },

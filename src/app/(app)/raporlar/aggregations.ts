@@ -223,37 +223,89 @@ export function computeExpectedCollectionsByRange(
     .map(({ key, label }) => ({ label, amount: buckets.get(key) ?? 0 }));
 }
 
+export type OverdueCustomerRow = {
+  customerName: string;
+  projectName: string;
+  unitNo: string;
+  overdueAmountEur: number;
+  overdueCount: number;
+  oldestOverdueDate: Date | null;
+  salePriceEur: number;
+  totalCollected: number;
+};
+
 export function computeOverdueCustomers(
   sales: SaleForReports[],
   sinceDate?: Date
-) {
-  const rows: {
-    customerName: string;
-    projectName: string;
-    unitNo: string;
-    overdueAmountEur: number;
-  }[] = [];
+): OverdueCustomerRow[] {
+  const rows: OverdueCustomerRow[] = [];
 
   for (const sale of sales) {
     const statuses = computeInstallmentStatuses(
       sale.installments,
       sale.totalCollected
     );
-    const amount = sale.installments
+    const overdue = sale.installments
       .filter((i) => statuses[i.id] === "GECIKMIS")
-      .filter((i) => !sinceDate || i.dueDate >= sinceDate)
-      .reduce((sum, i) => sum + i.amountEur, 0);
+      .filter((i) => !sinceDate || i.dueDate >= sinceDate);
+    const amount = overdue.reduce((sum, i) => sum + i.amountEur, 0);
     if (amount > 0) {
+      const oldest = overdue.reduce<Date | null>(
+        (min, i) => (min === null || i.dueDate < min ? i.dueDate : min),
+        null
+      );
       rows.push({
         customerName: sale.customerName,
         projectName: sale.projectName,
         unitNo: sale.unitNo,
         overdueAmountEur: amount,
+        overdueCount: overdue.length,
+        oldestOverdueDate: oldest,
+        salePriceEur: sale.salePriceEur,
+        totalCollected: sale.totalCollected,
       });
     }
   }
 
   return rows.sort((a, b) => b.overdueAmountEur - a.overdueAmountEur);
+}
+
+function wholeMonthsBetween(from: Date, to: Date): number {
+  let months =
+    (to.getFullYear() - from.getFullYear()) * 12 +
+    (to.getMonth() - from.getMonth());
+  if (to.getDate() < from.getDate()) months -= 1; // not a full month yet
+  return Math.max(0, months);
+}
+
+// Deterministic, rule-based Turkish commentary for an overdue-customer row —
+// how long overdue, how many installments, oldest due date, and collection
+// progress. No AI/LLM per row (must be fast + reliable for many rows).
+export function buildOverdueCommentary(row: OverdueCustomerRow): string {
+  const parts: string[] = [];
+
+  if (row.oldestOverdueDate) {
+    const months = wholeMonthsBetween(row.oldestOverdueDate, new Date());
+    parts.push(months >= 1 ? `${months} ay gecikme` : "1 aydan az gecikme");
+  }
+
+  parts.push(`${row.overdueCount} taksit vadesi geçmiş`);
+
+  if (row.oldestOverdueDate) {
+    parts.push(`en eski vade ${row.oldestOverdueDate.toLocaleDateString("tr-TR")}`);
+  }
+
+  if (row.totalCollected <= 0) {
+    parts.push("hiç tahsilat yapılmamış");
+  } else {
+    const pct =
+      row.salePriceEur > 0
+        ? Math.min(100, Math.round((row.totalCollected / row.salePriceEur) * 100))
+        : 0;
+    parts.push(`%${pct} tahsil edildi`);
+  }
+
+  return parts.join(" · ");
 }
 
 export function computeYearlyExpectedCollections(sales: SaleForReports[]) {

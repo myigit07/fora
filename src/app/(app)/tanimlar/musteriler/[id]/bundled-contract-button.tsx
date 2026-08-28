@@ -17,24 +17,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { generateBundledContract } from "../actions";
-
-const DOCX_MIME =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-function downloadDocx(fileBase64: string, fileName: string) {
-  const binary = atob(fileBase64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  const blob = new Blob([bytes], { type: DOCX_MIME });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
+import {
+  downloadDocxBase64,
+  DOWNLOAD_REFRESH_DELAY_MS,
+} from "@/lib/download-blob";
 
 export type BundledSaleOption = {
   id: string;
@@ -125,12 +111,14 @@ export function BundledContractButton({
       toast.error(result.error ?? "Toplu sözleşme oluşturulamadı.");
       return;
     }
-    downloadDocx(result.fileBase64, result.fileName);
+    downloadDocxBase64(result.fileBase64, result.fileName);
     toast.success("Toplu sözleşme oluşturuldu ve indirildi.");
     // Non-blocking per-daire floor-plan warnings (PDF plan / unreadable).
     result.warnings?.forEach((w) => toast.warning(w));
     setOpen(false);
-    router.refresh();
+    // Defer the RSC refresh so the (async) mobile download prompt can initiate
+    // first — an immediate router.refresh() races with / cancels the download.
+    setTimeout(() => router.refresh(), DOWNLOAD_REFRESH_DELAY_MS);
   }
 
   return (

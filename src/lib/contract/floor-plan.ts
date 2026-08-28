@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { getFileBytes } from "@/lib/storage";
 import type { ContractImage } from "./fill";
 
@@ -42,6 +41,15 @@ export async function buildFloorPlanImages(
   const images: Record<string, ContractImage> = {};
   const warnings: string[] = [];
 
+  // Lazy sharp: the native module is loaded (and memoised) only when we actually
+  // have an image plan to embed. A top-level `import sharp` would load the native
+  // binary whenever this module sits anywhere in the import chain (e.g. the Müşteri
+  // Kartı page imports the contract-fill graph), crashing the whole page if sharp
+  // is broken/missing — even though that page never generates a contract. Loading
+  // it here also means a broken sharp during real generation is caught by the
+  // per-plan try/catch below and degrades to a warning instead of throwing.
+  let sharp: typeof import("sharp").default | undefined;
+
   for (const apt of apartments) {
     if (!apt.planKey) continue; // no plan — normal, no warning
     const prefix = apt.label ? `Daire ${apt.label}: ` : "";
@@ -62,6 +70,7 @@ export async function buildFloorPlanImages(
       continue;
     }
     try {
+      if (!sharp) sharp = (await import("sharp")).default;
       const meta = await sharp(bytes).metadata();
       const target = fitToPage(meta.width ?? 0, meta.height ?? 0);
       // Downscale-on-embed: re-encode at the fit-to-page pixel size instead of

@@ -641,7 +641,13 @@ export async function generateContract(saleId: string) {
       },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
+    // NOTE: intentionally NO revalidatePath here. Calling it inside this action
+    // makes Next auto-refetch the /satislar/[id] RSC payload the moment the action
+    // resolves — which on mobile races with (and interrupts) the .docx download the
+    // client kicks off next, producing a "This page couldn't load" flash. The
+    // client re-renders the "Sözleşme Geçmişi" via a DELAYED router.refresh() AFTER
+    // the download has initiated instead (see generate-contract-button.tsx). The
+    // page is force-dynamic, so that refresh gets fresh data without revalidation.
 
     await createAuditLog({
       companyId: user.companyId,

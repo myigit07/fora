@@ -510,10 +510,13 @@ export async function generateBundledContract(
       return row;
     });
 
-    revalidatePath(`/tanimlar/musteriler/${customerId}`);
-    for (const s of sales) {
-      revalidatePath(`/satislar/${s.id}`);
-    }
+    // NOTE: intentionally NO revalidatePath here — same reason as generateContract
+    // (see satislar/[id]/actions.ts). revalidatePath inside this action would make
+    // Next auto-refetch the Müşteri Kartı RSC payload the instant the action
+    // resolves, racing with / interrupting the .docx download the client starts
+    // next on mobile. The client refreshes the "Toplu Sözleşme Geçmişi" via a
+    // DELAYED router.refresh() after the download initiates instead; the page is
+    // force-dynamic so it gets fresh data without revalidation.
 
     await createAuditLog({
       companyId: user.companyId,

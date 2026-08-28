@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
+import { getAgentSalesWithCommission } from "@/lib/agent-commissions";
 import { AcenteKartiClient } from "./acente-karti-client";
 
 export const dynamic = "force-dynamic";
@@ -60,12 +61,26 @@ export default async function AcenteKartiPage({
     notFound();
   }
 
-  const signatureUrl = await safePresign(agent.signatureCircularKey);
+  const [signatureUrl, salesCommissions] = await Promise.all([
+    safePresign(agent.signatureCircularKey),
+    getAgentSalesWithCommission(agent.id, user.companyId),
+  ]);
 
   return (
     <AcenteKartiClient
       canEdit={user.role === "FINANS"}
       currencyOptions={currencyOptions.map((c) => c.name)}
+      salesCommissions={salesCommissions.map((s) => ({
+        id: s.id,
+        projectName: s.projectName,
+        unitNo: s.unitNo,
+        contractDate: s.contractDate.toISOString(),
+        salesManagerName: s.salesManagerName,
+        salePriceEur: s.salePriceEur,
+        commissionAmountEur: s.commissionAmountEur,
+        commissionPaidEur: s.commissionPaidEur,
+        commissionRemainingEur: s.commissionRemainingEur,
+      }))}
       agent={{
         id: agent.id,
         name: agent.name,

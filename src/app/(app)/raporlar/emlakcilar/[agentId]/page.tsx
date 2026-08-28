@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Building2, Landmark, Users } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { getAgentSalesWithCommission } from "@/lib/agent-commissions";
 import { Money } from "@/components/ui/money";
 import { Badge } from "@/components/ui/badge";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -33,24 +34,11 @@ export default async function AgentDrilldownPage({
     notFound();
   }
 
-  const sales = await prisma.sale.findMany({
-    where: { agentId: agent.id, status: "AKTIF" },
-    select: {
-      id: true,
-      contractDate: true,
-      salePriceEur: true,
-      commissionAmountEur: true,
-      project: { select: { name: true } },
-      apartment: { select: { unitNo: true, type: true } },
-      customer: { select: { name: true } },
-      commissionPayments: { select: { amountEur: true } },
-    },
-    orderBy: { contractDate: "desc" },
-  });
+  const sales = await getAgentSalesWithCommission(agent.id, user.companyId);
 
-  const totalSales = sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
+  const totalSales = sales.reduce((sum, s) => sum + s.salePriceEur, 0);
   const totalCommission = sales.reduce(
-    (sum, s) => sum + Number(s.commissionAmountEur),
+    (sum, s) => sum + s.commissionAmountEur,
     0
   );
 
@@ -137,12 +125,9 @@ export default async function AgentDrilldownPage({
               </TableRow>
             )}
             {sales.map((s) => {
-              const paid = s.commissionPayments.reduce(
-                (sum, p) => sum + Number(p.amountEur),
-                0
-              );
-              const commission = Number(s.commissionAmountEur);
-              const fullyPaid = commission > 0 && paid >= commission - 0.01;
+              const fullyPaid =
+                s.commissionAmountEur > 0 &&
+                s.commissionPaidEur >= s.commissionAmountEur - 0.01;
               return (
                 <TableRow key={s.id}>
                   <TableCell>
@@ -150,18 +135,18 @@ export default async function AgentDrilldownPage({
                       href={`/satislar/${s.id}`}
                       className="text-primary hover:underline"
                     >
-                      {s.project.name}
+                      {s.projectName}
                     </Link>
                   </TableCell>
                   <TableCell>
-                    {s.apartment.unitNo} · {s.apartment.type}
+                    {s.unitNo} · {s.apartmentType}
                   </TableCell>
-                  <TableCell>{s.customer.name}</TableCell>
+                  <TableCell>{s.customerName}</TableCell>
                   <TableCell>
                     {s.contractDate.toLocaleDateString("tr-TR")}
                   </TableCell>
-                  <TableCell><Money value={s.salePriceEur.toString()} /></TableCell>
-                  <TableCell><Money value={commission} /></TableCell>
+                  <TableCell><Money value={s.salePriceEur} /></TableCell>
+                  <TableCell><Money value={s.commissionAmountEur} /></TableCell>
                   <TableCell>
                     <Badge variant={fullyPaid ? "success" : "warning"}>
                       {fullyPaid ? "Ödendi" : "Kısmi/Bekliyor"}

@@ -58,7 +58,7 @@ export function SaleFinancials({
   saleId,
   canEdit,
   saleActive,
-  agentId,
+  isAgentSale,
   listPriceEur,
   companyDiscountEur,
   agentCommissionDiscountEur,
@@ -72,7 +72,7 @@ export function SaleFinancials({
   saleId: string;
   canEdit: boolean;
   saleActive: boolean;
-  agentId: string | null;
+  isAgentSale: boolean;
   listPriceEur: number;
   companyDiscountEur: number;
   agentCommissionDiscountEur: number;
@@ -120,7 +120,7 @@ export function SaleFinancials({
         <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
           <Field label="Liste Fiyatı" value={<Money value={listPriceEur} />} />
           <Field label="Firma İndirimi" value={<Money value={companyDiscountEur} />} />
-          {agentId && (
+          {isAgentSale && (
             <Field
               label="Komisyon İndirimi"
               value={<Money value={agentCommissionDiscountEur} />}
@@ -133,7 +133,7 @@ export function SaleFinancials({
           <Field label="Satış Fiyatı" value={<Money value={salePriceEur} />} strong />
         </dl>
         <dl className="mt-3 grid grid-cols-1 gap-x-10 border-t pt-3 text-sm sm:grid-cols-2">
-          {agentId ? (
+          {isAgentSale ? (
             <>
               <Field
                 label="Komisyon Oranı"

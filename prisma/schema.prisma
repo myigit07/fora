@@ -125,6 +125,7 @@ model Company {
   sales                  Sale[]
   whatsAppAuthorizations WhatsAppAuthorization[]
   auditLogs              AuditLog[]
+  commissionPayments     CommissionPayment[]
   notificationSettings   NotificationSetting[]
   salesContacts          CompanySalesContact[]
   bankAccounts           CompanyBankAccount[]
@@ -577,11 +578,17 @@ model CommissionPayment {
   sale          Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
   agentId       String        @map("agent_id")
   agent         Agent         @relation(fields: [agentId], references: [id])
+  // Company scope — nullable (mirrors AuditLog.companyId); backfilled from the
+  // related Sale for pre-existing rows, populated by the write path going forward.
+  companyId     String?       @map("company_id")
+  company       Company?      @relation(fields: [companyId], references: [id])
   paymentDate   DateTime      @map("payment_date")
   amountEur     Decimal       @map("amount_eur")
   paymentMethod PaymentMethod @map("payment_method")
   notes         String?
+  createdAt     DateTime      @default(now()) @map("created_at")
 
+  @@index([companyId])
   @@map("commission_payments")
 }
 

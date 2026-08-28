@@ -338,6 +338,7 @@ export async function createCommissionPayment(
       data: {
         saleId,
         agentId: sale.agentId,
+        companyId: user.companyId,
         paymentDate: data.paymentDate,
         amountEur: data.amountEur,
         paymentMethod: data.paymentMethod,
@@ -346,6 +347,8 @@ export async function createCommissionPayment(
     });
 
     revalidatePath(`/satislar/${saleId}`);
+    // Keep the agent's "Satışlar ve Komisyonlar" table (Acente Kartı) fresh.
+    revalidatePath(`/tanimlar/emlakcilar/${sale.agentId}`);
 
     await createAuditLog({
       companyId: user.companyId,

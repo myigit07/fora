@@ -185,6 +185,11 @@ export default async function SatisDetayPage({
   );
   const extraWorksRemaining = extraWorksAmount - extraWorksCollected;
 
+  // Commission visibility is keyed on the sales channel, NOT agentId presence —
+  // a direct sale (FIRMA_DIREKT / FIRMA_TEMSILCISI_DIREKT) must NEVER show
+  // commission even if a stray/legacy agentId is set.
+  const isAgentSale = sale.salesChannel === "ACENTE_ILE";
+
   const commissionAmount = Number(sale.commissionAmountEur);
   const commissionPaid = sale.commissionPayments.reduce(
     (sum, c) => sum + Number(c.amountEur),
@@ -289,7 +294,11 @@ export default async function SatisDetayPage({
             value={sale.customer.name}
             href={`/tanimlar/musteriler/${sale.customerId}`}
           />
-          <Field label="Acente" value={sale.agent?.name ?? "Direkt Satış"} />
+          <Field
+            label="Acente"
+            value={sale.agent?.name ?? "Direkt Satış"}
+            href={sale.agent ? `/tanimlar/emlakcilar/${sale.agentId}` : undefined}
+          />
           <Field label="Acente Temsilcisi" value={sale.agencyRepName ?? "—"} />
           <Field
             label="Satış Kanalı"
@@ -338,7 +347,7 @@ export default async function SatisDetayPage({
         saleId={sale.id}
         canEdit={canEdit}
         saleActive={sale.status === "AKTIF"}
-        agentId={sale.agentId}
+        isAgentSale={isAgentSale}
         listPriceEur={Number(sale.listPriceEur)}
         companyDiscountEur={Number(sale.companyDiscountEur)}
         agentCommissionDiscountEur={Number(sale.agentCommissionDiscountEur)}
@@ -382,7 +391,7 @@ export default async function SatisDetayPage({
         </section>
       )}
 
-      {sale.agentId && (
+      {isAgentSale && (
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">Komisyon</h2>

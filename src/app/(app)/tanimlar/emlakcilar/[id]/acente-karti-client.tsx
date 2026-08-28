@@ -17,11 +17,21 @@ import {
   MapPin,
   Plus,
   Trash2,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Money } from "@/components/ui/money";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -82,6 +92,18 @@ type AgentCard = {
   hasSignatureCircular: boolean;
 };
 
+type SaleCommissionRow = {
+  id: string;
+  projectName: string;
+  unitNo: string;
+  contractDate: string;
+  salesManagerName: string | null;
+  salePriceEur: number;
+  commissionAmountEur: number;
+  commissionPaidEur: number;
+  commissionRemainingEur: number;
+};
+
 export function AcenteKartiClient({
   agent,
   signatureUrl,
@@ -90,6 +112,7 @@ export function AcenteKartiClient({
   notes,
   currencyOptions,
   canEdit,
+  salesCommissions,
 }: {
   agent: AgentCard;
   signatureUrl: string | null;
@@ -98,6 +121,7 @@ export function AcenteKartiClient({
   notes: AgentNoteEntry[];
   currencyOptions: string[];
   canEdit: boolean;
+  salesCommissions: SaleCommissionRow[];
 }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -116,6 +140,16 @@ export function AcenteKartiClient({
   const [isAddingOffice, setIsAddingOffice] = useState(false);
 
   const currentNote = notes[0] ?? null;
+
+  const commissionTotals = salesCommissions.reduce(
+    (acc, s) => ({
+      sale: acc.sale + s.salePriceEur,
+      commission: acc.commission + s.commissionAmountEur,
+      paid: acc.paid + s.commissionPaidEur,
+      remaining: acc.remaining + s.commissionRemainingEur,
+    }),
+    { sale: 0, commission: 0, paid: 0, remaining: 0 }
+  );
 
   const form = useForm<AgentCardValues>({
     resolver: zodResolver(agentCardSchema),
@@ -252,6 +286,14 @@ export function AcenteKartiClient({
           icon={Handshake}
           title={agent.firmName || agent.name}
           description="Acente Kartı — genel bilgiler, banka hesapları, ofis adresleri ve not tarihçesi."
+          actions={
+            <a href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi`}>
+              <Button variant="outline">
+                <Download className="h-4 w-4" />
+                Acente Fişi PDF İndir
+              </Button>
+            </a>
+          }
         />
       </FadeIn>
 
@@ -567,6 +609,84 @@ export function AcenteKartiClient({
             </Button>
           </div>
         )}
+      </div>
+
+      {/* Satışlar ve Komisyonlar */}
+      <div className="card-surface p-4">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Landmark className="h-4 w-4" />
+          Satışlar ve Komisyonlar
+        </h2>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Proje</TableHead>
+                <TableHead>Daire</TableHead>
+                <TableHead>Satış Tarihi</TableHead>
+                <TableHead>Firma Satış Temsilcisi</TableHead>
+                <TableHead>Satış Fiyatı</TableHead>
+                <TableHead>Toplam Komisyon</TableHead>
+                <TableHead>Ödenen Komisyon</TableHead>
+                <TableHead>Kalan Komisyon</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {salesCommissions.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8}>
+                    <EmptyState
+                      icon={Landmark}
+                      title="Bu acenteye ait aktif satış yok"
+                      description="Bu acente üzerinden yapılmış bir satış olduğunda burada listelenecek."
+                    />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                <>
+                  {salesCommissions.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="font-medium">
+                        <Link
+                          href={`/satislar/${s.id}`}
+                          className="hover:underline"
+                        >
+                          {s.projectName}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{s.unitNo}</TableCell>
+                      <TableCell>
+                        {new Date(s.contractDate).toLocaleDateString("tr-TR")}
+                      </TableCell>
+                      <TableCell>{s.salesManagerName ?? "—"}</TableCell>
+                      <TableCell><Money value={s.salePriceEur} /></TableCell>
+                      <TableCell><Money value={s.commissionAmountEur} /></TableCell>
+                      <TableCell><Money value={s.commissionPaidEur} /></TableCell>
+                      <TableCell>
+                        <span
+                          className={
+                            s.commissionRemainingEur > 0.01
+                              ? "text-warning-text"
+                              : "text-success-text"
+                          }
+                        >
+                          <Money value={s.commissionRemainingEur} />
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow className="border-t-2 font-semibold">
+                    <TableCell colSpan={4}>Toplam</TableCell>
+                    <TableCell><Money value={commissionTotals.sale} /></TableCell>
+                    <TableCell><Money value={commissionTotals.commission} /></TableCell>
+                    <TableCell><Money value={commissionTotals.paid} /></TableCell>
+                    <TableCell><Money value={commissionTotals.remaining} /></TableCell>
+                  </TableRow>
+                </>
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       {/* Acente notları */}

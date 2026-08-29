@@ -4,7 +4,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 
 import { cn } from "@/lib/utils"
-import { ChevronDownIcon, CheckIcon } from "lucide-react"
+import { ChevronDownIcon, CheckIcon, XIcon } from "lucide-react"
 import { useDropdownDensity } from "@/components/dropdown-density"
 
 // Base UI Select defaults to `modal={true}`, which mounts a fullscreen
@@ -43,8 +43,12 @@ const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,
   SelectPrimitive.Trigger.Props & {
     size?: "sm" | "default"
+    // Opt-in clear (×) affordance. Pass a handler ONLY when a value is selected
+    // (e.g. `onClear={value ? () => onChange("") : undefined}`) — the × then
+    // shows before the chevron and resets the field without opening the popup.
+    onClear?: () => void
   }
->(({ className, size = "default", children, ...props }, ref) => {
+>(({ className, size = "default", children, onClear, ...props }, ref) => {
   return (
     <SelectPrimitive.Trigger
       ref={ref}
@@ -57,6 +61,25 @@ const SelectTrigger = React.forwardRef<
       {...props}
     >
       {children}
+      {onClear && (
+        // role="button" span (not <button>) — the Trigger itself is a <button>,
+        // so a nested button would be invalid DOM. stopPropagation keeps the
+        // click from opening the select.
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-label="Seçimi temizle"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            e.preventDefault()
+            onClear()
+          }}
+          className="ml-auto text-muted-foreground opacity-70 transition-opacity hover:opacity-100"
+        >
+          <XIcon className="size-4" />
+        </span>
+      )}
       <SelectPrimitive.Icon
         render={
           <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />

@@ -355,7 +355,14 @@ export function SaleForm({
                         }
                       >
                         <FormControl>
-                          <SelectTrigger className="w-full">
+                          <SelectTrigger
+                            className="w-full"
+                            onClear={
+                              field.value
+                                ? () => handleProjectChange("", field.onChange)
+                                : undefined
+                            }
+                          >
                             <SelectValue placeholder="Proje seçin">
                               {(v: string | null) =>
                                 v
@@ -390,7 +397,12 @@ export function SaleForm({
                         disabled={!projectId}
                       >
                         <FormControl>
-                          <SelectTrigger className="w-full">
+                          <SelectTrigger
+                            className="w-full"
+                            onClear={
+                              field.value ? () => field.onChange("") : undefined
+                            }
+                          >
                             <SelectValue
                               placeholder={
                                 projectId ? "Daire seçin" : "Önce proje seçin"
@@ -465,7 +477,14 @@ export function SaleForm({
                         onValueChange={(v) => field.onChange(v || undefined)}
                       >
                         <FormControl>
-                          <SelectTrigger className="w-full">
+                          <SelectTrigger
+                            className="w-full"
+                            onClear={
+                              field.value
+                                ? () => field.onChange(undefined)
+                                : undefined
+                            }
+                          >
                             <SelectValue placeholder="Satış kanalı seçin">
                               {(v: string) =>
                                 v ? SALES_CHANNEL_LABELS[v] ?? v : "Satış kanalı seçin"
@@ -782,7 +801,14 @@ export function SaleForm({
                         onValueChange={(v) => field.onChange(v || undefined)}
                       >
                         <FormControl>
-                          <SelectTrigger className="w-full">
+                          <SelectTrigger
+                            className="w-full"
+                            onClear={
+                              field.value
+                                ? () => field.onChange(undefined)
+                                : undefined
+                            }
+                          >
                             <SelectValue placeholder="Belirtilmemiş">
                               {(v: string) =>
                                 v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş"

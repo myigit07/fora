@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDropdownDensity } from "@/components/dropdown-density";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 export type ComboboxOption = {
   value: string;
@@ -44,6 +45,7 @@ export function Combobox({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const density = useDropdownDensity();
+  const isMobile = useIsMobile();
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr");
@@ -82,7 +84,28 @@ export function Combobox({
         }
       >
         <span className="truncate">{selected ? selected.label : placeholder}</span>
-        <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+        <span className="flex shrink-0 items-center gap-1">
+          {selected && !disabled && (
+            // Seçili değeri temizler. `<button>` yerine role="button" span:
+            // PopoverTrigger zaten bir <button> render ettiği için iç içe buton
+            // geçersiz DOM olurdu. stopPropagation ile tıklama popover'ı açmaz.
+            <span
+              role="button"
+              tabIndex={-1}
+              aria-label="Seçimi temizle"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                onChange("");
+              }}
+              className="rounded-sm p-0.5 text-muted-foreground opacity-70 transition-opacity hover:opacity-100"
+            >
+              <X className="h-4 w-4" />
+            </span>
+          )}
+          <ChevronsUpDown className="h-4 w-4 opacity-50" />
+        </span>
       </PopoverTrigger>
       {/* Tetikleyici alanla aynı genişlikte açılır — dar alanlarda (ör. dialog
           içindeki form) sağa taşmayı önler. collisionAvoidance side:"none" →
@@ -101,12 +124,34 @@ export function Combobox({
       >
         <div className="p-1.5">
           <Input
-            autoFocus
+            // Mobilde otomatik odaklanma kapalı: aksi halde liste açılır açılmaz
+            // klavye açılıp seçenekleri kapatıyordu. Kullanıcı arama kutusuna
+            // bilerek dokununca klavye yine açılır. Masaüstünde oto-odak korunur.
+            autoFocus={!isMobile}
             placeholder={searchPlaceholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        {onCreateNew && (
+          // "Yeni ... Ekle" listenin İLK sırasında (gerçek kayıtlardan önce).
+          <>
+            <div className="p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onCreateNew();
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-primary hover:bg-accent/50"
+              >
+                <Plus className="h-4 w-4" />
+                {createNewLabel ?? "Yeni Ekle"}
+              </button>
+            </div>
+            <div className="h-px bg-border" />
+          </>
+        )}
         <div className="max-h-56 overflow-y-auto p-1">
           {filtered.length === 0 && (
             <p className="px-2 py-4 text-center text-sm text-muted-foreground">
@@ -139,24 +184,6 @@ export function Combobox({
             </button>
           ))}
         </div>
-        {onCreateNew && (
-          <>
-            <div className="h-px bg-border" />
-            <div className="p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onCreateNew();
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-primary hover:bg-accent/50"
-              >
-                <Plus className="h-4 w-4" />
-                {createNewLabel ?? "Yeni Ekle"}
-              </button>
-            </div>
-          </>
-        )}
       </PopoverContent>
     </Popover>
   );

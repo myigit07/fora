@@ -494,7 +494,12 @@ planned — enforce on all user-creation paths, including this quick-add.)
 
 Deployed on Railway (`railway.json`): Nixpacks builder pinned to Node 20 (`NIXPACKS_NODE_VERSION`,
 also pinned via `.node-version`/`.nvmrc` — packages require Node 20+), start command is
-`prisma migrate deploy && npm run start`, healthcheck on `/`. Database is SQLite via `better-sqlite3`
+`prisma migrate deploy && npm run start`, healthcheck on **`/api/health`** (a dedicated
+unauthenticated `200 "ok"` route — `src/app/api/health/route.ts`, exempted from the auth middleware in
+`src/proxy.ts`). **Do not point the healthcheck back at `/`**: the root path redirects unauthenticated
+traffic to `/login` (307) via the middleware, so the platform probe never gets a 200 — this caused a
+full 502 outage on 2026-08-29 (Railway healthcheck reports `service unavailable`, kills the container
+with SIGTERM after the 5-min window, and the *same known-good image* fails identically). Database is SQLite via `better-sqlite3`
 (see `prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_URL` defaults to `file:./prisma/dev.db`) and
 must live on a **persistent volume** (the logo data-URI-on-row design also depends on DB persistence).
 

@@ -382,6 +382,20 @@ from the main sale/installments. Collections support multi-currency input (EUR/T
 with either a TCMB-sourced or manually entered exchange rate, converted to a EUR-equivalent for
 storage.
 
+**Exchange-rate convention (important — display/input vs. storage differ).** `Collection.exchangeRate`
+is stored in the **foreign→EUR** direction (e.g. `0,0284` for TRY), and `amountEur = originalAmount ×
+exchangeRate` (`getTcmbEurRate` in `tcmb.ts` likewise returns "how many EUR one unit of the foreign
+currency is worth"). **This stored value and formula must never change.** But users read/enter FX in
+the **market convention** "1 EUR = X foreign" (`35,20` TRY), which is the RECIPROCAL — so the app
+converts **only at the display/input boundary**: read-only rate displays (Satış Kartı tahsilat table
+`sale-financials.tsx`, audit log `audit-log-display.ts`) show `1 EUR = {1/exchangeRate} {currency}` via
+`formatMarketRate` in `format.ts`; the manual-rate field (`collection-form-fields.tsx`, label "Kur (1
+EUR = ? {currency})") takes the market rate and the create/update actions **invert it** (`exchangeRate
+= 1 / userInput`) before storing, and the collection **edit** dialog pre-fills the reciprocal so edits
+round-trip without changing the stored value. Extra-works collections have no manual rate field (the
+user types the EUR amount directly), so they're unaffected. No historical migration needed — the fix is
+render/input-time only.
+
 ## Database (Prisma / SQLite)
 
 Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE), `SaleStatus`

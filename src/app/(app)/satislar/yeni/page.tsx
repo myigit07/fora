@@ -37,6 +37,7 @@ export default async function YeniSatisPage() {
         unitNo: true,
         type: true,
         floor: true,
+        listPriceEur: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
     }),
@@ -89,7 +90,10 @@ export default async function YeniSatisPage() {
       <div className="relative z-10">
         <SaleForm
           projects={projects}
-          apartments={apartments}
+          apartments={apartments.map((a) => ({
+            ...a,
+            listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+          }))}
           customers={customers}
           agents={agents}
           salesReps={companyUsers}

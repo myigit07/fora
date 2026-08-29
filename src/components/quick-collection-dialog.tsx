@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { DropdownDensityProvider } from "@/components/dropdown-density";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useKeyboardAwareDialogScroll } from "@/hooks/use-keyboard-aware-dialog-scroll";
 import {
   Select,
   SelectContent,
@@ -68,6 +70,8 @@ export function QuickCollectionDialog({
   const [loadingSales, setLoadingSales] = useState(false);
   const [projectId, setProjectId] = useState("");
   const [selectedSaleId, setSelectedSaleId] = useState("");
+  const isMobile = useIsMobile();
+  useKeyboardAwareDialogScroll(open && isMobile);
 
   const form = useForm<CollectionFormValues>({
     resolver: zodResolver(collectionSchema),
@@ -134,7 +138,10 @@ export function QuickCollectionDialog({
     <>
       <span onClick={() => setOpen(true)}>{trigger}</span>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="compact-forms">
+        <DialogContent
+          data-keyboard-aware="true"
+          className="compact-forms max-h-[90dvh] overflow-y-auto"
+        >
           <DialogHeader>
             <DialogTitle>Hızlı Tahsilat Girişi</DialogTitle>
           </DialogHeader>

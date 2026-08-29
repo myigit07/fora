@@ -62,6 +62,7 @@ export default async function SatisDuzenlePage({
         unitNo: true,
         type: true,
         floor: true,
+        listPriceEur: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
     }),
@@ -164,7 +165,10 @@ export default async function SatisDuzenlePage({
           notes: sale.notes ?? "",
         }}
         projects={projects}
-        apartments={apartments}
+        apartments={apartments.map((a) => ({
+          ...a,
+          listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+        }))}
         customers={customers}
         agents={agents}
         salesReps={salesReps}

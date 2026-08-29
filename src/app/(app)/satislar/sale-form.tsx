@@ -57,6 +57,9 @@ type ApartmentOption = {
   unitNo: string;
   type: string;
   floor: number;
+  // Daire Kartı'ndaki Liste Fiyatı (manuel). Daire seçilince Fiyatlandırma
+  // adımındaki "Liste Fiyatı" alanına otomatik doldurulur (override edilebilir).
+  listPriceEur: number | null;
 };
 type CustomerOption = { id: string; name: string; phone: string | null };
 type AgentOption = {
@@ -213,6 +216,20 @@ export function SaleForm({
       form.setValue("apartmentId", "");
     }
     onChange(value);
+  }
+
+  // Item 8 — Daire seçilince Liste Fiyatı'nı Daire Kartı'ndaki değerden otomatik
+  // doldur. Kullanıcı adım 2'de yine elle değiştirebilir; fiyatı olmayan dairede
+  // mevcut değer korunur (üzerine yazma).
+  function handleApartmentChange(value: string, onChange: (value: string) => void) {
+    onChange(value);
+    const apt = apartments.find((a) => a.id === value);
+    if (apt?.listPriceEur != null) {
+      form.setValue("listPriceEur", apt.listPriceEur, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    }
   }
 
   const effectiveCommissionDiscount = isAgentChannel ? n(agentCommissionDiscountEur) : 0;
@@ -393,7 +410,9 @@ export function SaleForm({
                       <FormLabel>Daire</FormLabel>
                       <Select
                         value={field.value}
-                        onValueChange={field.onChange}
+                        onValueChange={(v) =>
+                          handleApartmentChange(v ?? "", field.onChange)
+                        }
                         disabled={!projectId}
                       >
                         <FormControl>

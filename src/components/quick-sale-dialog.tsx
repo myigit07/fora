@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { SaleForm } from "@/app/(app)/satislar/sale-form";
 import { DropdownDensityProvider } from "@/components/dropdown-density";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useKeyboardAwareDialogScroll } from "@/hooks/use-keyboard-aware-dialog-scroll";
 import {
   getQuickSaleFormData,
   type QuickSaleFormData,
@@ -28,6 +30,8 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<LoadState>("idle");
   const [data, setData] = useState<QuickSaleFormData | null>(null);
+  const isMobile = useIsMobile();
+  useKeyboardAwareDialogScroll(open && isMobile);
 
   useEffect(() => {
     if (!open) return;
@@ -49,7 +53,10 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
     <>
       <span onClick={() => setOpen(true)}>{trigger}</span>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="compact-forms max-h-[94vh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent
+          data-keyboard-aware="true"
+          className="compact-forms max-h-[94dvh] overflow-y-auto sm:max-w-4xl"
+        >
           <DialogHeader>
             <DialogTitle>Hızlı Yeni Satış Ekle</DialogTitle>
           </DialogHeader>

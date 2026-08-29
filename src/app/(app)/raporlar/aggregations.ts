@@ -336,6 +336,7 @@ export type RealizedCollectionRow = {
   projectName: string;
   unitNo: string;
   customerName: string;
+  salesManagerName: string | null;
   saleId: string;
   overdueAmountEur: number;
 };
@@ -361,6 +362,7 @@ export function computeRealizedCollections(
         projectName: sale.projectName,
         unitNo: sale.unitNo,
         customerName: sale.customerName,
+        salesManagerName: sale.salesManagerName ?? null,
         saleId: sale.id,
         overdueAmountEur,
       });

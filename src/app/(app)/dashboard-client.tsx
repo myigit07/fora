@@ -275,11 +275,11 @@ export function DashboardClient({
           <Table className="text-xs">
             <TableHeader>
               <TableRow>
-                <TableHead>Proje</TableHead>
-                <TableHead>Daire No</TableHead>
-                <TableHead>Müşteri</TableHead>
-                <TableHead>Satış Fiyatı</TableHead>
                 <TableHead>Sözleşme Tarihi</TableHead>
+                <TableHead>Proje ve Daire No</TableHead>
+                <TableHead>Müşteri</TableHead>
+                <TableHead>Satış Temsilcisi</TableHead>
+                <TableHead>Satış Fiyatı</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -300,11 +300,13 @@ export function DashboardClient({
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => router.push(`/satislar/${s.id}`)}
                 >
-                  <TableCell className="font-medium">{s.projectName}</TableCell>
-                  <TableCell>{s.unitNo}</TableCell>
-                  <TableCell className="font-medium">{s.customerName}</TableCell>
-                  <TableCell><Money value={s.salePriceEur} /></TableCell>
                   <TableCell>{s.contractDate.toLocaleDateString("tr-TR")}</TableCell>
+                  <TableCell className="font-medium">
+                    {s.projectName} — {s.unitNo}
+                  </TableCell>
+                  <TableCell className="font-medium">{s.customerName}</TableCell>
+                  <TableCell>{s.salesManagerName ?? "—"}</TableCell>
+                  <TableCell><Money value={s.salePriceEur} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -318,11 +320,11 @@ export function DashboardClient({
           <Table className="text-xs">
             <TableHeader>
               <TableRow>
-                <TableHead>Proje</TableHead>
-                <TableHead>Daire No</TableHead>
-                <TableHead>Müşteri</TableHead>
-                <TableHead>Tutar</TableHead>
                 <TableHead>Tarih</TableHead>
+                <TableHead>Proje ve Daire No</TableHead>
+                <TableHead>Müşteri</TableHead>
+                <TableHead>Satış Temsilcisi</TableHead>
+                <TableHead>Tutar</TableHead>
                 <TableHead>Ödeme Yöntemi</TableHead>
               </TableRow>
             </TableHeader>
@@ -344,11 +346,13 @@ export function DashboardClient({
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => router.push(`/satislar/${c.saleId}`)}
                 >
-                  <TableCell className="font-medium">{c.projectName}</TableCell>
-                  <TableCell>{c.unitNo}</TableCell>
-                  <TableCell className="font-medium">{c.customerName}</TableCell>
-                  <TableCell><Money value={c.amountEur} /></TableCell>
                   <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
+                  <TableCell className="font-medium">
+                    {c.projectName} — {c.unitNo}
+                  </TableCell>
+                  <TableCell className="font-medium">{c.customerName}</TableCell>
+                  <TableCell>{c.salesManagerName ?? "—"}</TableCell>
+                  <TableCell><Money value={c.amountEur} /></TableCell>
                   <TableCell>
                     {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
                   </TableCell>

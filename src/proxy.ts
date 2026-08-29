@@ -18,6 +18,11 @@ function isPublicPath(pathname: string) {
   return (
     PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
     pathname.startsWith("/api/auth") ||
+    // Platform healthcheck endpoint — must be reachable without a session so
+    // Railway's probe gets a 200 (see src/app/api/health/route.ts). The root
+    // path `/` redirects unauthenticated traffic, so it can't serve as the
+    // healthcheck target.
+    pathname === "/api/health" ||
     // Twilio webhook — has no NextAuth session; authenticated via its own
     // X-Twilio-Signature check in src/app/api/whatsapp/route.ts.
     pathname.startsWith("/api/whatsapp")

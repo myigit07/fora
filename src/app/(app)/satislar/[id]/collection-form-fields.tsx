@@ -75,11 +75,18 @@ export function useCollectionRatePreview(form: UseFormReturn<CollectionFormValue
     };
   }, [isEur, exchangeRateType, originalCurrency, collectionDate]);
 
+  // MANUEL: the user now types the MARKET rate (1 EUR = X foreign, e.g. 35,20).
+  // We invert it here so `effectiveRate` stays foreign→EUR — matching both the
+  // stored value and the server's `amountEur = originalAmount × exchangeRate`.
+  // The live preview therefore mirrors exactly what gets saved.
+  const manualMarketRate = n(exchangeRateManual);
   const effectiveRate = isEur
     ? 1
     : exchangeRateType === "MERKEZ_BANKASI"
       ? previewRate
-      : n(exchangeRateManual);
+      : manualMarketRate > 0
+        ? 1 / manualMarketRate
+        : null;
   const amountEurPreview =
     effectiveRate !== null ? n(originalAmount) * effectiveRate : null;
 
@@ -181,7 +188,7 @@ export function CollectionFormFields({
           name="exchangeRate"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Kur (1 {originalCurrency} = ? EUR)</FormLabel>
+              <FormLabel>Kur (1 EUR = ? {originalCurrency})</FormLabel>
               <FormControl>
                 <NumberInput
                   decimals={4}

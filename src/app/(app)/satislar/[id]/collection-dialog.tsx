@@ -36,7 +36,14 @@ function defaultFormValues(collection?: SerializedCollection): CollectionFormVal
     originalCurrency: collection.originalCurrency,
     originalAmount: collection.originalAmount,
     exchangeRateType: collection.exchangeRateType as CollectionFormValues["exchangeRateType"],
-    exchangeRate: collection.exchangeRate ?? undefined,
+    // Stored value is foreign→EUR; the manual field now expects the market rate
+    // (1 EUR = X foreign), so pre-fill its reciprocal. The action re-inverts on
+    // save, so editing round-trips without changing the stored value. (Only the
+    // MANUEL field is shown; MERKEZ_BANKASI re-fetches TCMB and ignores this.)
+    exchangeRate:
+      collection.exchangeRate && collection.exchangeRate > 0
+        ? 1 / collection.exchangeRate
+        : undefined,
     paymentMethod: collection.paymentMethod as CollectionFormValues["paymentMethod"],
     notes: collection.notes ?? "",
   };

@@ -7,7 +7,7 @@ import {
   EXCHANGE_RATE_TYPE_LABELS,
   NOTIFICATION_EVENT_LABELS,
 } from "@/lib/labels";
-import { formatEUR } from "@/lib/format";
+import { formatEUR, formatMarketRate } from "@/lib/format";
 
 // Türkçe alan adları — audit log old/new değerlerindeki (Prisma satırı +
 // metadata) anahtarlar için. Bilinmeyen anahtarlar ham haliyle gösterilir.
@@ -128,6 +128,11 @@ export function formatAuditValue(field: string, value: unknown): string {
 
   if (typeof value === "number") {
     if (field.endsWith("Eur")) return formatEUR(value);
+    if (field === "exchangeRate") {
+      // Stored foreign→EUR; shown in market convention (1 EUR = X foreign).
+      // The currency code appears on its own "Para Birimi" line in the same entry.
+      return `1 EUR = ${formatMarketRate(value)}`;
+    }
     if (field === "commissionRate") {
       return `%${(value * 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
     }

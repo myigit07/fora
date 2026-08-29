@@ -8,6 +8,7 @@ import {
   INSTALLMENT_STATUS_LABELS,
 } from "@/lib/installment-status";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
+import { formatMarketRate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -268,10 +269,8 @@ export function SaleFinancials({
                   {c.originalCurrency !== "EUR" && (
                     <span className="text-muted-foreground">
                       {" "}
-                      (kur: {(c.exchangeRate ?? 0).toLocaleString("tr-TR", {
-                        maximumFractionDigits: 4,
-                      })}
-                      )
+                      (Kur: 1 EUR = {formatMarketRate(c.exchangeRate)}{" "}
+                      {c.originalCurrency})
                     </span>
                   )}
                 </TableCell>

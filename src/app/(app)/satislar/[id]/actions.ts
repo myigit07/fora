@@ -126,7 +126,10 @@ export async function createCollection(
     } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
       exchangeRate = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
     } else {
-      exchangeRate = data.exchangeRate!;
+      // MANUEL: the user types the market rate (1 EUR = X foreign, e.g. 35,20).
+      // Invert to keep the stored `exchangeRate` in the foreign→EUR direction —
+      // schema, storage, and the amountEur formula below are all unchanged.
+      exchangeRate = 1 / data.exchangeRate!;
     }
     const amountEur = data.originalAmount * exchangeRate;
 
@@ -201,7 +204,10 @@ export async function updateCollection(
     } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
       exchangeRate = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
     } else {
-      exchangeRate = data.exchangeRate!;
+      // MANUEL: the user types the market rate (1 EUR = X foreign, e.g. 35,20).
+      // Invert to keep the stored `exchangeRate` in the foreign→EUR direction —
+      // schema, storage, and the amountEur formula below are all unchanged.
+      exchangeRate = 1 / data.exchangeRate!;
     }
     const amountEur = data.originalAmount * exchangeRate;
 

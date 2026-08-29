@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
 import { computeInstallmentStatuses } from "@/lib/installment-status";
+import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { Prisma, type Role } from "@/generated/prisma/client";
 
 // Commission data is only exposed to numbers explicitly registered at
@@ -187,8 +188,10 @@ export async function querySalesSummary(companyId: string, params: SalesSummaryP
   }
   if (params.dateFrom || params.dateTo) {
     where.contractDate = {
-      ...(params.dateFrom ? { gte: new Date(params.dateFrom) } : {}),
-      ...(params.dateTo ? { lte: new Date(params.dateTo) } : {}),
+      // `lte` must land on END-of-day, else a same-day range excludes sales
+      // whose contractDate carries a time component (see date-range.ts).
+      ...(params.dateFrom ? { gte: parseRangeStart(params.dateFrom) } : {}),
+      ...(params.dateTo ? { lte: parseRangeEnd(params.dateTo) } : {}),
     };
   }
   const sales = await fetchSalesForReports(companyId, where);

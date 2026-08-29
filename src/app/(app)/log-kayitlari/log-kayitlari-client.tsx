@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { toLocalDateParam } from "@/lib/date-range";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
 import { describeAuditRow } from "@/lib/audit-log-display";
 import { AuditLogChanges } from "@/components/audit-log-changes";
@@ -65,7 +66,10 @@ function actionBadgeClass(action: string) {
 }
 
 function toDateParam(d: Date | undefined) {
-  return d ? d.toISOString().slice(0, 10) : "";
+  // LOCAL date components — `toISOString()` would shift the calendar day back
+  // for positive UTC offsets (see date-range.ts). The server side already
+  // expands `dateTo` to end-of-day.
+  return d ? toLocalDateParam(d) : "";
 }
 
 function SummaryCard({

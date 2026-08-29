@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
+import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 
 export type SalesFilterParams = {
   projectId?: string;
@@ -35,8 +36,11 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
     ...(params.from || params.to
       ? {
           contractDate: {
-            ...(params.from ? { gte: new Date(params.from) } : {}),
-            ...(params.to ? { lte: new Date(params.to) } : {}),
+            // from/to are start/end-of-local-day ISO instants sent by the
+            // client (see date-range.ts). `lte` uses END-of-day so a same-day
+            // range [X, X] includes a sale whose contractDate is that day.
+            ...(params.from ? { gte: parseRangeStart(params.from) } : {}),
+            ...(params.to ? { lte: parseRangeEnd(params.to) } : {}),
           },
         }
       : {}),
@@ -58,6 +62,7 @@ export type FilteredSaleRow = {
   collectedEur: number;
   collectedPercent: number;
   salesManagerName: string | null;
+  agentName: string | null;
   status: "AKTIF" | "IPTAL";
 };
 
@@ -83,6 +88,7 @@ export async function fetchFilteredSales(
       apartment: { select: { id: true, unitNo: true, type: true, floor: true } },
       customer: { select: { id: true, name: true } },
       salesManager: { select: { name: true } },
+      agent: { select: { name: true } },
       collections: { select: { amountEur: true } },
     },
     orderBy: { contractDate: "desc" },
@@ -112,6 +118,7 @@ export async function fetchFilteredSales(
       collectedEur,
       collectedPercent,
       salesManagerName: s.salesManager?.name ?? null,
+      agentName: s.agent?.name ?? null,
       status: s.status,
     };
   });

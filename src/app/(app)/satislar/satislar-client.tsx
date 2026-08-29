@@ -30,6 +30,7 @@ import {
 import { DatePicker } from "@/components/ui/date-picker";
 import { Money } from "@/components/ui/money";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
+import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
 
 type SaleRow = {
   id: string;
@@ -44,6 +45,7 @@ type SaleRow = {
   salePriceEur: string;
   collectedEur: number;
   salesManagerName: string | null;
+  agentName: string | null;
   status: "AKTIF" | "IPTAL";
 };
 
@@ -116,8 +118,8 @@ export function SatislarClient({
     if (projectId) params.set("projectId", projectId);
     if (agentId) params.set("agentId", agentId);
     if (type) params.set("type", type);
-    if (from) params.set("from", from.toISOString().slice(0, 10));
-    if (to) params.set("to", to.toISOString().slice(0, 10));
+    if (from) params.set("from", toRangeStartParam(from));
+    if (to) params.set("to", toRangeEndParam(to));
     if (customer) params.set("customer", customer);
     if (unitNo) params.set("unitNo", unitNo);
     if (showCancelled) params.set("showCancelled", "1");
@@ -413,6 +415,7 @@ export function SatislarClient({
               <TableHead>Daire No</TableHead>
               <TableHead>Tip</TableHead>
               <TableHead>Kat</TableHead>
+              <TableHead>Acente</TableHead>
               <TableHead>Sözleşme Tarihi</TableHead>
               <TableHead>Satış Fiyatı</TableHead>
               <TableHead>Tahsilat %</TableHead>
@@ -423,7 +426,7 @@ export function SatislarClient({
           <TableBody>
             {sales.length === 0 && (
               <TableRow>
-                <TableCell colSpan={showSalesManager ? 11 : 10}>
+                <TableCell colSpan={showSalesManager ? 12 : 11}>
                   <EmptyState
                     icon={ReceiptText}
                     title="Kayıt bulunamadı"
@@ -468,6 +471,7 @@ export function SatislarClient({
                   </TableCell>
                   <TableCell>{sale.type}</TableCell>
                   <TableCell>{sale.floor}</TableCell>
+                  <TableCell>{sale.agentName ?? "Direkt Satış"}</TableCell>
                   <TableCell>
                     {new Date(sale.contractDate).toLocaleDateString("tr-TR")}
                   </TableCell>

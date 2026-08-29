@@ -66,6 +66,7 @@ export default async function SatislarPage({
         salePriceEur: s.salePriceEur.toString(),
         collectedEur: s.collectedEur,
         salesManagerName: s.salesManagerName,
+        agentName: s.agentName,
         status: s.status,
       }))}
       total={total}

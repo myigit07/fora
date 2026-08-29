@@ -4,8 +4,9 @@ import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { addMonths } from "date-fns";
 import { toast } from "sonner";
-import { Check, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Check, Layers, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Input } from "@/components/ui/input";
@@ -109,6 +110,9 @@ function n(value: number | undefined | null) {
   return Number.isFinite(value) ? (value as number) : 0;
 }
 
+// Matches the `installments` array cap in sale-schema.ts.
+const MAX_INSTALLMENTS = 200;
+
 export function SaleForm({
   saleId,
   initialValues,
@@ -151,6 +155,11 @@ export function SaleForm({
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [agentDialogOpen, setAgentDialogOpen] = useState(false);
   const [salesManagerDialogOpen, setSalesManagerDialogOpen] = useState(false);
+  // Toplu Taksit Ekle (aylık üretici) paneli.
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkStart, setBulkStart] = useState<Date | undefined>(undefined);
+  const [bulkCount, setBulkCount] = useState(12);
+  const [bulkAmount, setBulkAmount] = useState(0);
 
   const form = useForm<SaleFormValues>({
     resolver: zodResolver(saleFormSchema),
@@ -230,6 +239,29 @@ export function SaleForm({
         shouldValidate: true,
       });
     }
+  }
+
+  // Item 9 — Toplu Taksit: başlangıç vadesinden itibaren aydan aya, eşit
+  // tutarlı `bulkCount` taksit satırı üretip listeye ekler. Üretilen satırlar
+  // tek tek düzenlenebilir/silinebilir (manuel eklemeyle aynı kayıtlar).
+  const bulkRemaining = MAX_INSTALLMENTS - fields.length;
+  const bulkTotal = n(bulkCount) * n(bulkAmount);
+  const bulkValid =
+    !!bulkStart &&
+    Number.isInteger(bulkCount) &&
+    bulkCount >= 1 &&
+    bulkCount <= bulkRemaining &&
+    bulkAmount > 0;
+
+  function generateBulkInstallments() {
+    if (!bulkStart || !bulkValid) return;
+    for (let i = 0; i < bulkCount; i++) {
+      append({ dueDate: addMonths(bulkStart, i), amountEur: bulkAmount });
+    }
+    setBulkOpen(false);
+    setBulkStart(undefined);
+    setBulkAmount(0);
+    setBulkCount(12);
   }
 
   const effectiveCommissionDiscount = isAgentChannel ? n(agentCommissionDiscountEur) : 0;
@@ -852,19 +884,100 @@ export function SaleForm({
 
             {activeStep === "taksit" && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted-foreground">
                     Toplam {fields.length} taksit
                   </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => append({ dueDate: new Date(), amountEur: 0 })}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Taksit Ekle
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setBulkOpen((v) => !v)}
+                    >
+                      <Layers className="h-4 w-4" />
+                      Toplu Taksit Ekle
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => append({ dueDate: new Date(), amountEur: 0 })}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Taksit Ekle
+                    </Button>
+                  </div>
                 </div>
+
+                {bulkOpen && (
+                  <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
+                    <p className="text-sm font-medium">Toplu Taksit Oluştur</p>
+                    <p className="text-xs text-muted-foreground">
+                      Başlangıç vadesinden itibaren aydan aya, eşit tutarlı
+                      taksitler oluşturulur. Sonrasında her satırı tek tek
+                      düzenleyebilirsiniz.
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          Başlangıç Vadesi
+                        </span>
+                        <DatePicker value={bulkStart} onChange={setBulkStart} />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          Taksit Sayısı
+                        </span>
+                        <NumberInput
+                          decimals={0}
+                          value={bulkCount}
+                          onChange={(v) => setBulkCount(Math.floor(n(v)))}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          Taksit Tutarı (€)
+                        </span>
+                        <NumberInput
+                          decimals={2}
+                          value={bulkAmount}
+                          onChange={(v) => setBulkAmount(n(v))}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                      <span className="text-sm text-muted-foreground">
+                        Toplam (aylık, eşit):{" "}
+                        <span className="font-semibold text-foreground">
+                          <Money value={bulkTotal} />
+                        </span>
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setBulkOpen(false)}
+                        >
+                          Vazgeç
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={!bulkValid}
+                          onClick={generateBulkInstallments}
+                        >
+                          {bulkCount >= 1 && bulkCount <= bulkRemaining
+                            ? `${bulkCount} Taksit Oluştur`
+                            : "Taksit Oluştur"}
+                        </Button>
+                      </div>
+                    </div>
+                    {bulkCount > bulkRemaining && (
+                      <p className="text-xs text-danger-text">
+                        En fazla {MAX_INSTALLMENTS} taksit olabilir. Kalan hak:{" "}
+                        {Math.max(0, bulkRemaining)}.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {fields.length > 0 && (
                   <Table>

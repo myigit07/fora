@@ -452,12 +452,15 @@ export async function deleteSaleExpenseItem(id: string) {
       where: { id },
       include: { sale: { select: { companyId: true, id: true } } },
     });
-    if (!existing || existing.sale.companyId !== user.companyId) {
+    // sale is now an optional relation (a masraf line can be an "Ortak"
+    // contract-level line with no saleId). This per-sale delete action only
+    // handles daire-tagged lines; contract-level lines are F3's concern.
+    if (!existing || existing.sale?.companyId !== user.companyId) {
       return { error: "Masraf kalemi bulunamadı." };
     }
 
     await prisma.saleExpenseItem.delete({ where: { id } });
-    revalidatePath(`/satislar/${existing.saleId}`);
+    if (existing.saleId) revalidatePath(`/satislar/${existing.saleId}`);
 
     await createAuditLog({
       companyId: user.companyId,

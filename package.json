@@ -18,7 +18,8 @@
     "db:studio": "prisma studio",
     "generate:favicon": "node scripts/generate-favicon.js",
     "hooks:install": "bash scripts/hooks/install.sh",
-    "smoke:docx": "tsx scripts/docx-smoke-test.ts"
+    "smoke:docx": "tsx scripts/docx-smoke-test.ts",
+    "test:contract": "tsx scripts/test-contract.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

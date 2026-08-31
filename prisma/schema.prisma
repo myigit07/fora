@@ -101,42 +101,82 @@ enum AuditEntityType {
   STORE_FEATURE
   CONTRACT_TEMPLATE
   GENERATED_CONTRACT
+  CONTRACT
+}
+
+// Sözleşme (Contract) payment-entry mode — decided once per contract and applied
+// to BOTH installments and collections. DAIRE_BAZLI = today's behavior (manual
+// per-apartment entry, the default so pre-existing/single-daire flows are
+// unchanged). TEK_GIRIS = a single contract-level amount that is auto-distributed
+// across the contract's Sales by price ratio into per-Sale ledger rows (the
+// underlying storage stays per-Sale — see ContractPaymentEntry).
+enum ContractPaymentEntryMode {
+  DAIRE_BAZLI
+  TEK_GIRIS
+}
+
+// What a single "Tek Giriş" (contract-level) entry produced when it was split
+// into per-Sale rows: a taksit-plan line (→ Installment rows) or a tahsilat line
+// (→ Collection rows). Lets one provenance table back both ledgers.
+enum ContractPaymentEntryKind {
+  INSTALLMENT
+  COLLECTION
+}
+
+// Provenance of a Sale.commissionAmountEur value — resolves the "dual writer"
+// risk so the two write paths never silently overwrite each other:
+//   • COMPUTED             — the existing rate × price formula (computeSalePricing).
+//                            The default; single-Sale contracts and every sale
+//                            with no contract-level override stay here.
+//   • CONTRACT_DISTRIBUTED — set when a multi-Sale contract's single negotiated
+//                            total commission was distributed by price ratio into
+//                            this Sale. While a Sale is CONTRACT_DISTRIBUTED, the
+//                            rate × price path must NOT overwrite its commission
+//                            (the distribution is authoritative until explicitly
+//                            reset back to COMPUTED). Nothing writes this value in
+//                            F0 — the entry UI is F2 — so current behavior is
+//                            unchanged.
+enum CommissionSource {
+  COMPUTED
+  CONTRACT_DISTRIBUTED
 }
 
 model Company {
-  id        String   @id @default(cuid())
+  id            String   @id @default(cuid())
   // Firma unvanı (company legal name/title) — reused as the "Unvan" field on the
   // Firma Kartı; not duplicated into a separate column.
-  name      String
-  logoUrl   String?  @map("logo_url")
+  name          String
+  logoUrl       String?  @map("logo_url")
   // Firma Kartı (Company Card) fields (Step 5).
-  address        String? @map("address")
+  address       String?  @map("address")
   // General company-level contact numbers / emails — repeatable simple strings
   // stored as JSON arrays (mirroring Project.siteFeatures). These are NOT tied to
   // a specific user, unlike salesContacts below.
-  contactPhones  Json?   @map("contact_phones")
-  contactEmails  Json?   @map("contact_emails")
-  createdAt DateTime @default(now()) @map("created_at")
+  contactPhones Json?    @map("contact_phones")
+  contactEmails Json?    @map("contact_emails")
+  createdAt     DateTime @default(now()) @map("created_at")
 
-  users                  User[]
-  projects               Project[]
-  customers              Customer[]
-  agents                 Agent[]
-  sales                  Sale[]
-  whatsAppAuthorizations WhatsAppAuthorization[]
-  auditLogs              AuditLog[]
-  commissionPayments     CommissionPayment[]
-  notificationSettings   NotificationSetting[]
-  salesContacts          CompanySalesContact[]
-  bankAccounts           CompanyBankAccount[]
-  contractTemplates      ContractTemplate[]
-  expenseItemTypes       ExpenseItemType[]
-  apartmentTypeOptions   ApartmentTypeOption[]
-  facadeOptions          FacadeOption[]
-  currencyOptions        CurrencyOption[]
+  users                   User[]
+  projects                Project[]
+  customers               Customer[]
+  agents                  Agent[]
+  sales                   Sale[]
+  whatsAppAuthorizations  WhatsAppAuthorization[]
+  auditLogs               AuditLog[]
+  commissionPayments      CommissionPayment[]
+  notificationSettings    NotificationSetting[]
+  salesContacts           CompanySalesContact[]
+  bankAccounts            CompanyBankAccount[]
+  contractTemplates       ContractTemplate[]
+  expenseItemTypes        ExpenseItemType[]
+  apartmentTypeOptions    ApartmentTypeOption[]
+  facadeOptions           FacadeOption[]
+  currencyOptions         CurrencyOption[]
   apartmentFeatureOptions ApartmentFeatureOption[]
   siteFeatureOptions      SiteFeatureOption[]
   storeFeatureOptions     StoreFeatureOption[]
+  contracts               Contract[]
+  contractCounters        ContractCounter[]
 
   @@map("companies")
 }
@@ -200,25 +240,25 @@ model User {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  createdSales      Sale[] @relation("SaleCreatedBy")
-  salesRepSales     Sale[] @relation("SaleSalesRep")
-  salesManagerSales Sale[] @relation("SaleSalesManager")
-  companyAuthoritySales Sale[] @relation("SaleCompanyAuthority")
-  auditLogs         AuditLog[]
-  customerNotes     CustomerNote[]
-  apartmentNotes    ApartmentNote[]
-  agentNotes        AgentNote[]
-  salesContactFor   CompanySalesContact[]
+  createdSales          Sale[]                @relation("SaleCreatedBy")
+  salesRepSales         Sale[]                @relation("SaleSalesRep")
+  salesManagerSales     Sale[]                @relation("SaleSalesManager")
+  companyAuthoritySales Sale[]                @relation("SaleCompanyAuthority")
+  auditLogs             AuditLog[]
+  customerNotes         CustomerNote[]
+  apartmentNotes        ApartmentNote[]
+  agentNotes            AgentNote[]
+  salesContactFor       CompanySalesContact[]
 
   @@map("users")
 }
 
 model Project {
-  id          String   @id @default(cuid())
-  companyId   String   @map("company_id")
-  company     Company  @relation(fields: [companyId], references: [id])
-  name        String
-  description String?
+  id                    String    @id @default(cuid())
+  companyId             String    @map("company_id")
+  company               Company   @relation(fields: [companyId], references: [id])
+  name                  String
+  description           String?
   // Proje Kartı (Project Card) fields.
   province              String?   @map("province")
   district              String?   @map("district")
@@ -242,7 +282,7 @@ model Project {
   // tanimlar/projeler/store-features.ts). Feeds the contract {#dukkan_ozellikleri}
   // loop; NEW field, no legacy data.
   storeFeatures         Json?     @map("store_features")
-  createdAt   DateTime @default(now()) @map("created_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
 
   apartments Apartment[]
   sales      Sale[]
@@ -251,31 +291,31 @@ model Project {
 }
 
 model Apartment {
-  id          String          @id @default(cuid())
-  projectId   String          @map("project_id")
-  project     Project         @relation(fields: [projectId], references: [id])
-  unitNo      String          @map("unit_no")
-  floor       Int
+  id            String          @id @default(cuid())
+  projectId     String          @map("project_id")
+  project       Project         @relation(fields: [projectId], references: [id])
+  unitNo        String          @map("unit_no")
+  floor         Int
   // "Tip" — the value comes from the ApartmentTypeOption catalog (dropdown), but
   // is stored as a plain string so pre-existing free-text values still render.
-  type        String
+  type          String
   // "Cephe" — the value comes from the FacadeOption catalog (dropdown), stored
   // as a plain string for the same reason. Optional.
-  orientation String?
+  orientation   String?
   // Brüt m² (gross). Kept as the existing required area column.
-  areaM2      Decimal         @map("area_m2")
+  areaM2        Decimal         @map("area_m2")
   // Daire Kartı (Apartment Card) fields (Step 4). All optional so pre-existing
   // rows are untouched; Ada/Parsel/Adres are NOT stored here — they are pulled
   // live from the linked Project (single source of truth).
-  netAreaM2     Decimal? @map("net_area_m2")
-  bathroomCount Int?     @map("bathroom_count")
-  balconyCount  Int?     @map("balcony_count")
+  netAreaM2     Decimal?        @map("net_area_m2")
+  bathroomCount Int?            @map("bathroom_count")
+  balconyCount  Int?            @map("balcony_count")
   // Manual list/asking price (EUR), independent from any Sale price.
-  listPriceEur  Decimal? @map("list_price_eur")
+  listPriceEur  Decimal?        @map("list_price_eur")
   // R2 object key for the "Daire planı" (never a public URL) — see src/lib/storage.
   // Required for newly created records at the form layer, nullable for old rows.
-  planKey       String?  @map("plan_key")
-  status      ApartmentStatus @default(MUSAIT)
+  planKey       String?         @map("plan_key")
+  status        ApartmentStatus @default(MUSAIT)
 
   sales Sale[]
   notes ApartmentNote[]
@@ -305,14 +345,14 @@ model ApartmentNote {
 }
 
 model Customer {
-  id          String  @id @default(cuid())
-  companyId   String  @map("company_id")
-  company     Company @relation(fields: [companyId], references: [id])
-  name        String
+  id              String    @id @default(cuid())
+  companyId       String    @map("company_id")
+  company         Company   @relation(fields: [companyId], references: [id])
+  name            String
   // "Ana uyruk" (primary nationality) on the Müşteri Kartı.
-  nationality String?
-  phone       String?
-  email       String?
+  nationality     String?
+  phone           String?
+  email           String?
   // Müşteri Kartı (Customer Card) fields.
   dateOfBirth     DateTime? @map("date_of_birth")
   // Anne adı / Baba adı — simple free-text fields used for contract generation.
@@ -329,6 +369,7 @@ model Customer {
   sales              Sale[]
   notes              CustomerNote[]
   generatedContracts GeneratedContract[]
+  contractLinks      ContractCustomer[]
 
   @@map("customers")
 }
@@ -354,15 +395,15 @@ model CustomerNote {
 }
 
 model Agent {
-  id        String  @id @default(cuid())
-  companyId String  @map("company_id")
-  company   Company @relation(fields: [companyId], references: [id])
-  name      String
+  id                         String  @id @default(cuid())
+  companyId                  String  @map("company_id")
+  company                    Company @relation(fields: [companyId], references: [id])
+  name                       String
   // "Ünvan" on the Acente Kartı is reused from firmName (agency title) — not
   // duplicated into a separate column.
-  firmName  String? @map("firm_name")
-  phone     String?
-  email     String?
+  firmName                   String? @map("firm_name")
+  phone                      String?
+  email                      String?
   // Acente Kartı (Agency Card) fields (Step 6). All optional so pre-existing
   // rows are untouched.
   taxNo                      String? @map("tax_no")
@@ -439,42 +480,56 @@ model AgentOfficeAddress {
 }
 
 model Sale {
-  id          String    @id @default(cuid())
-  companyId   String    @map("company_id")
-  company     Company   @relation(fields: [companyId], references: [id])
-  projectId   String    @map("project_id")
-  project     Project   @relation(fields: [projectId], references: [id])
-  apartmentId String    @map("apartment_id")
-  apartment   Apartment @relation(fields: [apartmentId], references: [id])
-  customerId  String    @map("customer_id")
-  customer    Customer  @relation(fields: [customerId], references: [id])
-  agentId     String?   @map("agent_id")
-  agent       Agent?    @relation(fields: [agentId], references: [id])
+  id                 String    @id @default(cuid())
+  companyId          String    @map("company_id")
+  company            Company   @relation(fields: [companyId], references: [id])
+  projectId          String    @map("project_id")
+  project            Project   @relation(fields: [projectId], references: [id])
+  apartmentId        String    @map("apartment_id")
+  apartment          Apartment @relation(fields: [apartmentId], references: [id])
+  customerId         String    @map("customer_id")
+  customer           Customer  @relation(fields: [customerId], references: [id])
+  agentId            String?   @map("agent_id")
+  agent              Agent?    @relation(fields: [agentId], references: [id])
   // Satış Temsilcisi & Satış Sorumlusu — any user of the company (no role
   // restriction). Required on new/edited sales at the form/action layer;
   // columns stay nullable for pre-existing rows.
-  salesRepId  String?   @map("sales_rep_id")
-  salesRep    User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
-  salesManagerId String? @map("sales_manager_id")
-  salesManager   User?   @relation("SaleSalesManager", fields: [salesManagerId], references: [id])
+  salesRepId         String?   @map("sales_rep_id")
+  salesRep           User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
+  salesManagerId     String?   @map("sales_manager_id")
+  salesManager       User?     @relation("SaleSalesManager", fields: [salesManagerId], references: [id])
   // Firma Yetkilisi — the company authority signing off on THIS sale (owner /
   // general manager). Chosen from the company's designated "Firma Yetkilileri"
   // pool (CompanySalesContact), NOT all users, and distinct from salesManager
   // ("Satış Temsilcisi"). Feeds the contract {firma_yetkili} tag. Nullable so
   // pre-existing sales are untouched.
-  companyAuthorityId String? @map("company_authority_id")
-  companyAuthority   User?   @relation("SaleCompanyAuthority", fields: [companyAuthorityId], references: [id])
+  companyAuthorityId String?   @map("company_authority_id")
+  companyAuthority   User?     @relation("SaleCompanyAuthority", fields: [companyAuthorityId], references: [id])
+
+  // Sözleşme (Contract) linkage. Nullable in F0 for two reasons: (1) migration
+  // safety — the additive migration never has to backfill existing rows into
+  // synthetic contracts; (2) a required link is only meaningful AFTER the F3
+  // reseed populates every Sale under a Contract, at which point it can be
+  // tightened to non-null in a follow-up migration. onDelete: SetNull — deleting
+  // a Contract must never cascade-delete the Sale (the Sale owns all the ledger
+  // data); it only detaches. Nothing writes this in F0.
+  contractId String?   @map("contract_id")
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
 
   contractDate DateTime @map("contract_date")
 
-  listPriceEur               Decimal @map("list_price_eur")
-  companyDiscountEur         Decimal @default(0) @map("company_discount_eur")
-  agentCommissionDiscountEur Decimal @default(0) @map("agent_commission_discount_eur")
-  salePriceEur               Decimal @map("sale_price_eur")
-  commissionRate             Decimal @default(0.15) @map("commission_rate")
-  commissionAmountEur        Decimal @map("commission_amount_eur")
-  basePriceEur               Decimal @map("base_price_eur")
-  extraWorksAmountEur        Decimal @default(0) @map("extra_works_amount_eur")
+  listPriceEur               Decimal          @map("list_price_eur")
+  companyDiscountEur         Decimal          @default(0) @map("company_discount_eur")
+  agentCommissionDiscountEur Decimal          @default(0) @map("agent_commission_discount_eur")
+  salePriceEur               Decimal          @map("sale_price_eur")
+  commissionRate             Decimal          @default(0.15) @map("commission_rate")
+  commissionAmountEur        Decimal          @map("commission_amount_eur")
+  basePriceEur               Decimal          @map("base_price_eur")
+  extraWorksAmountEur        Decimal          @default(0) @map("extra_works_amount_eur")
+  // Which write path owns commissionAmountEur (see CommissionSource). Defaults to
+  // COMPUTED so every existing/new single-Sale sale keeps the rate × price value;
+  // the contract-distribution path (F2) flips it to CONTRACT_DISTRIBUTED.
+  commissionSource           CommissionSource @default(COMPUTED) @map("commission_source")
 
   // Satış Kartı (Sale Card) fields (Step 7). All optional/nullable so existing
   // historical sales are untouched.
@@ -501,14 +556,15 @@ model Sale {
   createdById String   @map("created_by")
   createdBy   User     @relation("SaleCreatedBy", fields: [createdById], references: [id])
 
-  installments           Installment[]
-  collections            Collection[]
-  extraWorksCollections  ExtraWorksCollection[]
-  commissionPayments     CommissionPayment[]
-  expenseItems           SaleExpenseItem[]
-  generatedContracts     GeneratedContract[]
-  bundledContractLinks   GeneratedContractSale[]
+  installments          Installment[]
+  collections           Collection[]
+  extraWorksCollections ExtraWorksCollection[]
+  commissionPayments    CommissionPayment[]
+  expenseItems          SaleExpenseItem[]
+  generatedContracts    GeneratedContract[]
+  bundledContractLinks  GeneratedContractSale[]
 
+  @@index([contractId])
   @@map("sales")
 }
 
@@ -519,8 +575,19 @@ model Sale {
 // from the Satış Kartı.
 model SaleExpenseItem {
   id          String       @id @default(cuid())
-  saleId      String       @map("sale_id")
-  sale        Sale         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  // Masraf kalemleri move UP to the contract level in the Sözleşme world: a line
+  // is either tagged to a specific daire (saleId set) or is "Ortak" (saleId null,
+  // belongs to the whole contract). saleId is therefore now NULLABLE — existing
+  // per-Sale rows keep their saleId and read exactly as before. Nothing writes an
+  // Ortak line in F0 (the entry UI is F3); this is purely additive.
+  saleId      String?      @map("sale_id")
+  sale        Sale?        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  // The owning contract — the home for "Ortak" (saleId-null) lines and, going
+  // forward, the anchor for every masraf line entered from the contract's Satış
+  // Kartı. Nullable in F0 (additive; existing rows have no contract yet). The
+  // application invariant (F3) is that a line has saleId OR contractId set.
+  contractId  String?      @map("contract_id")
+  contract    Contract?    @relation(fields: [contractId], references: [id], onDelete: Cascade)
   expenseItem String       @map("expense_item")
   payer       ExpensePayer
   amountEur   Decimal      @map("amount_eur")
@@ -528,33 +595,48 @@ model SaleExpenseItem {
   createdAt   DateTime     @default(now()) @map("created_at")
 
   @@index([saleId])
+  @@index([contractId])
   @@map("sale_expense_items")
 }
 
 model Installment {
-  id            String   @id @default(cuid())
-  saleId        String   @map("sale_id")
-  sale          Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  installmentNo Int      @map("installment_no")
-  dueDate       DateTime @map("due_date")
-  amountEur     Decimal  @map("amount_eur")
+  id              String                @id @default(cuid())
+  saleId          String                @map("sale_id")
+  sale            Sale                  @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  installmentNo   Int                   @map("installment_no")
+  dueDate         DateTime              @map("due_date")
+  amountEur       Decimal               @map("amount_eur")
+  // Provenance link to the "Tek Giriş" contract-level entry that produced this
+  // row (null for normal per-daire installments). onDelete: Cascade so deleting/
+  // undoing a bulk entry removes exactly the per-Sale rows it created — no orphan
+  // splits. Nullable/additive; nothing writes it in F0.
+  contractEntryId String?               @map("contract_entry_id")
+  contractEntry   ContractPaymentEntry? @relation(fields: [contractEntryId], references: [id], onDelete: Cascade)
 
+  @@index([contractEntryId])
   @@map("installments")
 }
 
 model Collection {
-  id               String           @id @default(cuid())
-  saleId           String           @map("sale_id")
-  sale             Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  collectionDate   DateTime         @map("collection_date")
-  amountEur        Decimal          @map("amount_eur")
-  originalAmount   Decimal          @map("original_amount")
-  originalCurrency String           @map("original_currency")
-  exchangeRateType ExchangeRateType @map("exchange_rate_type")
-  exchangeRate     Decimal?         @map("exchange_rate")
-  paymentMethod    PaymentMethod    @map("payment_method")
+  id               String                @id @default(cuid())
+  saleId           String                @map("sale_id")
+  sale             Sale                  @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  collectionDate   DateTime              @map("collection_date")
+  amountEur        Decimal               @map("amount_eur")
+  originalAmount   Decimal               @map("original_amount")
+  originalCurrency String                @map("original_currency")
+  exchangeRateType ExchangeRateType      @map("exchange_rate_type")
+  exchangeRate     Decimal?              @map("exchange_rate")
+  paymentMethod    PaymentMethod         @map("payment_method")
   notes            String?
+  // Provenance link to the "Tek Giriş" contract-level entry that produced this
+  // row (null for normal per-daire collections). onDelete: Cascade so undoing a
+  // bulk entry removes exactly the per-Sale rows it created. Nullable/additive;
+  // nothing writes it in F0.
+  contractEntryId  String?               @map("contract_entry_id")
+  contractEntry    ContractPaymentEntry? @relation(fields: [contractEntryId], references: [id], onDelete: Cascade)
 
+  @@index([contractEntryId])
   @@map("collections")
 }
 
@@ -631,23 +713,23 @@ model NotificationSetting {
 // tables), so entityId is just a bare id string, validated only at the
 // application layer in src/lib/audit-log.ts.
 model AuditLog {
-  id         String           @id @default(cuid())
-  companyId  String?          @map("company_id")
-  company    Company?         @relation(fields: [companyId], references: [id])
-  userId     String?          @map("user_id")
-  user       User?            @relation(fields: [userId], references: [id])
-  userEmail  String?          @map("user_email")
-  userRole   Role?            @map("user_role")
+  id         String          @id @default(cuid())
+  companyId  String?         @map("company_id")
+  company    Company?        @relation(fields: [companyId], references: [id])
+  userId     String?         @map("user_id")
+  user       User?           @relation(fields: [userId], references: [id])
+  userEmail  String?         @map("user_email")
+  userRole   Role?           @map("user_role")
   action     AuditAction
-  entityType AuditEntityType  @map("entity_type")
-  entityId   String?          @map("entity_id")
-  entityName String?          @map("entity_name")
-  oldValues  Json?            @map("old_values")
-  newValues  Json?            @map("new_values")
-  ipAddress  String?          @map("ip_address")
-  userAgent  String?          @map("user_agent")
+  entityType AuditEntityType @map("entity_type")
+  entityId   String?         @map("entity_id")
+  entityName String?         @map("entity_name")
+  oldValues  Json?           @map("old_values")
+  newValues  Json?           @map("new_values")
+  ipAddress  String?         @map("ip_address")
+  userAgent  String?         @map("user_agent")
   metadata   Json?
-  createdAt  DateTime         @default(now()) @map("created_at")
+  createdAt  DateTime        @default(now()) @map("created_at")
 
   @@index([companyId])
   @@index([userId])
@@ -892,4 +974,110 @@ model GeneratedContractSale {
   @@unique([generatedContractId, saleId])
   @@index([saleId])
   @@map("generated_contract_sales")
+}
+
+// Sözleşme (Contract) — the new layer ABOVE Sale. One contract groups 1+ Sales
+// (apartment line-items, each keeping its own price/commission/discount exactly
+// as today) and is signed by 1+ buyers (ContractCustomer). The Sale remains the
+// storage hub for all ledger data; Contract only coordinates. contractNumber is a
+// human-readable, per-company-unique identifier (see src/lib/contract/
+// contract-number.ts — {year}-{seq}, gap-free via ContractCounter). There is
+// deliberately NO contract-level status field: cancellation is daire-atomic —
+// each Sale keeps its own AKTIF/IPTAL status independently (decision #5), and
+// nothing here may override it.
+model Contract {
+  id                           String                   @id @default(cuid())
+  companyId                    String                   @map("company_id")
+  company                      Company                  @relation(fields: [companyId], references: [id])
+  contractNumber               String                   @map("contract_number")
+  contractDate                 DateTime                 @map("contract_date")
+  // Payment-entry mode for BOTH installments and collections (see the enum).
+  // Default DAIRE_BAZLI = today's per-apartment behavior.
+  paymentEntryMode             ContractPaymentEntryMode @default(DAIRE_BAZLI) @map("payment_entry_mode")
+  // The single negotiated TOTAL commission for a multi-Sale ACENTE_ILE contract,
+  // entered once at the contract level (F2). When set, it is distributed by price
+  // ratio into each Sale's commissionAmountEur and those Sales are marked
+  // CONTRACT_DISTRIBUTED. Null = no override; every Sale keeps its own COMPUTED
+  // rate × price commission (the single-Sale default). Nothing writes it in F0.
+  negotiatedCommissionTotalEur Decimal?                 @map("negotiated_commission_total_eur")
+  createdAt                    DateTime                 @default(now()) @map("created_at")
+
+  sales          Sale[]
+  customers      ContractCustomer[]
+  paymentEntries ContractPaymentEntry[]
+  expenseItems   SaleExpenseItem[]
+
+  @@unique([companyId, contractNumber])
+  @@index([companyId])
+  @@map("contracts")
+}
+
+// Join table: the full set of buyers on a Contract (1+). Mirrors the cascade
+// pattern of CompanySalesContact / GeneratedContractSale (both FKs Cascade,
+// composite unique). Sale.customerId stays the PRIMARY buyer (decision #1, zero
+// blast radius); this table carries the complete buyer set, ordered by sortOrder
+// so the F3 {#alicilar} contract loop is deterministic.
+model ContractCustomer {
+  id         String   @id @default(cuid())
+  contractId String   @map("contract_id")
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  customerId String   @map("customer_id")
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([contractId, customerId])
+  @@index([customerId])
+  @@map("contract_customers")
+}
+
+// Provenance record for one "Tek Giriş" (contract-level) payment action, BEFORE
+// it is split into per-Sale Installment/Collection rows. The per-Sale rows point
+// back here via contractEntryId (onDelete: Cascade), so editing/deleting a bulk
+// entry can find and cleanly undo every split row it produced — no orphans. The
+// entry stores the raw contract-level input once (the split rows carry each
+// Sale's EUR share). For INSTALLMENT kind only entryDate + totalAmountEur are
+// used; for COLLECTION kind the original currency/rate/method fields carry the
+// user's raw input (mirroring Collection's own columns). Nothing writes this in
+// F0 — the entry UI is F2 — but Installment/Collection reference it now so the
+// link is correct from the start.
+model ContractPaymentEntry {
+  id               String                   @id @default(cuid())
+  contractId       String                   @map("contract_id")
+  contract         Contract                 @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  kind             ContractPaymentEntryKind
+  entryDate        DateTime                 @map("entry_date")
+  // EUR total that gets distributed across the contract's Sales by price ratio.
+  totalAmountEur   Decimal                  @map("total_amount_eur")
+  // Raw collection input (COLLECTION kind only; null for INSTALLMENT).
+  originalAmount   Decimal?                 @map("original_amount")
+  originalCurrency String?                  @map("original_currency")
+  exchangeRateType ExchangeRateType?        @map("exchange_rate_type")
+  exchangeRate     Decimal?                 @map("exchange_rate")
+  paymentMethod    PaymentMethod?           @map("payment_method")
+  notes            String?
+  createdAt        DateTime                 @default(now()) @map("created_at")
+
+  installments Installment[]
+  collections  Collection[]
+
+  @@index([contractId])
+  @@map("contract_payment_entries")
+}
+
+// Gap-free per-company, per-year sequence backing contractNumber. One row per
+// (companyId, year); lastSeq is bumped inside the contract-creation transaction
+// (F2) so concurrent creates can't collide or leave gaps. Kept as its own table
+// (rather than counting existing contracts) so numbering stays stable even if a
+// contract is later deleted.
+model ContractCounter {
+  id        String   @id @default(cuid())
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  year      Int
+  lastSeq   Int      @default(0) @map("last_seq")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([companyId, year])
+  @@map("contract_counters")
 }

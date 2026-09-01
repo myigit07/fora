@@ -199,11 +199,38 @@ export default async function SatisDetayPage({
 
   const listPriceEur = Number(sale.listPriceEur);
 
+  // Sözleşme (Contract) context — only when this sale belongs to a real contract
+  // (null for every sale until F2 starts creating contracts, so the strip below
+  // simply doesn't render for single-sale contracts, the common case).
+  const contract = sale.contractId
+    ? await prisma.contract.findFirst({
+        where: { id: sale.contractId, companyId: user.companyId },
+        select: {
+          contractNumber: true,
+          sales: {
+            orderBy: { contractDate: "asc" },
+            select: {
+              id: true,
+              status: true,
+              apartment: { select: { unitNo: true } },
+              project: { select: { name: true } },
+            },
+          },
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { id: true, name: true } } },
+          },
+        },
+      })
+    : null;
+  const siblingSales = contract?.sales.filter((s) => s.id !== sale.id) ?? [];
+  const contractBuyers = contract?.customers.map((c) => c.customer) ?? [];
+
   return (
     <div className="relative space-y-4">
       <div className="relative z-10 text-sm text-muted-foreground">
         <Link href="/satislar" className="hover:underline">
-          Satışlar
+          Satış Sözleşmeleri
         </Link>
         {" / "}
         <span className="text-foreground">
@@ -291,6 +318,54 @@ export default async function SatisDetayPage({
           </span>
         )}
       </div>
+
+      {contract && (
+        <FadeIn className="relative z-10 rounded-lg border border-primary/20 bg-primary/5 p-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+              <FileText className="h-4 w-4 text-muted-foreground" />
+              Sözleşme {contract.contractNumber}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              Bu sözleşmede {contract.sales.length} daire, {contractBuyers.length}{" "}
+              alıcı var.
+            </span>
+          </div>
+          {siblingSales.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">
+                Sözleşmedeki diğer daireler:
+              </span>
+              {siblingSales.map((s) => (
+                <Link
+                  key={s.id}
+                  href={`/satislar/${s.id}`}
+                  className="inline-flex items-center rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted"
+                >
+                  {s.project.name} · Daire {s.apartment.unitNo}
+                  {s.status === "IPTAL" && (
+                    <span className="ml-1 text-muted-foreground">(İptal)</span>
+                  )}
+                </Link>
+              ))}
+            </div>
+          )}
+          {contractBuyers.length > 1 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Alıcılar:</span>
+              {contractBuyers.map((b) => (
+                <Link
+                  key={b.id}
+                  href={`/tanimlar/musteriler/${b.id}`}
+                  className="inline-flex items-center rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted"
+                >
+                  {b.name}
+                </Link>
+              ))}
+            </div>
+          )}
+        </FadeIn>
+      )}
 
       <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-foreground">

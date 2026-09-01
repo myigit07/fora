@@ -1,11 +1,32 @@
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
-import { fetchFilteredSales } from "@/lib/sale-filters";
-import { SatislarClient } from "./satislar-client";
+import { fetchFilteredSales, type FilteredSaleRow } from "@/lib/sale-filters";
+import { SatislarClient, type SaleLine, type SaleGroup } from "./satislar-client";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
+
+// Serialize a filtered sale into the client-facing line shape (Dates/Decimals
+// become strings so the Server → Client prop is plain-serializable).
+function toLine(s: FilteredSaleRow): SaleLine {
+  return {
+    id: s.id,
+    projectName: s.projectName,
+    customerId: s.customerId,
+    customerName: s.customerName,
+    apartmentId: s.apartmentId,
+    unitNo: s.unitNo,
+    type: s.type,
+    floor: s.floor,
+    contractDate: s.contractDate.toISOString(),
+    salePriceEur: s.salePriceEur.toString(),
+    collectedEur: s.collectedEur,
+    salesManagerName: s.salesManagerName,
+    agentName: s.agentName,
+    status: s.status,
+  };
+}
 
 export default async function SatislarPage({
   searchParams,
@@ -48,27 +69,64 @@ export default async function SatislarPage({
     }),
   ]);
 
-  const total = allSales.length;
-  const pageSales = allSales.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // Fetch the contract meta (number, date, full buyer set) for every distinct
+  // contractId present in the filtered sales. Company-scoped as always.
+  const contractIds = [
+    ...new Set(allSales.map((s) => s.contractId).filter((id): id is string => !!id)),
+  ];
+  const contracts = contractIds.length
+    ? await prisma.contract.findMany({
+        where: { id: { in: contractIds }, companyId: user.companyId },
+        select: {
+          id: true,
+          contractNumber: true,
+          contractDate: true,
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { id: true, name: true } } },
+          },
+        },
+      })
+    : [];
+  const contractMap = new Map(contracts.map((c) => [c.id, c]));
+
+  // Group the (already contractDate-desc ordered) sales into display groups:
+  //  • null contractId → its own single-line group (today's flat row).
+  //  • real contractId → one grouped, expandable contract with N daire lines.
+  // A contract group is placed at the position of its first-seen sale so ordering
+  // stays contractDate-desc and stable.
+  const groups: SaleGroup[] = [];
+  const groupIndexByContract = new Map<string, number>();
+  for (const s of allSales) {
+    if (!s.contractId) {
+      groups.push({ kind: "single", line: toLine(s) });
+      continue;
+    }
+    const existing = groupIndexByContract.get(s.contractId);
+    if (existing === undefined) {
+      const c = contractMap.get(s.contractId);
+      groupIndexByContract.set(s.contractId, groups.length);
+      groups.push({
+        kind: "contract",
+        contractId: s.contractId,
+        contractNumber: c?.contractNumber ?? "—",
+        contractDate: (c?.contractDate ?? s.contractDate).toISOString(),
+        buyers: c?.customers.map((cc) => cc.customer) ?? [],
+        lines: [toLine(s)],
+      });
+    } else {
+      (groups[existing] as Extract<SaleGroup, { kind: "contract" }>).lines.push(
+        toLine(s)
+      );
+    }
+  }
+
+  const total = groups.length;
+  const pageGroups = groups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <SatislarClient
-      sales={pageSales.map((s) => ({
-        id: s.id,
-        projectName: s.projectName,
-        customerId: s.customerId,
-        customerName: s.customerName,
-        apartmentId: s.apartmentId,
-        unitNo: s.unitNo,
-        type: s.type,
-        floor: s.floor,
-        contractDate: s.contractDate.toISOString(),
-        salePriceEur: s.salePriceEur.toString(),
-        collectedEur: s.collectedEur,
-        salesManagerName: s.salesManagerName,
-        agentName: s.agentName,
-        status: s.status,
-      }))}
+      groups={pageGroups}
       total={total}
       page={page}
       pageSize={PAGE_SIZE}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, ReceiptText, Building2, Search } from "lucide-react";
@@ -29,10 +29,13 @@ import {
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Money } from "@/components/ui/money";
+import { cn } from "@/lib/utils";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
 
-type SaleRow = {
+// One apartment line item (a Sale). Shared by flat single-line groups and by the
+// sub-rows of a multi-daire contract group.
+export type SaleLine = {
   id: string;
   projectName: string;
   customerId: string;
@@ -48,6 +51,20 @@ type SaleRow = {
   agentName: string | null;
   status: "AKTIF" | "IPTAL";
 };
+
+// A display group in the Satış Sözleşmeleri list. Either a single sale with no
+// contract (rendered as a flat row, today's look — the norm until F2) or a real
+// Contract grouping 1+ apartment lines under one contract number.
+export type SaleGroup =
+  | { kind: "single"; line: SaleLine }
+  | {
+      kind: "contract";
+      contractId: string;
+      contractNumber: string;
+      contractDate: string;
+      buyers: { id: string; name: string }[];
+      lines: SaleLine[];
+    };
 
 type Option = { id: string; name: string };
 
@@ -67,8 +84,73 @@ function toDateInputValue(v: string) {
   return v ? new Date(v) : undefined;
 }
 
+function collectedPercentOf(line: SaleLine): number {
+  const price = Number(line.salePriceEur);
+  return price > 0 ? Math.round((line.collectedEur / price) * 100) : 0;
+}
+
+// A full table row for one apartment line. Used both as a flat row (single-sale
+// group) and as an indented sub-row inside an expanded contract. Behaviour is
+// identical to the previous per-sale row: clicking navigates to the Satış Kartı,
+// while the Müşteri / Daire links stopPropagation.
+function SaleLineRow({
+  line,
+  showSalesManager,
+  indent,
+}: {
+  line: SaleLine;
+  showSalesManager: boolean;
+  indent?: boolean;
+}) {
+  const router = useRouter();
+  const salePrice = Number(line.salePriceEur);
+  const collectedPercent = collectedPercentOf(line);
+  const remaining = salePrice - line.collectedEur;
+
+  return (
+    <TableRow
+      className="cursor-pointer hover:bg-muted/50"
+      onMouseEnter={() => router.prefetch(`/satislar/${line.id}`)}
+      onClick={() => router.push(`/satislar/${line.id}`)}
+    >
+      <TableCell className={indent ? "pl-10" : undefined}>{line.projectName}</TableCell>
+      <TableCell className="font-medium">
+        <Link
+          href={`/tanimlar/musteriler/${line.customerId}`}
+          className="hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {line.customerName}
+        </Link>
+      </TableCell>
+      {showSalesManager && <TableCell>{line.salesManagerName ?? "—"}</TableCell>}
+      <TableCell>
+        <Link
+          href={`/tanimlar/daireler/${line.apartmentId}`}
+          className="hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {line.unitNo}
+        </Link>
+      </TableCell>
+      <TableCell>{line.type}</TableCell>
+      <TableCell>{line.floor}</TableCell>
+      <TableCell>{line.agentName ?? "Direkt Satış"}</TableCell>
+      <TableCell>{new Date(line.contractDate).toLocaleDateString("tr-TR")}</TableCell>
+      <TableCell><Money value={salePrice} /></TableCell>
+      <TableCell>%{collectedPercent}</TableCell>
+      <TableCell><Money value={remaining} /></TableCell>
+      <TableCell>
+        <Badge variant={line.status === "AKTIF" ? "success" : "danger"}>
+          {line.status === "AKTIF" ? "Aktif" : "İptal"}
+        </Badge>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 export function SatislarClient({
-  sales,
+  groups,
   total,
   page,
   pageSize,
@@ -78,7 +160,7 @@ export function SatislarClient({
   canCreate,
   filters,
 }: {
-  sales: SaleRow[];
+  groups: SaleGroup[];
   total: number;
   page: number;
   pageSize: number;
@@ -110,8 +192,22 @@ export function SatislarClient({
   const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
   const [percentRange, setPercentRange] = useState(filters.percentRange);
   const [showSalesManager, setShowSalesManager] = useState(false);
+  // Which contract groups are expanded (multi-daire deals collapse by default so
+  // the list stays compact).
+  const [expandedContracts, setExpandedContracts] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  function toggleContract(id: string) {
+    setExpandedContracts((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   function applyFilters(nextPage = 1) {
     const params = new URLSearchParams();
@@ -188,6 +284,8 @@ export function SatislarClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer, unitNo]);
 
+  const colSpan = showSalesManager ? 12 : 11;
+
   return (
     <div className="relative space-y-4">
       <Spotlight className="opacity-60" />
@@ -195,8 +293,8 @@ export function SatislarClient({
       <FadeIn>
         <PageHeader
           icon={Building2}
-          title="Satışlar"
-          description="Tüm proje satışlarınızı görüntüleyin ve filtreleyin."
+          title="Satış Sözleşmeleri"
+          description="Tüm satış sözleşmelerinizi ve daire kalemlerini görüntüleyin ve filtreleyin."
           actions={
             <>
               <a href={`/api/satislar/disa-aktar?${buildExportQuery()}`}>
@@ -409,7 +507,7 @@ export function SatislarClient({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Proje</TableHead>
+              <TableHead>Proje / Sözleşme</TableHead>
               <TableHead>Müşteri</TableHead>
               {showSalesManager && <TableHead>Satış Temsilcisi</TableHead>}
               <TableHead>Daire No</TableHead>
@@ -424,9 +522,9 @@ export function SatislarClient({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sales.length === 0 && (
+            {groups.length === 0 && (
               <TableRow>
-                <TableCell colSpan={showSalesManager ? 12 : 11}>
+                <TableCell colSpan={colSpan}>
                   <EmptyState
                     icon={ReceiptText}
                     title="Kayıt bulunamadı"
@@ -435,55 +533,99 @@ export function SatislarClient({
                 </TableCell>
               </TableRow>
             )}
-            {sales.map((sale) => {
-              const salePrice = Number(sale.salePriceEur);
-              const collectedPercent =
-                salePrice > 0 ? Math.round((sale.collectedEur / salePrice) * 100) : 0;
-              const remaining = salePrice - sale.collectedEur;
+            {groups.map((group) => {
+              if (group.kind === "single") {
+                return (
+                  <SaleLineRow
+                    key={group.line.id}
+                    line={group.line}
+                    showSalesManager={showSalesManager}
+                  />
+                );
+              }
+
+              const expanded = expandedContracts.has(group.contractId);
+              const totalSalePrice = group.lines.reduce(
+                (sum, l) => sum + Number(l.salePriceEur),
+                0
+              );
+              const totalCollected = group.lines.reduce(
+                (sum, l) => sum + l.collectedEur,
+                0
+              );
+              const groupPercent =
+                totalSalePrice > 0
+                  ? Math.round((totalCollected / totalSalePrice) * 100)
+                  : 0;
+              const remaining = totalSalePrice - totalCollected;
+              const projectNames = [...new Set(group.lines.map((l) => l.projectName))];
+              const projectLabel =
+                projectNames.length === 1
+                  ? projectNames[0]
+                  : `${projectNames.length} proje`;
+              // Filtering makes the lines status-uniform, but derive defensively.
+              const status = group.lines.every((l) => l.status === "IPTAL")
+                ? "IPTAL"
+                : "AKTIF";
+              const buyerLabel =
+                group.buyers.length > 1
+                  ? `${group.buyers[0].name} +${group.buyers.length - 1} alıcı`
+                  : group.buyers[0]?.name ?? group.lines[0].customerName;
+
               return (
-                <TableRow
-                  key={sale.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onMouseEnter={() => router.prefetch(`/satislar/${sale.id}`)}
-                  onClick={() => router.push(`/satislar/${sale.id}`)}
-                >
-                  <TableCell>{sale.projectName}</TableCell>
-                  <TableCell className="font-medium">
-                    <Link
-                      href={`/tanimlar/musteriler/${sale.customerId}`}
-                      className="hover:underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {sale.customerName}
-                    </Link>
-                  </TableCell>
-                  {showSalesManager && (
-                    <TableCell>{sale.salesManagerName ?? "—"}</TableCell>
-                  )}
-                  <TableCell>
-                    <Link
-                      href={`/tanimlar/daireler/${sale.apartmentId}`}
-                      className="hover:underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {sale.unitNo}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{sale.type}</TableCell>
-                  <TableCell>{sale.floor}</TableCell>
-                  <TableCell>{sale.agentName ?? "Direkt Satış"}</TableCell>
-                  <TableCell>
-                    {new Date(sale.contractDate).toLocaleDateString("tr-TR")}
-                  </TableCell>
-                  <TableCell><Money value={salePrice} /></TableCell>
-                  <TableCell>%{collectedPercent}</TableCell>
-                  <TableCell><Money value={remaining} /></TableCell>
-                  <TableCell>
-                    <Badge variant={sale.status === "AKTIF" ? "success" : "danger"}>
-                      {sale.status === "AKTIF" ? "Aktif" : "İptal"}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
+                <Fragment key={group.contractId}>
+                  <TableRow
+                    className="cursor-pointer bg-muted/30 font-medium hover:bg-muted/50"
+                    onClick={() => toggleContract(group.contractId)}
+                  >
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <ChevronRight
+                          className={cn(
+                            "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                            expanded && "rotate-90"
+                          )}
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold">
+                            Sözleşme {group.contractNumber}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {projectLabel}
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-[220px] truncate">{buyerLabel}</TableCell>
+                    {showSalesManager && <TableCell>—</TableCell>}
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {group.lines.length} daire
+                    </TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>—</TableCell>
+                    <TableCell>
+                      {new Date(group.contractDate).toLocaleDateString("tr-TR")}
+                    </TableCell>
+                    <TableCell><Money value={totalSalePrice} /></TableCell>
+                    <TableCell>%{groupPercent}</TableCell>
+                    <TableCell><Money value={remaining} /></TableCell>
+                    <TableCell>
+                      <Badge variant={status === "AKTIF" ? "success" : "danger"}>
+                        {status === "AKTIF" ? "Aktif" : "İptal"}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                  {expanded &&
+                    group.lines.map((line) => (
+                      <SaleLineRow
+                        key={line.id}
+                        line={line}
+                        showSalesManager={showSalesManager}
+                        indent
+                      />
+                    ))}
+                </Fragment>
               );
             })}
           </TableBody>
@@ -493,7 +635,7 @@ export function SatislarClient({
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">
           <span>
-            Sayfa {page} / {totalPages} — Toplam {total} kayıt
+            Sayfa {page} / {totalPages} — Toplam {total} sözleşme
           </span>
           <div className="flex gap-2">
             <Button

@@ -19,7 +19,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Genel Bakış", href: "/", icon: LayoutDashboard, separatorAfter: true },
-  { label: "Satışlar", href: "/satislar", icon: Building2, separatorAfter: true },
+  { label: "Satış Sözleşmeleri", href: "/satislar", icon: Building2, separatorAfter: true },
   {
     label: "Raporlar",
     icon: BarChart3,

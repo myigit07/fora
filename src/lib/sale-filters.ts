@@ -49,6 +49,10 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
 
 export type FilteredSaleRow = {
   id: string;
+  // Sözleşme (Contract) linkage — null for every sale until F2 starts creating
+  // contracts. The Satış Sözleşmeleri list groups rows by this; a null value is
+  // rendered as its own implicit single-line contract.
+  contractId: string | null;
   projectName: string;
   customerId: string;
   customerName: string;
@@ -80,6 +84,7 @@ export async function fetchFilteredSales(
     where,
     select: {
       id: true,
+      contractId: true,
       contractDate: true,
       listPriceEur: true,
       salePriceEur: true,
@@ -105,6 +110,7 @@ export async function fetchFilteredSales(
 
     return {
       id: s.id,
+      contractId: s.contractId,
       projectName: s.project.name,
       customerId: s.customer.id,
       customerName: s.customer.name,

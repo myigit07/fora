@@ -1,9 +1,22 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, ChevronLeft, ChevronRight, Download, FileSpreadsheet, ReceiptText, Building2, Search } from "lucide-react";
+import {
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  ReceiptText,
+  Building2,
+  Search,
+  FileText,
+  User,
+  CalendarDays,
+  Banknote,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -33,8 +46,8 @@ import { cn } from "@/lib/utils";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
 
-// One apartment line item (a Sale). Shared by flat single-line groups and by the
-// sub-rows of a multi-daire contract group.
+// One apartment line item (a Sale). Shared by null-contract single rows and by
+// the daire lines of a multi-sale contract group.
 export type SaleLine = {
   id: string;
   projectName: string;
@@ -44,6 +57,7 @@ export type SaleLine = {
   unitNo: string;
   type: string;
   floor: number;
+  m2: string;
   contractDate: string;
   salePriceEur: string;
   collectedEur: number;
@@ -52,9 +66,8 @@ export type SaleLine = {
   status: "AKTIF" | "IPTAL";
 };
 
-// A display group in the Satış Sözleşmeleri list. Either a single sale with no
-// contract (rendered as a flat row, today's look — the norm until F2) or a real
-// Contract grouping 1+ apartment lines under one contract number.
+// A display group: a null-contract sale (rendered as a plain single row) or a
+// real Contract grouping 1+ apartment lines under one contract number.
 export type SaleGroup =
   | { kind: "single"; line: SaleLine }
   | {
@@ -62,7 +75,6 @@ export type SaleGroup =
       contractId: string;
       contractNumber: string;
       contractDate: string;
-      buyers: { id: string; name: string }[];
       lines: SaleLine[];
     };
 
@@ -89,31 +101,14 @@ function collectedPercentOf(line: SaleLine): number {
   return price > 0 ? Math.round((line.collectedEur / price) * 100) : 0;
 }
 
-// A full table row for one apartment line. Used both as a flat row (single-sale
-// group) and as an indented sub-row inside an expanded contract. Behaviour is
-// identical to the previous per-sale row: clicking navigates to the Satış Kartı,
-// while the Müşteri / Daire links stopPropagation.
-function SaleLineRow({
-  line,
-  showSalesManager,
-  indent,
-}: {
-  line: SaleLine;
-  showSalesManager: boolean;
-  indent?: boolean;
-}) {
-  const router = useRouter();
+// The 11 per-row cells (Müşteri → Durum). Rendered for every row; the leading
+// merged "Sözleşme" cell is rendered separately (rowSpan) on a group's first row.
+function LineCells({ line }: { line: SaleLine }) {
   const salePrice = Number(line.salePriceEur);
   const collectedPercent = collectedPercentOf(line);
   const remaining = salePrice - line.collectedEur;
-
   return (
-    <TableRow
-      className="cursor-pointer hover:bg-muted/50"
-      onMouseEnter={() => router.prefetch(`/satislar/${line.id}`)}
-      onClick={() => router.push(`/satislar/${line.id}`)}
-    >
-      <TableCell className={indent ? "pl-10" : undefined}>{line.projectName}</TableCell>
+    <>
       <TableCell className="font-medium">
         <Link
           href={`/tanimlar/musteriler/${line.customerId}`}
@@ -123,7 +118,7 @@ function SaleLineRow({
           {line.customerName}
         </Link>
       </TableCell>
-      {showSalesManager && <TableCell>{line.salesManagerName ?? "—"}</TableCell>}
+      <TableCell>{line.projectName}</TableCell>
       <TableCell>
         <Link
           href={`/tanimlar/daireler/${line.apartmentId}`}
@@ -135,8 +130,8 @@ function SaleLineRow({
       </TableCell>
       <TableCell>{line.type}</TableCell>
       <TableCell>{line.floor}</TableCell>
+      <TableCell>{line.m2}</TableCell>
       <TableCell>{line.agentName ?? "Direkt Satış"}</TableCell>
-      <TableCell>{new Date(line.contractDate).toLocaleDateString("tr-TR")}</TableCell>
       <TableCell><Money value={salePrice} /></TableCell>
       <TableCell>%{collectedPercent}</TableCell>
       <TableCell><Money value={remaining} /></TableCell>
@@ -145,7 +140,54 @@ function SaleLineRow({
           {line.status === "AKTIF" ? "Aktif" : "İptal"}
         </Badge>
       </TableCell>
-    </TableRow>
+    </>
+  );
+}
+
+// The merged, vertically-centered "Sözleşme" cell (icon-accented): contract no,
+// Satış Temsilcisi, Sözleşme Tarihi, and the bold total. rowSpan-s the group.
+function ContractCell({
+  no,
+  rep,
+  date,
+  total,
+  rowSpan,
+  thick,
+}: {
+  no: string | null;
+  rep: string | null;
+  date: string;
+  total: number;
+  rowSpan: number;
+  thick: boolean;
+}) {
+  return (
+    <TableCell
+      rowSpan={rowSpan}
+      className={cn(
+        "min-w-[212px] whitespace-normal border-l-2 border-l-primary bg-muted/40 align-middle",
+        thick && "border-b-[3px] border-b-muted-foreground/25"
+      )}
+    >
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2 font-mono text-[13px] font-semibold">
+          <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span>{no ?? "—"}</span>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <User className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{rep ?? "—"}</span>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+          <span>{new Date(date).toLocaleDateString("tr-TR")}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Banknote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <Money value={total} className="font-bold" />
+        </div>
+      </div>
+    </TableCell>
   );
 }
 
@@ -157,6 +199,7 @@ export function SatislarClient({
   projects,
   agents,
   types,
+  salesReps,
   canCreate,
   filters,
 }: {
@@ -167,6 +210,7 @@ export function SatislarClient({
   projects: Option[];
   agents: Option[];
   types: string[];
+  salesReps: Option[];
   canCreate: boolean;
   filters: {
     projectId: string;
@@ -178,6 +222,10 @@ export function SatislarClient({
     unitNo: string;
     showCancelled: boolean;
     percentRange: string;
+    sozlesmeNo: string;
+    salesRep: string;
+    minTutar: string;
+    maxTutar: string;
   };
 }) {
   const router = useRouter();
@@ -191,23 +239,12 @@ export function SatislarClient({
   const [timeRange, setTimeRange] = useState("all");
   const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
   const [percentRange, setPercentRange] = useState(filters.percentRange);
-  const [showSalesManager, setShowSalesManager] = useState(false);
-  // Which contract groups are expanded (multi-daire deals collapse by default so
-  // the list stays compact).
-  const [expandedContracts, setExpandedContracts] = useState<Set<string>>(
-    () => new Set()
-  );
+  const [sozlesmeNo, setSozlesmeNo] = useState(filters.sozlesmeNo);
+  const [salesRep, setSalesRep] = useState(filters.salesRep);
+  const [minTutar, setMinTutar] = useState(filters.minTutar);
+  const [maxTutar, setMaxTutar] = useState(filters.maxTutar);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-
-  function toggleContract(id: string) {
-    setExpandedContracts((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
 
   function applyFilters(nextPage = 1) {
     const params = new URLSearchParams();
@@ -220,6 +257,10 @@ export function SatislarClient({
     if (unitNo) params.set("unitNo", unitNo);
     if (showCancelled) params.set("showCancelled", "1");
     if (percentRange) params.set("percentRange", percentRange);
+    if (sozlesmeNo) params.set("sozlesmeNo", sozlesmeNo);
+    if (salesRep) params.set("salesRep", salesRep);
+    if (minTutar) params.set("minTutar", minTutar);
+    if (maxTutar) params.set("maxTutar", maxTutar);
     if (nextPage > 1) params.set("page", String(nextPage));
     router.push(`/satislar?${params.toString()}`);
   }
@@ -235,6 +276,10 @@ export function SatislarClient({
     setTimeRange("all");
     setShowCancelled(false);
     setPercentRange("");
+    setSozlesmeNo("");
+    setSalesRep("");
+    setMinTutar("");
+    setMaxTutar("");
     router.push("/satislar");
   }
 
@@ -249,6 +294,10 @@ export function SatislarClient({
     if (filters.unitNo) params.set("unitNo", filters.unitNo);
     if (filters.showCancelled) params.set("showCancelled", "1");
     if (filters.percentRange) params.set("percentRange", filters.percentRange);
+    if (filters.sozlesmeNo) params.set("sozlesmeNo", filters.sozlesmeNo);
+    if (filters.salesRep) params.set("salesRep", filters.salesRep);
+    if (filters.minTutar) params.set("minTutar", filters.minTutar);
+    if (filters.maxTutar) params.set("maxTutar", filters.maxTutar);
     return params.toString();
   }
 
@@ -282,9 +331,49 @@ export function SatislarClient({
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customer, unitNo]);
+  }, [customer, unitNo, sozlesmeNo]);
 
-  const colSpan = showSalesManager ? 12 : 11;
+  const colSpan = 12;
+
+  // Flatten the groups into always-visible rows; a multi-sale contract shares one
+  // rowSpan-ning "Sözleşme" cell + a thicker bottom divider marks group boundaries.
+  const lastGroup = groups.length - 1;
+  const rows = groups.flatMap((group, gi) => {
+    const thick = gi < lastGroup;
+    const lines = group.kind === "single" ? [group.line] : group.lines;
+    const no = group.kind === "single" ? null : group.contractNumber;
+    const date =
+      group.kind === "single" ? group.line.contractDate : group.contractDate;
+    const rep = lines[0].salesManagerName;
+    const groupTotal = lines.reduce((sum, l) => sum + Number(l.salePriceEur), 0);
+
+    return lines.map((line, i) => {
+      const isLast = i === lines.length - 1;
+      return (
+        <TableRow
+          key={line.id}
+          className={cn(
+            "cursor-pointer",
+            thick && isLast && "border-b-[3px] border-b-muted-foreground/25"
+          )}
+          onMouseEnter={() => router.prefetch(`/satislar/${line.id}`)}
+          onClick={() => router.push(`/satislar/${line.id}`)}
+        >
+          {i === 0 && (
+            <ContractCell
+              no={no}
+              rep={rep}
+              date={date}
+              total={groupTotal}
+              rowSpan={lines.length}
+              thick={thick}
+            />
+          )}
+          <LineCells line={line} />
+        </TableRow>
+      );
+    });
+  });
 
   return (
     <div className="relative space-y-4">
@@ -325,7 +414,21 @@ export function SatislarClient({
       </FadeIn>
 
       <FadeIn delay={0.08} className="relative z-10 card-surface p-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-9">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Sözleşme No</span>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={sozlesmeNo}
+                onChange={(e) => setSozlesmeNo(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+                placeholder="Ara..."
+                className="w-full pl-8"
+              />
+            </div>
+          </div>
+
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Müşteri Adı</span>
             <div className="relative">
@@ -352,6 +455,32 @@ export function SatislarClient({
                 className="w-full pl-8"
               />
             </div>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Satış Temsilcisi</span>
+            <Select
+              value={salesRep || ALL}
+              onValueChange={(v) => setSalesRep(v && v !== ALL ? v : "")}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL || !v
+                      ? "Tümü"
+                      : salesReps.find((r) => r.id === v)?.name ?? v
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tümü</SelectItem>
+                {salesReps.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">
@@ -448,6 +577,31 @@ export function SatislarClient({
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Min Sözleşme Tutarı (€)</span>
+            <Input
+              type="number"
+              inputMode="numeric"
+              value={minTutar}
+              onChange={(e) => setMinTutar(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+              placeholder="0"
+              className="w-full"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Max Sözleşme Tutarı (€)</span>
+            <Input
+              type="number"
+              inputMode="numeric"
+              value={maxTutar}
+              onChange={(e) => setMaxTutar(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyFilters(1)}
+              placeholder="—"
+              className="w-full"
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
             <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
               <SelectTrigger className="w-full">
@@ -468,11 +622,11 @@ export function SatislarClient({
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Başlangıç Tarihi</span>
+            <span className="text-xs text-muted-foreground">Sözleşme Tarihi (Baş.)</span>
             <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Bitiş Tarihi</span>
+            <span className="text-xs text-muted-foreground">Sözleşme Tarihi (Bitiş)</span>
             <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
           </div>
         </div>
@@ -485,13 +639,6 @@ export function SatislarClient({
                 onCheckedChange={(v) => setShowCancelled(v === true)}
               />
               İptal Edilenleri Göster
-            </label>
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox
-                checked={showSalesManager}
-                onCheckedChange={(v) => setShowSalesManager(v === true)}
-              />
-              Satış Temsilcisi Sütununu Göster
             </label>
           </div>
           <div className="flex gap-2">
@@ -507,14 +654,14 @@ export function SatislarClient({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Proje / Sözleşme</TableHead>
+              <TableHead>Sözleşme</TableHead>
               <TableHead>Müşteri</TableHead>
-              {showSalesManager && <TableHead>Satış Temsilcisi</TableHead>}
+              <TableHead>Proje</TableHead>
               <TableHead>Daire No</TableHead>
               <TableHead>Tip</TableHead>
               <TableHead>Kat</TableHead>
+              <TableHead>m²</TableHead>
               <TableHead>Acente</TableHead>
-              <TableHead>Sözleşme Tarihi</TableHead>
               <TableHead>Satış Fiyatı</TableHead>
               <TableHead>Tahsilat %</TableHead>
               <TableHead>Kalan Bakiye</TableHead>
@@ -522,7 +669,7 @@ export function SatislarClient({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {groups.length === 0 && (
+            {groups.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colSpan}>
                   <EmptyState
@@ -532,102 +679,9 @@ export function SatislarClient({
                   />
                 </TableCell>
               </TableRow>
+            ) : (
+              rows
             )}
-            {groups.map((group) => {
-              if (group.kind === "single") {
-                return (
-                  <SaleLineRow
-                    key={group.line.id}
-                    line={group.line}
-                    showSalesManager={showSalesManager}
-                  />
-                );
-              }
-
-              const expanded = expandedContracts.has(group.contractId);
-              const totalSalePrice = group.lines.reduce(
-                (sum, l) => sum + Number(l.salePriceEur),
-                0
-              );
-              const totalCollected = group.lines.reduce(
-                (sum, l) => sum + l.collectedEur,
-                0
-              );
-              const groupPercent =
-                totalSalePrice > 0
-                  ? Math.round((totalCollected / totalSalePrice) * 100)
-                  : 0;
-              const remaining = totalSalePrice - totalCollected;
-              const projectNames = [...new Set(group.lines.map((l) => l.projectName))];
-              const projectLabel =
-                projectNames.length === 1
-                  ? projectNames[0]
-                  : `${projectNames.length} proje`;
-              // Filtering makes the lines status-uniform, but derive defensively.
-              const status = group.lines.every((l) => l.status === "IPTAL")
-                ? "IPTAL"
-                : "AKTIF";
-              const buyerLabel =
-                group.buyers.length > 1
-                  ? `${group.buyers[0].name} +${group.buyers.length - 1} alıcı`
-                  : group.buyers[0]?.name ?? group.lines[0].customerName;
-
-              return (
-                <Fragment key={group.contractId}>
-                  <TableRow
-                    className="cursor-pointer bg-muted/30 font-medium hover:bg-muted/50"
-                    onClick={() => toggleContract(group.contractId)}
-                  >
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <ChevronRight
-                          className={cn(
-                            "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-                            expanded && "rotate-90"
-                          )}
-                        />
-                        <div className="min-w-0">
-                          <div className="font-semibold">
-                            Sözleşme {group.contractNumber}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {projectLabel}
-                          </div>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-[220px] truncate">{buyerLabel}</TableCell>
-                    {showSalesManager && <TableCell>—</TableCell>}
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {group.lines.length} daire
-                    </TableCell>
-                    <TableCell>—</TableCell>
-                    <TableCell>—</TableCell>
-                    <TableCell>—</TableCell>
-                    <TableCell>
-                      {new Date(group.contractDate).toLocaleDateString("tr-TR")}
-                    </TableCell>
-                    <TableCell><Money value={totalSalePrice} /></TableCell>
-                    <TableCell>%{groupPercent}</TableCell>
-                    <TableCell><Money value={remaining} /></TableCell>
-                    <TableCell>
-                      <Badge variant={status === "AKTIF" ? "success" : "danger"}>
-                        {status === "AKTIF" ? "Aktif" : "İptal"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                  {expanded &&
-                    group.lines.map((line) => (
-                      <SaleLineRow
-                        key={line.id}
-                        line={line}
-                        showSalesManager={showSalesManager}
-                        indent
-                      />
-                    ))}
-                </Fragment>
-              );
-            })}
           </TableBody>
         </Table>
       </FadeIn>

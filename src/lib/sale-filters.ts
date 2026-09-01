@@ -12,16 +12,39 @@ export type SalesFilterParams = {
   unitNo?: string;
   showCancelled?: string;
   percentRange?: string;
+  // Sözleşme (Contract) filters.
+  sozlesmeNo?: string; // free-text on Contract.contractNumber
+  salesRep?: string; // Sale.salesManagerId ("Satış Temsilcisi")
+  minTutar?: string; // Sözleşme Tutarı (contract total) alt sınır
+  maxTutar?: string; // Sözleşme Tutarı üst sınır
 };
+
+// Build the timezone-correct date range object shared by the two date branches.
+function dateRange(params: SalesFilterParams) {
+  return {
+    // `lte` uses END-of-day so a same-day range [X, X] is inclusive (see date-range.ts).
+    ...(params.from ? { gte: parseRangeStart(params.from) } : {}),
+    ...(params.to ? { lte: parseRangeEnd(params.to) } : {}),
+  };
+}
 
 export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
   const showCancelled = params.showCancelled === "1";
+  const hasDate = Boolean(params.from || params.to);
 
   return {
     companyId,
     status: showCancelled ? ("IPTAL" as const) : ("AKTIF" as const),
     ...(params.projectId ? { projectId: params.projectId } : {}),
     ...(params.agentId ? { agentId: params.agentId } : {}),
+    // Satış Temsilcisi (salesManagerId) — per-sale.
+    ...(params.salesRep ? { salesManagerId: params.salesRep } : {}),
+    // Sözleşme No — a relation filter on the parent Contract's number. A required
+    // relation filter, so null-contract sales never match (correct: they have no
+    // contract number yet).
+    ...(params.sozlesmeNo
+      ? { contract: { contractNumber: { contains: params.sozlesmeNo } } }
+      : {}),
     ...(params.type || params.unitNo
       ? {
           apartment: {
@@ -33,15 +56,15 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
     ...(params.customer
       ? { customer: { name: { contains: params.customer } } }
       : {}),
-    ...(params.from || params.to
+    // Sözleşme Tarihi — the SAME filter as the legacy Başlangıç/Bitiş one, now
+    // contract-aware: for a contracted sale it reads Contract.contractDate
+    // (authoritative), otherwise the sale's own contractDate.
+    ...(hasDate
       ? {
-          contractDate: {
-            // from/to are start/end-of-local-day ISO instants sent by the
-            // client (see date-range.ts). `lte` uses END-of-day so a same-day
-            // range [X, X] includes a sale whose contractDate is that day.
-            ...(params.from ? { gte: parseRangeStart(params.from) } : {}),
-            ...(params.to ? { lte: parseRangeEnd(params.to) } : {}),
-          },
+          OR: [
+            { contract: { contractDate: dateRange(params) } },
+            { contractId: null, contractDate: dateRange(params) },
+          ],
         }
       : {}),
   };
@@ -50,8 +73,7 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
 export type FilteredSaleRow = {
   id: string;
   // Sözleşme (Contract) linkage — null for every sale until F2 starts creating
-  // contracts. The Satış Sözleşmeleri list groups rows by this; a null value is
-  // rendered as its own implicit single-line contract.
+  // contracts. The Satış Sözleşmeleri list groups rows by this.
   contractId: string | null;
   projectName: string;
   customerId: string;
@@ -60,6 +82,7 @@ export type FilteredSaleRow = {
   unitNo: string;
   type: string;
   floor: number;
+  areaM2: number;
   contractDate: Date;
   listPriceEur: number;
   salePriceEur: number;
@@ -72,8 +95,8 @@ export type FilteredSaleRow = {
 
 // Fetches every sale matching the filters (no pagination) so percent-based
 // filtering and full exports can operate on the complete result set — the
-// collected percentage is derived from collections, not a stored/indexable
-// column, so it can't be expressed as a Prisma `where` clause.
+// collected percentage and the contract total are derived from related rows,
+// not stored/indexable columns, so they can't be expressed as a Prisma `where`.
 export async function fetchFilteredSales(
   companyId: string,
   params: SalesFilterParams
@@ -90,7 +113,7 @@ export async function fetchFilteredSales(
       salePriceEur: true,
       status: true,
       project: { select: { name: true } },
-      apartment: { select: { id: true, unitNo: true, type: true, floor: true } },
+      apartment: { select: { id: true, unitNo: true, type: true, floor: true, areaM2: true } },
       customer: { select: { id: true, name: true } },
       salesManager: { select: { name: true } },
       agent: { select: { name: true } },
@@ -118,6 +141,7 @@ export async function fetchFilteredSales(
       unitNo: s.apartment.unitNo,
       type: s.apartment.type,
       floor: s.apartment.floor,
+      areaM2: Number(s.apartment.areaM2),
       contractDate: s.contractDate,
       listPriceEur: Number(s.listPriceEur),
       salePriceEur,
@@ -129,14 +153,39 @@ export async function fetchFilteredSales(
     };
   });
 
-  if (!params.percentRange) return rows;
+  let result = rows;
 
-  const bucket = PERCENT_RANGE_OPTIONS.find(
-    (o) => o.value === params.percentRange
-  );
-  if (!bucket) return rows;
+  // Tahsilat % — post-fetch (derived, not indexable).
+  if (params.percentRange) {
+    const bucket = PERCENT_RANGE_OPTIONS.find(
+      (o) => o.value === params.percentRange
+    );
+    if (bucket) {
+      result = result.filter(
+        (r) => r.collectedPercent >= bucket.min && r.collectedPercent <= bucket.max
+      );
+    }
+  }
 
-  return rows.filter(
-    (r) => r.collectedPercent >= bucket.min && r.collectedPercent <= bucket.max
-  );
+  // Sözleşme Tutarı — the CONTRACT total (Σ of the contract's visible sales'
+  // prices; for a null-contract sale, its own price). Computed over the filtered
+  // set so it matches the total shown in the grouped cell, and drops all of a
+  // contract's sales together. Post-fetch since it's an aggregate.
+  const min = params.minTutar ? Number(params.minTutar) : null;
+  const max = params.maxTutar ? Number(params.maxTutar) : null;
+  if ((min !== null && !Number.isNaN(min)) || (max !== null && !Number.isNaN(max))) {
+    const totals = new Map<string, number>();
+    const keyOf = (r: FilteredSaleRow) => r.contractId ?? `s:${r.id}`;
+    for (const r of result) {
+      totals.set(keyOf(r), (totals.get(keyOf(r)) ?? 0) + r.salePriceEur);
+    }
+    result = result.filter((r) => {
+      const t = totals.get(keyOf(r)) ?? 0;
+      if (min !== null && !Number.isNaN(min) && t < min) return false;
+      if (max !== null && !Number.isNaN(max) && t > max) return false;
+      return true;
+    });
+  }
+
+  return result;
 }

@@ -19,6 +19,7 @@ function toLine(s: FilteredSaleRow): SaleLine {
     unitNo: s.unitNo,
     type: s.type,
     floor: s.floor,
+    m2: s.areaM2.toString(),
     contractDate: s.contractDate.toISOString(),
     salePriceEur: s.salePriceEur.toString(),
     collectedEur: s.collectedEur,
@@ -42,6 +43,10 @@ export default async function SatislarPage({
     page?: string;
     showCancelled?: string;
     percentRange?: string;
+    sozlesmeNo?: string;
+    salesRep?: string;
+    minTutar?: string;
+    maxTutar?: string;
   }>;
 }) {
   const user = await requireUserPage();
@@ -49,7 +54,7 @@ export default async function SatislarPage({
   const page = Math.max(1, Number(resolvedSearchParams.page) || 1);
   const showCancelled = resolvedSearchParams.showCancelled === "1";
 
-  const [allSales, projects, agents, apartmentTypes] = await Promise.all([
+  const [allSales, projects, agents, apartmentTypes, salesReps] = await Promise.all([
     fetchFilteredSales(user.companyId, resolvedSearchParams),
     prisma.project.findMany({
       where: { companyId: user.companyId },
@@ -67,34 +72,32 @@ export default async function SatislarPage({
       distinct: ["type"],
       orderBy: { type: "asc" },
     }),
+    // "Satış Temsilcisi" dropdown — same source as the sale form's rep selector:
+    // all active company users (no role restriction).
+    prisma.user.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
-  // Fetch the contract meta (number, date, full buyer set) for every distinct
-  // contractId present in the filtered sales. Company-scoped as always.
+  // Fetch the contract meta (number + authoritative contract date) for every
+  // distinct contractId present in the filtered sales. Company-scoped as always.
   const contractIds = [
     ...new Set(allSales.map((s) => s.contractId).filter((id): id is string => !!id)),
   ];
   const contracts = contractIds.length
     ? await prisma.contract.findMany({
         where: { id: { in: contractIds }, companyId: user.companyId },
-        select: {
-          id: true,
-          contractNumber: true,
-          contractDate: true,
-          customers: {
-            orderBy: { sortOrder: "asc" },
-            select: { customer: { select: { id: true, name: true } } },
-          },
-        },
+        select: { id: true, contractNumber: true, contractDate: true },
       })
     : [];
   const contractMap = new Map(contracts.map((c) => [c.id, c]));
 
-  // Group the (already contractDate-desc ordered) sales into display groups:
-  //  • null contractId → its own single-line group (today's flat row).
-  //  • real contractId → one grouped, expandable contract with N daire lines.
-  // A contract group is placed at the position of its first-seen sale so ordering
-  // stays contractDate-desc and stable.
+  // Group the (contractDate-desc ordered) sales into display groups:
+  //  • null contractId → its own single-line group (plain row).
+  //  • real contractId → one grouped contract with N daire lines, placed at the
+  //    position of its first-seen sale so ordering stays stable.
   const groups: SaleGroup[] = [];
   const groupIndexByContract = new Map<string, number>();
   for (const s of allSales) {
@@ -111,7 +114,6 @@ export default async function SatislarPage({
         contractId: s.contractId,
         contractNumber: c?.contractNumber ?? "—",
         contractDate: (c?.contractDate ?? s.contractDate).toISOString(),
-        buyers: c?.customers.map((cc) => cc.customer) ?? [],
         lines: [toLine(s)],
       });
     } else {
@@ -133,6 +135,7 @@ export default async function SatislarPage({
       projects={projects}
       agents={agents}
       types={apartmentTypes.map((t) => t.type)}
+      salesReps={salesReps}
       canCreate={user.role === "FINANS"}
       filters={{
         projectId: resolvedSearchParams.projectId ?? "",
@@ -144,6 +147,10 @@ export default async function SatislarPage({
         unitNo: resolvedSearchParams.unitNo ?? "",
         showCancelled,
         percentRange: resolvedSearchParams.percentRange ?? "",
+        sozlesmeNo: resolvedSearchParams.sozlesmeNo ?? "",
+        salesRep: resolvedSearchParams.salesRep ?? "",
+        minTutar: resolvedSearchParams.minTutar ?? "",
+        maxTutar: resolvedSearchParams.maxTutar ?? "",
       }}
     />
   );

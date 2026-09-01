@@ -106,22 +106,35 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 **Folder layout** (`src/`):
 - `app/(app)/` — authenticated app shell (sidebar layout):
   - `satislar` — sales list/detail/new/edit + Excel import (`ice-aktar`). The **list** page is labeled
-    **"Satış Sözleşmeleri"** (sidebar + header; route stays `/satislar`) and is **grouped by Contract
-    (F1)**: one expandable group per real `Contract` (header shows `Sözleşme {contractNumber}`, buyer
-    summary, daire count, aggregate price/tahsilat%/kalan/durum) expanding into one sub-row per daire
-    line; a sale with `contractId = null` (all sales until F2/reseed) renders as its own flat single
-    row — visually identical to before, so the daily view never regresses. Pagination is now **per
-    group** (`PAGE_SIZE` groups). Grouping is built in `page.tsx` (post-filter) via the `SaleGroup`
-    type; `fetchFilteredSales` selects `contractId`. On the **list** page the
-    Müşteri and Daire No columns are clickable links (to `/tanimlar/musteriler/[id]` and
-    `/tanimlar/daireler/[id]`, `stopPropagation` so they don't trigger the row → Satış Kartı navigation).
-    There is an **Acente** column (agent name, or "Direkt Satış" when the sale has no agent) alongside
-    the existing Acente filter. The **Başlangıç/Bitiş Tarihi** filter is on `contractDate` and is
-    inclusive same-day: the client serializes the picked dates as local start/end-of-day ISO instants
-    (`toRangeStartParam`/`toRangeEndParam` from `src/lib/date-range.ts`) and the server parses them
-    inclusively (`parseRangeStart`/`parseRangeEnd`) — this fixed a bug where a same-day `[X, X]` range
-    excluded that day's sales (server `lte` was start-of-day) and the old `toISOString().slice(0,10)`
-    shifted the day back one in +offset timezones. The detail page (`[id]`) is
+    **"Satış Sözleşmeleri"** (sidebar + header; route stays `/satislar`) and is **grouped by Contract**
+    with the **"Revize" icon-accented rowSpan design**: a multi-daire `Contract` renders each daire line
+    as its own **always-visible** row, joined by one **vertically-centred, rowSpan-ning "Sözleşme" cell**
+    (left blue accent + `bg-muted/40`) that stacks — file-text → contract no, user → **Satış Temsilcisi**,
+    calendar → **Sözleşme Tarihi** (`Contract.contractDate`), banknote → **bold contract total** (Σ of the
+    group's visible sale prices). A **thicker bottom divider** (`border-b-[3px]`) marks contract-group
+    boundaries; within-group dividers stay thin. A `contractId = null` sale (all sales until F2/reseed) —
+    and a real Contract with one Sale — renders as a single row; the merged cell shows "—" for the number
+    and the sale's own rep/date/price. **12-column set:** Sözleşme | Müşteri | Proje | Daire No | Tip | Kat
+    | m² | Acente | Satış Fiyatı | Tahsilat % | Kalan Bakiye | Durum — Müşteri is per-row (`Sale.customerId`
+    primary buyer); Daire No / Tip / Kat / m² are per-apartment, never contract-level summaries. There is
+    **no standalone "Sözleşme Tarihi" column** — the date lives in the merged cell. Pagination is **per
+    group** (`PAGE_SIZE` groups). Grouping is built in `page.tsx` (post-filter) via the `SaleGroup` type;
+    `fetchFilteredSales` selects `contractId` + `apartment.areaM2`. **List filters** (all AND-combine): the
+    live-text **Sözleşme No** (`contract.contractNumber contains` — null-contract sales never match), live
+    **Müşteri Adı** / **Daire No**, the **Satış Temsilcisi** dropdown (`salesManagerId`, sourced from the
+    company's active users like the sale form), **Proje** / **Daire Tipi** / **Acente** / **Tahsilat %**
+    selects, a **Min/Max Sözleşme Tutarı** range (applied post-fetch on the contract total in
+    `fetchFilteredSales`, so it matches the cell's shown total and drops a contract's sales together), and
+    the **Sözleşme Tarihi** range (Başlangıç/Bitiş). Müşteri and Daire No cells are clickable links (to
+    `/tanimlar/musteriler/[id]` and `/tanimlar/daireler/[id]`, `stopPropagation` so they don't trigger the
+    row → Satış Kartı navigation). **The Sözleşme Tarihi (date-range) filter is contract-aware and is the
+    same filter as the legacy Başlangıç/Bitiş one — NOT a duplicate:** in `buildSalesWhere` it becomes an
+    `OR` reading `Contract.contractDate` for contracted sales and the sale's own `contractDate` for
+    null-contract ones. It stays inclusive same-day: the client serializes picked dates as local
+    start/end-of-day ISO instants (`toRangeStartParam`/`toRangeEndParam` from `src/lib/date-range.ts`) and
+    the server parses them inclusively (`parseRangeStart`/`parseRangeEnd`) — this fixed a bug where a
+    same-day `[X, X]` range excluded that day's sales (server `lte` was start-of-day) and the old
+    `toISOString().slice(0,10)` shifted the day back one in +offset timezones. The detail page (`[id]`) is
     the **Satış Kartı** (Sale Card): it hosts collections, extra-works collections, commission
     payments, and installment schedule. **Sözleşme bağlam şeridi (F1):** when the sale's `contractId`
     is non-null, a compact banner below the header (above the main content) shows the contract number,

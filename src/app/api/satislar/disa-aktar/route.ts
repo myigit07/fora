@@ -21,6 +21,10 @@ export async function GET(req: NextRequest) {
     unitNo: sp.get("unitNo") ?? undefined,
     showCancelled: sp.get("showCancelled") ?? undefined,
     percentRange: sp.get("percentRange") ?? undefined,
+    sozlesmeNo: sp.get("sozlesmeNo") ?? undefined,
+    salesRep: sp.get("salesRep") ?? undefined,
+    minTutar: sp.get("minTutar") ?? undefined,
+    maxTutar: sp.get("maxTutar") ?? undefined,
   });
 
   const rows = sales.map((s) =>

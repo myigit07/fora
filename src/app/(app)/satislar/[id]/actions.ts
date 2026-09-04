@@ -571,14 +571,30 @@ export async function generateContract(saleId: string) {
         companyAuthority: { select: { name: true } },
         installments: { orderBy: { installmentNo: "asc" } },
         expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
-        // v2/Faz 1: SaleCustomer removed. The multi-buyer {#alicilar} loop is
-        // rewired to Contract.customers in Faz 2 (fill.ts/PDF). Until then fill.ts
-        // falls back to the primary buyer (sale.customer) — still correct output,
-        // just single-buyer.
+        // v2/Faz 2: the {#alicilar} loop + singular joined name read the contract's
+        // uniform buyer list (Contract.customers), not the removed SaleCustomer.
+        contract: {
+          select: {
+            customers: {
+              orderBy: { sortOrder: "asc" },
+              select: {
+                customerId: true,
+                sortOrder: true,
+                ownershipPercent: true,
+                customer: { select: { name: true } },
+              },
+            },
+          },
+        },
       },
     });
     if (!sale || sale.companyId !== user.companyId) {
       return { error: "Satış bulunamadı." };
+    }
+    // v2: the buyer list must be populated (Faz 1 wraps every sale in a contract).
+    // If it's somehow empty we stop rather than silently fall back to the primary.
+    if (!sale.contract || sale.contract.customers.length === 0) {
+      return { error: "Sözleşmenin alıcı listesi boş — sözleşme oluşturulamadı." };
     }
 
     // type: "TEKLI" is REQUIRED here — a company may also have an active TOPLU

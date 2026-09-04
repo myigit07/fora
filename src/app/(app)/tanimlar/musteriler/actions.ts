@@ -65,9 +65,21 @@ const CONTRACT_SALE_INCLUDE = {
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
-  // v2/Faz 1: SaleCustomer removed. The bundled {#alicilar} loop is rewired to
-  // Contract.customers in Faz 2 (fill.ts/PDF); until then fill.ts falls back to the
-  // primary buyer (sale.customer).
+  // v2/Faz 2: the bundled {#alicilar} loop (top-level union + per-daire) reads each
+  // sale's contract buyer list (Contract.customers), not the removed SaleCustomer.
+  contract: {
+    select: {
+      customers: {
+        orderBy: { sortOrder: "asc" },
+        select: {
+          customerId: true,
+          sortOrder: true,
+          ownershipPercent: true,
+          customer: { select: { name: true } },
+        },
+      },
+    },
+  },
 } satisfies Prisma.SaleInclude;
 
 function slugify(value: string): string {
@@ -429,6 +441,11 @@ export async function generateBundledContract(
     });
     if (sales.length !== uniqueIds.length) {
       return { error: "Seçilen satışların bazıları bu müşteriye ait değil." };
+    }
+    // v2: every included sale must carry its contract's buyer list. If any is empty
+    // we stop rather than silently falling back to the primary buyer.
+    if (sales.some((s) => !s.contract || s.contract.customers.length === 0)) {
+      return { error: "Seçilen satışlardan birinin sözleşme alıcı listesi boş — toplu sözleşme oluşturulamadı." };
     }
 
     const template = await prisma.contractTemplate.findFirst({

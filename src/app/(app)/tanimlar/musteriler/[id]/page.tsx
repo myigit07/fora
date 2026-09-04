@@ -26,7 +26,7 @@ const CONTRACT_SALE_INCLUDE = {
     select: {
       customers: {
         orderBy: { sortOrder: "asc" },
-        select: { customerId: true, ownershipPercent: true, customer: { select: { name: true } } },
+        select: { customerId: true, sortOrder: true, ownershipPercent: true, customer: { select: { name: true } } },
       },
     },
   },

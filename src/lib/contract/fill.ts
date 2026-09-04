@@ -81,15 +81,21 @@ export interface ContractSaleInput {
     phone: string | null;
     email: string | null;
   };
-  // ALL buyers of this sale/apartment (SaleCustomer), primary first (sortOrder).
-  // Optional so callers that predate the {#alicilar} loop still type-check; when
-  // omitted or empty the loop falls back to the single primary buyer (customer).
-  buyerLinks?: {
-    customerId: string;
-    sortOrder: number;
-    ownershipPercent: Decimalish | null;
-    customer: { name: string };
-  }[];
+  // The parent contract's UNIFORM buyer list (Contract.customers, ordered by
+  // sortOrder) — v2's sole buyer set, applied to every apartment in the contract.
+  // Feeds the singular joined {alici_ad_soyad} + the {#alicilar} loop. Optional on
+  // the shape so callers that only need collectMissingContractFields (no buyers)
+  // stay valid; the generate paths always select it. `contract` is null only for
+  // legacy pre-v2 null-contract sales (which never reach contract generation — the
+  // generate actions guard against an empty buyer list).
+  contract?: {
+    customers: {
+      customerId: string;
+      sortOrder: number;
+      ownershipPercent: Decimalish | null;
+      customer: { name: string };
+    }[];
+  } | null;
   agent: {
     // id is compared for BUNDLED agent-consistency (identity, not display name —
     // two distinct agents can coincidentally share a name). `agent: true` in the
@@ -119,25 +125,35 @@ function formatPct(value: number): string {
   return value.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
-// The {#alicilar} loop rows for ONE sale: every buyer with name + ownership share.
-// Falls back to the single primary buyer at 100% when no SaleCustomer rows are
-// provided (legacy sales / callers without buyerLinks). When some buyers carry an
-// explicit percent it is used; otherwise an even split is shown.
+// Join buyer names Turkish-style for the singular {alici_ad_soyad} tag:
+//   1 → "Ad Soyad"; 2 → "Ad Soyad ve Ad Soyad"; 3+ → "A, B ve C".
+// Exported so the PDF documents reuse the exact same joined format.
+export function formatBuyerNameList(names: string[]): string {
+  const clean = names.map((n) => n.trim()).filter((n) => n.length > 0);
+  if (clean.length === 0) return "";
+  if (clean.length === 1) return clean[0];
+  return `${clean.slice(0, -1).join(", ")} ve ${clean[clean.length - 1]}`;
+}
+
+// A contract's uniform buyer list (Contract.customers) ordered by sortOrder.
+function contractBuyers(sale: ContractSaleInput) {
+  return [...(sale.contract?.customers ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+// The {#alicilar} loop rows for ONE sale/apartment: every contract buyer with name
+// + ownership share (from ContractCustomer.ownershipPercent; even-split shown when
+// none are set). v2: sourced ONLY from the uniform Contract.customers list — no
+// per-apartment subset, no primary-buyer fallback.
 function buildBuyersList(
   sale: ContractSaleInput,
 ): { alici_ad_soyad: string; pay_yuzdesi: string }[] {
-  const links = sale.buyerLinks ?? [];
-  if (links.length === 0) {
-    return [{ alici_ad_soyad: sale.customer.name, pay_yuzdesi: "100" }];
-  }
-  const anyPct = links.some((l) => l.ownershipPercent != null);
-  const even = Math.round((100 / links.length) * 100) / 100;
-  return [...links]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((l) => ({
-      alici_ad_soyad: l.customer.name,
-      pay_yuzdesi: formatPct(anyPct ? Number(l.ownershipPercent) : even),
-    }));
+  const buyers = contractBuyers(sale);
+  const anyPct = buyers.some((b) => b.ownershipPercent != null);
+  const even = buyers.length > 0 ? Math.round((100 / buyers.length) * 100) / 100 : 0;
+  return buyers.map((b) => ({
+    alici_ad_soyad: b.customer.name,
+    pay_yuzdesi: formatPct(anyPct ? Number(b.ownershipPercent) : even),
+  }));
 }
 
 function money(value: Decimalish): string {
@@ -277,10 +293,12 @@ export function buildContractTemplateData(
     parsel: sale.project.parsel ?? "",
     adres: sale.project.address ?? "",
 
-    // Alıcı (Customer) — singular = PRIMARY buyer (kept for templates that don't
-    // use the new {#alicilar} loop).
-    alici_ad_soyad: sale.customer.name,
-    // {#alicilar} — ALL buyers of this apartment with name + ownership % (additive).
+    // Alıcı (Customer). v2: the singular {alici_ad_soyad} is ALL contract buyers
+    // joined Turkish-style ("A ve B" / "A, B ve C"), for templates that don't use
+    // the {#alicilar} loop. The other alici_* detail fields stay singular (the
+    // sortOrder-0 buyer, via sale.customer) — passport/uyruk etc. can't be joined.
+    alici_ad_soyad: formatBuyerNameList(contractBuyers(sale).map((b) => b.customer.name)),
+    // {#alicilar} — every contract buyer with name + ownership % (uniform list).
     alicilar: buildBuyersList(sale),
     alici_ulke: sale.customer.nationality ?? "",
     alici_pasaport_no: sale.customer.passportNo ?? "",
@@ -451,27 +469,28 @@ export function buildBundledContractTemplateData(
 
   const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
 
-  // Top-level {#alicilar} = contract-wide UNION of every buyer across all daireler
-  // (distinct, first-seen order). Percentage is per-apartment so it is left blank
-  // at the contract level; each {#daireler} element carries its OWN {#alicilar}
-  // with the real ownership shares.
+  // Top-level {#alicilar} = the buyer UNION across all bundled daireler, distinct by
+  // customerId in first-seen order. v2: within one contract the buyer list is
+  // uniform, so a single-contract bundle's union == that contract's list; a bundle
+  // spanning several contracts (Müşteri Kartı) unions their lists. Percentage is
+  // left blank at the contract level (it can differ per contract) — each
+  // {#daireler} element carries its OWN {#alicilar} with the real shares.
   const unionSeen = new Set<string>();
-  const alicilarUnion: { alici_ad_soyad: string; pay_yuzdesi: string }[] = [];
+  const unionNames: string[] = [];
   for (const s of sales) {
-    const rows = buildBuyersList(s);
-    const links = s.buyerLinks ?? [];
-    rows.forEach((r, i) => {
-      const key = links[i]?.customerId ?? r.alici_ad_soyad;
-      if (!unionSeen.has(key)) {
-        unionSeen.add(key);
-        alicilarUnion.push({ alici_ad_soyad: r.alici_ad_soyad, pay_yuzdesi: "" });
+    for (const b of contractBuyers(s)) {
+      if (!unionSeen.has(b.customerId)) {
+        unionSeen.add(b.customerId);
+        unionNames.push(b.customer.name);
       }
-    });
+    }
   }
+  const alicilarUnion = unionNames.map((name) => ({ alici_ad_soyad: name, pay_yuzdesi: "" }));
 
   return {
-    // Alıcı (customer-level, singular = the customer whose card generated this).
-    alici_ad_soyad: customer.name,
+    // Alıcı (singular) — v2: ALL bundled buyers joined Turkish-style. (Other alici_*
+    // detail fields stay the card customer's — see note in buildContractTemplateData.)
+    alici_ad_soyad: formatBuyerNameList(unionNames),
     // Top-level {#alicilar} — all distinct buyers across the bundle (no % here;
     // per-daire {#alicilar} inside {#daireler} carries the shares).
     alicilar: alicilarUnion,

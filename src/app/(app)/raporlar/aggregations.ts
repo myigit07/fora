@@ -29,6 +29,10 @@ export type SaleForReports = {
   apartmentType: string;
   unitNo: string;
   customerName: string;
+  // Parent Sözleşme — optional (only the receivables loader fetches them) so the
+  // overdue report can consolidate by contract. Null on legacy pre-F2 sales.
+  contractId?: string | null;
+  contractNumber?: string | null;
   agentId: string | null;
   agentName: string | null;
   agentFirmName: string | null;
@@ -268,6 +272,98 @@ export function computeOverdueCustomers(
   }
 
   return rows.sort((a, b) => b.overdueAmountEur - a.overdueAmountEur);
+}
+
+// Consolidated overdue by SÖZLEŞME (contract): sums the overdue of every apartment
+// under a contract into one row — the right granularity for a TEK_GIRIS contract
+// whose shared plan was split across daireler. Only contracts with overdue > 0 are
+// returned; salePrice/collected are summed across ALL the contract's (AKTIF) sales
+// for context. A legacy null-contract sale becomes its own single-apartment row.
+export type OverdueContractRow = {
+  contractId: string | null;
+  contractNumber: string; // "—" for a legacy null-contract sale
+  customerNames: string;
+  unitNos: string;
+  daireCount: number;
+  overdueAmountEur: number;
+  overdueCount: number;
+  oldestOverdueDate: Date | null;
+  salePriceEur: number;
+  totalCollected: number;
+};
+
+export function computeOverdueContracts(
+  sales: SaleForReports[],
+  sinceDate?: Date
+): OverdueContractRow[] {
+  const groups = new Map<
+    string,
+    {
+      contractId: string | null;
+      contractNumber: string;
+      customers: Set<string>;
+      units: Set<string>;
+      daireCount: number;
+      overdueAmountEur: number;
+      overdueCount: number;
+      oldestOverdueDate: Date | null;
+      salePriceEur: number;
+      totalCollected: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    const key = sale.contractId ?? `s:${sale.id}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        contractId: sale.contractId ?? null,
+        contractNumber: sale.contractNumber ?? "—",
+        customers: new Set(),
+        units: new Set(),
+        daireCount: 0,
+        overdueAmountEur: 0,
+        overdueCount: 0,
+        oldestOverdueDate: null,
+        salePriceEur: 0,
+        totalCollected: 0,
+      };
+      groups.set(key, g);
+    }
+    g.daireCount += 1;
+    g.customers.add(sale.customerName);
+    g.units.add(sale.unitNo);
+    g.salePriceEur += sale.salePriceEur;
+    g.totalCollected += sale.totalCollected;
+
+    const statuses = computeInstallmentStatuses(sale.installments, sale.totalCollected);
+    const overdue = sale.installments
+      .filter((i) => statuses[i.id] === "GECIKMIS")
+      .filter((i) => !sinceDate || i.dueDate >= sinceDate);
+    g.overdueAmountEur += overdue.reduce((sum, i) => sum + i.amountEur, 0);
+    g.overdueCount += overdue.length;
+    for (const i of overdue) {
+      if (g.oldestOverdueDate === null || i.dueDate < g.oldestOverdueDate) {
+        g.oldestOverdueDate = i.dueDate;
+      }
+    }
+  }
+
+  return [...groups.values()]
+    .filter((g) => g.overdueAmountEur > 0)
+    .map((g) => ({
+      contractId: g.contractId,
+      contractNumber: g.contractNumber,
+      customerNames: [...g.customers].join(", "),
+      unitNos: [...g.units].join(", "),
+      daireCount: g.daireCount,
+      overdueAmountEur: g.overdueAmountEur,
+      overdueCount: g.overdueCount,
+      oldestOverdueDate: g.oldestOverdueDate,
+      salePriceEur: g.salePriceEur,
+      totalCollected: g.totalCollected,
+    }))
+    .sort((a, b) => b.overdueAmountEur - a.overdueAmountEur);
 }
 
 function wholeMonthsBetween(from: Date, to: Date): number {

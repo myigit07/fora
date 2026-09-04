@@ -341,8 +341,14 @@ export async function queryCustomerBalance(
   if (!params.customerName || !params.customerName.trim()) {
     return { hata: "Lütfen bir müşteri adı belirtin." };
   }
+  // Name LOOKUP → match the customer whether the primary or a contract co-buyer
+  // (ContractCustomer, v2). This is a per-sale listing for that customer (not a
+  // cross-customer sum), so including co-owned sales here can't double-count.
   const sales = await fetchSalesForReports(companyId, {
-    customer: { name: { contains: params.customerName } },
+    OR: [
+      { customer: { name: { contains: params.customerName } } },
+      { contract: { customers: { some: { customer: { name: { contains: params.customerName } } } } } },
+    ],
   });
   if (sales.length === 0) {
     return { hata: `"${params.customerName}" adında bir müşteri bulunamadı.` };

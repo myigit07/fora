@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
+import { reserveContractNumber } from "@/lib/contract/contract-number";
 import {
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
@@ -140,9 +141,28 @@ export async function importSales(formData: FormData) {
             },
           });
 
+          // Wrap the imported sale in a single-line Contract (no sale is ever left
+          // contractId=null) + its contract-level buyer (ContractCustomer). v2: the
+          // buyer list is contract-level only; Sale.customerId mirrors it.
+          const { contractNumber } = await reserveContractNumber(
+            tx,
+            user.companyId,
+            row.contractDate!
+          );
+          const contract = await tx.contract.create({
+            data: {
+              companyId: user.companyId,
+              contractNumber,
+              contractDate: row.contractDate!,
+              paymentEntryMode: "DAIRE_BAZLI",
+              customers: { create: { customerId: customer.id, sortOrder: 0 } },
+            },
+          });
+
           await tx.sale.create({
             data: {
               companyId: user.companyId,
+              contractId: contract.id,
               projectId: row.projectId!,
               apartmentId: row.apartmentId!,
               customerId: customer.id,

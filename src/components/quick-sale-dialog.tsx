@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SaleForm } from "@/app/(app)/satislar/sale-form";
+import { ContractForm } from "@/app/(app)/satislar/contract-form";
 import { DropdownDensityProvider } from "@/components/dropdown-density";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { useKeyboardAwareDialogScroll } from "@/hooks/use-keyboard-aware-dialog-scroll";
@@ -73,7 +73,7 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
           )}
           {state === "ready" && data && (
             <DropdownDensityProvider value="compact">
-              <SaleForm
+              <ContractForm
                 projects={data.projects}
                 apartments={data.apartments}
                 customers={data.customers}
@@ -83,9 +83,9 @@ export function QuickSaleDialog({ trigger }: { trigger: ReactNode }) {
                 companyAuthorities={data.companyAuthorities}
                 apartmentFeatureOptions={data.apartmentFeatureOptions}
                 onCancel={() => setOpen(false)}
-                onCreated={(saleId) => {
+                onCreated={(contractId) => {
                   setOpen(false);
-                  router.push(`/satislar/${saleId}`);
+                  router.push(`/sozlesmeler/${contractId}`);
                 }}
               />
             </DropdownDensityProvider>

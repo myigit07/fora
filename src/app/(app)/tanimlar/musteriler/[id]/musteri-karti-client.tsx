@@ -90,6 +90,9 @@ type SaleSummary = {
   projectName: string;
   salePriceEur: number;
   status: "AKTIF" | "IPTAL";
+  isPrimary: boolean;
+  isCoOwned: boolean;
+  ownershipPercent: number;
 };
 
 export function MusteriKartiClient({
@@ -285,6 +288,12 @@ export function MusteriKartiClient({
                     >
                       {s.unitNo}
                     </Link>
+                    {s.isCoOwned && (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {s.isPrimary ? "Birincil" : "Ortak alıcı"} · %
+                        {s.ownershipPercent}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Money value={s.salePriceEur} />

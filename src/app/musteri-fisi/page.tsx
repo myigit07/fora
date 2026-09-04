@@ -21,15 +21,71 @@ export default async function MusteriFisiPage() {
       where: { companyId: user.companyId },
       select: {
         id: true,
+        contractId: true,
         salePriceEur: true,
         status: true,
         project: { select: { name: true } },
         apartment: { select: { unitNo: true } },
         customer: { select: { name: true } },
+        contract: { select: { id: true, contractNumber: true, contractDate: true } },
       },
       orderBy: { contractDate: "desc" },
     }),
   ]);
+
+  // The Müşteri Fişi is now a CONTRACT-level document: one row per Sözleşme with a
+  // single download. Sales are grouped by contractId (order preserved by the
+  // contractDate-desc query); a legacy null-contract sale becomes its own row and
+  // falls back to the per-sale route.
+  type FisiRow = {
+    key: string;
+    downloadHref: string;
+    contractLabel: string;
+    customerNames: string;
+    unitNos: string;
+    total: number;
+    status: "AKTIF" | "IPTAL";
+  };
+  const contractRows = new Map<string, FisiRow>();
+  const rows: FisiRow[] = [];
+  for (const s of sales) {
+    const price = Number(s.salePriceEur);
+    if (s.contractId && s.contract) {
+      const existing = contractRows.get(s.contractId);
+      if (existing) {
+        existing.total += price;
+        if (!existing.unitNos.split(", ").includes(s.apartment.unitNo)) {
+          existing.unitNos += `, ${s.apartment.unitNo}`;
+        }
+        if (!existing.customerNames.split(", ").includes(s.customer.name)) {
+          existing.customerNames += `, ${s.customer.name}`;
+        }
+        if (s.status === "AKTIF") existing.status = "AKTIF";
+      } else {
+        const row: FisiRow = {
+          key: s.contractId,
+          downloadHref: `/api/sozlesmeler/${s.contractId}/musteri-fisi`,
+          contractLabel: s.contract.contractNumber,
+          customerNames: s.customer.name,
+          unitNos: s.apartment.unitNo,
+          total: price,
+          status: s.status,
+        };
+        contractRows.set(s.contractId, row);
+        rows.push(row);
+      }
+    } else {
+      rows.push({
+        key: s.id,
+        downloadHref: `/api/satislar/${s.id}/musteri-fisi`,
+        contractLabel: "—",
+        customerNames: s.customer.name,
+        unitNos: s.apartment.unitNo,
+        total: price,
+        status: s.status,
+      });
+    }
+  }
 
   return (
     <div className="min-h-screen bg-muted/20">
@@ -54,16 +110,7 @@ export default async function MusteriFisiPage() {
             description="Satış kayıtlarını görüntüleyin ve müşteri fişi PDF indirin."
           />
         </FadeIn>
-        <MusteriFisiClient
-          sales={sales.map((s) => ({
-            id: s.id,
-            customerName: s.customer.name,
-            projectName: s.project.name,
-            unitNo: s.apartment.unitNo,
-            salePriceEur: s.salePriceEur.toString(),
-            status: s.status,
-          }))}
-        />
+        <MusteriFisiClient rows={rows} />
       </main>
     </div>
   );

@@ -346,6 +346,13 @@ export function SatislarClient({
       group.kind === "single" ? group.line.contractDate : group.contractDate;
     const rep = lines[0].salesManagerName;
     const groupTotal = lines.reduce((sum, l) => sum + Number(l.salePriceEur), 0);
+    // Row-click always goes to the Sözleşme Kartı for a real contract; a legacy
+    // null-contract sale (pre-F2, until the F3 reseed) has no contract → its own
+    // Satış Kartı.
+    const target =
+      group.kind === "contract"
+        ? `/sozlesmeler/${group.contractId}`
+        : `/satislar/${group.line.id}`;
 
     return lines.map((line, i) => {
       const isLast = i === lines.length - 1;
@@ -356,8 +363,8 @@ export function SatislarClient({
             "cursor-pointer",
             thick && isLast && "border-b-[3px] border-b-muted-foreground/25"
           )}
-          onMouseEnter={() => router.prefetch(`/satislar/${line.id}`)}
-          onClick={() => router.push(`/satislar/${line.id}`)}
+          onMouseEnter={() => router.prefetch(target)}
+          onClick={() => router.push(target)}
         >
           {i === 0 && (
             <ContractCell

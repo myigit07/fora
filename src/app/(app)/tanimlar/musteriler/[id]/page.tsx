@@ -4,6 +4,7 @@ import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
+import { customerIsBuyer } from "@/lib/customer-sales-where";
 import { MusteriKartiClient } from "./musteri-karti-client";
 
 // Every sale needs this shape to satisfy ContractSaleInput (missing-field check).
@@ -19,6 +20,16 @@ const CONTRACT_SALE_INCLUDE = {
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+  // v2: buyers are contract-level (ContractCustomer), applied uniformly to every
+  // daire. Ownership % is read from the parent contract's buyer list.
+  contract: {
+    select: {
+      customers: {
+        orderBy: { sortOrder: "asc" },
+        select: { customerId: true, ownershipPercent: true, customer: { select: { name: true } } },
+      },
+    },
+  },
 } satisfies Prisma.SaleInclude;
 
 export const dynamic = "force-dynamic";
@@ -60,8 +71,9 @@ export default async function MusteriKartiPage({
     await Promise.all([
       safePresign(customer.photoKey),
       safePresign(customer.passportPdfKey),
+      // Every sale this customer is a BUYER on — primary OR co-buyer (SaleCustomer).
       prisma.sale.findMany({
-        where: { customerId: id, companyId: user.companyId },
+        where: { companyId: user.companyId, ...customerIsBuyer(id) },
         include: CONTRACT_SALE_INCLUDE,
         orderBy: [{ status: "asc" }, { contractDate: "asc" }],
       }),
@@ -99,14 +111,34 @@ export default async function MusteriKartiPage({
 
   // Concise per-sale summary for the "Satış Bilgileri" table + header
   // "Daire Kartına Git" buttons on the customer card.
-  const saleSummaries = sales.map((s) => ({
-    id: s.id,
-    apartmentId: s.apartment.id,
-    unitNo: s.apartment.unitNo,
-    projectName: s.project.name,
-    salePriceEur: Number(s.salePriceEur),
-    status: s.status,
-  }));
+  const saleSummaries = sales.map((s) => {
+    // v2: buyers/ownership are contract-level (uniform across the contract's daires).
+    const links = s.contract?.customers ?? [];
+    const buyerCount = links.length;
+    const link = links.find((b) => b.customerId === id);
+    const evenSplit = buyerCount > 0 ? Math.round((100 / buyerCount) * 100) / 100 : 100;
+    // This customer's ownership share on this contract (explicit, else even split;
+    // legacy sales with no contract buyers → sole owner = 100).
+    const ownershipPercent =
+      buyerCount === 0
+        ? 100
+        : link?.ownershipPercent != null
+          ? Number(link.ownershipPercent)
+          : evenSplit;
+    return {
+      id: s.id,
+      apartmentId: s.apartment.id,
+      unitNo: s.apartment.unitNo,
+      projectName: s.project.name,
+      salePriceEur: Number(s.salePriceEur),
+      status: s.status,
+      // Buyer role of THIS customer (for the "Ortak alıcı" tag). Primary = the
+      // contract's sortOrder-0 buyer, mirrored onto Sale.customerId.
+      isPrimary: s.customerId === id,
+      isCoOwned: buyerCount > 1,
+      ownershipPercent,
+    };
+  });
 
   const bundledHistory = await Promise.all(
     bundledContracts.map(async (g) => ({

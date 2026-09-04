@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
-import { SaleForm } from "../sale-form";
+import { ContractForm } from "../contract-form";
 
 export const dynamic = "force-dynamic";
 
@@ -85,10 +85,10 @@ export default async function YeniSatisPage() {
     <div className="relative space-y-4">
       <Spotlight className="opacity-60" />
       <FadeIn className="relative z-10">
-        <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı oluşturun." />
+        <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı (sözleşme) oluşturun." />
       </FadeIn>
       <div className="relative z-10">
-        <SaleForm
+        <ContractForm
           projects={projects}
           apartments={apartments.map((a) => ({
             ...a,

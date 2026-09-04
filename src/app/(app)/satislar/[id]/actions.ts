@@ -59,7 +59,9 @@ function saleAuditLabel(sale: { customer: { name: string }; apartment: { unitNo:
 
 function serializeCollection(collection: {
   id: string;
-  saleId: string;
+  // v2: Collection.saleId is nullable (ORTAK collections attach to the Contract).
+  // Sale-card collections always carry a saleId; the wider type just tracks schema.
+  saleId: string | null;
   collectionDate: Date;
   amountEur: unknown;
   originalAmount: unknown;
@@ -569,6 +571,10 @@ export async function generateContract(saleId: string) {
         companyAuthority: { select: { name: true } },
         installments: { orderBy: { installmentNo: "asc" } },
         expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+        // v2/Faz 1: SaleCustomer removed. The multi-buyer {#alicilar} loop is
+        // rewired to Contract.customers in Faz 2 (fill.ts/PDF). Until then fill.ts
+        // falls back to the primary buyer (sale.customer) — still correct output,
+        // just single-buyer.
       },
     });
     if (!sale || sale.companyId !== user.companyId) {
@@ -643,6 +649,9 @@ export async function generateContract(saleId: string) {
     const generated = await prisma.generatedContract.create({
       data: {
         saleId,
+        // Tag with the Sözleşme so the Sözleşme Kartı can list its history by
+        // contractId (the sale always has one going forward; null on legacy rows).
+        contractId: sale.contractId,
         templateId: template.id,
         fileKey: upload.key,
         fileName,

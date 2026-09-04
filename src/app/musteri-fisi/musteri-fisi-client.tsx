@@ -15,28 +15,29 @@ import {
 } from "@/components/ui/table";
 import { Money } from "@/components/ui/money";
 
-type SaleRow = {
-  id: string;
-  customerName: string;
-  projectName: string;
-  unitNo: string;
-  salePriceEur: string;
+type FisiRow = {
+  key: string;
+  downloadHref: string;
+  contractLabel: string;
+  customerNames: string;
+  unitNos: string;
+  total: number;
   status: "AKTIF" | "IPTAL";
 };
 
-export function MusteriFisiClient({ sales }: { sales: SaleRow[] }) {
+export function MusteriFisiClient({ rows }: { rows: FisiRow[] }) {
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr");
-    if (!q) return sales;
-    return sales.filter(
-      (s) =>
-        s.customerName.toLocaleLowerCase("tr").includes(q) ||
-        s.projectName.toLocaleLowerCase("tr").includes(q) ||
-        s.unitNo.toLocaleLowerCase("tr").includes(q)
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.customerNames.toLocaleLowerCase("tr").includes(q) ||
+        r.contractLabel.toLocaleLowerCase("tr").includes(q) ||
+        r.unitNos.toLocaleLowerCase("tr").includes(q)
     );
-  }, [sales, query]);
+  }, [rows, query]);
 
   return (
     <div className="space-y-4">
@@ -45,7 +46,7 @@ export function MusteriFisiClient({ sales }: { sales: SaleRow[] }) {
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Müşteri, proje veya daire ara..."
+          placeholder="Sözleşme, müşteri veya daire ara..."
           className="pl-8"
         />
       </div>
@@ -54,10 +55,10 @@ export function MusteriFisiClient({ sales }: { sales: SaleRow[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Müşteri</TableHead>
-              <TableHead>Proje</TableHead>
-              <TableHead>Daire No</TableHead>
-              <TableHead>Satış Fiyatı</TableHead>
+              <TableHead>Sözleşme No</TableHead>
+              <TableHead>Müşteri(ler)</TableHead>
+              <TableHead>Daire(ler)</TableHead>
+              <TableHead>Toplam Tutar</TableHead>
               <TableHead>Durum</TableHead>
               <TableHead className="text-right">Müşteri Fişi</TableHead>
             </TableRow>
@@ -70,19 +71,19 @@ export function MusteriFisiClient({ sales }: { sales: SaleRow[] }) {
                 </TableCell>
               </TableRow>
             )}
-            {filtered.map((sale) => (
-              <TableRow key={sale.id}>
-                <TableCell className="font-medium">{sale.customerName}</TableCell>
-                <TableCell>{sale.projectName}</TableCell>
-                <TableCell>{sale.unitNo}</TableCell>
-                <TableCell><Money value={sale.salePriceEur} /></TableCell>
+            {filtered.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell className="font-medium">{r.contractLabel}</TableCell>
+                <TableCell>{r.customerNames}</TableCell>
+                <TableCell>{r.unitNos}</TableCell>
+                <TableCell><Money value={r.total} /></TableCell>
                 <TableCell>
-                  <Badge variant={sale.status === "AKTIF" ? "success" : "danger"}>
-                    {sale.status === "AKTIF" ? "Aktif" : "İptal"}
+                  <Badge variant={r.status === "AKTIF" ? "success" : "danger"}>
+                    {r.status === "AKTIF" ? "Aktif" : "İptal"}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">
-                  <a href={`/api/satislar/${sale.id}/musteri-fisi`}>
+                  <a href={r.downloadHref}>
                     <Button variant="outline" size="sm">
                       <Download className="h-4 w-4" />
                       İndir

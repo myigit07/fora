@@ -81,6 +81,15 @@ export interface ContractSaleInput {
     phone: string | null;
     email: string | null;
   };
+  // ALL buyers of this sale/apartment (SaleCustomer), primary first (sortOrder).
+  // Optional so callers that predate the {#alicilar} loop still type-check; when
+  // omitted or empty the loop falls back to the single primary buyer (customer).
+  buyerLinks?: {
+    customerId: string;
+    sortOrder: number;
+    ownershipPercent: Decimalish | null;
+    customer: { name: string };
+  }[];
   agent: {
     // id is compared for BUNDLED agent-consistency (identity, not display name —
     // two distinct agents can coincidentally share a name). `agent: true` in the
@@ -103,6 +112,32 @@ export interface ContractSaleInput {
 
 function formatDateTr(date: Date | null): string {
   return date ? date.toLocaleDateString("tr-TR") : "";
+}
+
+// Turkish-formatted ownership percentage (e.g. 33.33 → "33,33", 50 → "50").
+function formatPct(value: number): string {
+  return value.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+}
+
+// The {#alicilar} loop rows for ONE sale: every buyer with name + ownership share.
+// Falls back to the single primary buyer at 100% when no SaleCustomer rows are
+// provided (legacy sales / callers without buyerLinks). When some buyers carry an
+// explicit percent it is used; otherwise an even split is shown.
+function buildBuyersList(
+  sale: ContractSaleInput,
+): { alici_ad_soyad: string; pay_yuzdesi: string }[] {
+  const links = sale.buyerLinks ?? [];
+  if (links.length === 0) {
+    return [{ alici_ad_soyad: sale.customer.name, pay_yuzdesi: "100" }];
+  }
+  const anyPct = links.some((l) => l.ownershipPercent != null);
+  const even = Math.round((100 / links.length) * 100) / 100;
+  return [...links]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((l) => ({
+      alici_ad_soyad: l.customer.name,
+      pay_yuzdesi: formatPct(anyPct ? Number(l.ownershipPercent) : even),
+    }));
 }
 
 function money(value: Decimalish): string {
@@ -242,8 +277,11 @@ export function buildContractTemplateData(
     parsel: sale.project.parsel ?? "",
     adres: sale.project.address ?? "",
 
-    // Alıcı (Customer).
+    // Alıcı (Customer) — singular = PRIMARY buyer (kept for templates that don't
+    // use the new {#alicilar} loop).
     alici_ad_soyad: sale.customer.name,
+    // {#alicilar} — ALL buyers of this apartment with name + ownership % (additive).
+    alicilar: buildBuyersList(sale),
     alici_ulke: sale.customer.nationality ?? "",
     alici_pasaport_no: sale.customer.passportNo ?? "",
     alici_anne_adi: sale.customer.motherName ?? "",
@@ -413,9 +451,30 @@ export function buildBundledContractTemplateData(
 
   const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
 
+  // Top-level {#alicilar} = contract-wide UNION of every buyer across all daireler
+  // (distinct, first-seen order). Percentage is per-apartment so it is left blank
+  // at the contract level; each {#daireler} element carries its OWN {#alicilar}
+  // with the real ownership shares.
+  const unionSeen = new Set<string>();
+  const alicilarUnion: { alici_ad_soyad: string; pay_yuzdesi: string }[] = [];
+  for (const s of sales) {
+    const rows = buildBuyersList(s);
+    const links = s.buyerLinks ?? [];
+    rows.forEach((r, i) => {
+      const key = links[i]?.customerId ?? r.alici_ad_soyad;
+      if (!unionSeen.has(key)) {
+        unionSeen.add(key);
+        alicilarUnion.push({ alici_ad_soyad: r.alici_ad_soyad, pay_yuzdesi: "" });
+      }
+    });
+  }
+
   return {
-    // Alıcı (customer-level, singular).
+    // Alıcı (customer-level, singular = the customer whose card generated this).
     alici_ad_soyad: customer.name,
+    // Top-level {#alicilar} — all distinct buyers across the bundle (no % here;
+    // per-daire {#alicilar} inside {#daireler} carries the shares).
+    alicilar: alicilarUnion,
     alici_ulke: customer.nationality ?? "",
     alici_pasaport_no: customer.passportNo ?? "",
     alici_anne_adi: customer.motherName ?? "",

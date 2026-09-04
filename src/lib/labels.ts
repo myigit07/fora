@@ -27,6 +27,12 @@ export const SALES_CHANNELS = [
   "ACENTE_ILE",
 ] as const;
 
+// Sözleşme ödeme/taksit modu (ContractPaymentEntryMode) etiketleri (v2).
+export const CONTRACT_PAYMENT_MODE_LABELS: Record<string, string> = {
+  DAIRE_BAZLI: "Daire Bazlı",
+  ORTAK: "Ortak",
+};
+
 export const EXPENSE_PAYER_LABELS: Record<string, string> = {
   ALICI: "Alıcı",
   SATICI: "Satıcı",

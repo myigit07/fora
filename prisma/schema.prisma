@@ -104,23 +104,22 @@ enum AuditEntityType {
   CONTRACT
 }
 
-// Sözleşme (Contract) payment-entry mode — decided once per contract and applied
-// to BOTH installments and collections. DAIRE_BAZLI = today's behavior (manual
-// per-apartment entry, the default so pre-existing/single-daire flows are
-// unchanged). TEK_GIRIS = a single contract-level amount that is auto-distributed
-// across the contract's Sales by price ratio into per-Sale ledger rows (the
-// underlying storage stays per-Sale — see ContractPaymentEntry).
+// Sözleşme (Contract) payment/installment mode (v2) — decided once per contract
+// and determines WHERE Installment/Collection rows physically attach.
+//   • DAIRE_BAZLI — today's behavior: each apartment (Sale) keeps its own
+//     installment/collection rows (Installment.saleId / Collection.saleId set).
+//   • ORTAK       — one shared plan for the whole contract: Installment/Collection
+//     rows attach to the Contract itself (Installment.contractId / Collection.
+//     contractId set, saleId null). ORTAK is only selectable when every Sale in
+//     the contract belongs to the SAME Project (enforced in the write path).
+// BUSINESS RULE (v2): once a contract has ANY Installment recorded under a mode,
+// that mode is PERMANENTLY LOCKED — there is no UI path to change it. A controlled
+// ORTAK→DAIRE_BAZLI conversion (triggered only by apartment cancellation, with
+// explicit confirmation) is a later phase; the schema keeps both attach points so
+// that conversion stays possible without a migration.
 enum ContractPaymentEntryMode {
   DAIRE_BAZLI
-  TEK_GIRIS
-}
-
-// What a single "Tek Giriş" (contract-level) entry produced when it was split
-// into per-Sale rows: a taksit-plan line (→ Installment rows) or a tahsilat line
-// (→ Collection rows). Lets one provenance table back both ledgers.
-enum ContractPaymentEntryKind {
-  INSTALLMENT
-  COLLECTION
+  ORTAK
 }
 
 // Provenance of a Sale.commissionAmountEur value — resolves the "dual writer"
@@ -487,6 +486,14 @@ model Sale {
   project            Project   @relation(fields: [projectId], references: [id])
   apartmentId        String    @map("apartment_id")
   apartment          Apartment @relation(fields: [apartmentId], references: [id])
+  // DEPRECATED (v2) — the "primary buyer" concept is being removed. Under v2 the
+  // authoritative buyer list is Contract → ContractCustomer, applied uniformly to
+  // EVERY Sale in the contract (no per-apartment buyer subsets). This column is
+  // kept required and AUTO-SYNCED for now — every write path sets it to the first
+  // ContractCustomer (by sortOrder) via syncSaleCustomerIds() — purely so the ~20
+  // not-yet-migrated read-sites (reports, WhatsApp, PDFs, Müşteri Kartı, search,
+  // audit) keep resolving correctly. REMOVAL is deferred to the END OF FAZ 3, once
+  // every read-site has been migrated to read Contract.customers.
   customerId         String    @map("customer_id")
   customer           Customer  @relation(fields: [customerId], references: [id])
   agentId            String?   @map("agent_id")
@@ -599,44 +606,52 @@ model SaleExpenseItem {
   @@map("sale_expense_items")
 }
 
+// A taksit-plan line. v2: it attaches to EXACTLY ONE of a Sale (DAIRE_BAZLI mode)
+// or a Contract (ORTAK mode) — never both, never neither. SQLite has no usable
+// multi-column CHECK for this, so the invariant is enforced in the write path
+// (see contract-actions.ts / actions.ts): DAIRE_BAZLI → saleId set, contractId
+// null; ORTAK → contractId set, saleId null (one shared plan for all apartments).
 model Installment {
-  id              String                @id @default(cuid())
-  saleId          String                @map("sale_id")
-  sale            Sale                  @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  installmentNo   Int                   @map("installment_no")
-  dueDate         DateTime              @map("due_date")
-  amountEur       Decimal               @map("amount_eur")
-  // Provenance link to the "Tek Giriş" contract-level entry that produced this
-  // row (null for normal per-daire installments). onDelete: Cascade so deleting/
-  // undoing a bulk entry removes exactly the per-Sale rows it created — no orphan
-  // splits. Nullable/additive; nothing writes it in F0.
-  contractEntryId String?               @map("contract_entry_id")
-  contractEntry   ContractPaymentEntry? @relation(fields: [contractEntryId], references: [id], onDelete: Cascade)
+  id            String    @id @default(cuid())
+  // Nullable (v2): a DAIRE_BAZLI installment belongs to a Sale; an ORTAK one
+  // belongs to the Contract and leaves this null.
+  saleId        String?   @map("sale_id")
+  sale          Sale?     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  // The owning Contract for ORTAK-mode (contract-level) installments; null for
+  // per-Sale DAIRE_BAZLI rows.
+  contractId    String?   @map("contract_id")
+  contract      Contract? @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  installmentNo Int       @map("installment_no")
+  dueDate       DateTime  @map("due_date")
+  amountEur     Decimal   @map("amount_eur")
 
-  @@index([contractEntryId])
+  @@index([saleId])
+  @@index([contractId])
   @@map("installments")
 }
 
+// A tahsilat (payment receipt). v2: like Installment, it attaches to EXACTLY ONE
+// of a Sale (DAIRE_BAZLI) or a Contract (ORTAK) — mirroring whichever mode the
+// installment plan it records against uses. Enforced in the write path.
 model Collection {
-  id               String                @id @default(cuid())
-  saleId           String                @map("sale_id")
-  sale             Sale                  @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  collectionDate   DateTime              @map("collection_date")
-  amountEur        Decimal               @map("amount_eur")
-  originalAmount   Decimal               @map("original_amount")
-  originalCurrency String                @map("original_currency")
-  exchangeRateType ExchangeRateType      @map("exchange_rate_type")
-  exchangeRate     Decimal?              @map("exchange_rate")
-  paymentMethod    PaymentMethod         @map("payment_method")
+  id               String           @id @default(cuid())
+  // Nullable (v2): DAIRE_BAZLI collections belong to a Sale; ORTAK ones belong to
+  // the Contract.
+  saleId           String?          @map("sale_id")
+  sale             Sale?            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  contractId       String?          @map("contract_id")
+  contract         Contract?        @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  collectionDate   DateTime         @map("collection_date")
+  amountEur        Decimal          @map("amount_eur")
+  originalAmount   Decimal          @map("original_amount")
+  originalCurrency String           @map("original_currency")
+  exchangeRateType ExchangeRateType @map("exchange_rate_type")
+  exchangeRate     Decimal?         @map("exchange_rate")
+  paymentMethod    PaymentMethod    @map("payment_method")
   notes            String?
-  // Provenance link to the "Tek Giriş" contract-level entry that produced this
-  // row (null for normal per-daire collections). onDelete: Cascade so undoing a
-  // bulk entry removes exactly the per-Sale rows it created. Nullable/additive;
-  // nothing writes it in F0.
-  contractEntryId  String?               @map("contract_entry_id")
-  contractEntry    ContractPaymentEntry? @relation(fields: [contractEntryId], references: [id], onDelete: Cascade)
 
-  @@index([contractEntryId])
+  @@index([saleId])
+  @@index([contractId])
   @@map("collections")
 }
 
@@ -947,6 +962,13 @@ model GeneratedContract {
   sale            Sale?             @relation(fields: [saleId], references: [id], onDelete: Cascade)
   customerId      String?           @map("customer_id")
   customer        Customer?         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  // The Sözleşme this generated document belongs to. Added in the Sözleşme Kartı
+  // restructure so "Sözleşme Geçmişi" can be listed on the /sozlesmeler/[id] page
+  // directly by contractId (instead of via saleId/customerId). Nullable + SetNull:
+  // additive for existing rows, and a generated file must outlive its Contract.
+  // Written going forward by both generate actions; existing rows have it null.
+  contractId      String?           @map("contract_id")
+  contract        Contract?         @relation(fields: [contractId], references: [id], onDelete: SetNull)
   templateId      String?           @map("template_id")
   template        ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   fileKey         String            @map("file_key")
@@ -958,6 +980,7 @@ model GeneratedContract {
 
   @@index([saleId, generatedAt])
   @@index([customerId, generatedAt])
+  @@index([contractId, generatedAt])
   @@map("generated_contracts")
 }
 
@@ -991,8 +1014,10 @@ model Contract {
   company                      Company                  @relation(fields: [companyId], references: [id])
   contractNumber               String                   @map("contract_number")
   contractDate                 DateTime                 @map("contract_date")
-  // Payment-entry mode for BOTH installments and collections (see the enum).
-  // Default DAIRE_BAZLI = today's per-apartment behavior.
+  // Payment/installment attach mode (v2, see the enum): DAIRE_BAZLI = per-Sale
+  // rows; ORTAK = one shared plan attached to the Contract (same-project only).
+  // Default DAIRE_BAZLI = today's per-apartment behavior. PERMANENTLY LOCKED once
+  // the contract has any Installment (enforced in the write path).
   paymentEntryMode             ContractPaymentEntryMode @default(DAIRE_BAZLI) @map("payment_entry_mode")
   // The single negotiated TOTAL commission for a multi-Sale ACENTE_ILE contract,
   // entered once at the contract level (F2). When set, it is distributed by price
@@ -1002,21 +1027,26 @@ model Contract {
   negotiatedCommissionTotalEur Decimal?                 @map("negotiated_commission_total_eur")
   createdAt                    DateTime                 @default(now()) @map("created_at")
 
-  sales          Sale[]
-  customers      ContractCustomer[]
-  paymentEntries ContractPaymentEntry[]
-  expenseItems   SaleExpenseItem[]
+  sales              Sale[]
+  customers          ContractCustomer[]
+  expenseItems       SaleExpenseItem[]
+  generatedContracts GeneratedContract[]
+  // ORTAK-mode (contract-level) installment plan + collections. Empty for
+  // DAIRE_BAZLI contracts, whose rows hang off each Sale instead.
+  installments       Installment[]
+  collections        Collection[]
 
   @@unique([companyId, contractNumber])
   @@index([companyId])
   @@map("contracts")
 }
 
-// Join table: the full set of buyers on a Contract (1+). Mirrors the cascade
-// pattern of CompanySalesContact / GeneratedContractSale (both FKs Cascade,
-// composite unique). Sale.customerId stays the PRIMARY buyer (decision #1, zero
-// blast radius); this table carries the complete buyer set, ordered by sortOrder
-// so the F3 {#alicilar} contract loop is deterministic.
+// Join table: the full, authoritative set of buyers on a Contract (1+). v2: this
+// is the SOLE buyer list — it applies UNIFORMLY to every Sale (apartment) in the
+// contract; there are no per-apartment buyer subsets (a buyer wanting a different
+// combination must get a separate Contract). Ordered by sortOrder so the buyer
+// display + contract {#alicilar} loop are deterministic; the sortOrder-0 buyer is
+// mirrored onto every Sale.customerId by the auto-sync helper (deprecated bridge).
 model ContractCustomer {
   id         String   @id @default(cuid())
   contractId String   @map("contract_id")
@@ -1024,45 +1054,16 @@ model ContractCustomer {
   customerId String   @map("customer_id")
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   sortOrder  Int      @default(0) @map("sort_order")
-  createdAt  DateTime @default(now()) @map("created_at")
+  // INFORMATIONAL / display-only ownership share of the whole contract for this
+  // buyer (v2). No sum-to-100 validation is enforced — it is purely legal/display
+  // metadata and drives NO financial split. Nullable: when null for all buyers an
+  // even split (100/n) is shown at display time.
+  ownershipPercent Decimal? @map("ownership_percent")
+  createdAt        DateTime @default(now()) @map("created_at")
 
   @@unique([contractId, customerId])
   @@index([customerId])
   @@map("contract_customers")
-}
-
-// Provenance record for one "Tek Giriş" (contract-level) payment action, BEFORE
-// it is split into per-Sale Installment/Collection rows. The per-Sale rows point
-// back here via contractEntryId (onDelete: Cascade), so editing/deleting a bulk
-// entry can find and cleanly undo every split row it produced — no orphans. The
-// entry stores the raw contract-level input once (the split rows carry each
-// Sale's EUR share). For INSTALLMENT kind only entryDate + totalAmountEur are
-// used; for COLLECTION kind the original currency/rate/method fields carry the
-// user's raw input (mirroring Collection's own columns). Nothing writes this in
-// F0 — the entry UI is F2 — but Installment/Collection reference it now so the
-// link is correct from the start.
-model ContractPaymentEntry {
-  id               String                   @id @default(cuid())
-  contractId       String                   @map("contract_id")
-  contract         Contract                 @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  kind             ContractPaymentEntryKind
-  entryDate        DateTime                 @map("entry_date")
-  // EUR total that gets distributed across the contract's Sales by price ratio.
-  totalAmountEur   Decimal                  @map("total_amount_eur")
-  // Raw collection input (COLLECTION kind only; null for INSTALLMENT).
-  originalAmount   Decimal?                 @map("original_amount")
-  originalCurrency String?                  @map("original_currency")
-  exchangeRateType ExchangeRateType?        @map("exchange_rate_type")
-  exchangeRate     Decimal?                 @map("exchange_rate")
-  paymentMethod    PaymentMethod?           @map("payment_method")
-  notes            String?
-  createdAt        DateTime                 @default(now()) @map("created_at")
-
-  installments Installment[]
-  collections  Collection[]
-
-  @@index([contractId])
-  @@map("contract_payment_entries")
 }
 
 // Gap-free per-company, per-year sequence backing contractNumber. One row per

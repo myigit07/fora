@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
@@ -27,6 +28,7 @@ import { ToggleableChart, type ChartType } from "./toggleable-chart";
 import { ChartDataTable } from "./report-data-table";
 import {
   buildOverdueCommentary,
+  computeOverdueContracts,
   computeExpectedCollectionsByRange,
   computeOverdueCustomers,
   computePerProjectReceivables,
@@ -99,6 +101,14 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
     () => computeOverdueCustomers(overdueSales, overdueSinceDate),
     [overdueSales, overdueSinceDate]
   );
+  // Sözleşme-consolidated overdue (sums a contract's daireler into one row).
+  const overdueContracts = useMemo(
+    () => computeOverdueContracts(overdueSales, overdueSinceDate),
+    [overdueSales, overdueSinceDate]
+  );
+  // Overdue grouping view: "contract" (default) consolidates by Sözleşme No;
+  // "customer" keeps the per-apartment/per-customer breakdown.
+  const [overdueView, setOverdueView] = useState<"contract" | "customer">("contract");
 
   const expectedSales = useMemo(
     () =>
@@ -356,6 +366,23 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           </h2>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Görünüm</span>
+              <Select
+                value={overdueView}
+                onValueChange={(v) => setOverdueView((v as "contract" | "customer") ?? "contract")}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) => (v === "customer" ? "Daire / Müşteri Bazlı" : "Sözleşme Bazlı")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="contract">Sözleşme Bazlı</SelectItem>
+                  <SelectItem value="customer">Daire / Müşteri Bazlı</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">Proje</span>
               <Select
                 value={overdueProjectId}
@@ -404,35 +431,79 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             </div>
           </div>
         </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Müşteri</TableHead>
-              <TableHead>Proje</TableHead>
-              <TableHead>Daire</TableHead>
-              <TableHead>Vadesi Geçmiş Tutar</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {overdueCustomers.length === 0 && (
+        {overdueView === "contract" ? (
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={4} className="text-center text-muted-foreground">
-                  Vadesi geçmiş ödeme bulunmuyor.
-                </TableCell>
+                <TableHead>Sözleşme No</TableHead>
+                <TableHead>Müşteri(ler)</TableHead>
+                <TableHead>Daire(ler)</TableHead>
+                <TableHead>Vadesi Geçmiş Tutar</TableHead>
+                <TableHead>Kalan Bakiye</TableHead>
               </TableRow>
-            )}
-            {overdueCustomers.map((c, i) => (
-              <TableRow key={i}>
-                <TableCell className="font-medium">{c.customerName}</TableCell>
-                <TableCell>{c.projectName}</TableCell>
-                <TableCell>{c.unitNo}</TableCell>
-                <TableCell className="text-destructive">
-                  <Money value={c.overdueAmountEur} />
-                </TableCell>
+            </TableHeader>
+            <TableBody>
+              {overdueContracts.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                    Vadesi geçmiş ödeme bulunmuyor.
+                  </TableCell>
+                </TableRow>
+              )}
+              {overdueContracts.map((c) => (
+                <TableRow key={c.contractId ?? c.unitNos}>
+                  <TableCell className="font-medium">
+                    {c.contractId ? (
+                      <Link href={`/sozlesmeler/${c.contractId}`} className="hover:underline">
+                        {c.contractNumber}
+                      </Link>
+                    ) : (
+                      c.contractNumber
+                    )}
+                  </TableCell>
+                  <TableCell>{c.customerNames}</TableCell>
+                  <TableCell>{c.unitNos}</TableCell>
+                  <TableCell className="text-destructive">
+                    <Money value={c.overdueAmountEur} />
+                  </TableCell>
+                  <TableCell>
+                    <Money value={c.salePriceEur - c.totalCollected} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Müşteri</TableHead>
+                <TableHead>Proje</TableHead>
+                <TableHead>Daire</TableHead>
+                <TableHead>Vadesi Geçmiş Tutar</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {overdueCustomers.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center text-muted-foreground">
+                    Vadesi geçmiş ödeme bulunmuyor.
+                  </TableCell>
+                </TableRow>
+              )}
+              {overdueCustomers.map((c, i) => (
+                <TableRow key={i}>
+                  <TableCell className="font-medium">{c.customerName}</TableCell>
+                  <TableCell>{c.projectName}</TableCell>
+                  <TableCell>{c.unitNo}</TableCell>
+                  <TableCell className="text-destructive">
+                    <Money value={c.overdueAmountEur} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </div>
     </div>
   );

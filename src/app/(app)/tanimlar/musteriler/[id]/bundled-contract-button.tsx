@@ -40,10 +40,17 @@ export function BundledContractButton({
   customerId,
   sales,
   hasTemplate,
+  contractId,
+  triggerLabel,
 }: {
   customerId: string;
   sales: BundledSaleOption[];
   hasTemplate: boolean;
+  // When rendered on a Sözleşme Kartı (all sales share ONE contract), tag the
+  // generated row with this contractId so it lands in that contract's history.
+  contractId?: string;
+  // Optional custom trigger label (default "Toplu Sözleşme Oluştur").
+  triggerLabel?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -103,7 +110,8 @@ export function BundledContractButton({
     const result = await generateBundledContract(
       customerId,
       selectedIds,
-      agentConsistent ? undefined : agentChoice
+      agentConsistent ? undefined : agentChoice,
+      contractId
     );
     setIsGenerating(false);
 
@@ -125,7 +133,7 @@ export function BundledContractButton({
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <FileText className="h-4 w-4" />
-        Toplu Sözleşme Oluştur
+        {triggerLabel ?? "Toplu Sözleşme Oluştur"}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>

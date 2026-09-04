@@ -25,6 +25,7 @@ import {
   getStoreFeatureNameRuMap,
 } from "@/lib/contract/feature-name-ru";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
+import { customerIsBuyer } from "@/lib/customer-sales-where";
 import {
   customerSchema,
   customerNoteSchema,
@@ -64,6 +65,9 @@ const CONTRACT_SALE_INCLUDE = {
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+  // v2/Faz 1: SaleCustomer removed. The bundled {#alicilar} loop is rewired to
+  // Contract.customers in Faz 2 (fill.ts/PDF); until then fill.ts falls back to the
+  // primary buyer (sale.customer).
 } satisfies Prisma.SaleInclude;
 
 function slugify(value: string): string {
@@ -392,7 +396,11 @@ export async function generateBundledContract(
   saleIds: string[],
   // Only consulted when the selected sales DISAGREE on their Acente (the dialog
   // forces one of these on mismatch; ignored when they agree). See resolveBundledAgent.
-  agentChoice?: BundledAgentChoice
+  agentChoice?: BundledAgentChoice,
+  // When invoked from a Sözleşme Kartı (all sales share ONE contract), tag the
+  // generated row with that contractId so it appears in that contract's history.
+  // Omitted for the Müşteri Kartı flow (a customer's sales can span contracts).
+  contractId?: string
 ) {
   try {
     const user = await requireFinans();
@@ -407,13 +415,14 @@ export async function generateBundledContract(
       return { error: "En az bir daire seçin." };
     }
 
-    // Tenant + ownership check: every id must resolve to a sale of THIS customer
-    // in THIS company. A mismatch (count differs) means a stale/forged id.
+    // Tenant + ownership check: every id must resolve to a sale THIS customer is a
+    // BUYER on (PRIMARY or co-buyer) in THIS company. A mismatch (count differs)
+    // means a stale/forged id or a sale the customer doesn't co-own.
     const sales = await prisma.sale.findMany({
       where: {
         id: { in: uniqueIds },
-        customerId,
         companyId: user.companyId,
+        ...customerIsBuyer(customerId),
       },
       include: CONTRACT_SALE_INCLUDE,
       orderBy: { contractDate: "asc" },
@@ -495,6 +504,7 @@ export async function generateBundledContract(
         data: {
           saleId: null,
           customerId,
+          contractId: contractId ?? null,
           templateId: template.id,
           fileKey: upload.key,
           fileName,

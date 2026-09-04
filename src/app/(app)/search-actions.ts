@@ -22,6 +22,9 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
       companyId: user.companyId,
       OR: [
         { customer: { name: { contains: trimmed } } },
+        // Also match a contract CO-BUYER's name (ContractCustomer, v2), not just
+        // the primary.
+        { contract: { customers: { some: { customer: { name: { contains: trimmed } } } } } },
         { apartment: { unitNo: { contains: trimmed } } },
       ],
     },

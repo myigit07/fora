@@ -75,12 +75,20 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 ### Döngüler
 
 ```
+{#alicilar}{alici_ad_soyad} — %{pay_yuzdesi}{/alicilar}
 {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
 {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
 {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
 {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
 {#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
 ```
+
+> `{#alicilar}` = bu **dairenin TÜM alıcıları** (birincil + ortak alıcılar), her biri
+> için `{alici_ad_soyad}` ve `{pay_yuzdesi}` (mülkiyet payı; açıkça girilmemişse eşit
+> bölünmüş değer, ör. 2 alıcı → 50). Tek alıcılı satışta tek satır (%100) döner.
+> Tekil `{alici_ad_soyad}` (döngü dışı) = **birincil alıcı** olarak korunur; `{#alicilar}`
+> **ek**tir, eski tek-alıcılı şablonları bozmaz. `{pay_yuzdesi}` sayıdır (ör. `33,33`) —
+> `%` işaretini şablonda siz koyarsınız.
 
 > `{#masraflar}` İÇİNDEKİ `{masraf_kim_oder}` = o **masraf satırının** ödeyeni
 > (her `SaleExpenseItem`'in kendi Alıcı/Satıcı değeri). Döngü dışındaki aynı
@@ -149,11 +157,16 @@ daire ise `{#daireler}` döngüsünün bir elemanıdır ve **kendi** daire bilgi
 
 ### Üst seviye tekli alanlar
 
-**Alıcı (Müşteri)** — tüm daireler için ortak
+**Alıcı (Müşteri)** — tekil alanlar sözleşmeyi oluşturan müşteriyi gösterir
 ```
 {alici_ad_soyad} {alici_ulke} {alici_pasaport_no} {alici_anne_adi}
 {alici_baba_adi} {alici_adres} {alici_telefon} {alici_email}
+{#alicilar}{alici_ad_soyad}{/alicilar}   → sözleşmedeki TÜM alıcıların birleşimi (pay boş)
 ```
+
+> Üst seviye `{#alicilar}` = sözleşmedeki tüm dairelerin alıcılarının **birleşimi**
+> (her alıcı bir kez). Pay yüzdesi daire bazlı olduğundan üst seviyede **boş** kalır;
+> gerçek paylar `{#daireler}` içindeki `{#alicilar}` döngüsündedir.
 
 **Satıcı (Firma)** — tüm daireler için ortak
 ```
@@ -205,6 +218,7 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
   {firma_yetkili}                       → bu satışın Firma Yetkilisi
 
+  {#alicilar}{alici_ad_soyad} — %{pay_yuzdesi}{/alicilar}   → bu dairenin alıcıları + payları
   {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
   {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
   {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}

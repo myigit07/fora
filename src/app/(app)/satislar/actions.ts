@@ -6,6 +6,8 @@ import { requireFinans } from "@/lib/guards";
 import { createAuditLog, getSaleAuditLabel, toAuditJson } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
+import { reserveContractNumber } from "@/lib/contract/contract-number";
+import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
@@ -172,9 +174,33 @@ export async function createSale(input: SaleFormValues) {
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
 
     const sale = await prisma.$transaction(async (tx) => {
+      // Sözleşme sarmalama (F2 Part A): HER yeni satış — tek daireli olsa bile —
+      // gerçek bir Contract altında oluşturulur. Numara aynı transaction içinde
+      // gap-free rezerve edilir (reserveContractNumber). Basit tek-daire durumu
+      // için kullanıcıya görünmez: tek satır kalemli bir sözleşme + tek alıcı
+      // (ContractCustomer, sortOrder 0 = birincil alıcı). Sözleşme yılı, satışın
+      // sözleşme tarihine göre belirlenir.
+      const { contractNumber } = await reserveContractNumber(
+        tx,
+        user.companyId,
+        data.contractDate
+      );
+      const contract = await tx.contract.create({
+        data: {
+          companyId: user.companyId,
+          contractNumber,
+          contractDate: data.contractDate,
+          paymentEntryMode: "DAIRE_BAZLI",
+          customers: {
+            create: { customerId: data.customerId, sortOrder: 0 },
+          },
+        },
+      });
+
       const created = await tx.sale.create({
         data: {
           companyId: user.companyId,
+          contractId: contract.id,
           projectId: data.projectId,
           apartmentId: data.apartmentId,
           customerId: data.customerId,
@@ -295,7 +321,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
 
       await tx.installment.deleteMany({ where: { saleId } });
 
-      return tx.sale.update({
+      const updatedSale = await tx.sale.update({
         where: { id: saleId },
         data: {
           projectId: data.projectId,
@@ -330,6 +356,16 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           },
         },
       });
+
+      // v2: the single "Müşteri" field maps to the contract's PRIMARY buyer.
+      // Reconcile it at the contract level (ContractCustomer) and re-sync every
+      // Sale.customerId. Full buyer add/remove is the contract-level Sözleşme
+      // Düzenle flow, not this single-field form.
+      if (existingSale.contractId) {
+        await reconcileContractPrimaryBuyer(tx, existingSale.contractId, data.customerId);
+      }
+
+      return updatedSale;
     });
 
     revalidatePath(`/satislar/${saleId}`);

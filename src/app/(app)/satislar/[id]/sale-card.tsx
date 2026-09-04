@@ -1,0 +1,380 @@
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Building2, Landmark, User } from "lucide-react";
+import { requireUserPage } from "@/lib/guards";
+import { prisma } from "@/lib/prisma";
+import { Money } from "@/components/ui/money";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FadeIn } from "@/components/ui/fade-in";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  SALES_CHANNEL_LABELS,
+  EXPENSE_PAYER_LABELS,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/labels";
+import { parseSiteFeatures } from "../../tanimlar/projeler/site-features";
+import { parseApartmentFeatures } from "../apartment-features";
+import { SaleExpenseItems } from "./sale-expense-items";
+import { SaleApartmentFeatures } from "./sale-apartment-features";
+import { SaleFinancials } from "./sale-financials";
+import { ExtraWorksDialog } from "./extra-works-dialog";
+import { CommissionPaymentDialog } from "./commission-payment-dialog";
+import { CancelSaleButton } from "./cancel-sale-button";
+
+function Field({
+  label,
+  value,
+  strong,
+  href,
+}: {
+  label: string;
+  value: ReactNode;
+  strong?: boolean;
+  href?: string;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={
+          "min-w-0 truncate text-right " + (strong ? "font-semibold" : "font-medium")
+        }
+      >
+        {href ? (
+          <Link href={href} className="hover:underline">
+            {value}
+          </Link>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * The PER-APARTMENT (one Sale) detail body — everything that used to live on the
+ * Satış Kartı page EXCEPT contract-level concerns (Sözleşme Oluştur / Müşteri Fişi
+ * / Sözleşmeyi Düzenle / the contract context strip / Sözleşme Geçmişi), which now
+ * live on the parent Sözleşme Kartı. Rendered both by /satislar/[id] (standalone,
+ * reached from a multi-apartment contract's row) and inline by /sozlesmeler/[id]
+ * for a single-apartment contract. Loads its own data so callers stay thin.
+ */
+export async function SaleCard({ saleId }: { saleId: string }) {
+  const user = await requireUserPage();
+  const sale = await prisma.sale.findUnique({
+    where: { id: saleId },
+    include: {
+      project: true,
+      apartment: true,
+      customer: true,
+      agent: true,
+      salesRep: true,
+      salesManager: true,
+      companyAuthority: true,
+      installments: { orderBy: { installmentNo: "asc" } },
+      collections: { orderBy: { collectionDate: "desc" } },
+      extraWorksCollections: { orderBy: { collectionDate: "desc" } },
+      commissionPayments: { orderBy: { paymentDate: "desc" } },
+      expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+    },
+  });
+  if (!sale || sale.companyId !== user.companyId) {
+    notFound();
+  }
+
+  const [expenseOptions, apartmentFeatureOptions] = await Promise.all([
+    prisma.expenseItemType.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.apartmentFeatureOption.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
+
+  const canEdit = user.role === "FINANS";
+  const projectSiteFeatures = parseSiteFeatures(sale.project.siteFeatures);
+  const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
+  const deliveryDelayPenalty =
+    sale.deliveryDelayPenaltyEur !== null ? Number(sale.deliveryDelayPenaltyEur) : 0;
+  const salePriceEur = Number(sale.salePriceEur);
+  const listPriceEur = Number(sale.listPriceEur);
+
+  const extraWorksAmount = Number(sale.extraWorksAmountEur);
+  const extraWorksCollected = sale.extraWorksCollections.reduce(
+    (sum, c) => sum + Number(c.amountEur),
+    0
+  );
+  const extraWorksRemaining = extraWorksAmount - extraWorksCollected;
+
+  const isAgentSale = sale.salesChannel === "ACENTE_ILE";
+  const commissionAmount = Number(sale.commissionAmountEur);
+  const commissionPaid = sale.commissionPayments.reduce(
+    (sum, c) => sum + Number(c.amountEur),
+    0
+  );
+  const commissionRemaining = commissionAmount - commissionPaid;
+
+  return (
+    <div className="space-y-4">
+      <FadeIn className="relative z-10 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="icon-chip">
+            <Building2 className="h-4.5 w-4.5 text-muted-foreground" />
+          </div>
+          <div>
+            <h2 className="flex flex-col font-heading text-lg leading-tight font-semibold tracking-[-0.017em] text-foreground sm:block sm:text-xl">
+              <span>{sale.project.name}</span>
+              <span className="text-muted-foreground sm:hidden">
+                Daire {sale.apartment.unitNo}
+              </span>
+              <span className="sm:hidden">{sale.customer.name}</span>
+              <span className="hidden sm:inline">
+                {" "}
+                · Daire {sale.apartment.unitNo} · {sale.customer.name}
+              </span>
+            </h2>
+            <Badge
+              variant={sale.status === "AKTIF" ? "success" : "danger"}
+              className="mt-1.5"
+            >
+              {sale.status === "AKTIF" ? "Aktif" : "İptal Edildi"}
+            </Badge>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 [&_a]:w-full [&_button]:w-full sm:flex-row sm:flex-wrap sm:items-center sm:[&_a]:w-auto sm:[&_button]:w-auto">
+          <Link href={`/tanimlar/musteriler/${sale.customerId}`}>
+            <Button variant="outline">
+              <User className="h-4 w-4" />
+              Müşteri Kartına Git
+            </Button>
+          </Link>
+          {canEdit && sale.status === "AKTIF" && (
+            <>
+              <Link href={`/satislar/${sale.id}/duzenle`}>
+                <Button variant="outline">Düzenle</Button>
+              </Link>
+              <CancelSaleButton saleId={sale.id} />
+            </>
+          )}
+        </div>
+      </FadeIn>
+
+      <div className="relative z-10 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <Money
+          value={salePriceEur}
+          className="text-2xl font-semibold tracking-tight sm:text-3xl"
+        />
+        {listPriceEur > salePriceEur && (
+          <span className="text-base text-muted-foreground line-through">
+            <Money value={listPriceEur} /> liste
+          </span>
+        )}
+      </div>
+
+      <section className="card-surface p-4">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Temel Bilgiler</h2>
+        <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
+          <Field label="Daire No" value={sale.apartment.unitNo} />
+          <Field label="Kat" value={String(sale.apartment.floor)} />
+          <Field label="M²" value={sale.apartment.areaM2.toString()} />
+          <Field label="Tip" value={sale.apartment.type} />
+          <Field label="Cephe" value={sale.apartment.orientation ?? "—"} />
+          <Field
+            label="Müşteri"
+            value={sale.customer.name}
+            href={`/tanimlar/musteriler/${sale.customerId}`}
+          />
+          <Field
+            label="Acente"
+            value={sale.agent?.name ?? "Direkt Satış"}
+            href={sale.agent ? `/tanimlar/emlakcilar/${sale.agentId}` : undefined}
+          />
+          <Field label="Acente Temsilcisi" value={sale.agencyRepName ?? "—"} />
+          <Field
+            label="Satış Kanalı"
+            value={sale.salesChannel ? SALES_CHANNEL_LABELS[sale.salesChannel] ?? sale.salesChannel : "—"}
+          />
+          <Field label="Satış Temsilcisi" value={sale.salesManager?.name ?? "—"} />
+          <Field label="Satış Sorumlusu" value={sale.salesRep?.name ?? "—"} />
+          <Field label="Firma Yetkilisi" value={sale.companyAuthority?.name ?? "—"} />
+          <Field
+            label="Sözleşme Tarihi"
+            value={sale.contractDate.toLocaleDateString("tr-TR")}
+          />
+          <Field
+            label="Proje Teslim Tarihi"
+            value={
+              sale.project.plannedCompletionDate
+                ? sale.project.plannedCompletionDate.toLocaleDateString("tr-TR")
+                : "—"
+            }
+          />
+          <Field
+            label="Teslim Gecikmesi Ceza Tutarı"
+            value={deliveryDelayPenalty > 0 ? <Money value={deliveryDelayPenalty} /> : "—"}
+          />
+          <Field
+            label="Masrafları Kim Öder"
+            value={
+              sale.masrafKimOder
+                ? EXPENSE_PAYER_LABELS[sale.masrafKimOder] ?? sale.masrafKimOder
+                : "—"
+            }
+          />
+        </dl>
+      </section>
+
+      <SaleFinancials
+        saleId={sale.id}
+        canEdit={canEdit}
+        saleActive={sale.status === "AKTIF"}
+        isAgentSale={isAgentSale}
+        listPriceEur={Number(sale.listPriceEur)}
+        companyDiscountEur={Number(sale.companyDiscountEur)}
+        agentCommissionDiscountEur={Number(sale.agentCommissionDiscountEur)}
+        salePriceEur={salePriceEur}
+        basePriceEur={Number(sale.basePriceEur)}
+        commissionRate={Number(sale.commissionRate)}
+        commissionAmountEur={Number(sale.commissionAmountEur)}
+        installments={sale.installments.map((i) => ({
+          id: i.id,
+          installmentNo: i.installmentNo,
+          dueDate: i.dueDate,
+          amountEur: Number(i.amountEur),
+        }))}
+        initialCollections={sale.collections.map((c) => ({
+          id: c.id,
+          saleId: c.saleId,
+          collectionDate: c.collectionDate,
+          amountEur: Number(c.amountEur),
+          originalAmount: Number(c.originalAmount),
+          originalCurrency: c.originalCurrency,
+          exchangeRateType: c.exchangeRateType,
+          exchangeRate: c.exchangeRate === null ? null : Number(c.exchangeRate),
+          paymentMethod: c.paymentMethod,
+          notes: c.notes,
+        }))}
+      />
+
+      {extraWorksAmount > 0 && (
+        <section className="card-surface p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-foreground">Ek İşler</h2>
+            {canEdit && sale.status === "AKTIF" && <ExtraWorksDialog saleId={sale.id} />}
+          </div>
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <Field label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} />} />
+            <Field label="Tahsil Edilen" value={<Money value={extraWorksCollected} />} />
+            <Field label="Kalan" value={<Money value={extraWorksRemaining} />} />
+          </dl>
+        </section>
+      )}
+
+      {isAgentSale && (
+        <section className="card-surface p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-foreground">Komisyon</h2>
+            {canEdit && sale.status === "AKTIF" && <CommissionPaymentDialog saleId={sale.id} />}
+          </div>
+          <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <Field label="Toplam Komisyon" value={<Money value={commissionAmount} />} />
+            <Field label="Ödenen" value={<Money value={commissionPaid} />} />
+            <Field label="Kalan" value={<Money value={commissionRemaining} />} />
+          </dl>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tarih</TableHead>
+                <TableHead>Tutar</TableHead>
+                <TableHead>Ödeme Yöntemi</TableHead>
+                <TableHead>Not</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sale.commissionPayments.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4}>
+                    <EmptyState
+                      icon={Landmark}
+                      title="Henüz komisyon ödemesi yok"
+                      description="Bu satış için kaydedilmiş bir komisyon ödemesi bulunmuyor."
+                    />
+                  </TableCell>
+                </TableRow>
+              )}
+              {sale.commissionPayments.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
+                  <TableCell>
+                    <Money value={p.amountEur.toString()} />
+                  </TableCell>
+                  <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
+                  <TableCell className="text-muted-foreground">{p.notes ?? "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      )}
+
+      <SaleApartmentFeatures
+        saleId={sale.id}
+        initialFeatures={saleApartmentFeatures}
+        options={apartmentFeatureOptions.map((o) => o.name)}
+        canEdit={canEdit && sale.status === "AKTIF"}
+      />
+
+      <section className="card-surface p-4">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">Site Özellikleri</h2>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Projeden gelir (salt okunur) — Proje Kartından düzenlenir.
+        </p>
+        {projectSiteFeatures.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {projectSiteFeatures.map((f) => (
+              <Badge key={f} variant="outline">
+                {f}
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Bu proje için site özelliği tanımlanmamış.
+          </p>
+        )}
+      </section>
+
+      <SaleExpenseItems
+        saleId={sale.id}
+        items={sale.expenseItems.map((e) => ({
+          id: e.id,
+          expenseItem: e.expenseItem,
+          payer: e.payer,
+          amountEur: Number(e.amountEur),
+        }))}
+        expenseOptions={expenseOptions.map((o) => o.name)}
+        canEdit={canEdit && sale.status === "AKTIF"}
+      />
+
+      <section className="card-surface p-4">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Notlar</h2>
+        <p className="text-sm text-muted-foreground">{sale.notes || "Not eklenmemiş."}</p>
+      </section>
+    </div>
+  );
+}

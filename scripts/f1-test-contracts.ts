@@ -8,6 +8,11 @@
 // Scenarios: (A) single-sale contract, (B) multi-sale single-buyer,
 // (C) multi-sale multi-buyer. Since NO real contracts exist in F0/F1, cleanup
 // safely wipes every contract for the chosen company.
+//
+// v2: buyers are a UNIFORM contract-level list (ContractCustomer) applied to every
+// Sale in the contract — there are no per-apartment buyer subsets. Each wrapped
+// Sale's customerId is mirrored to the contract's first buyer (the deprecated
+// bridge). No SaleCustomer, no ContractPaymentEntry, no TEK_GIRIS.
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
@@ -24,9 +29,6 @@ async function cleanup(companyId: string) {
     data: { contractId: null },
   });
   await prisma.contractCustomer.deleteMany({
-    where: { contract: { companyId } },
-  });
-  await prisma.contractPaymentEntry.deleteMany({
     where: { contract: { companyId } },
   });
   await prisma.contract.deleteMany({ where: { companyId } });
@@ -51,9 +53,11 @@ async function createContract(
         },
       },
     });
+    // v2 uniform-buyer bridge: attach the sales AND mirror the contract's first
+    // buyer onto every Sale.customerId (no per-apartment primary anymore).
     await tx.sale.updateMany({
       where: { id: { in: saleIds }, companyId },
-      data: { contractId: contract.id },
+      data: { contractId: contract.id, customerId: buyerIds[0] },
     });
     return contractNumber;
   });

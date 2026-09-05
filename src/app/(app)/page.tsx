@@ -1,5 +1,6 @@
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { DashboardClient } from "./dashboard-client";
 import type { SaleForReports } from "./raporlar/aggregations";
 
@@ -23,7 +24,15 @@ export default async function DashboardPage() {
         commissionAmountEur: true,
         project: { select: { id: true, name: true } },
         apartment: { select: { type: true, unitNo: true } },
-        customer: { select: { name: true } },
+        // v2: buyer name(s) from the contract's uniform buyer list.
+        contract: {
+          select: {
+            customers: {
+              orderBy: { sortOrder: "asc" },
+              select: { customer: { select: { name: true } } },
+            },
+          },
+        },
         agent: { select: { id: true, name: true, firmName: true } },
         salesRep: { select: { id: true, name: true } },
         installments: { select: { id: true, dueDate: true, amountEur: true } },
@@ -59,7 +68,7 @@ export default async function DashboardPage() {
     projectName: s.project.name,
     apartmentType: s.apartment.type,
     unitNo: s.apartment.unitNo,
-    customerName: s.customer.name,
+    customerName: saleBuyerDisplayName(s),
     agentId: s.agent?.id ?? null,
     agentName: s.agent?.name ?? null,
     agentFirmName: s.agent?.firmName ?? null,

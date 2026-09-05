@@ -59,7 +59,6 @@ const CONTRACT_SALE_INCLUDE = {
   },
   project: true,
   apartment: true,
-  customer: true,
   agent: true,
   salesManager: { select: { name: true } },
   companyAuthority: { select: { name: true } },

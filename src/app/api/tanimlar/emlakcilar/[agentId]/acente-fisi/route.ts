@@ -5,6 +5,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { computeInstallmentStatuses } from "@/lib/installment-status";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import {
   AcenteFisiDocument,
   type AcenteFisiSale,
@@ -61,7 +62,15 @@ export async function GET(
     include: {
       project: { select: { name: true } },
       apartment: { select: { unitNo: true, type: true } },
-      customer: { select: { name: true } },
+      // v2: buyer name(s) from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
       installments: { orderBy: { installmentNo: "asc" } },
       collections: { select: { amountEur: true } },
       commissionPayments: { select: { amountEur: true } },
@@ -95,7 +104,7 @@ export async function GET(
       projectName: s.project.name,
       unitNo: s.apartment.unitNo,
       contractDate: s.contractDate,
-      customerName: s.customer.name,
+      customerName: saleBuyerDisplayName(s),
       apartmentType: s.apartment.type,
       salePriceEur,
       collectedEur,

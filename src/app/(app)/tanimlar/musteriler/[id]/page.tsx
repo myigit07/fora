@@ -14,7 +14,6 @@ const CONTRACT_SALE_INCLUDE = {
   },
   project: true,
   apartment: true,
-  customer: true,
   agent: true,
   salesManager: { select: { name: true } },
   companyAuthority: { select: { name: true } },
@@ -149,9 +148,7 @@ export default async function MusteriKartiPage({
       projectName: s.project.name,
       salePriceEur: Number(s.salePriceEur),
       status: s.status,
-      // Buyer role of THIS customer (for the "Ortak alıcı" tag). Primary = the
-      // contract's sortOrder-0 buyer, mirrored onto Sale.customerId.
-      isPrimary: s.customerId === id,
+      // v2: co-owned when the contract has 2+ buyers (no user-facing "primary").
       isCoOwned: buyerCount > 1,
       ownershipPercent,
     };

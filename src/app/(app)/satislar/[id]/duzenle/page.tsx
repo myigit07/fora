@@ -23,7 +23,11 @@ export default async function SatisDuzenlePage({
 
   const sale = await prisma.sale.findUnique({
     where: { id },
-    include: { installments: { orderBy: { installmentNo: "asc" } } },
+    include: {
+      installments: { orderBy: { installmentNo: "asc" } },
+      // v2: the edit form's "Müşteri" initial value = the contract's first buyer.
+      contract: { select: { customers: { orderBy: { sortOrder: "asc" }, select: { customerId: true } } } },
+    },
   });
 
   if (!sale || sale.companyId !== user.companyId) {
@@ -140,7 +144,7 @@ export default async function SatisDuzenlePage({
         initialValues={{
           projectId: sale.projectId,
           apartmentId: sale.apartmentId,
-          customerId: sale.customerId,
+          customerId: sale.contract?.customers[0]?.customerId ?? "",
           agentId: sale.agentId ?? "",
           agencyRepName: sale.agencyRepName ?? "",
           salesChannel: sale.salesChannel ?? undefined,

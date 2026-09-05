@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import type { AuditAction, AuditEntityType, Role, Prisma } from "@/generated/prisma/client";
 
 type AuditLogInput = {
@@ -70,10 +71,21 @@ export async function createAuditLog(input: AuditLogInput): Promise<void> {
 export async function getSaleAuditLabel(saleId: string): Promise<string | undefined> {
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
-    select: { customer: { select: { name: true } }, apartment: { select: { unitNo: true } } },
+    select: {
+      // v2: buyer name(s) from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
+      apartment: { select: { unitNo: true } },
+    },
   });
   if (!sale) return undefined;
-  return `${sale.customer.name} - ${sale.apartment.unitNo}`;
+  return `${saleBuyerDisplayName(sale)} - ${sale.apartment.unitNo}`;
 }
 
 /**

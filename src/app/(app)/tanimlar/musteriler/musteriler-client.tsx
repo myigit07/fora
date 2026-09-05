@@ -54,7 +54,6 @@ type CustomerSale = {
   projectId: string;
   projectName: string;
   unitNo: string;
-  isPrimary: boolean;
   isCoOwned: boolean;
   ownershipPercent: number;
 };
@@ -373,7 +372,7 @@ export function MusterilerClient({
                           className="text-sm text-primary hover:underline"
                         >
                           {s.projectName} — Daire {s.unitNo}
-                          {s.isCoOwned && !s.isPrimary && (
+                          {s.isCoOwned && (
                             <span className="text-muted-foreground"> (Ortak %{s.ownershipPercent})</span>
                           )}
                           {s.status === "IPTAL" && (

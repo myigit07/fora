@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
 import { computeInstallmentStatuses } from "@/lib/installment-status";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { Prisma, type Role } from "@/generated/prisma/client";
 
 // Commission data is only exposed to numbers explicitly registered at
@@ -102,7 +103,15 @@ async function fetchSalesForReports(
       commissionAmountEur: true,
       project: { select: { id: true, name: true } },
       apartment: { select: { type: true, unitNo: true } },
-      customer: { select: { name: true } },
+      // v2: buyer name(s) from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
       agent: { select: { id: true, name: true, firmName: true } },
       salesRep: { select: { id: true, name: true } },
       installments: { select: { id: true, dueDate: true, amountEur: true } },
@@ -127,7 +136,7 @@ async function fetchSalesForReports(
     projectName: s.project.name,
     apartmentType: s.apartment.type,
     unitNo: s.apartment.unitNo,
-    customerName: s.customer.name,
+    customerName: saleBuyerDisplayName(s),
     agentId: s.agent?.id ?? null,
     agentName: s.agent?.name ?? null,
     agentFirmName: s.agent?.firmName ?? null,
@@ -341,14 +350,11 @@ export async function queryCustomerBalance(
   if (!params.customerName || !params.customerName.trim()) {
     return { hata: "Lütfen bir müşteri adı belirtin." };
   }
-  // Name LOOKUP → match the customer whether the primary or a contract co-buyer
-  // (ContractCustomer, v2). This is a per-sale listing for that customer (not a
-  // cross-customer sum), so including co-owned sales here can't double-count.
+  // Name LOOKUP → match any contract buyer's name (ContractCustomer, v2's uniform
+  // list). This is a per-sale listing for that customer (not a cross-customer sum),
+  // so including co-owned sales here can't double-count.
   const sales = await fetchSalesForReports(companyId, {
-    OR: [
-      { customer: { name: { contains: params.customerName } } },
-      { contract: { customers: { some: { customer: { name: { contains: params.customerName } } } } } },
-    ],
+    contract: { customers: { some: { customer: { name: { contains: params.customerName } } } } },
   });
   if (sales.length === 0) {
     return { hata: `"${params.customerName}" adında bir müşteri bulunamadı.` };

@@ -24,6 +24,7 @@ import {
   getStoreFeatureNameRuMap,
 } from "@/lib/contract/feature-name-ru";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
+import { saleBuyerDisplayName, type SaleBuyersShape } from "@/lib/contract/buyer-names";
 import {
   collectionSchema,
   extraWorksCollectionSchema,
@@ -41,7 +42,15 @@ async function getOwnedSale(saleId: string, companyId: string) {
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
     include: {
-      customer: { select: { name: true } },
+      // v2: buyer name(s) from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
       apartment: { select: { unitNo: true } },
       project: { select: { name: true } },
       agent: { select: { name: true } },
@@ -53,8 +62,8 @@ async function getOwnedSale(saleId: string, companyId: string) {
   return sale;
 }
 
-function saleAuditLabel(sale: { customer: { name: string }; apartment: { unitNo: string } }) {
-  return `${sale.customer.name} - ${sale.apartment.unitNo}`;
+function saleAuditLabel(sale: SaleBuyersShape & { apartment: { unitNo: string } }) {
+  return `${saleBuyerDisplayName(sale)} - ${sale.apartment.unitNo}`;
 }
 
 function serializeCollection(collection: {
@@ -170,7 +179,7 @@ export async function createCollection(
       tahsilatEklendi({
         project: sale.project.name,
         unit: sale.apartment.unitNo,
-        customer: sale.customer.name,
+        customer: saleBuyerDisplayName(sale),
         amountEur,
         method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
         date: data.collectionDate,
@@ -377,7 +386,7 @@ export async function createCommissionPayment(
         agent: sale.agent?.name ?? "-",
         amountEur: data.amountEur,
         unit: sale.apartment.unitNo,
-        customer: sale.customer.name,
+        customer: saleBuyerDisplayName(sale),
         date: data.paymentDate,
       })
     );
@@ -565,7 +574,6 @@ export async function generateContract(saleId: string) {
         },
         project: true,
         apartment: true,
-        customer: true,
         agent: true,
         salesManager: { select: { name: true } },
         companyAuthority: { select: { name: true } },

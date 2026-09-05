@@ -8,7 +8,7 @@ import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { planContract, type PlanContractInput } from "@/lib/contract/plan";
-import { syncSaleCustomerIds, replaceContractBuyers } from "@/lib/contract/sync-customers";
+import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   contractFormSchema,
@@ -119,7 +119,7 @@ export async function createContract(input: ContractFormValues) {
       }
     }
 
-    // The contract-wide primary buyer (mirrored onto every Sale.customerId).
+    // The contract's first buyer — used only for the per-sale audit label below.
     const primaryCustomerId = data.buyers[0].customerId;
 
     // Pure plan — sale price/commission per daire + the shared ORTAK schedule
@@ -178,8 +178,6 @@ export async function createContract(input: ContractFormValues) {
             contractId: contract.id,
             projectId: src.projectId,
             apartmentId: src.apartmentId,
-            // Deprecated bridge: mirror the contract's primary buyer.
-            customerId: primaryCustomerId,
             agentId: isAgentChannel ? data.agentId || null : null,
             salesRepId: data.salesRepId || null,
             salesManagerId: data.salesManagerId || null,
@@ -522,8 +520,6 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
           contractId: contract.id,
           projectId: d.projectId,
           apartmentId: d.apartmentId,
-          // Deprecated bridge: set to the contract's primary; re-synced below.
-          customerId: rep.customerId,
           agentId: isAgentChannel ? rep.agentId : null,
           salesRepId: rep.salesRepId,
           salesManagerId: rep.salesManagerId,
@@ -557,8 +553,6 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
         },
       });
       await tx.apartment.update({ where: { id: d.apartmentId }, data: { status: "SATILDI" } });
-      // Mirror the contract's primary buyer onto the new sale too.
-      await syncSaleCustomerIds(tx, contract.id);
       return created;
     });
 
@@ -647,9 +641,6 @@ export async function removeApartmentFromContract(saleId: string) {
       });
       // Move the sale (its saleId-attached installments/collections travel with it).
       await tx.sale.update({ where: { id: saleId }, data: { contractId: newContract.id } });
-      // Mirror each contract's primary buyer onto its sales.
-      await syncSaleCustomerIds(tx, newContract.id);
-      await syncSaleCustomerIds(tx, oldContractId);
       return newContract;
     });
 

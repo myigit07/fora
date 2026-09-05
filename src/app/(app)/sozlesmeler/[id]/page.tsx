@@ -52,13 +52,38 @@ const CONTRACT_SALE_INCLUDE = {
   },
   project: true,
   apartment: true,
-  customer: true,
   agent: true,
   salesManager: { select: { name: true } },
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   collections: { select: { amountEur: true } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+  // v2: the missing-field check + generation read the singular alici_* detail tags
+  // from the contract's FIRST buyer, so each nested sale needs its buyer list.
+  contract: {
+    select: {
+      customers: {
+        orderBy: { sortOrder: "asc" },
+        select: {
+          customerId: true,
+          sortOrder: true,
+          ownershipPercent: true,
+          customer: {
+            select: {
+              name: true,
+              nationality: true,
+              passportNo: true,
+              motherName: true,
+              fatherName: true,
+              address: true,
+              phone: true,
+              email: true,
+            },
+          },
+        },
+      },
+    },
+  },
 } satisfies Prisma.SaleInclude;
 
 async function safePresign(key: string | null): Promise<string | null> {
@@ -183,7 +208,7 @@ export default async function SozlesmeKartiPage({
       agentName: hasAgent ? s.agent!.firmName?.trim() || s.agent!.name : null,
     };
   });
-  const primaryBuyerId = buyers[0]?.id ?? sales[0]?.customerId;
+  const primaryBuyerId = buyers[0]?.id ?? "";
 
   return (
     <div className="relative space-y-4">

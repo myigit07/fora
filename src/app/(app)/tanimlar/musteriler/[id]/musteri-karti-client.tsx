@@ -90,7 +90,6 @@ type SaleSummary = {
   projectName: string;
   salePriceEur: number;
   status: "AKTIF" | "IPTAL";
-  isPrimary: boolean;
   isCoOwned: boolean;
   ownershipPercent: number;
 };
@@ -290,8 +289,7 @@ export function MusteriKartiClient({
                     </Link>
                     {s.isCoOwned && (
                       <span className="ml-2 text-xs text-muted-foreground">
-                        {s.isPrimary ? "Birincil" : "Ortak alıcı"} · %
-                        {s.ownershipPercent}
+                        Ortak alıcı · %{s.ownershipPercent}
                       </span>
                     )}
                   </TableCell>

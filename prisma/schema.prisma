@@ -365,7 +365,9 @@ model Customer {
   photoKey        String?   @map("photo_key")
   passportPdfKey  String?   @map("passport_pdf_key")
 
-  sales              Sale[]
+  // v2/Faz 3: a customer is a buyer via ContractCustomer (contractLinks), not a
+  // direct Sale.customerId relation (dropped). "This customer's sales" is resolved
+  // through the contract's buyer list — see src/lib/customer-sales-where.ts.
   notes              CustomerNote[]
   generatedContracts GeneratedContract[]
   contractLinks      ContractCustomer[]
@@ -486,16 +488,9 @@ model Sale {
   project            Project   @relation(fields: [projectId], references: [id])
   apartmentId        String    @map("apartment_id")
   apartment          Apartment @relation(fields: [apartmentId], references: [id])
-  // DEPRECATED (v2) — the "primary buyer" concept is being removed. Under v2 the
-  // authoritative buyer list is Contract → ContractCustomer, applied uniformly to
-  // EVERY Sale in the contract (no per-apartment buyer subsets). This column is
-  // kept required and AUTO-SYNCED for now — every write path sets it to the first
-  // ContractCustomer (by sortOrder) via syncSaleCustomerIds() — purely so the ~20
-  // not-yet-migrated read-sites (reports, WhatsApp, PDFs, Müşteri Kartı, search,
-  // audit) keep resolving correctly. REMOVAL is deferred to the END OF FAZ 3, once
-  // every read-site has been migrated to read Contract.customers.
-  customerId         String    @map("customer_id")
-  customer           Customer  @relation(fields: [customerId], references: [id])
+  // v2/Faz 3: the deprecated "primary buyer" bridge (Sale.customerId) has been
+  // DROPPED. The authoritative buyer list is Contract → ContractCustomer, applied
+  // uniformly to every Sale in the contract; there is no per-Sale buyer column.
   agentId            String?   @map("agent_id")
   agent              Agent?    @relation(fields: [agentId], references: [id])
   // Satış Temsilcisi & Satış Sorumlusu — any user of the company (no role
@@ -1046,7 +1041,7 @@ model Contract {
 // contract; there are no per-apartment buyer subsets (a buyer wanting a different
 // combination must get a separate Contract). Ordered by sortOrder so the buyer
 // display + contract {#alicilar} loop are deterministic; the sortOrder-0 buyer is
-// mirrored onto every Sale.customerId by the auto-sync helper (deprecated bridge).
+// the contract's PRIMARY buyer (the singular alici_* contract tags read from it).
 model ContractCustomer {
   id         String   @id @default(cuid())
   contractId String   @map("contract_id")

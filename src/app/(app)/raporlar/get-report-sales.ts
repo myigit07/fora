@@ -1,5 +1,6 @@
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import type { SaleForReports } from "./aggregations";
 
 /**
@@ -24,10 +25,18 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       basePriceEur: true,
       commissionAmountEur: true,
       contractId: true,
-      contract: { select: { contractNumber: true } },
+      contract: {
+        select: {
+          contractNumber: true,
+          // v2: buyer name(s) come from the contract's uniform buyer list.
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
       project: { select: { id: true, name: true } },
       apartment: { select: { type: true, unitNo: true } },
-      customer: { select: { name: true } },
       agent: { select: { id: true, name: true, firmName: true } },
       salesRep: { select: { id: true, name: true } },
       salesManager: { select: { id: true, name: true } },
@@ -59,7 +68,9 @@ export async function getReportSales(): Promise<SaleForReports[]> {
     projectName: s.project.name,
     apartmentType: s.apartment.type,
     unitNo: s.apartment.unitNo,
-    customerName: s.customer.name,
+    // v2: joined contract buyer names (falls back to the legacy Sale.customer for
+    // null-contract sales). Grouping/counting logic is unchanged (Faz 4).
+    customerName: saleBuyerDisplayName(s),
     contractId: s.contractId,
     contractNumber: s.contract?.contractNumber ?? null,
     agentId: s.agent?.id ?? null,

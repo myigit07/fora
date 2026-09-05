@@ -41,7 +41,16 @@ export async function GET(
       company: true,
       project: true,
       apartment: true,
-      customer: true,
+      // v2/Faz 3: the buyer is the contract's first buyer (Sale.customer removed).
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            take: 1,
+            select: { customer: { select: { name: true, nationality: true } } },
+          },
+        },
+      },
       installments: { orderBy: { installmentNo: "asc" } },
       collections: { orderBy: { collectionDate: "asc" } },
       extraWorksCollections: true,
@@ -93,8 +102,8 @@ export async function GET(
           orientation: sale.apartment.orientation,
         },
         customer: {
-          name: sale.customer.name,
-          nationality: sale.customer.nationality,
+          name: sale.contract?.customers[0]?.customer.name ?? "",
+          nationality: sale.contract?.customers[0]?.customer.nationality ?? null,
         },
         contractDate: sale.contractDate,
         listPriceEur: sale.listPriceEur.toString(),

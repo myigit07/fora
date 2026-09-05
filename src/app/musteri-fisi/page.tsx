@@ -1,6 +1,7 @@
 import { Building2, ReceiptText } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { UserMenu } from "@/components/layout/user-menu";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -26,8 +27,18 @@ export default async function MusteriFisiPage() {
         status: true,
         project: { select: { name: true } },
         apartment: { select: { unitNo: true } },
-        customer: { select: { name: true } },
-        contract: { select: { id: true, contractNumber: true, contractDate: true } },
+        // v2: buyer name(s) from the contract's uniform buyer list.
+        contract: {
+          select: {
+            id: true,
+            contractNumber: true,
+            contractDate: true,
+            customers: {
+              orderBy: { sortOrder: "asc" },
+              select: { customer: { select: { name: true } } },
+            },
+          },
+        },
       },
       orderBy: { contractDate: "desc" },
     }),
@@ -57,16 +68,16 @@ export default async function MusteriFisiPage() {
         if (!existing.unitNos.split(", ").includes(s.apartment.unitNo)) {
           existing.unitNos += `, ${s.apartment.unitNo}`;
         }
-        if (!existing.customerNames.split(", ").includes(s.customer.name)) {
-          existing.customerNames += `, ${s.customer.name}`;
-        }
+        // customerNames already holds the full contract buyer list (uniform across
+        // daires) — no per-daire accumulation needed.
         if (s.status === "AKTIF") existing.status = "AKTIF";
       } else {
         const row: FisiRow = {
           key: s.contractId,
           downloadHref: `/api/sozlesmeler/${s.contractId}/musteri-fisi`,
           contractLabel: s.contract.contractNumber,
-          customerNames: s.customer.name,
+          // v2: all contract buyers (uniform), joined; not just the primary.
+          customerNames: saleBuyerDisplayName(s),
           unitNos: s.apartment.unitNo,
           total: price,
           status: s.status,
@@ -79,7 +90,7 @@ export default async function MusteriFisiPage() {
         key: s.id,
         downloadHref: `/api/satislar/${s.id}/musteri-fisi`,
         contractLabel: "—",
-        customerNames: s.customer.name,
+        customerNames: saleBuyerDisplayName(s),
         unitNos: s.apartment.unitNo,
         total: price,
         status: s.status,

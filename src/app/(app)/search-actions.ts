@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/guards";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 
 const SEARCH_RESULT_LIMIT = 8;
 
@@ -21,16 +22,22 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
     where: {
       companyId: user.companyId,
       OR: [
-        { customer: { name: { contains: trimmed } } },
-        // Also match a contract CO-BUYER's name (ContractCustomer, v2), not just
-        // the primary.
+        // Match ANY contract buyer's name (ContractCustomer, v2's uniform list).
         { contract: { customers: { some: { customer: { name: { contains: trimmed } } } } } },
         { apartment: { unitNo: { contains: trimmed } } },
       ],
     },
     select: {
       id: true,
-      customer: { select: { name: true } },
+      // v2: buyer name(s) from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
       apartment: { select: { unitNo: true } },
       project: { select: { name: true } },
     },
@@ -40,7 +47,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
 
   return sales.map((s) => ({
     id: s.id,
-    customerName: s.customer.name,
+    customerName: saleBuyerDisplayName(s),
     unitNo: s.apartment.unitNo,
     projectName: s.project.name,
   }));

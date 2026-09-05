@@ -29,19 +29,22 @@ export default async function MusterilerPage() {
         id: true,
         status: true,
         contractDate: true,
-        customerId: true,
         project: { select: { id: true, name: true } },
         apartment: { select: { unitNo: true } },
         contract: {
-          select: { customers: { select: { customerId: true, ownershipPercent: true } } },
+          select: {
+            customers: {
+              orderBy: { sortOrder: "asc" },
+              select: { customerId: true, ownershipPercent: true },
+            },
+          },
         },
       },
       orderBy: { contractDate: "desc" },
     }),
   ]);
 
-  // Map each sale under every one of its buyers. Legacy sales without a contract
-  // buyer list fall back to the primary (Sale.customerId), so nothing is lost.
+  // Map each sale under every one of its buyers (contract-level uniform list).
   type RowSale = {
     id: string;
     status: "AKTIF" | "IPTAL";
@@ -49,7 +52,6 @@ export default async function MusterilerPage() {
     projectId: string;
     projectName: string;
     unitNo: string;
-    isPrimary: boolean;
     isCoOwned: boolean;
     ownershipPercent: number;
   };
@@ -60,11 +62,7 @@ export default async function MusterilerPage() {
     byCustomer.set(customerId, list);
   };
   for (const s of sales) {
-    const links = s.contract?.customers ?? [];
-    const buyers =
-      links.length > 0
-        ? links
-        : [{ customerId: s.customerId, ownershipPercent: null as number | null }];
+    const buyers = s.contract?.customers ?? [];
     const even = buyers.length > 0 ? Math.round((100 / buyers.length) * 100) / 100 : 100;
     for (const b of buyers) {
       push(b.customerId, {
@@ -74,7 +72,6 @@ export default async function MusterilerPage() {
         projectId: s.project.id,
         projectName: s.project.name,
         unitNo: s.apartment.unitNo,
-        isPrimary: s.customerId === b.customerId,
         isCoOwned: buyers.length > 1,
         ownershipPercent: b.ownershipPercent != null ? Number(b.ownershipPercent) : even,
       });

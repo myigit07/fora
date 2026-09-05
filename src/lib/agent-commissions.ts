@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 
 // One AKTIF sale made through an agent, with its running commission totals
 // (paid = sum of that sale's CommissionPayment rows). Shared by the agent
@@ -38,7 +39,15 @@ export async function getAgentSalesWithCommission(
       commissionAmountEur: true,
       project: { select: { name: true } },
       apartment: { select: { unitNo: true, type: true } },
-      customer: { select: { name: true } },
+      // v2: buyer name(s) from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customer: { select: { name: true } } },
+          },
+        },
+      },
       salesManager: { select: { name: true } },
       commissionPayments: { select: { amountEur: true } },
     },
@@ -56,7 +65,7 @@ export async function getAgentSalesWithCommission(
       projectName: s.project.name,
       unitNo: s.apartment.unitNo,
       apartmentType: s.apartment.type,
-      customerName: s.customer.name,
+      customerName: saleBuyerDisplayName(s),
       contractDate: s.contractDate,
       salesManagerName: s.salesManager?.name ?? null,
       salePriceEur: Number(s.salePriceEur),

@@ -143,7 +143,7 @@ export async function importSales(formData: FormData) {
 
           // Wrap the imported sale in a single-line Contract (no sale is ever left
           // contractId=null) + its contract-level buyer (ContractCustomer). v2: the
-          // buyer list is contract-level only; Sale.customerId mirrors it.
+          // buyer list is contract-level only.
           const { contractNumber } = await reserveContractNumber(
             tx,
             user.companyId,
@@ -165,7 +165,6 @@ export async function importSales(formData: FormData) {
               contractId: contract.id,
               projectId: row.projectId!,
               apartmentId: row.apartmentId!,
-              customerId: customer.id,
               agentId: row.agentId || null,
               contractDate: row.contractDate!,
               listPriceEur: row.listPriceEur!,

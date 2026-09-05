@@ -242,9 +242,6 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
           data: {
             companyId,
             contractId: contract.id,
-            // Deprecated bridge: mirror the contract's first buyer onto Sale.customerId.
-            // Removed in a later step once the column is dropped (see file header).
-            customerId: buyerIds[0],
             projectId: src.projectId,
             apartmentId: src.id,
             agentId: isAgency ? pickAgent(ci) : null,

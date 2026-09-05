@@ -22,6 +22,7 @@ import {
   EXPENSE_PAYER_LABELS,
   PAYMENT_METHOD_LABELS,
 } from "@/lib/labels";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { parseSiteFeatures } from "../../tanimlar/projeler/site-features";
 import { parseApartmentFeatures } from "../apartment-features";
 import { SaleExpenseItems } from "./sale-expense-items";
@@ -77,7 +78,15 @@ export async function SaleCard({ saleId }: { saleId: string }) {
     include: {
       project: true,
       apartment: true,
-      customer: true,
+      // v2: buyer name(s) + link target from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customerId: true, customer: { select: { name: true } } },
+          },
+        },
+      },
       agent: true,
       salesRep: true,
       salesManager: true,
@@ -107,6 +116,10 @@ export async function SaleCard({ saleId }: { saleId: string }) {
   ]);
 
   const canEdit = user.role === "FINANS";
+  // v2: the apartment's buyer(s) = its contract's uniform buyer list. The single
+  // "Müşteri" link targets the first buyer.
+  const buyerDisplayName = saleBuyerDisplayName(sale);
+  const buyerLinkId = sale.contract?.customers[0]?.customerId ?? null;
   const projectSiteFeatures = parseSiteFeatures(sale.project.siteFeatures);
   const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
   const deliveryDelayPenalty =
@@ -142,10 +155,10 @@ export async function SaleCard({ saleId }: { saleId: string }) {
               <span className="text-muted-foreground sm:hidden">
                 Daire {sale.apartment.unitNo}
               </span>
-              <span className="sm:hidden">{sale.customer.name}</span>
+              <span className="sm:hidden">{buyerDisplayName}</span>
               <span className="hidden sm:inline">
                 {" "}
-                · Daire {sale.apartment.unitNo} · {sale.customer.name}
+                · Daire {sale.apartment.unitNo} · {buyerDisplayName}
               </span>
             </h2>
             <Badge
@@ -157,7 +170,7 @@ export async function SaleCard({ saleId }: { saleId: string }) {
           </div>
         </div>
         <div className="flex flex-col gap-2 [&_a]:w-full [&_button]:w-full sm:flex-row sm:flex-wrap sm:items-center sm:[&_a]:w-auto sm:[&_button]:w-auto">
-          <Link href={`/tanimlar/musteriler/${sale.customerId}`}>
+          <Link href={`/tanimlar/musteriler/${buyerLinkId}`}>
             <Button variant="outline">
               <User className="h-4 w-4" />
               Müşteri Kartına Git
@@ -196,8 +209,8 @@ export async function SaleCard({ saleId }: { saleId: string }) {
           <Field label="Cephe" value={sale.apartment.orientation ?? "—"} />
           <Field
             label="Müşteri"
-            value={sale.customer.name}
-            href={`/tanimlar/musteriler/${sale.customerId}`}
+            value={buyerDisplayName}
+            href={`/tanimlar/musteriler/${buyerLinkId}`}
           />
           <Field
             label="Acente"

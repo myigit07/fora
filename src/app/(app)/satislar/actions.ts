@@ -8,6 +8,7 @@ import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
@@ -203,7 +204,6 @@ export async function createSale(input: SaleFormValues) {
           contractId: contract.id,
           projectId: data.projectId,
           apartmentId: data.apartmentId,
-          customerId: data.customerId,
           agentId: isAgentChannel ? data.agentId || null : null,
           salesRepId: data.salesRepId || null,
           salesManagerId: data.salesManagerId || null,
@@ -326,7 +326,6 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
         data: {
           projectId: data.projectId,
           apartmentId: data.apartmentId,
-          customerId: data.customerId,
           agentId: isAgentChannel ? data.agentId || null : null,
           salesRepId: data.salesRepId || null,
           salesManagerId: data.salesManagerId || null,
@@ -358,9 +357,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       });
 
       // v2: the single "Müşteri" field maps to the contract's PRIMARY buyer.
-      // Reconcile it at the contract level (ContractCustomer) and re-sync every
-      // Sale.customerId. Full buyer add/remove is the contract-level Sözleşme
-      // Düzenle flow, not this single-field form.
+      // Reconcile it at the contract level (ContractCustomer). Full buyer add/remove
+      // is the contract-level Sözleşme Düzenle flow, not this single-field form.
       if (existingSale.contractId) {
         await reconcileContractPrimaryBuyer(tx, existingSale.contractId, data.customerId);
       }
@@ -399,7 +397,15 @@ export async function cancelSale(saleId: string) {
       include: {
         project: { select: { name: true } },
         apartment: { select: { unitNo: true } },
-        customer: { select: { name: true } },
+        // v2: buyer name(s) from the contract's uniform buyer list.
+        contract: {
+          select: {
+            customers: {
+              orderBy: { sortOrder: "asc" },
+              select: { customer: { select: { name: true } } },
+            },
+          },
+        },
       },
     });
     if (!sale || sale.companyId !== user.companyId) {
@@ -443,7 +449,7 @@ export async function cancelSale(saleId: string) {
       satisIptalEdildi({
         project: sale.project.name,
         unit: sale.apartment.unitNo,
-        customer: sale.customer.name,
+        customer: saleBuyerDisplayName(sale),
         amountEur: Number(sale.salePriceEur),
         date: new Date(),
       })

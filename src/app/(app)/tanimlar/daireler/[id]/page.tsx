@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { DaireKartiClient } from "./daire-karti-client";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +53,15 @@ export default async function DaireKartiPage({
     prisma.sale.findFirst({
       where: { apartmentId: id, status: "AKTIF", companyId: user.companyId },
       include: {
-        customer: { select: { name: true } },
+        // v2: the apartment's buyer(s) = its contract's uniform buyer list.
+        contract: {
+          select: {
+            customers: {
+              orderBy: { sortOrder: "asc" },
+              select: { customer: { select: { name: true } } },
+            },
+          },
+        },
         agent: { select: { name: true } },
         installments: { select: { amountEur: true } },
         collections: { select: { amountEur: true } },
@@ -75,7 +84,7 @@ export default async function DaireKartiPage({
         );
         return {
           id: activeSale.id,
-          customerName: activeSale.customer.name,
+          customerName: saleBuyerDisplayName(activeSale),
           agentName: activeSale.agent?.name ?? null,
           contractDate: activeSale.contractDate.toISOString(),
           salePriceEur,

@@ -26,7 +26,24 @@ const CONTRACT_SALE_INCLUDE = {
     select: {
       customers: {
         orderBy: { sortOrder: "asc" },
-        select: { customerId: true, sortOrder: true, ownershipPercent: true, customer: { select: { name: true } } },
+        // Full detail: singular alici_* tags come from the first buyer (v2).
+        select: {
+          customerId: true,
+          sortOrder: true,
+          ownershipPercent: true,
+          customer: {
+            select: {
+              name: true,
+              nationality: true,
+              passportNo: true,
+              motherName: true,
+              fatherName: true,
+              address: true,
+              phone: true,
+              email: true,
+            },
+          },
+        },
       },
     },
   },

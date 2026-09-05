@@ -51,7 +51,9 @@ import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
 export type SaleLine = {
   id: string;
   projectName: string;
-  customerId: string;
+  // Every buyer of this sale (contract's uniform list) — each rendered as its own
+  // link. customerName is the joined display string (kept for fallbacks/exports).
+  buyers: { id: string; name: string }[];
   customerName: string;
   apartmentId: string;
   unitNo: string;
@@ -110,13 +112,28 @@ function LineCells({ line }: { line: SaleLine }) {
   return (
     <>
       <TableCell className="font-medium">
-        <Link
-          href={`/tanimlar/musteriler/${line.customerId}`}
-          className="hover:underline"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {line.customerName}
-        </Link>
+        {line.buyers.length > 0 ? (
+          // Each buyer is its OWN link; the Turkish " ve " / ", " joiners between
+          // names are plain, non-linked text (see formatBuyerNameList).
+          line.buyers.map((b, i) => (
+            <span key={b.id}>
+              {i > 0 && (
+                <span className="font-normal text-muted-foreground">
+                  {i === line.buyers.length - 1 ? " ve " : ", "}
+                </span>
+              )}
+              <Link
+                href={`/tanimlar/musteriler/${b.id}`}
+                className="hover:underline"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {b.name}
+              </Link>
+            </span>
+          ))
+        ) : (
+          <span>{line.customerName || "—"}</span>
+        )}
       </TableCell>
       <TableCell>{line.projectName}</TableCell>
       <TableCell>

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
+import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 
 export type SalesFilterParams = {
   projectId?: string;
@@ -53,8 +54,17 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
           },
         }
       : {}),
+    // Müşteri Adı — v2: match ANY contract buyer's name (ContractCustomer). Wrapped
+    // in AND so it never clobbers the date OR below (both are separate top-level
+    // keys → ANDed).
     ...(params.customer
-      ? { customer: { name: { contains: params.customer } } }
+      ? {
+          AND: [
+            {
+              contract: { customers: { some: { customer: { name: { contains: params.customer } } } } },
+            },
+          ],
+        }
       : {}),
     // Sözleşme Tarihi — the SAME filter as the legacy Başlangıç/Bitiş one, now
     // contract-aware: for a contracted sale it reads Contract.contractDate
@@ -76,7 +86,9 @@ export type FilteredSaleRow = {
   // contracts. The Satış Sözleşmeleri list groups rows by this.
   contractId: string | null;
   projectName: string;
-  customerId: string;
+  // Every buyer of this sale (contract's uniform list) — id + name, so the list can
+  // render each as its own link. customerName is the joined display string (export).
+  buyers: { id: string; name: string }[];
   customerName: string;
   apartmentId: string;
   unitNo: string;
@@ -114,7 +126,15 @@ export async function fetchFilteredSales(
       status: true,
       project: { select: { name: true } },
       apartment: { select: { id: true, unitNo: true, type: true, floor: true, areaM2: true } },
-      customer: { select: { id: true, name: true } },
+      // v2: buyer(s) + link targets from the contract's uniform buyer list.
+      contract: {
+        select: {
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customerId: true, customer: { select: { name: true } } },
+          },
+        },
+      },
       salesManager: { select: { name: true } },
       agent: { select: { name: true } },
       collections: { select: { amountEur: true } },
@@ -135,8 +155,11 @@ export async function fetchFilteredSales(
       id: s.id,
       contractId: s.contractId,
       projectName: s.project.name,
-      customerId: s.customer.id,
-      customerName: s.customer.name,
+      buyers: (s.contract?.customers ?? []).map((c) => ({
+        id: c.customerId,
+        name: c.customer.name,
+      })),
+      customerName: saleBuyerDisplayName(s),
       apartmentId: s.apartment.id,
       unitNo: s.apartment.unitNo,
       type: s.apartment.type,

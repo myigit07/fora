@@ -13,7 +13,7 @@ function toLine(s: FilteredSaleRow): SaleLine {
   return {
     id: s.id,
     projectName: s.projectName,
-    customerId: s.customerId,
+    buyers: s.buyers,
     customerName: s.customerName,
     apartmentId: s.apartmentId,
     unitNo: s.unitNo,

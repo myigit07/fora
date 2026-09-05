@@ -11,11 +11,30 @@ import { parseApartmentFeatures } from "@/app/(app)/satislar/apartment-features"
 import { parseSiteFeatures } from "@/app/(app)/tanimlar/projeler/site-features";
 import { parseStoreFeatures } from "@/app/(app)/tanimlar/projeler/store-features";
 import { EXPENSE_PAYER_LABELS, EXPENSE_PAYER_RU_LABELS } from "@/lib/labels";
+import { formatBuyerNameList } from "./buyer-names";
+
+// Re-exported so existing importers of the contract-fill module keep working.
+export { formatBuyerNameList };
 
 export const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 type Decimalish = Prisma.Decimal | number | string;
+
+// Full detail record for ONE buyer. v2: the singular alici_* DETAIL tags
+// (uyruk/pasaport/anne-baba adı/adres/telefon/email) that can't be joined across
+// multiple buyers are sourced from the contract's FIRST buyer (sortOrder 0). The
+// same shape types the bundled top-level customer (the Müşteri Kartı owner).
+export type ContractBuyerDetail = {
+  name: string;
+  nationality: string | null;
+  passportNo: string | null;
+  motherName: string | null;
+  fatherName: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+};
 
 // Structural input shape — any object carrying these fields satisfies it, so the
 // Prisma sale results from the page and the action both pass without remapping.
@@ -71,29 +90,20 @@ export interface ContractSaleInput {
     // kat_plani_var from the embeddable-ids set the action supplies.
     planKey: string | null;
   };
-  customer: {
-    name: string;
-    nationality: string | null;
-    passportNo: string | null;
-    motherName: string | null;
-    fatherName: string | null;
-    address: string | null;
-    phone: string | null;
-    email: string | null;
-  };
   // The parent contract's UNIFORM buyer list (Contract.customers, ordered by
   // sortOrder) — v2's sole buyer set, applied to every apartment in the contract.
-  // Feeds the singular joined {alici_ad_soyad} + the {#alicilar} loop. Optional on
-  // the shape so callers that only need collectMissingContractFields (no buyers)
-  // stay valid; the generate paths always select it. `contract` is null only for
-  // legacy pre-v2 null-contract sales (which never reach contract generation — the
-  // generate actions guard against an empty buyer list).
+  // Feeds the singular joined {alici_ad_soyad}, the {#alicilar} loop, AND the
+  // singular alici_* DETAIL tags (from the first buyer). Optional on the shape so
+  // callers that only need collectMissingContractFields (no buyers) stay valid; the
+  // generate paths always select it. `contract` is null only for legacy pre-v2
+  // null-contract sales (which never reach contract generation — the generate
+  // actions guard against an empty buyer list).
   contract?: {
     customers: {
       customerId: string;
       sortOrder: number;
       ownershipPercent: Decimalish | null;
-      customer: { name: string };
+      customer: ContractBuyerDetail;
     }[];
   } | null;
   agent: {
@@ -125,19 +135,17 @@ function formatPct(value: number): string {
   return value.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
-// Join buyer names Turkish-style for the singular {alici_ad_soyad} tag:
-//   1 → "Ad Soyad"; 2 → "Ad Soyad ve Ad Soyad"; 3+ → "A, B ve C".
-// Exported so the PDF documents reuse the exact same joined format.
-export function formatBuyerNameList(names: string[]): string {
-  const clean = names.map((n) => n.trim()).filter((n) => n.length > 0);
-  if (clean.length === 0) return "";
-  if (clean.length === 1) return clean[0];
-  return `${clean.slice(0, -1).join(", ")} ve ${clean[clean.length - 1]}`;
-}
-
 // A contract's uniform buyer list (Contract.customers) ordered by sortOrder.
 function contractBuyers(sale: ContractSaleInput) {
   return [...(sale.contract?.customers ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+// The FIRST buyer's full detail record (sortOrder 0) — the source for the singular
+// alici_* detail tags that can't be joined across buyers (uyruk/pasaport/anne-baba
+// adı/adres/telefon/email). Null only when the contract has no buyers (the generate
+// actions guard against that upstream).
+function primaryBuyerDetail(sale: ContractSaleInput): ContractBuyerDetail | null {
+  return contractBuyers(sale)[0]?.customer ?? null;
 }
 
 // The {#alicilar} loop rows for ONE sale/apartment: every contract buyer with name
@@ -273,6 +281,8 @@ export function buildContractTemplateData(
   imagePlanApartmentIds?: ReadonlySet<string>
 ): Record<string, unknown> {
   const agency = isAgencySale(sale) ? sale.agent : null;
+  // Singular detail tags come from the contract's first buyer (v2 — no Sale.customer).
+  const buyer = primaryBuyerDetail(sale);
   const penalty =
     sale.deliveryDelayPenaltyEur != null && Number(sale.deliveryDelayPenaltyEur) > 0
       ? money(sale.deliveryDelayPenaltyEur)
@@ -295,18 +305,18 @@ export function buildContractTemplateData(
 
     // Alıcı (Customer). v2: the singular {alici_ad_soyad} is ALL contract buyers
     // joined Turkish-style ("A ve B" / "A, B ve C"), for templates that don't use
-    // the {#alicilar} loop. The other alici_* detail fields stay singular (the
-    // sortOrder-0 buyer, via sale.customer) — passport/uyruk etc. can't be joined.
+    // the {#alicilar} loop. The other alici_* detail fields stay singular — the
+    // contract's FIRST buyer (passport/uyruk etc. can't be joined across buyers).
     alici_ad_soyad: formatBuyerNameList(contractBuyers(sale).map((b) => b.customer.name)),
     // {#alicilar} — every contract buyer with name + ownership % (uniform list).
     alicilar: buildBuyersList(sale),
-    alici_ulke: sale.customer.nationality ?? "",
-    alici_pasaport_no: sale.customer.passportNo ?? "",
-    alici_anne_adi: sale.customer.motherName ?? "",
-    alici_baba_adi: sale.customer.fatherName ?? "",
-    alici_adres: sale.customer.address ?? "",
-    alici_telefon: sale.customer.phone ?? "",
-    alici_email: sale.customer.email ?? "",
+    alici_ulke: buyer?.nationality ?? "",
+    alici_pasaport_no: buyer?.passportNo ?? "",
+    alici_anne_adi: buyer?.motherName ?? "",
+    alici_baba_adi: buyer?.fatherName ?? "",
+    alici_adres: buyer?.address ?? "",
+    alici_telefon: buyer?.phone ?? "",
+    alici_email: buyer?.email ?? "",
 
     // Acente (only for Acente İle Satış; blank otherwise, never an error).
     // acente_var flags whether this is an agency sale so the template can wrap
@@ -418,7 +428,7 @@ export function buildContractTemplateData(
 // {acente_*} INSIDE {#daireler} keeps working: docxtemplater falls back to the
 // top-level scope, so it shows the single resolved agent for every daire.)
 export function buildBundledContractTemplateData(
-  customer: ContractSaleInput["customer"],
+  customer: ContractBuyerDetail,
   sales: ContractSaleInput[],
   nameRu?: NameRuMaps,
   imagePlanApartmentIds?: ReadonlySet<string>,
@@ -546,13 +556,14 @@ export function collectMissingContractFields(sale: ContractSaleInput): string[] 
     if (typeof value !== "string" || value.trim().length === 0) missing.push(label);
   };
 
-  // Alıcı
-  add(sale.customer.nationality, "Alıcı uyruğu");
-  add(sale.customer.passportNo, "Alıcı pasaport no");
-  add(sale.customer.motherName, "Alıcı anne adı");
-  add(sale.customer.fatherName, "Alıcı baba adı");
-  add(sale.customer.address, "Alıcı adresi");
-  add(sale.customer.phone, "Alıcı telefonu");
+  // Alıcı — the contract's first buyer (v2; no Sale.customer).
+  const buyer = primaryBuyerDetail(sale);
+  add(buyer?.nationality ?? null, "Alıcı uyruğu");
+  add(buyer?.passportNo ?? null, "Alıcı pasaport no");
+  add(buyer?.motherName ?? null, "Alıcı anne adı");
+  add(buyer?.fatherName ?? null, "Alıcı baba adı");
+  add(buyer?.address ?? null, "Alıcı adresi");
+  add(buyer?.phone ?? null, "Alıcı telefonu");
 
   // Gayrimenkul
   add(sale.apartment.orientation, "Daire cephesi");

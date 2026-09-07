@@ -163,7 +163,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     new/edit sale wizard), a repeatable
     **Masraf Kalemleri** list (`sale-expense-items.tsx`, add/remove), and read-only **Site
     Özellikleri** pulled from the Project.
-    **> Sözleşme/Satış mimarisi v2 — faz durumu:** **Faz 1-3 DONE** (this doc reflects them). **Faz 1** =
+    **> Sözleşme/Satış mimarisi v2 — faz durumu:** **Faz 1-3 + 5a DONE** (this doc reflects them). **Faz 1** =
     schema reshaped (`SaleCustomer` + per-apartment buyer subsets removed; buyers are the uniform contract-level
     `ContractCustomer` list; `ContractPaymentEntry`/`distributeByPriceRatio`-for-payments removed; payment mode
     renamed TEK_GIRIS→**ORTAK** with a same-project rule + permanent lock; `Installment`/`Collection` now
@@ -175,8 +175,15 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     singular alici_* **detail** tags (uyruk/pasaport/anne-baba adı/adres) now read the contract's FIRST buyer in
     `fill.ts`; the deprecated **`Sale.customerId` bridge (column + relation + `syncSaleCustomerIds`) was DROPPED**
     (migration `20260905100724_drop_sale_customer_id`) after a one-time reseed wrapped every legacy null-contract
-    sale in a real Contract (`scripts/f3-reseed-contracts.ts`). **Pending:** **Faz 4** = report contract-awareness
-    (group by contractNumber); **Faz 5** = UI/routing cosmetics + the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
+    sale in a real Contract (`scripts/f3-reseed-contracts.ts`). **Faz 5a DONE** = Sözleşme Kartı (`/sozlesmeler/[id]`)
+    UI restructure: a multi-daire contract now renders each apartment as its OWN block in a 2-per-row grid (2 side-by-side,
+    wrapping from the 3rd daire) — reusing the Satış/Daire Kartı 2-column `Field` grid — with each block showing the daire's
+    canonical apartment fields + its OWN per-Sale price summary; a contract-level **"Genel Toplam"** box (Σ liste/indirim/satış/
+    komisyon/net/ek işler/teslim cezası/tahsilat/kalan) shows ONLY for 2+ daireler; a single-daire contract stays the inline
+    `SaleCard` with NO grid and NO Genel Toplam box. The old compact daire table and its per-apartment ownership repetition were
+    removed (ownership is contract-level, shown once in Alıcılar). **Pending:** **Faz 4** = report contract-awareness
+    (group by contractNumber); **Faz 5b** = Müşteri Fişi relocation + `/satislar/[id]` removal + Daire Kartı button fix;
+    **Faz 5c** = the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
     **Sale creation is a Sözleşme wizard now (v2):** `/satislar/yeni`
     and the Hızlı Yeni Satış dialog both render **`ContractForm`** (`contract-form.tsx`, schema
     `contract-schema.ts`, action `createContract` in `contract-actions.ts`) — a 4-step wizard (Sözleşme

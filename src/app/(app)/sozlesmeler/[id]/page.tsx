@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
-import { Download, FileText, Layers, Users } from "lucide-react";
+import { Building2, Download, FileText, Layers, Users } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -109,6 +110,53 @@ function buyerRows(
   }));
 }
 
+// One label/value row inside a daire block's 2-column detail grid — mirrors the
+// Field used by the Satış Kartı (sale-card.tsx) so the layout reads identically.
+function Field({
+  label,
+  value,
+  strong,
+}: {
+  label: string;
+  value: ReactNode;
+  strong?: boolean;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={
+          "min-w-0 truncate text-right " + (strong ? "font-semibold" : "font-medium")
+        }
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+// A single boxed figure inside the contract-level Genel Toplam grid.
+function TotalCard({
+  label,
+  value,
+  strong,
+}: {
+  label: string;
+  value: number;
+  strong?: boolean;
+}) {
+  return (
+    <div
+      className={"rounded-lg border bg-muted/20 p-3" + (strong ? " border-primary/30" : "")}
+    >
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 font-semibold">
+        <Money value={value} />
+      </dd>
+    </div>
+  );
+}
+
 export default async function SozlesmeKartiPage({
   params,
 }: {
@@ -149,28 +197,62 @@ export default async function SozlesmeKartiPage({
     }))
   );
 
-  // Per-sale figures + contract totals.
+  // Per-sale figures: apartment attributes (canonical Daire Kartı set) + the full
+  // per-Sale price breakdown, rendered inside each daire's own block below.
+  // Buyers/ownership are contract-level (shown once in Alıcılar), NOT per apartment.
   const saleViews = sales.map((s) => {
+    const isAgent = s.salesChannel === "ACENTE_ILE";
+    const listPrice = Number(s.listPriceEur);
+    const discountTotal =
+      Number(s.companyDiscountEur) + Number(s.agentCommissionDiscountEur);
     const salePrice = Number(s.salePriceEur);
+    const commission = isAgent ? Number(s.commissionAmountEur) : 0;
+    const basePrice = Number(s.basePriceEur);
+    const extraWorks = Number(s.extraWorksAmountEur);
+    const penalty =
+      s.deliveryDelayPenaltyEur != null ? Number(s.deliveryDelayPenaltyEur) : 0;
     const collected = s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
     return {
       id: s.id,
-      unitNo: s.apartment.unitNo,
-      type: s.apartment.type,
       projectName: s.project.name,
+      unitNo: s.apartment.unitNo,
+      floor: s.apartment.floor,
+      type: s.apartment.type,
+      orientation: s.apartment.orientation,
+      areaM2: Number(s.apartment.areaM2),
+      netAreaM2: s.apartment.netAreaM2 != null ? Number(s.apartment.netAreaM2) : null,
+      bathroomCount: s.apartment.bathroomCount,
+      balconyCount: s.apartment.balconyCount,
       status: s.status,
+      isAgent,
+      listPrice,
+      discountTotal,
       salePrice,
-      commission: s.salesChannel === "ACENTE_ILE" ? Number(s.commissionAmountEur) : 0,
+      commission,
+      basePrice,
+      extraWorks,
+      penalty,
       collected,
       remaining: salePrice - collected,
       collectedPercent: salePrice > 0 ? Math.round((collected / salePrice) * 100) : 0,
-      buyers: contractBuyerRows,
     };
   });
-  const totalSale = saleViews.reduce((s, v) => s + v.salePrice, 0);
-  const totalCommission = saleViews.reduce((s, v) => s + v.commission, 0);
-  const totalCollected = saleViews.reduce((s, v) => s + v.collected, 0);
-  const totalRemaining = totalSale - totalCollected;
+  // Genel Toplam — Σ across every apartment for each financial field.
+  const totals = saleViews.reduce(
+    (acc, v) => ({
+      list: acc.list + v.listPrice,
+      discount: acc.discount + v.discountTotal,
+      sale: acc.sale + v.salePrice,
+      commission: acc.commission + v.commission,
+      base: acc.base + v.basePrice,
+      extraWorks: acc.extraWorks + v.extraWorks,
+      penalty: acc.penalty + v.penalty,
+      collected: acc.collected + v.collected,
+    }),
+    { list: 0, discount: 0, sale: 0, commission: 0, base: 0, extraWorks: 0, penalty: 0, collected: 0 }
+  );
+  const totalSale = totals.sale;
+  const totalRemaining = totals.sale - totals.collected;
 
   // Sözleşme Geçmişi — generated documents tagged with this contract.
   const generated = await prisma.generatedContract.findMany({
@@ -311,52 +393,133 @@ export default async function SozlesmeKartiPage({
         <SaleCard saleId={singleSale.id} />
       ) : (
         <section className="card-surface p-4">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">Daireler</h2>
+          <h2 className="mb-3 text-sm font-semibold text-foreground">
+            Daireler ({saleViews.length})
+          </h2>
+          {/* Each apartment's full content in its own block — the same 2-column
+              detail grid the Satış/Daire Kartı uses; blocks sit 2-per-row (side by
+              side for 2, wrapping to a new row from the 3rd apartment onward). */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {saleViews.map((v) => (
+              <div
+                key={v.id}
+                className="flex flex-col rounded-lg border border-border/60 bg-muted/10 p-4"
+              >
+                {/* Block header */}
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="icon-chip">
+                      <Building2 className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/satislar/${v.id}`}
+                        className="block truncate font-heading text-sm font-semibold tracking-[-0.01em] text-foreground hover:underline"
+                      >
+                        {v.projectName} · Daire {v.unitNo}
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">{v.type}</p>
+                    </div>
+                  </div>
+                  <Badge variant={v.status === "AKTIF" ? "success" : "danger"}>
+                    {v.status === "AKTIF" ? "Aktif" : "İptal"}
+                  </Badge>
+                </div>
+
+                {/* Daire bilgileri (canonical Daire Kartı field set) */}
+                <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                  <Field label="Daire No" value={v.unitNo} />
+                  <Field label="Kat" value={String(v.floor)} />
+                  <Field label="Tip" value={v.type} />
+                  <Field label="Cephe" value={v.orientation ?? "—"} />
+                  <Field label="Brüt m²" value={v.areaM2.toString()} />
+                  <Field
+                    label="Net m²"
+                    value={v.netAreaM2 != null ? v.netAreaM2.toString() : "—"}
+                  />
+                  <Field
+                    label="Banyo"
+                    value={v.bathroomCount != null ? String(v.bathroomCount) : "—"}
+                  />
+                  <Field
+                    label="Balkon"
+                    value={v.balconyCount != null ? String(v.balconyCount) : "—"}
+                  />
+                </dl>
+
+                {/* Fiyat özeti (per-Sale breakdown) */}
+                <h3 className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Fiyat Özeti
+                </h3>
+                <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                  <Field label="Liste Fiyatı" value={<Money value={v.listPrice} />} />
+                  <Field label="İndirim Tutarı" value={<Money value={v.discountTotal} />} />
+                  <Field label="Satış Fiyatı" value={<Money value={v.salePrice} />} strong />
+                  {v.isAgent && (
+                    <Field label="Komisyon Tutarı" value={<Money value={v.commission} />} />
+                  )}
+                  <Field label="Net Fiyat" value={<Money value={v.basePrice} />} />
+                  <Field
+                    label="Teslim Gecikme Cezası"
+                    value={v.penalty > 0 ? <Money value={v.penalty} /> : "—"}
+                  />
+                  <Field
+                    label="Ek İşler Tutarı"
+                    value={v.extraWorks > 0 ? <Money value={v.extraWorks} /> : "—"}
+                  />
+                  <Field label="Tahsilat" value={`%${v.collectedPercent}`} />
+                  <Field label="Kalan Bakiye" value={<Money value={v.remaining} />} />
+                </dl>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Genel Toplam — only for multi-apartment contracts (Σ across daireler). A
+          single-apartment contract shows its figures in the SaleCard above, so no
+          total box is rendered. */}
+      {!isSingle && (
+        <section className="card-surface p-4">
+          <h2 className="mb-3 text-sm font-semibold text-foreground">Genel Toplam</h2>
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
+            <TotalCard label="Toplam Liste Fiyatı" value={totals.list} />
+            <TotalCard label="Toplam İndirim" value={totals.discount} />
+            <TotalCard label="Toplam Satış Fiyatı" value={totals.sale} strong />
+            <TotalCard label="Toplam Komisyon" value={totals.commission} />
+            <TotalCard label="Toplam Net Fiyat" value={totals.base} />
+            <TotalCard label="Toplam Ek İşler" value={totals.extraWorks} />
+            <TotalCard label="Toplam Teslim Cezası" value={totals.penalty} />
+            <TotalCard label="Toplam Tahsilat" value={totals.collected} />
+            <TotalCard label="Kalan Bakiye" value={totalRemaining} strong />
+          </dl>
+        </section>
+      )}
+
+      {/* Ortak Taksit Planı — ORTAK-mode contracts only (one shared schedule on the
+          Contract). DAIRE_BAZLI plans live per apartment on each Satış Kartı. */}
+      {contract.paymentEntryMode === "ORTAK" && contract.installments.length > 0 && (
+        <section className="card-surface p-4">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Layers className="h-4 w-4" />
+            Ortak Taksit Planı
+          </h2>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Daire No</TableHead>
-                  <TableHead>Tip</TableHead>
-                  <TableHead>Alıcı(lar)</TableHead>
-                  <TableHead className="text-right">Satış Fiyatı</TableHead>
-                  <TableHead className="text-right">Komisyon</TableHead>
-                  <TableHead className="text-right">Tahsilat %</TableHead>
-                  <TableHead className="text-right">Kalan</TableHead>
-                  <TableHead>Durum</TableHead>
+                  <TableHead className="w-16">No</TableHead>
+                  <TableHead>Vade Tarihi</TableHead>
+                  <TableHead className="text-right">Tutar</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {saleViews.map((v) => (
-                  <TableRow key={v.id} className="cursor-pointer">
-                    <TableCell>
-                      <Link href={`/satislar/${v.id}`} className="font-medium hover:underline">
-                        {v.unitNo}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{v.type}</TableCell>
-                    <TableCell className="text-sm">
-                      {v.buyers.map((b, i) => (
-                        <span key={b.customerId}>
-                          {i > 0 && ", "}
-                          {b.name} <span className="text-muted-foreground">%{b.percent}</span>
-                        </span>
-                      ))}
-                    </TableCell>
+                {contract.installments.map((inst) => (
+                  <TableRow key={inst.id}>
+                    <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
+                    <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
                     <TableCell className="text-right">
-                      <Money value={v.salePrice} />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {v.commission > 0 ? <Money value={v.commission} /> : "—"}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">%{v.collectedPercent}</TableCell>
-                    <TableCell className="text-right">
-                      <Money value={v.remaining} />
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={v.status === "AKTIF" ? "success" : "danger"}>
-                        {v.status === "AKTIF" ? "Aktif" : "İptal"}
-                      </Badge>
+                      <Money value={Number(inst.amountEur)} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -365,60 +528,6 @@ export default async function SozlesmeKartiPage({
           </div>
         </section>
       )}
-
-      {/* Financial summary */}
-      <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">Sözleşme Finansalları</h2>
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div className="rounded-lg border bg-muted/20 p-3">
-            <dt className="text-xs text-muted-foreground">Toplam Satış</dt>
-            <dd className="mt-1 font-semibold"><Money value={totalSale} /></dd>
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-3">
-            <dt className="text-xs text-muted-foreground">Toplam Komisyon</dt>
-            <dd className="mt-1 font-semibold"><Money value={totalCommission} /></dd>
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-3">
-            <dt className="text-xs text-muted-foreground">Toplam Tahsilat</dt>
-            <dd className="mt-1 font-semibold"><Money value={totalCollected} /></dd>
-          </div>
-          <div className="rounded-lg border bg-muted/20 p-3">
-            <dt className="text-xs text-muted-foreground">Kalan Bakiye</dt>
-            <dd className="mt-1 font-semibold"><Money value={totalRemaining} /></dd>
-          </div>
-        </dl>
-
-        {contract.paymentEntryMode === "ORTAK" && contract.installments.length > 0 && (
-          <div className="mt-4">
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
-              <Layers className="h-4 w-4" />
-              Ortak Taksit Planı
-            </h3>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-16">No</TableHead>
-                    <TableHead>Vade Tarihi</TableHead>
-                    <TableHead className="text-right">Tutar</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {contract.installments.map((inst) => (
-                    <TableRow key={inst.id}>
-                      <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
-                      <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
-                      <TableCell className="text-right">
-                        <Money value={Number(inst.amountEur)} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
-        )}
-      </section>
 
       {/* Sözleşme Geçmişi */}
       <section className="card-surface p-4">

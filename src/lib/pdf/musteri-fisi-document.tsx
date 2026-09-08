@@ -358,6 +358,8 @@ const styles = StyleSheet.create({
 
 const STATUS_ROW_COLOR: Record<InstallmentStatus, string> = {
   ODENDI: "#f9fdfb", // emerald-50 %30
+  KISMI_ODENDI: "#fffdf5", // amber-50 (kısmi ödeme)
+  KISMI_ODENDI_GECIKMIS: "#fff9fa", // gecikmiş ile aynı ton (kalanı vadesi geçmiş)
   GECIKMIS: "#fff9fa", // rose-50 %40
   BEKLIYOR: "#ffffff",
 };
@@ -406,6 +408,8 @@ function SectionHeader({ children }: { children: string }) {
 // görünmesini sağlar.
 const AMOUNT_WEIGHT: Record<InstallmentStatus, 400 | 500 | 700> = {
   ODENDI: 500,
+  KISMI_ODENDI: 500,
+  KISMI_ODENDI_GECIKMIS: 700,
   GECIKMIS: 700,
   BEKLIYOR: 400,
 };

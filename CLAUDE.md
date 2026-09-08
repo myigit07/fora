@@ -163,7 +163,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     new/edit sale wizard), a repeatable
     **Masraf Kalemleri** list (`sale-expense-items.tsx`, add/remove), and read-only **Site
     Özellikleri** pulled from the Project.
-    **> Sözleşme/Satış mimarisi v2 — faz durumu:** **Faz 1-3 + 5a DONE** (this doc reflects them). **Faz 1** =
+    **> Sözleşme/Satış mimarisi v2 — faz durumu:** **Faz 1-3 + 5a + 5b-ön + FIFO DONE** (this doc reflects them). **Faz 1** =
     schema reshaped (`SaleCustomer` + per-apartment buyer subsets removed; buyers are the uniform contract-level
     `ContractCustomer` list; `ContractPaymentEntry`/`distributeByPriceRatio`-for-payments removed; payment mode
     renamed TEK_GIRIS→**ORTAK** with a same-project rule + permanent lock; `Installment`/`Collection` now
@@ -175,15 +175,25 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     singular alici_* **detail** tags (uyruk/pasaport/anne-baba adı/adres) now read the contract's FIRST buyer in
     `fill.ts`; the deprecated **`Sale.customerId` bridge (column + relation + `syncSaleCustomerIds`) was DROPPED**
     (migration `20260905100724_drop_sale_customer_id`) after a one-time reseed wrapped every legacy null-contract
-    sale in a real Contract (`scripts/f3-reseed-contracts.ts`). **Faz 5a DONE** = Sözleşme Kartı (`/sozlesmeler/[id]`)
-    UI restructure: a multi-daire contract now renders each apartment as its OWN block in a 2-per-row grid (2 side-by-side,
-    wrapping from the 3rd daire) — reusing the Satış/Daire Kartı 2-column `Field` grid — with each block showing the daire's
-    canonical apartment fields + its OWN per-Sale price summary; a contract-level **"Genel Toplam"** box (Σ liste/indirim/satış/
-    komisyon/net/ek işler/teslim cezası/tahsilat/kalan) shows ONLY for 2+ daireler; a single-daire contract stays the inline
-    `SaleCard` with NO grid and NO Genel Toplam box. The old compact daire table and its per-apartment ownership repetition were
-    removed (ownership is contract-level, shown once in Alıcılar). **Pending:** **Faz 4** = report contract-awareness
-    (group by contractNumber); **Faz 5b** = Müşteri Fişi relocation + `/satislar/[id]` removal + Daire Kartı button fix;
-    **Faz 5c** = the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
+    sale in a real Contract (`scripts/f3-reseed-contracts.ts`). **Faz 5a DONE** (superseded by the 5b-ön layout revision
+    below) = the first Sözleşme Kartı restructure (2-per-row daire blocks + Genel Toplam box). **Faz 5b-ön DONE** = (Görev 1)
+    the Sözleşme Kartı now renders EVERY contract as **uniform, full-width daire accordion cards** (`apartment-accordion.tsx`,
+    grid-rows aç/kapa animasyonu) that embed the FULL interactive `SaleCard` on expand — the 2-per-row grid is gone; the
+    **Genel Toplam** box was redesigned (**D2**: dikey şelale + tahsilat halkası + yeşil panel; "Toplam Teslim Gecikme Cezası"
+    kaldırıldı, multi-daire only); a contract-level **"Tahsilat Ekle"** button (`contract-collection-button.tsx` →
+    `createContractCollection`) enters collections directly (tekli/ORTAK) or via a daire picker (çok-daire DAIRE_BAZLI); in
+    **ORTAK** mode the embedded SaleCard hides its per-sale Taksit/Tahsilat + Fiyat-Özeti progress bar
+    (`SaleFinancials.showInstallmentsAndCollections=false`), and the card adds an **"Ortak Tahsilat Listesi"** + a display-only
+    **"Daire Bazlı Tahsilat (Tahmini)"** price-ratio card; the buyer dropdown opens upward (`Combobox side`). (Görev 2) the
+    contract-level **Müşteri Fişi PDF** was enriched to legacy detail (per-daire fiyat kırılımı + tahsilat listesi + ek işler +
+    taksit planı; ORTAK paylaşımlı plan) and given 5 layout fixes (Sözleşme No → footer, header sadeleştirme, sayfa üst-boşluk,
+    EUR-dışı tahsilatta satır-içi kur). **Taksit Tahsilat Dağıtımı (FIFO) DONE** — see `installment-status.ts`:
+    `computeInstallmentAllocations` her taksit için `{status, paidAmount, remaining}` + `totalOverpayment` üretir (5-durumlu
+    taksonomi: ODENDI/KISMI_ODENDI/KISMI_ODENDI_GECIKMIS/GECIKMIS/BEKLIYOR); vadesi-geçen tutar artık KALAN bakiye üzerinden,
+    Kalan/Fazla Ödeme her okuma-sitesinde (Satış/Sözleşme Kartı, raporlar, dashboard, WhatsApp, iki fiş PDF'i, acente fişi).
+    **Pending:** **Faz 4** = report contract-awareness (group by contractNumber); **Faz 5b** = the actual `/satislar/[id]`
+    route removal + Müşteri Fişi relocation + Daire Kartı button fix (deliberately deferred — the SaleCard embed is verified
+    first; this is the NEXT real step); **Faz 5c** = the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
     **Sale creation is a Sözleşme wizard now (v2):** `/satislar/yeni`
     and the Hızlı Yeni Satış dialog both render **`ContractForm`** (`contract-form.tsx`, schema
     `contract-schema.ts`, action `createContract` in `contract-actions.ts`) — a 4-step wizard (Sözleşme
@@ -392,7 +402,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `rate-limit.ts` | In-memory sliding-window limiter (login throttle; single-instance only) |
 | `format.ts` | `formatEUR` — Turkish `tr-TR` thousands format, `€ 460.000` style |
 | `labels.ts` | Turkish enum-label maps (roles, statuses, payment methods, notification events, audit actions/entities) |
-| `installment-status.ts` | Derives Ödendi/Bekliyor/Gecikmiş per installment (oldest-due-first waterfall vs total collected — collections aren't linked to specific installments) |
+| `installment-status.ts` | **FIFO tahsilat dağıtımı — tek kaynak.** `computeInstallmentAllocations(installments, totalCollected)` → her taksit için `{ status, paidAmount, remaining }` + `totalOverpayment` (planın tamamını aşan tahsilat; plan yoksa tüm tahsilat = fazla ödeme). Collections taksite bağlı değil, o yüzden toplam tahsilat en eski taksitten başlayarak **(dueDate, installmentNo)** sırayla şelale-dağıtılır (compute-on-read: ekleme/düzenleme/silme sonraki okumada otomatik yansır). **Kısmi ödeme destekli 5-durumlu taksonomi:** ODENDI / KISMI_ODENDI / KISMI_ODENDI_GECIKMIS / GECIKMIS / BEKLIYOR (`INSTALLMENT_STATUS_LABELS`); `isOverdueStatus` = GECIKMIS ∪ KISMI_ODENDI_GECIKMIS. `INSTALLMENT_EPSILON` (0,01) kuruş gürültüsünü sıfırlar. `computeInstallmentStatuses` = geriye-dönük status-only sarmalayıcı. **Vadesi geçen tutar artık KALAN bakiye üzerinden** (kısmen ödenmiş gecikmiş taksit yalnız kalanı kadar sayılır) — raporlar/dashboard/WhatsApp/PDF hepsi bu fonksiyonu tüketir |
 | `tcmb.ts` | Fetches/parses TCMB forex XML for TRY/USD/GBP/RUB → EUR (walks back up to 7 days over weekends/holidays) |
 | `audit-log.ts` | `createAuditLog` (never throws), `getSaleAuditLabel`, `toAuditJson` (Decimal→number, Date→ISO) |
 | `audit-log-display.ts` / `audit-log-filters.ts` | Human-readable audit rendering + filter parsing for the log viewers |

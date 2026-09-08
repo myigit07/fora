@@ -7,7 +7,7 @@ import {
   StyleSheet,
 } from "@react-pdf/renderer";
 import { formatEUR, formatMarketRate } from "@/lib/format";
-import type { InstallmentStatus } from "@/lib/installment-status";
+import { isOverdueStatus, type InstallmentStatus } from "@/lib/installment-status";
 import { registerPdfFonts } from "./fonts";
 
 registerPdfFonts();
@@ -48,6 +48,8 @@ type InstallmentLine = {
   installmentNo: number;
   dueDate: Date;
   amountEur: number;
+  // Remaining balance after FIFO allocation (0 when fully paid).
+  remaining: number;
   status: InstallmentStatus;
 };
 
@@ -78,6 +80,8 @@ export type ContractFisiData = {
     // collections + plan live at the contract level (shared*).
     collected: number;
     remaining: number;
+    // Collected beyond this daire's total installment plan (DAIRE_BAZLI). 0 for ORTAK.
+    overpayment: number;
     installments: InstallmentLine[];
     collections: CollectionLine[];
   }[];
@@ -91,8 +95,10 @@ export type ContractFisiData = {
     remaining: number;
   };
   // Shared plan + collections (ORTAK only).
-  sharedInstallments: { no: number; dueDate: Date; amountEur: number; status: InstallmentStatus }[];
+  sharedInstallments: { no: number; dueDate: Date; amountEur: number; remaining: number; status: InstallmentStatus }[];
   sharedCollections: CollectionLine[];
+  // Contract-level overpayment for ORTAK (collected beyond the shared plan). 0 otherwise.
+  sharedOverpayment: number;
   generatedAt: Date;
 };
 
@@ -290,7 +296,18 @@ function CollectionAmountCell({
 }
 
 function statusLabel(s: InstallmentStatus): string {
-  return s === "ODENDI" ? "Ödendi" : s === "GECIKMIS" ? "Gecikmiş" : "Bekliyor";
+  switch (s) {
+    case "ODENDI":
+      return "Ödendi";
+    case "KISMI_ODENDI":
+      return "Kısmi";
+    case "KISMI_ODENDI_GECIKMIS":
+      return "Kısmi/Gecikmiş";
+    case "GECIKMIS":
+      return "Gecikmiş";
+    default:
+      return "Bekliyor";
+  }
 }
 
 // A key/value price-breakdown block (per apartment). Commission intentionally omitted.
@@ -338,6 +355,12 @@ function PriceBreakdown({
             <Text style={styles.kvLabel}>Kalan Borç</Text>
             <Text style={styles.kvStrong}>{formatEUR(a.remaining)}</Text>
           </View>
+          {a.overpayment > 0 && (
+            <View style={styles.kv}>
+              <Text style={[styles.kvLabel, { color: AMBER_700 }]}>Fazla Ödeme</Text>
+              <Text style={[styles.kvValue, { color: AMBER_700 }]}>{formatEUR(a.overpayment)}</Text>
+            </View>
+          )}
         </>
       )}
     </View>
@@ -373,24 +396,28 @@ function InstallmentsMini({ installments }: { installments: InstallmentLine[] })
   return (
     <View>
       <View style={styles.miniTableHead}>
-        <Text style={[styles.miniTh, { width: "12%" }]}>No</Text>
-        <Text style={[styles.miniTh, { width: "40%" }]}>Vade</Text>
-        <Text style={[styles.miniTh, styles.right, { width: "28%" }]}>Tutar</Text>
-        <Text style={[styles.miniTh, { width: "20%", textAlign: "right" }]}>Durum</Text>
+        <Text style={[styles.miniTh, { width: "10%" }]}>No</Text>
+        <Text style={[styles.miniTh, { width: "28%" }]}>Vade</Text>
+        <Text style={[styles.miniTh, styles.right, { width: "24%" }]}>Tutar</Text>
+        <Text style={[styles.miniTh, styles.right, { width: "20%" }]}>Kalan</Text>
+        <Text style={[styles.miniTh, { width: "18%", textAlign: "right" }]}>Durum</Text>
       </View>
       {installments.length === 0 ? (
         <Text style={styles.emptyNote}>Taksit tanımlanmamış.</Text>
       ) : (
         installments.map((inst) => (
           <View key={inst.installmentNo} style={styles.miniRow}>
-            <Text style={[styles.miniTd, { width: "12%" }]}>{inst.installmentNo}</Text>
-            <Text style={[styles.miniTd, { width: "40%" }]}>{fmtDate(inst.dueDate)}</Text>
-            <Text style={[styles.miniTd, styles.right, { width: "28%" }]}>{formatEUR(inst.amountEur)}</Text>
+            <Text style={[styles.miniTd, { width: "10%" }]}>{inst.installmentNo}</Text>
+            <Text style={[styles.miniTd, { width: "28%" }]}>{fmtDate(inst.dueDate)}</Text>
+            <Text style={[styles.miniTd, styles.right, { width: "24%" }]}>{formatEUR(inst.amountEur)}</Text>
+            <Text style={[styles.miniTd, styles.right, { width: "20%" }]}>
+              {inst.remaining <= 0 ? "—" : formatEUR(inst.remaining)}
+            </Text>
             <Text
               style={[
                 styles.miniTd,
-                { width: "20%", textAlign: "right" },
-                inst.status === "GECIKMIS" ? styles.overdue : {},
+                { width: "18%", textAlign: "right" },
+                isOverdueStatus(inst.status) ? styles.overdue : {},
               ]}
             >
               {statusLabel(inst.status)}
@@ -587,6 +614,14 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                     <Text style={[styles.tdTotal, { width: "70%" }]}>KALAN BORÇ</Text>
                     <Text style={[styles.tdTotal, styles.right, { width: "30%" }]}>{formatEUR(data.totals.remaining)}</Text>
                   </View>
+                  {data.sharedOverpayment > 0 && (
+                    <View style={styles.tRow}>
+                      <Text style={[styles.td, { width: "70%", color: AMBER_700 }]}>Fazla Ödeme</Text>
+                      <Text style={[styles.td, styles.right, { width: "30%", color: AMBER_700 }]}>
+                        {formatEUR(data.sharedOverpayment)}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               )}
             </>
@@ -605,9 +640,10 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
               <Text style={styles.sectionLabel}>Ortak Ödeme Planı</Text>
               <View style={styles.table}>
                 <View style={styles.tHead}>
-                  <Text style={[styles.th, { width: "12%" }]}>No</Text>
-                  <Text style={[styles.th, { width: "46%" }]}>Vade Tarihi</Text>
-                  <Text style={[styles.th, styles.right, { width: "24%" }]}>Tutar</Text>
+                  <Text style={[styles.th, { width: "10%" }]}>No</Text>
+                  <Text style={[styles.th, { width: "34%" }]}>Vade Tarihi</Text>
+                  <Text style={[styles.th, styles.right, { width: "20%" }]}>Tutar</Text>
+                  <Text style={[styles.th, styles.right, { width: "18%" }]}>Kalan</Text>
                   <Text style={[styles.th, { width: "18%", textAlign: "right" }]}>Durum</Text>
                 </View>
                 {data.sharedInstallments.length === 0 ? (
@@ -617,14 +653,17 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                 ) : (
                   data.sharedInstallments.map((inst) => (
                     <View key={inst.no} style={styles.tRow}>
-                      <Text style={[styles.td, { width: "12%" }]}>{inst.no}</Text>
-                      <Text style={[styles.td, { width: "46%" }]}>{fmtDate(inst.dueDate)}</Text>
-                      <Text style={[styles.td, styles.right, { width: "24%" }]}>{formatEUR(inst.amountEur)}</Text>
+                      <Text style={[styles.td, { width: "10%" }]}>{inst.no}</Text>
+                      <Text style={[styles.td, { width: "34%" }]}>{fmtDate(inst.dueDate)}</Text>
+                      <Text style={[styles.td, styles.right, { width: "20%" }]}>{formatEUR(inst.amountEur)}</Text>
+                      <Text style={[styles.td, styles.right, { width: "18%" }]}>
+                        {inst.remaining <= 0 ? "—" : formatEUR(inst.remaining)}
+                      </Text>
                       <Text
                         style={[
                           styles.td,
                           { width: "18%", textAlign: "right" },
-                          inst.status === "GECIKMIS" ? styles.overdue : {},
+                          isOverdueStatus(inst.status) ? styles.overdue : {},
                         ]}
                       >
                         {statusLabel(inst.status)}

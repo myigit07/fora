@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import { computeInstallmentStatuses } from "@/lib/installment-status";
+import { computeInstallmentAllocations } from "@/lib/installment-status";
 import {
   ContractFisiDocument,
   type LogoImage,
@@ -81,11 +81,12 @@ export async function GET(
     (sum, c) => sum + Number(c.amountEur),
     0
   );
-  const sharedStatuses = computeInstallmentStatuses(
+  const sharedAlloc = computeInstallmentAllocations(
     contract.installments.map((i) => ({
       id: i.id,
       dueDate: i.dueDate,
       amountEur: Number(i.amountEur),
+      installmentNo: i.installmentNo,
     })),
     sharedCollected
   );
@@ -105,8 +106,13 @@ export async function GET(
       (sum, c) => sum + Number(c.amountEur),
       0
     );
-    const statuses = computeInstallmentStatuses(
-      s.installments.map((i) => ({ id: i.id, dueDate: i.dueDate, amountEur: Number(i.amountEur) })),
+    const alloc = computeInstallmentAllocations(
+      s.installments.map((i) => ({
+        id: i.id,
+        dueDate: i.dueDate,
+        amountEur: Number(i.amountEur),
+        installmentNo: i.installmentNo,
+      })),
       collected
     );
     return {
@@ -125,12 +131,14 @@ export async function GET(
       extraWorksCollected,
       extraWorksRemaining: extraWorksAmountEur - extraWorksCollected,
       collected,
-      remaining: salePriceEur - collected,
+      remaining: Math.max(0, salePriceEur - collected),
+      overpayment: alloc.totalOverpayment,
       installments: s.installments.map((i) => ({
         installmentNo: i.installmentNo,
         dueDate: i.dueDate,
         amountEur: Number(i.amountEur),
-        status: statuses[i.id],
+        remaining: alloc.byId[i.id]?.remaining ?? Number(i.amountEur),
+        status: alloc.byId[i.id]?.status ?? "BEKLIYOR",
       })),
       collections: s.collections.map((c) => ({
         collectionDate: c.collectionDate,
@@ -156,7 +164,7 @@ export async function GET(
     penalty: apartments.reduce((sum, a) => sum + a.penaltyEur, 0),
     extraWorks: apartments.reduce((sum, a) => sum + a.extraWorksAmountEur, 0),
     collected: collectedTotal,
-    remaining: saleTotal - collectedTotal,
+    remaining: Math.max(0, saleTotal - collectedTotal),
   };
 
   const logo = await loadLogo(contract.company.logoUrl);
@@ -178,8 +186,10 @@ export async function GET(
           no: inst.installmentNo,
           dueDate: inst.dueDate,
           amountEur: Number(inst.amountEur),
-          status: sharedStatuses[inst.id],
+          remaining: sharedAlloc.byId[inst.id]?.remaining ?? Number(inst.amountEur),
+          status: sharedAlloc.byId[inst.id]?.status ?? "BEKLIYOR",
         })),
+        sharedOverpayment: isOrtak ? sharedAlloc.totalOverpayment : 0,
         sharedCollections: contract.collections.map((c) => ({
           collectionDate: c.collectionDate,
           amountEur: Number(c.amountEur),

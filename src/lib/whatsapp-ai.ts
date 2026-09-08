@@ -3,7 +3,10 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
-import { computeInstallmentStatuses } from "@/lib/installment-status";
+import {
+  computeInstallmentAllocations,
+  isOverdueStatus,
+} from "@/lib/installment-status";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { Prisma, type Role } from "@/generated/prisma/client";
@@ -362,10 +365,12 @@ export async function queryCustomerBalance(
   return {
     sonuclar: sales.map((s) => {
       const remaining = s.salePriceEur - s.totalCollected;
-      const statuses = computeInstallmentStatuses(s.installments, s.totalCollected);
-      const overdue = s.installments
-        .filter((i) => statuses[i.id] === "GECIKMIS")
-        .reduce((sum, i) => sum + i.amountEur, 0);
+      const { byId } = computeInstallmentAllocations(s.installments, s.totalCollected);
+      // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
+      const overdue = s.installments.reduce((sum, i) => {
+        const a = byId[i.id];
+        return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
+      }, 0);
       return {
         musteri: s.customerName,
         proje: s.projectName,

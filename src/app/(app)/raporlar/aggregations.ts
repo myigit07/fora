@@ -1,4 +1,7 @@
-import { computeInstallmentStatuses } from "@/lib/installment-status";
+import {
+  computeInstallmentAllocations,
+  isOverdueStatus,
+} from "@/lib/installment-status";
 
 export const MONTH_LABELS = [
   "Ocak",
@@ -132,13 +135,17 @@ export function computePerProjectSalesSummary(sales: SaleForReports[]) {
 }
 
 export function saleOverdueAmount(sale: SaleForReports) {
-  const statuses = computeInstallmentStatuses(
+  // Overdue amount = the REMAINING balance of every past-due installment (FIFO
+  // waterfall) — a partially-paid overdue installment counts only what it still
+  // owes, not its full amount.
+  const { byId } = computeInstallmentAllocations(
     sale.installments,
     sale.totalCollected
   );
-  return sale.installments
-    .filter((i) => statuses[i.id] === "GECIKMIS")
-    .reduce((sum, i) => sum + i.amountEur, 0);
+  return sale.installments.reduce((sum, i) => {
+    const a = byId[i.id];
+    return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
+  }, 0);
 }
 
 export function computePerProjectReceivables(sales: SaleForReports[]) {
@@ -208,17 +215,20 @@ export function computeExpectedCollectionsByRange(
   }
 
   for (const sale of sales) {
-    const statuses = computeInstallmentStatuses(
+    const { byId } = computeInstallmentAllocations(
       sale.installments,
       sale.totalCollected
     );
     for (const inst of sale.installments) {
-      if (statuses[inst.id] === "ODENDI") continue;
+      // Expected future collection = the installment's REMAINING balance, so a
+      // partially-paid installment contributes only what is still due.
+      const remaining = byId[inst.id]?.remaining ?? inst.amountEur;
+      if (remaining <= 0) continue;
       if (start && inst.dueDate < start) continue;
       if (end && inst.dueDate > end) continue;
       ensureBucket(inst.dueDate);
       const key = monthKey(inst.dueDate);
-      buckets.set(key, (buckets.get(key) ?? 0) + inst.amountEur);
+      buckets.set(key, (buckets.get(key) ?? 0) + remaining);
     }
   }
 
@@ -245,14 +255,15 @@ export function computeOverdueCustomers(
   const rows: OverdueCustomerRow[] = [];
 
   for (const sale of sales) {
-    const statuses = computeInstallmentStatuses(
+    const { byId } = computeInstallmentAllocations(
       sale.installments,
       sale.totalCollected
     );
     const overdue = sale.installments
-      .filter((i) => statuses[i.id] === "GECIKMIS")
+      .filter((i) => isOverdueStatus(byId[i.id]?.status ?? "BEKLIYOR"))
       .filter((i) => !sinceDate || i.dueDate >= sinceDate);
-    const amount = overdue.reduce((sum, i) => sum + i.amountEur, 0);
+    // Remaining balance of each overdue installment (not its full amount).
+    const amount = overdue.reduce((sum, i) => sum + (byId[i.id]?.remaining ?? 0), 0);
     if (amount > 0) {
       const oldest = overdue.reduce<Date | null>(
         (min, i) => (min === null || i.dueDate < min ? i.dueDate : min),
@@ -336,11 +347,11 @@ export function computeOverdueContracts(
     g.salePriceEur += sale.salePriceEur;
     g.totalCollected += sale.totalCollected;
 
-    const statuses = computeInstallmentStatuses(sale.installments, sale.totalCollected);
+    const { byId } = computeInstallmentAllocations(sale.installments, sale.totalCollected);
     const overdue = sale.installments
-      .filter((i) => statuses[i.id] === "GECIKMIS")
+      .filter((i) => isOverdueStatus(byId[i.id]?.status ?? "BEKLIYOR"))
       .filter((i) => !sinceDate || i.dueDate >= sinceDate);
-    g.overdueAmountEur += overdue.reduce((sum, i) => sum + i.amountEur, 0);
+    g.overdueAmountEur += overdue.reduce((sum, i) => sum + (byId[i.id]?.remaining ?? 0), 0);
     g.overdueCount += overdue.length;
     for (const i of overdue) {
       if (g.oldestOverdueDate === null || i.dueDate < g.oldestOverdueDate) {
@@ -408,14 +419,15 @@ export function computeYearlyExpectedCollections(sales: SaleForReports[]) {
   const buckets = new Map<number, number>();
 
   for (const sale of sales) {
-    const statuses = computeInstallmentStatuses(
+    const { byId } = computeInstallmentAllocations(
       sale.installments,
       sale.totalCollected
     );
     for (const inst of sale.installments) {
-      if (statuses[inst.id] === "ODENDI") continue;
+      const remaining = byId[inst.id]?.remaining ?? inst.amountEur;
+      if (remaining <= 0) continue;
       const year = inst.dueDate.getFullYear();
-      buckets.set(year, (buckets.get(year) ?? 0) + inst.amountEur);
+      buckets.set(year, (buckets.get(year) ?? 0) + remaining);
     }
   }
 

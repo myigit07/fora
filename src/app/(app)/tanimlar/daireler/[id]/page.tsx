@@ -92,7 +92,7 @@ export default async function DaireKartiPage({
           basePriceEur: Number(activeSale.basePriceEur),
           installmentCount: activeSale.installments.length,
           collectedEur,
-          remainingEur: salePriceEur - collectedEur,
+          remainingEur: Math.max(0, salePriceEur - collectedEur),
         };
       })()
     : null;

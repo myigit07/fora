@@ -20,6 +20,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CONTRACT_PAYMENT_MODE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/labels";
+import {
+  computeInstallmentAllocations,
+  INSTALLMENT_STATUS_LABELS,
+  type InstallmentStatus,
+} from "@/lib/installment-status";
 import { SaleCard } from "../../satislar/[id]/sale-card";
 import { GenerateContractButton } from "../../satislar/[id]/generate-contract-button";
 import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
@@ -231,13 +236,51 @@ export default async function SozlesmeKartiPage({
     0
   );
   const contractCollected = isOrtak ? sharedCollected : totals.collected;
-  const contractRemaining = totalSale - contractCollected;
+  // Fazla ödeme durumunda negatif "kalan" göstermeyiz; fazlalık ayrı bir satırda
+  // (Fazla Ödeme) yüzeye çıkar (bkz. contractOverpayment).
+  const contractRemaining = Math.max(0, totalSale - contractCollected);
   // Genel Toplam tahsilat halkası (D2 tasarımı): yüzde + SVG dash geometrisi.
   const collectedPercent =
-    totalSale > 0 ? Math.round((contractCollected / totalSale) * 100) : 0;
+    totalSale > 0 ? Math.min(100, Math.round((contractCollected / totalSale) * 100)) : 0;
   const RING_CIRCUMFERENCE = 2 * Math.PI * 55; // r=55
   const ringOffset =
     RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, collectedPercent)) / 100);
+
+  // FIFO taksit dağıtımı (compute-on-read). ORTAK'ta tek paylaşımlı plan +
+  // paylaşımlı tahsilat; DAIRE_BAZLI'de her satışın kendi planı. Buradan
+  // taksit-başına durum/kalan + sözleşme seviyesi Fazla Ödeme çıkar.
+  const sharedAllocation = computeInstallmentAllocations(
+    contract.installments.map((i) => ({
+      id: i.id,
+      dueDate: i.dueDate,
+      amountEur: Number(i.amountEur),
+      installmentNo: i.installmentNo,
+    })),
+    sharedCollected
+  );
+  const contractOverpayment = isOrtak
+    ? sharedAllocation.totalOverpayment
+    : sales.reduce((sum, s) => {
+        const collected = s.collections.reduce((x, c) => x + Number(c.amountEur), 0);
+        const alloc = computeInstallmentAllocations(
+          s.installments.map((i) => ({
+            id: i.id,
+            dueDate: i.dueDate,
+            amountEur: Number(i.amountEur),
+            installmentNo: i.installmentNo,
+          })),
+          collected
+        );
+        return sum + alloc.totalOverpayment;
+      }, 0);
+  const ortakBadgeVariant = (status: InstallmentStatus) =>
+    status === "ODENDI"
+      ? "success"
+      : status === "KISMI_ODENDI"
+        ? "warning"
+        : status === "GECIKMIS" || status === "KISMI_ODENDI_GECIKMIS"
+          ? "danger"
+          : "neutral";
 
   // Apartments offered by the contract-level "Tahsilat Ekle" picker (AKTIF only —
   // a cancelled sale takes no new collection).
@@ -321,6 +364,11 @@ export default async function SozlesmeKartiPage({
               Tahsilat: <Money value={contractCollected} /> · Kalan:{" "}
               <Money value={contractRemaining} />
             </p>
+            {contractOverpayment > 0 && (
+              <p className="text-xs font-medium text-warning-text">
+                Fazla Ödeme: <Money value={contractOverpayment} />
+              </p>
+            )}
             <Badge variant="outline">
               {CONTRACT_PAYMENT_MODE_LABELS[contract.paymentEntryMode] ?? contract.paymentEntryMode}
             </Badge>
@@ -545,18 +593,37 @@ export default async function SozlesmeKartiPage({
                   <TableHead className="w-16">No</TableHead>
                   <TableHead>Vade Tarihi</TableHead>
                   <TableHead className="text-right">Tutar</TableHead>
+                  <TableHead className="text-right">Kalan</TableHead>
+                  <TableHead>Durum</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {contract.installments.map((inst) => (
-                  <TableRow key={inst.id}>
-                    <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
-                    <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
-                    <TableCell className="text-right">
-                      <Money value={Number(inst.amountEur)} />
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {contract.installments.map((inst) => {
+                  const a = sharedAllocation.byId[inst.id];
+                  const status = a?.status ?? "BEKLIYOR";
+                  const remaining = a?.remaining ?? Number(inst.amountEur);
+                  return (
+                    <TableRow key={inst.id}>
+                      <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
+                      <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
+                      <TableCell className="text-right">
+                        <Money value={Number(inst.amountEur)} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {remaining <= 0 ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          <Money value={remaining} />
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={ortakBadgeVariant(status)}>
+                          {INSTALLMENT_STATUS_LABELS[status]}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

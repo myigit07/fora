@@ -4,7 +4,10 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import { computeInstallmentStatuses } from "@/lib/installment-status";
+import {
+  computeInstallmentAllocations,
+  isOverdueStatus,
+} from "@/lib/installment-status";
 import { MusteriFisiDocument, type LogoImage } from "@/lib/pdf/musteri-fisi-document";
 
 async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
@@ -66,19 +69,22 @@ export async function GET(
     0
   );
   const salePriceEur = Number(sale.salePriceEur);
-  const remainingBalance = salePriceEur - totalCollected;
+  const remainingBalance = Math.max(0, salePriceEur - totalCollected);
 
-  const installmentStatuses = computeInstallmentStatuses(
+  const { byId: installmentAlloc } = computeInstallmentAllocations(
     sale.installments.map((i) => ({
       id: i.id,
       dueDate: i.dueDate,
       amountEur: Number(i.amountEur),
+      installmentNo: i.installmentNo,
     })),
     totalCollected
   );
-  const overdueAmount = sale.installments
-    .filter((i) => installmentStatuses[i.id] === "GECIKMIS")
-    .reduce((sum, i) => sum + Number(i.amountEur), 0);
+  // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
+  const overdueAmount = sale.installments.reduce((sum, i) => {
+    const a = installmentAlloc[i.id];
+    return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
+  }, 0);
 
   const extraWorksAmountEur = Number(sale.extraWorksAmountEur);
   const extraWorksCollected = sale.extraWorksCollections.reduce(
@@ -114,7 +120,7 @@ export async function GET(
           installmentNo: i.installmentNo,
           dueDate: i.dueDate,
           amountEur: i.amountEur.toString(),
-          status: installmentStatuses[i.id],
+          status: installmentAlloc[i.id]?.status ?? "BEKLIYOR",
         })),
         collections: sale.collections.map((c) => ({
           collectionDate: c.collectionDate,

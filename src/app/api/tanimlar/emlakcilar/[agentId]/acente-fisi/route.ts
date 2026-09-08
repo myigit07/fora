@@ -4,7 +4,10 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import { computeInstallmentStatuses } from "@/lib/installment-status";
+import {
+  computeInstallmentAllocations,
+  isOverdueStatus,
+} from "@/lib/installment-status";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import {
   AcenteFisiDocument,
@@ -84,17 +87,20 @@ export async function GET(
       (sum, c) => sum + Number(c.amountEur),
       0
     );
-    const statuses = computeInstallmentStatuses(
+    const { byId } = computeInstallmentAllocations(
       s.installments.map((i) => ({
         id: i.id,
         dueDate: i.dueDate,
         amountEur: Number(i.amountEur),
+        installmentNo: i.installmentNo,
       })),
       collectedEur
     );
-    const overdueEur = s.installments
-      .filter((i) => statuses[i.id] === "GECIKMIS")
-      .reduce((sum, i) => sum + Number(i.amountEur), 0);
+    // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
+    const overdueEur = s.installments.reduce((sum, i) => {
+      const a = byId[i.id];
+      return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
+    }, 0);
     const commissionAmountEur = Number(s.commissionAmountEur);
     const commissionPaidEur = s.commissionPayments.reduce(
       (sum, p) => sum + Number(p.amountEur),
@@ -109,7 +115,7 @@ export async function GET(
       salePriceEur,
       collectedEur,
       overdueEur,
-      remainingCollectionEur: salePriceEur - collectedEur,
+      remainingCollectionEur: Math.max(0, salePriceEur - collectedEur),
       commissionAmountEur,
       commissionRate: Number(s.commissionRate),
       commissionPaidEur,

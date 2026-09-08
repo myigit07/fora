@@ -4,8 +4,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import { CalendarClock, Pencil, Wallet } from "lucide-react";
 import { Money } from "@/components/ui/money";
 import {
-  computeInstallmentStatuses,
+  computeInstallmentAllocations,
   INSTALLMENT_STATUS_LABELS,
+  isOverdueStatus,
+  type InstallmentStatus,
 } from "@/lib/installment-status";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { formatMarketRate } from "@/lib/format";
@@ -108,13 +110,26 @@ export function SaleFinancials({
       : 0;
   const remainingBalance = salePriceEur - totalCollected;
 
-  const installmentStatuses = useMemo(
-    () => computeInstallmentStatuses(installments, totalCollected),
+  const allocation = useMemo(
+    () => computeInstallmentAllocations(installments, totalCollected),
     [installments, totalCollected]
   );
-  const overdueAmount = installments
-    .filter((i) => installmentStatuses[i.id] === "GECIKMIS")
-    .reduce((sum, i) => sum + i.amountEur, 0);
+  // Vadesi geçmiş tutar artık KALAN bakiye üzerinden — kısmen ödenmiş gecikmiş
+  // bir taksit yalnızca kalanı kadar sayılır (FIFO dağıtımı).
+  const overdueAmount = installments.reduce((sum, i) => {
+    const a = allocation.byId[i.id];
+    return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
+  }, 0);
+  const overpayment = allocation.totalOverpayment;
+
+  const badgeVariant = (status: InstallmentStatus) =>
+    status === "ODENDI"
+      ? "success"
+      : status === "KISMI_ODENDI"
+        ? "warning"
+        : status === "GECIKMIS" || status === "KISMI_ODENDI_GECIKMIS"
+          ? "danger"
+          : "neutral";
 
   const canEditCollections = canEdit && saleActive;
 
@@ -194,13 +209,14 @@ export function SaleFinancials({
               <TableHead>Taksit No</TableHead>
               <TableHead>Vade</TableHead>
               <TableHead>Tutar</TableHead>
+              <TableHead>Kalan</TableHead>
               <TableHead>Durum</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {installments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4}>
+                <TableCell colSpan={5}>
                   <EmptyState
                     icon={CalendarClock}
                     title="Taksit planı yok"
@@ -210,22 +226,23 @@ export function SaleFinancials({
               </TableRow>
             )}
             {installments.map((inst) => {
-              const status = installmentStatuses[inst.id];
+              const a = allocation.byId[inst.id];
+              const status = a?.status ?? "BEKLIYOR";
+              const remaining = a?.remaining ?? inst.amountEur;
               return (
                 <TableRow key={inst.id}>
                   <TableCell>{inst.installmentNo}</TableCell>
                   <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell><Money value={inst.amountEur} /></TableCell>
                   <TableCell>
-                    <Badge
-                      variant={
-                        status === "ODENDI"
-                          ? "success"
-                          : status === "GECIKMIS"
-                            ? "danger"
-                            : "neutral"
-                      }
-                    >
+                    {remaining <= 0 ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      <Money value={remaining} />
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={badgeVariant(status)}>
                       {INSTALLMENT_STATUS_LABELS[status]}
                     </Badge>
                   </TableCell>
@@ -329,9 +346,17 @@ export function SaleFinancials({
         </Table>
         <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 text-sm sm:grid-cols-3">
           <Field label="Toplam Tahsilat" value={<Money value={totalCollected} />} />
-          <Field label="Kalan Borç" value={<Money value={remainingBalance} />} />
+          <Field label="Kalan Borç" value={<Money value={Math.max(0, remainingBalance)} />} />
           <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} />} />
         </div>
+        {overpayment > 0 && (
+          <div className="mt-3 flex items-baseline justify-between gap-4 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-sm">
+            <span className="text-warning-text">Fazla Ödeme</span>
+            <span className="font-semibold tabular-nums text-warning-text">
+              <Money value={overpayment} />
+            </span>
+          </div>
+        )}
       </section>
       )}
     </>

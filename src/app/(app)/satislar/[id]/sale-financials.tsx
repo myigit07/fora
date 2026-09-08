@@ -60,6 +60,7 @@ export function SaleFinancials({
   canEdit,
   saleActive,
   isAgentSale,
+  showInstallmentsAndCollections = true,
   listPriceEur,
   companyDiscountEur,
   agentCommissionDiscountEur,
@@ -74,6 +75,9 @@ export function SaleFinancials({
   canEdit: boolean;
   saleActive: boolean;
   isAgentSale: boolean;
+  // ORTAK contracts keep taksit/tahsilat at the contract level → hide the per-sale
+  // "Taksit Planı" + "Tahsilatlar" sections here. Fiyat Özeti stays. Default true.
+  showInstallmentsAndCollections?: boolean;
   listPriceEur: number;
   companyDiscountEur: number;
   agentCommissionDiscountEur: number;
@@ -149,33 +153,39 @@ export function SaleFinancials({
           )}
           <Field label="Baz Fiyat" value={<Money value={basePriceEur} />} strong />
         </dl>
-        <div className="mt-5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">
-              Tahsilat Durumu
-            </span>
-            <span
-              className={
-                "text-2xl font-semibold tabular-nums " +
-                (collectedPercent >= 100
-                  ? "text-success-text"
-                  : collectedPercent >= 50
-                    ? "text-foreground"
-                    : "text-warning-text")
-              }
-            >
-              %{collectedPercent}
-            </span>
+        {/* Tahsilat durumu ilerleme çubuğu — per-sale tahsilata dayanır; ORTAK'ta
+            (showInstallmentsAndCollections=false) per-sale tahsilat boş olduğu için
+            %0 yanıltıcı olur, o yüzden gizlenir. Fiyat kırılımı görünür kalır. */}
+        {showInstallmentsAndCollections && (
+          <div className="mt-5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">
+                Tahsilat Durumu
+              </span>
+              <span
+                className={
+                  "text-2xl font-semibold tabular-nums " +
+                  (collectedPercent >= 100
+                    ? "text-success-text"
+                    : collectedPercent >= 50
+                      ? "text-foreground"
+                      : "text-warning-text")
+                }
+              >
+                %{collectedPercent}
+              </span>
+            </div>
+            <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-500"
+                style={{ width: `${collectedPercent}%` }}
+              />
+            </div>
           </div>
-          <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
-              style={{ width: `${collectedPercent}%` }}
-            />
-          </div>
-        </div>
+        )}
       </section>
 
+      {showInstallmentsAndCollections && (
       <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-foreground">Taksit Planı</h2>
         <Table>
@@ -225,7 +235,9 @@ export function SaleFinancials({
           </TableBody>
         </Table>
       </section>
+      )}
 
+      {showInstallmentsAndCollections && (
       <section className="card-surface p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">Tahsilatlar</h2>
@@ -321,6 +333,7 @@ export function SaleFinancials({
           <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} />} />
         </div>
       </section>
+      )}
     </>
   );
 }

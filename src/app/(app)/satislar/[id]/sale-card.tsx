@@ -79,8 +79,11 @@ export async function SaleCard({ saleId }: { saleId: string }) {
       project: true,
       apartment: true,
       // v2: buyer name(s) + link target from the contract's uniform buyer list.
+      // paymentEntryMode drives ORTAK-specific rendering (taksit/tahsilat live on
+      // the Contract for ORTAK, so they're hidden in the per-apartment card).
       contract: {
         select: {
+          paymentEntryMode: true,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customerId: true, customer: { select: { name: true } } },
@@ -134,6 +137,11 @@ export async function SaleCard({ saleId }: { saleId: string }) {
   );
   const extraWorksRemaining = extraWorksAmount - extraWorksCollected;
 
+  // ORTAK contracts keep the installment plan + collections at the CONTRACT level
+  // (Sözleşme Kartı), so the per-apartment card hides those two sections — showing
+  // them per daire would be misleading (per-sale collections are always empty in
+  // ORTAK). DAIRE_BAZLI keeps them per apartment as before.
+  const isOrtakContract = sale.contract?.paymentEntryMode === "ORTAK";
   const isAgentSale = sale.salesChannel === "ACENTE_ILE";
   const commissionAmount = Number(sale.commissionAmountEur);
   const commissionPaid = sale.commissionPayments.reduce(
@@ -256,6 +264,7 @@ export async function SaleCard({ saleId }: { saleId: string }) {
         saleId={sale.id}
         canEdit={canEdit}
         saleActive={sale.status === "AKTIF"}
+        showInstallmentsAndCollections={!isOrtakContract}
         isAgentSale={isAgentSale}
         listPriceEur={Number(sale.listPriceEur)}
         companyDiscountEur={Number(sale.companyDiscountEur)}

@@ -30,6 +30,7 @@ export function Combobox({
   onCreateNew,
   disabled,
   className,
+  side = "bottom",
 }: {
   options: ComboboxOption[];
   value?: string;
@@ -41,6 +42,10 @@ export function Combobox({
   onCreateNew?: () => void;
   disabled?: boolean;
   className?: string;
+  // Menünün açılma yönü. Varsayılan "bottom" (aşağı). "top" → yukarı açılır ve
+  // sayfa boyunu uzatmaz. collisionAvoidance side:"none" olduğundan seçilen yön
+  // sabit kalır (yer olmasa bile ters çevrilmez).
+  side?: "top" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -119,7 +124,7 @@ export function Combobox({
           density === "compact" && "compact-forms"
         )}
         align="start"
-        side="bottom"
+        side={side}
         collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
       >
         <div className="p-1.5">

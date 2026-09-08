@@ -16,7 +16,12 @@ import {
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { collectionSchema, type CollectionFormValues } from "./schema";
-import { createCollection, updateCollection, type SerializedCollection } from "./actions";
+import {
+  createCollection,
+  updateCollection,
+  createContractCollection,
+  type SerializedCollection,
+} from "./actions";
 import { CollectionFormFields, useCollectionRatePreview } from "./collection-form-fields";
 
 function defaultFormValues(collection?: SerializedCollection): CollectionFormValues {
@@ -51,18 +56,34 @@ function defaultFormValues(collection?: SerializedCollection): CollectionFormVal
 
 export function CollectionDialog({
   saleId,
+  contractId,
   collection,
   onSaved,
   trigger,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: {
-  saleId: string;
+  // Exactly one target: a Sale (sale-level, default) OR a Contract (ORTAK
+  // contract-level). `contractId` only supports CREATE (no ORTAK edit here yet).
+  saleId?: string;
+  contractId?: string;
   collection?: SerializedCollection;
   onSaved: (collection: SerializedCollection) => void;
   trigger?: ReactNode;
+  // Optional controlled-open (e.g. opened from a contract-level picker). When
+  // provided, no internal trigger/button is rendered — the parent controls it.
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
   const isEditMode = !!collection;
-  const [open, setOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = isControlled ? controlledOpen! : internalOpen;
+  const setOpen = (o: boolean) => {
+    if (isControlled) controlledOnOpenChange?.(o);
+    else setInternalOpen(o);
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm<CollectionFormValues>({
@@ -82,8 +103,10 @@ export function CollectionDialog({
   async function onSubmit(values: CollectionFormValues) {
     setIsSubmitting(true);
     const result = isEditMode
-      ? await updateCollection(saleId, collection!.id, values)
-      : await createCollection(saleId, values);
+      ? await updateCollection(saleId!, collection!.id, values)
+      : contractId
+        ? await createContractCollection(contractId, values)
+        : await createCollection(saleId!, values);
     setIsSubmitting(false);
 
     if ("error" in result) {
@@ -101,7 +124,8 @@ export function CollectionDialog({
 
   return (
     <>
-      {trigger ? (
+      {/* Controlled mode: parent owns open state, render no internal trigger. */}
+      {isControlled ? null : trigger ? (
         <span onClick={() => setOpen(true)}>{trigger}</span>
       ) : (
         <Button onClick={() => setOpen(true)}>

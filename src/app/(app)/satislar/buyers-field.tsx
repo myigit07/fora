@@ -130,6 +130,9 @@ export function BuyersField({
         searchPlaceholder="Müşteri ara..."
         createNewLabel="Yeni Müşteri Ekle"
         onCreateNew={onCreateNew}
+        // Yukarı açılır — sihirbazda alıcı listesi aşağıdaki içeriği itip sayfayı
+        // uzatmasın diye (bkz. Combobox `side`).
+        side="top"
         className={invalid ? "border-danger-border ring-1 ring-danger-border" : undefined}
       />
     </div>

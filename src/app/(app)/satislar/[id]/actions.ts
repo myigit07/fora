@@ -288,6 +288,100 @@ export async function deleteCollection(saleId: string, collectionId: string) {
   }
 }
 
+// Sözleşme (contract-level) tahsilatı — ORTAK modda tahsilat tek bir daireye
+// değil Contract'a bağlanır (saleId null, contractId set). createCollection'ın
+// (sale-düzeyi) contract-düzeyi ikizidir; aynı şema + kur-çevirme mantığını kullanır.
+export async function createContractCollection(
+  contractId: string,
+  input: CollectionFormValues
+) {
+  try {
+    const user = await requireFinans();
+    const contract = await prisma.contract.findFirst({
+      where: { id: contractId, companyId: user.companyId },
+      select: {
+        id: true,
+        contractNumber: true,
+        customers: {
+          orderBy: { sortOrder: "asc" },
+          select: { customer: { select: { name: true } } },
+        },
+        sales: {
+          orderBy: { createdAt: "asc" },
+          take: 1,
+          select: { project: { select: { name: true } } },
+        },
+      },
+    });
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+
+    const parsed = collectionSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const data = parsed.data;
+
+    let exchangeRate: number;
+    if (data.originalCurrency === "EUR") {
+      exchangeRate = 1;
+    } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
+      exchangeRate = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
+    } else {
+      // MANUEL: kullanıcı piyasa kurunu (1 EUR = X) girer; foreign→EUR yönüne çevrilir.
+      exchangeRate = 1 / data.exchangeRate!;
+    }
+    const amountEur = data.originalAmount * exchangeRate;
+
+    const created = await prisma.collection.create({
+      data: {
+        contractId,
+        collectionDate: data.collectionDate,
+        amountEur,
+        originalAmount: data.originalAmount,
+        originalCurrency: data.originalCurrency,
+        exchangeRateType: data.exchangeRateType,
+        exchangeRate,
+        paymentMethod: data.paymentMethod,
+        notes: data.notes || null,
+      },
+    });
+
+    revalidatePath(`/sozlesmeler/${contractId}`);
+    revalidatePath("/satislar");
+
+    const buyerNames =
+      contract.customers.map((c) => c.customer.name).join(", ") || "-";
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "COLLECTION_ADDED",
+      entityType: "COLLECTION",
+      entityId: created.id,
+      entityName: `Sözleşme ${contract.contractNumber}`,
+      newValues: toAuditJson(created),
+    });
+
+    await sendWhatsAppNotification(
+      user.companyId,
+      "TAHSILAT_EKLENDI",
+      tahsilatEklendi({
+        project: contract.sales[0]?.project.name ?? "-",
+        unit: `Sözleşme ${contract.contractNumber}`,
+        customer: buyerNames,
+        amountEur,
+        method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
+        date: data.collectionDate,
+      })
+    );
+
+    return { success: true as const, collection: serializeCollection(created) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
 export async function createExtraWorksCollection(
   saleId: string,
   input: ExtraWorksCollectionFormValues

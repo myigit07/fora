@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
-import { Building2, Download, FileText, Layers, Users } from "lucide-react";
+import { Building2, Download, FileText, Layers, Users, Wallet } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -20,11 +19,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CONTRACT_PAYMENT_MODE_LABELS } from "@/lib/labels";
+import { CONTRACT_PAYMENT_MODE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { SaleCard } from "../../satislar/[id]/sale-card";
 import { GenerateContractButton } from "../../satislar/[id]/generate-contract-button";
 import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
 import { BundledContractButton } from "../../tanimlar/musteriler/[id]/bundled-contract-button";
+import { ContractCollectionButton } from "./contract-collection-button";
+import { ApartmentAccordion } from "./apartment-accordion";
 
 export const dynamic = "force-dynamic";
 
@@ -110,53 +111,6 @@ function buyerRows(
   }));
 }
 
-// One label/value row inside a daire block's 2-column detail grid — mirrors the
-// Field used by the Satış Kartı (sale-card.tsx) so the layout reads identically.
-function Field({
-  label,
-  value,
-  strong,
-}: {
-  label: string;
-  value: ReactNode;
-  strong?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 text-sm">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd
-        className={
-          "min-w-0 truncate text-right " + (strong ? "font-semibold" : "font-medium")
-        }
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-// A single boxed figure inside the contract-level Genel Toplam grid.
-function TotalCard({
-  label,
-  value,
-  strong,
-}: {
-  label: string;
-  value: number;
-  strong?: boolean;
-}) {
-  return (
-    <div
-      className={"rounded-lg border bg-muted/20 p-3" + (strong ? " border-primary/30" : "")}
-    >
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 font-semibold">
-        <Money value={value} />
-      </dd>
-    </div>
-  );
-}
-
 export default async function SozlesmeKartiPage({
   params,
 }: {
@@ -179,6 +133,21 @@ export default async function SozlesmeKartiPage({
       // ORTAK-mode shared installment plan (attached to the Contract). Empty for
       // DAIRE_BAZLI contracts.
       installments: { orderBy: { installmentNo: "asc" } },
+      // ORTAK-mode shared collections (attached to the Contract, not a Sale).
+      // Empty for DAIRE_BAZLI (those live per-sale). Drives the ORTAK
+      // contract-level tahsilat/kalan figures + the price-ratio info card, and is
+      // listed in the "Ortak Tahsilat Listesi" section below.
+      collections: {
+        orderBy: { collectionDate: "desc" },
+        select: {
+          id: true,
+          collectionDate: true,
+          amountEur: true,
+          originalAmount: true,
+          originalCurrency: true,
+          paymentMethod: true,
+        },
+      },
       sales: { orderBy: { createdAt: "asc" }, include: CONTRACT_SALE_INCLUDE },
     },
   });
@@ -252,7 +221,32 @@ export default async function SozlesmeKartiPage({
     { list: 0, discount: 0, sale: 0, commission: 0, base: 0, extraWorks: 0, penalty: 0, collected: 0 }
   );
   const totalSale = totals.sale;
-  const totalRemaining = totals.sale - totals.collected;
+  // Contract-level collected is mode-aware: DAIRE_BAZLI sums each daire's own
+  // collections; ORTAK reads the single shared list on the Contract (per-daire
+  // collections are empty there). This keeps Toplam Tahsilat/Kalan correct for
+  // every mode (Part E).
+  const isOrtak = contract.paymentEntryMode === "ORTAK";
+  const sharedCollected = contract.collections.reduce(
+    (sum, c) => sum + Number(c.amountEur),
+    0
+  );
+  const contractCollected = isOrtak ? sharedCollected : totals.collected;
+  const contractRemaining = totalSale - contractCollected;
+  // Genel Toplam tahsilat halkası (D2 tasarımı): yüzde + SVG dash geometrisi.
+  const collectedPercent =
+    totalSale > 0 ? Math.round((contractCollected / totalSale) * 100) : 0;
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 55; // r=55
+  const ringOffset =
+    RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, collectedPercent)) / 100);
+
+  // Apartments offered by the contract-level "Tahsilat Ekle" picker (AKTIF only —
+  // a cancelled sale takes no new collection).
+  const collectableApartments = sales
+    .filter((s) => s.status === "AKTIF")
+    .map((s) => ({
+      saleId: s.id,
+      label: `${s.project.name} — Daire ${s.apartment.unitNo}`,
+    }));
 
   // Sözleşme Geçmişi — generated documents tagged with this contract.
   const generated = await prisma.generatedContract.findMany({
@@ -321,6 +315,12 @@ export default async function SozlesmeKartiPage({
           </div>
           <div className="flex flex-col items-start gap-1 sm:items-end">
             <Money value={totalSale} className="text-2xl font-semibold tracking-tight" />
+            {/* Contract-level tahsilat/kalan — always visible regardless of
+                mode/count or the accordion state (Part E). */}
+            <p className="text-xs text-muted-foreground">
+              Tahsilat: <Money value={contractCollected} /> · Kalan:{" "}
+              <Money value={contractRemaining} />
+            </p>
             <Badge variant="outline">
               {CONTRACT_PAYMENT_MODE_LABELS[contract.paymentEntryMode] ?? contract.paymentEntryMode}
             </Badge>
@@ -353,6 +353,13 @@ export default async function SozlesmeKartiPage({
               Müşteri Fişi İndir
             </Button>
           </a>
+          {canEdit && (isOrtak || collectableApartments.length > 0) && (
+            <ContractCollectionButton
+              contractId={contract.id}
+              isOrtak={isOrtak}
+              apartments={collectableApartments}
+            />
+          )}
           {canEdit && (
             <ContractEditDialog contractId={contract.id} saleId={singleSale?.id} />
           )}
@@ -388,111 +395,138 @@ export default async function SozlesmeKartiPage({
         )}
       </section>
 
-      {/* Adaptive body */}
-      {isSingle && singleSale ? (
-        <SaleCard saleId={singleSale.id} />
-      ) : (
-        <section className="card-surface p-4">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            Daireler ({saleViews.length})
-          </h2>
-          {/* Each apartment's full content in its own block — the same 2-column
-              detail grid the Satış/Daire Kartı uses; blocks sit 2-per-row (side by
-              side for 2, wrapping to a new row from the 3rd apartment onward). */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {saleViews.map((v) => (
-              <div
-                key={v.id}
-                className="flex flex-col rounded-lg border border-border/60 bg-muted/10 p-4"
-              >
-                {/* Block header */}
-                <div className="mb-3 flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="icon-chip">
-                      <Building2 className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                    <div className="min-w-0">
-                      <Link
-                        href={`/satislar/${v.id}`}
-                        className="block truncate font-heading text-sm font-semibold tracking-[-0.01em] text-foreground hover:underline"
-                      >
-                        {v.projectName} · Daire {v.unitNo}
-                      </Link>
-                      <p className="truncate text-xs text-muted-foreground">{v.type}</p>
-                    </div>
+      {/* Daireler — UNIFORM full-width accordion list for every contract (1 or
+          many daireler look structurally identical: same card, same collapse/
+          expand). Collapsed shows only Proje · Daire No · Satış Fiyatı + status;
+          expanded reveals the full interactive SaleCard (tahsilat, komisyon,
+          ek-iş, masraf, Daire Özellikleri, Site Özellikleri, Düzenle, İptal). A
+          single-apartment contract defaults to expanded (nothing else to browse). */}
+      <section className="card-surface p-4">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
+          Daireler ({saleViews.length})
+        </h2>
+        <div className="space-y-3">
+          {saleViews.map((v) => (
+            <ApartmentAccordion
+              key={v.id}
+              defaultOpen={isSingle}
+              left={
+                <>
+                  <div className="icon-chip">
+                    <Building2 className="h-4 w-4 text-muted-foreground" />
                   </div>
+                  <span className="min-w-0 truncate font-heading text-sm font-semibold tracking-[-0.01em] text-foreground">
+                    {v.projectName} · Daire {v.unitNo}
+                  </span>
+                </>
+              }
+              right={
+                <>
+                  <Money value={v.salePrice} className="text-sm font-semibold" />
                   <Badge variant={v.status === "AKTIF" ? "success" : "danger"}>
                     {v.status === "AKTIF" ? "Aktif" : "İptal"}
                   </Badge>
-                </div>
-
-                {/* Daire bilgileri (canonical Daire Kartı field set) */}
-                <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-                  <Field label="Daire No" value={v.unitNo} />
-                  <Field label="Kat" value={String(v.floor)} />
-                  <Field label="Tip" value={v.type} />
-                  <Field label="Cephe" value={v.orientation ?? "—"} />
-                  <Field label="Brüt m²" value={v.areaM2.toString()} />
-                  <Field
-                    label="Net m²"
-                    value={v.netAreaM2 != null ? v.netAreaM2.toString() : "—"}
-                  />
-                  <Field
-                    label="Banyo"
-                    value={v.bathroomCount != null ? String(v.bathroomCount) : "—"}
-                  />
-                  <Field
-                    label="Balkon"
-                    value={v.balconyCount != null ? String(v.balconyCount) : "—"}
-                  />
-                </dl>
-
-                {/* Fiyat özeti (per-Sale breakdown) */}
-                <h3 className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Fiyat Özeti
-                </h3>
-                <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-                  <Field label="Liste Fiyatı" value={<Money value={v.listPrice} />} />
-                  <Field label="İndirim Tutarı" value={<Money value={v.discountTotal} />} />
-                  <Field label="Satış Fiyatı" value={<Money value={v.salePrice} />} strong />
-                  {v.isAgent && (
-                    <Field label="Komisyon Tutarı" value={<Money value={v.commission} />} />
-                  )}
-                  <Field label="Net Fiyat" value={<Money value={v.basePrice} />} />
-                  <Field
-                    label="Teslim Gecikme Cezası"
-                    value={v.penalty > 0 ? <Money value={v.penalty} /> : "—"}
-                  />
-                  <Field
-                    label="Ek İşler Tutarı"
-                    value={v.extraWorks > 0 ? <Money value={v.extraWorks} /> : "—"}
-                  />
-                  <Field label="Tahsilat" value={`%${v.collectedPercent}`} />
-                  <Field label="Kalan Bakiye" value={<Money value={v.remaining} />} />
-                </dl>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+                </>
+              }
+            >
+              {/* Expanded detail — the full interactive SaleCard for this daire
+                  (already includes Daire Özellikleri [editable], Site Özellikleri
+                  [read-only, from Project], and daire-specific Masraf Kalemleri). */}
+              <SaleCard saleId={v.id} />
+            </ApartmentAccordion>
+          ))}
+        </div>
+      </section>
 
       {/* Genel Toplam — only for multi-apartment contracts (Σ across daireler). A
-          single-apartment contract shows its figures in the SaleCard above, so no
-          total box is rendered. */}
+          single-apartment contract shows its figures in the SaleCard above (and
+          the header strip carries contract-level tahsilat/kalan for all modes). */}
       {!isSingle && (
         <section className="card-surface p-4">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">Genel Toplam</h2>
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
-            <TotalCard label="Toplam Liste Fiyatı" value={totals.list} />
-            <TotalCard label="Toplam İndirim" value={totals.discount} />
-            <TotalCard label="Toplam Satış Fiyatı" value={totals.sale} strong />
-            <TotalCard label="Toplam Komisyon" value={totals.commission} />
-            <TotalCard label="Toplam Net Fiyat" value={totals.base} />
-            <TotalCard label="Toplam Ek İşler" value={totals.extraWorks} />
-            <TotalCard label="Toplam Teslim Cezası" value={totals.penalty} />
-            <TotalCard label="Toplam Tahsilat" value={totals.collected} />
-            <TotalCard label="Kalan Bakiye" value={totalRemaining} strong />
-          </dl>
+          <h2 className="mb-4 text-sm font-semibold text-foreground">Genel Toplam</h2>
+          {/* D2 tasarımı — üç sütun: dikey şelale (fiyat oluşumu) · tam tahsilat
+              halkası · yeşil tahsilat paneli. Şelale toplamlarla tutarlıdır
+              (Liste − İndirim = Satış − Komisyon = Net; Ek İşler ayrı kalem). */}
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_auto_1fr]">
+            {/* Sol: dikey şelale akışı */}
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-sm">
+                <span className="text-muted-foreground">Liste Fiyatı</span>
+                <Money value={totals.list} />
+              </div>
+              <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
+                <span>− İndirim</span>
+                <Money value={totals.discount} className="text-warning-text" />
+              </div>
+              <div className="flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold">
+                <span>Satış Fiyatı</span>
+                <Money value={totals.sale} className="text-primary" />
+              </div>
+              <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
+                <span>− Komisyon</span>
+                <Money value={totals.commission} className="text-warning-text" />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-3 py-2 text-sm font-semibold">
+                <span>Net Fiyat</span>
+                <Money value={totals.base} />
+              </div>
+              <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
+                <span>+ Ek İşler (ayrı)</span>
+                <Money value={totals.extraWorks} className="text-success-text" />
+              </div>
+            </div>
+
+            {/* Merkez: tam tahsilat halkası */}
+            <div className="flex flex-col items-center justify-center">
+              <div className="relative h-32 w-32">
+                <svg className="h-32 w-32 -rotate-90" viewBox="0 0 130 130">
+                  <circle
+                    cx="65"
+                    cy="65"
+                    r="55"
+                    fill="none"
+                    strokeWidth="12"
+                    stroke="currentColor"
+                    className="text-muted-foreground/20"
+                  />
+                  <circle
+                    cx="65"
+                    cy="65"
+                    r="55"
+                    fill="none"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    stroke="currentColor"
+                    className="text-primary"
+                    strokeDasharray={RING_CIRCUMFERENCE}
+                    strokeDashoffset={ringOffset}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-2xl font-bold text-foreground">%{collectedPercent}</span>
+                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Tahsilat
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Sağ: yeşil tahsilat paneli */}
+            <div className="grid content-center gap-2.5 rounded-xl border border-success-border bg-success-bg p-4">
+              <div className="rounded-lg bg-card p-3">
+                <div className="text-xs text-muted-foreground">Toplam Tahsilat</div>
+                <div className="mt-1 font-semibold text-success-text">
+                  <Money value={contractCollected} />
+                </div>
+              </div>
+              <div className="rounded-lg bg-card p-3">
+                <div className="text-xs text-muted-foreground">Kalan Bakiye</div>
+                <div className="mt-1 font-semibold">
+                  <Money value={contractRemaining} />
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
       )}
 
@@ -523,6 +557,95 @@ export default async function SozlesmeKartiPage({
                     </TableCell>
                   </TableRow>
                 ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      )}
+
+      {/* Ortak Tahsilat Listesi — ORTAK sözleşmenin gerçek contract.collections
+          kayıtları (tek liste). Ortak Taksit Planı ile daire-bazlı tahmini dağıtım
+          kartı arasında konumlanır. */}
+      {isOrtak && contract.collections.length > 0 && (
+        <section className="card-surface p-4">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Wallet className="h-4 w-4" />
+            Ortak Tahsilat Listesi
+          </h2>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tarih</TableHead>
+                  <TableHead className="text-right">Tutar</TableHead>
+                  <TableHead>Ödeme Yöntemi</TableHead>
+                  <TableHead className="text-right">EUR Karşılığı</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {contract.collections.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell>{c.collectionDate.toLocaleDateString("tr-TR")}</TableCell>
+                    <TableCell className="text-right">
+                      {Number(c.originalAmount).toLocaleString("tr-TR")} {c.originalCurrency}
+                    </TableCell>
+                    <TableCell>
+                      {PAYMENT_METHOD_LABELS[c.paymentMethod] ?? c.paymentMethod}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Money value={Number(c.amountEur)} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      )}
+
+      {/* ORTAK — daire bazlı tahsilat dağılımı (SALT BİLGİ, hesaplanan). Ortak
+          tahsilat tek listede tutulur; burada dairelerin satış fiyatı oranına
+          göre TAHMİNİ dağıtım gösterilir. Hiçbir DB alanı oluşturulmaz. */}
+      {isOrtak && sales.length > 1 && (
+        <section className="card-surface p-4">
+          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Layers className="h-4 w-4" />
+            Daire Bazlı Tahsilat (Tahmini)
+          </h2>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Ortak tahsilat, dairelerin satış fiyatı oranına göre hesaplanmıştır —
+            yalnızca bilgi amaçlıdır, resmi bir dağıtım değildir.
+          </p>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Daire</TableHead>
+                  <TableHead className="text-right">Satış Fiyatı</TableHead>
+                  <TableHead className="text-right">Pay</TableHead>
+                  <TableHead className="text-right">Tahmini Tahsilat</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {saleViews.map((v) => {
+                  const ratio = totalSale > 0 ? v.salePrice / totalSale : 0;
+                  return (
+                    <TableRow key={v.id}>
+                      <TableCell>
+                        {v.projectName} · {v.unitNo}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Money value={v.salePrice} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        %{(ratio * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Money value={ratio * contractCollected} />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

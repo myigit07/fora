@@ -6,16 +6,18 @@ import {
   Image,
   StyleSheet,
 } from "@react-pdf/renderer";
-import { formatEUR } from "@/lib/format";
+import { formatEUR, formatMarketRate } from "@/lib/format";
 import type { InstallmentStatus } from "@/lib/installment-status";
 import { registerPdfFonts } from "./fonts";
 
 registerPdfFonts();
 
 // Contract-level "Müşteri Bilgilendirme Formu": ONE unified document for the whole
-// Sözleşme regardless of apartment/buyer count — all buyers, one row per apartment,
-// contract-level totals, and a shared (TEK_GIRIS) or per-apartment (DAIRE_BAZLI)
-// installment plan. Distinct from the per-sale musteri-fisi-document (luxury card).
+// Sözleşme regardless of apartment/buyer count — all buyers, per-apartment detail
+// (attributes + price breakdown + collections + extra works + installment plan),
+// contract-level totals, and a shared (ORTAK) or per-apartment (DAIRE_BAZLI)
+// installment/collection plan. Distinct from the per-sale musteri-fisi-document
+// (single-page luxury card). NEVER shows commission (SATIS-downloadable).
 
 const NAVY = "#0f172a";
 const GOLD = "#d4af37";
@@ -31,6 +33,24 @@ const ROSE_600 = "#e11d48";
 
 export type LogoImage = { data: Buffer; format: "png" | "jpg" } | null;
 
+type CollectionLine = {
+  collectionDate: Date;
+  amountEur: number;
+  originalAmount: number;
+  originalCurrency: string;
+  // Foreign→EUR stored rate (null for EUR collections). Shown inline, in the
+  // market convention "1 EUR = X {cur}", next to non-EUR amounts (task 5).
+  exchangeRate: number | null;
+  paymentMethod: "BANKA" | "NAKIT";
+};
+
+type InstallmentLine = {
+  installmentNo: number;
+  dueDate: Date;
+  amountEur: number;
+  status: InstallmentStatus;
+};
+
 export type ContractFisiData = {
   company: { name: string; logo: LogoImage };
   contractNumber: string;
@@ -41,16 +61,38 @@ export type ContractFisiData = {
     projectName: string;
     unitNo: string;
     type: string;
+    floor: number;
+    areaM2: string;
+    orientation: string | null;
+    status: "AKTIF" | "IPTAL";
+    // Price breakdown (per apartment) — matches the legacy per-sale document's
+    // level of detail. Commission is deliberately NOT included.
+    listPriceEur: number;
+    discountTotal: number;
     salePriceEur: number;
+    penaltyEur: number;
+    extraWorksAmountEur: number;
+    extraWorksCollected: number;
+    extraWorksRemaining: number;
+    // Per-apartment collection/plan (DAIRE_BAZLI). Empty/ignored for ORTAK, whose
+    // collections + plan live at the contract level (shared*).
     collected: number;
     remaining: number;
-    status: "AKTIF" | "IPTAL";
-    // Per-apartment plan (used for DAIRE_BAZLI display).
-    installments: { installmentNo: number; dueDate: Date; amountEur: number; status: InstallmentStatus }[];
+    installments: InstallmentLine[];
+    collections: CollectionLine[];
   }[];
-  totals: { sale: number; collected: number; remaining: number };
-  // Shared plan (TEK_GIRIS only).
-  sharedInstallments: { no: number; dueDate: Date; amountEur: number }[];
+  totals: {
+    list: number;
+    discount: number;
+    sale: number;
+    penalty: number;
+    extraWorks: number;
+    collected: number;
+    remaining: number;
+  };
+  // Shared plan + collections (ORTAK only).
+  sharedInstallments: { no: number; dueDate: Date; amountEur: number; status: InstallmentStatus }[];
+  sharedCollections: CollectionLine[];
   generatedAt: Date;
 };
 
@@ -61,9 +103,19 @@ const styles = StyleSheet.create({
     lineHeight: 1.15,
     color: SLATE_800,
     backgroundColor: PAGE_BG,
-    paddingBottom: 42,
+    // Reserve space for the fixed header (top) + fixed footer (bottom) on EVERY
+    // page. Because the header is absolutely positioned + `fixed` (like the
+    // footer), it no longer occupies flow space, so this padding is what keeps
+    // both the first page's content AND every wrapped continuation page from
+    // colliding with the repeated header/footer (tasks 3 & 4).
+    paddingTop: 84,
+    paddingBottom: 52,
   },
   header: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     backgroundColor: NAVY,
     color: "#ffffff",
     paddingHorizontal: 30,
@@ -76,9 +128,8 @@ const styles = StyleSheet.create({
   companyName: { fontSize: 14, fontWeight: 700, color: "#ffffff" },
   headerRight: { alignItems: "flex-end" },
   formTitle: { fontSize: 8, letterSpacing: 1.5, color: GOLD, fontWeight: 600 },
-  contractNo: { fontSize: 13, fontWeight: 700, color: "#ffffff", marginTop: 2 },
-  contractDate: { fontSize: 8, color: "#cbd5e1", marginTop: 1 },
-  body: { paddingHorizontal: 30, paddingTop: 16 },
+  contractDate: { fontSize: 8, color: "#cbd5e1", marginTop: 3 },
+  body: { paddingHorizontal: 30 },
   sectionLabel: {
     fontSize: 8,
     letterSpacing: 1,
@@ -108,6 +159,62 @@ const styles = StyleSheet.create({
   right: { textAlign: "right" },
   overdue: { color: ROSE_600, fontWeight: 600 },
   planTitle: { fontSize: 9, fontWeight: 600, color: SLATE_600, marginBottom: 4, marginTop: 4 },
+  // Per-apartment detail block
+  aptBlock: {
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 6,
+    marginBottom: 14,
+    backgroundColor: "#ffffff",
+  },
+  aptHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: CELL_BG,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  aptTitle: { fontSize: 10, fontWeight: 700, color: NAVY },
+  aptSub: { fontSize: 7.5, color: SLATE_500, marginTop: 2 },
+  statusPill: { fontSize: 7.5, fontWeight: 700 },
+  aptBody: { paddingHorizontal: 10, paddingVertical: 8 },
+  twoCol: { flexDirection: "row", gap: 14 },
+  col: { flex: 1 },
+  subLabel: {
+    fontSize: 7,
+    letterSpacing: 0.8,
+    color: SLATE_600,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  kv: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    borderBottomWidth: 0.75,
+    borderBottomColor: ROW_LINE,
+    paddingVertical: 3,
+  },
+  kvLabel: { fontSize: 8.5, color: SLATE_500 },
+  kvValue: { fontSize: 8.5, fontWeight: 600, color: SLATE_800, textAlign: "right" },
+  kvStrong: { fontSize: 9.5, fontWeight: 700, color: NAVY },
+  miniTableHead: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: GOLD,
+    marginTop: 2,
+  },
+  miniTh: { fontSize: 7, fontWeight: 700, color: NAVY, paddingHorizontal: 4, paddingVertical: 3, textTransform: "uppercase" },
+  miniRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: ROW_LINE },
+  miniTd: { fontSize: 8, paddingHorizontal: 4, paddingVertical: 2.5 },
+  emptyNote: { fontSize: 8, color: SLATE_500, paddingVertical: 3 },
+  // Inline FX-rate note beneath a non-EUR collection amount (task 5).
+  rateNote: { fontSize: 6.5, color: SLATE_500, marginTop: 1 },
   footer: {
     position: "absolute",
     bottom: 0,
@@ -117,9 +224,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: BORDER,
-    flexDirection: "row",
-    justifyContent: "space-between",
   },
+  // Contract number moved here from the header (tasks 1 & 2): centered, small,
+  // low visual weight, sitting just above the disclaimer row.
+  footerContractNo: {
+    fontSize: 7.5,
+    color: SLATE_600,
+    fontWeight: 600,
+    textAlign: "center",
+    marginBottom: 4,
+  },
+  footerRow: { flexDirection: "row", justifyContent: "space-between" },
   footerText: { fontSize: 7, color: SLATE_500 },
 });
 
@@ -127,10 +242,251 @@ function fmtDate(d: Date): string {
   return d.toLocaleDateString("tr-TR");
 }
 
-// Column widths for the apartment table (sum ~ 1).
-const COL = { proje: "22%", daire: "12%", tip: "12%", fiyat: "18%", tahsilat: "16%", kalan: "16%", durum: "0%" } as const;
+const CURRENCY_DISPLAY: Record<string, string> = {
+  TRY: "TL",
+  USD: "USD",
+  GBP: "GBP",
+  RUB: "RUB",
+};
+
+function collectionAmountLabel(c: CollectionLine): string {
+  if (c.originalCurrency === "EUR") return formatEUR(c.amountEur);
+  const orig = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(
+    Math.round(c.originalAmount)
+  );
+  return `${orig} ${CURRENCY_DISPLAY[c.originalCurrency] ?? c.originalCurrency} = ${formatEUR(c.amountEur)}`;
+}
+
+// The FX rate used, in the market convention "1 EUR = X {cur}" (display-only
+// reciprocal of the stored foreign→EUR rate). Null for EUR / missing rate.
+function collectionRateLabel(c: CollectionLine): string | null {
+  if (c.originalCurrency === "EUR" || c.exchangeRate == null) return null;
+  const cur = CURRENCY_DISPLAY[c.originalCurrency] ?? c.originalCurrency;
+  return `1 EUR = ${formatMarketRate(c.exchangeRate)} ${cur}`;
+}
+
+// Amount cell for a collection row: the amount label plus, for a non-EUR
+// collection, a small inline FX-rate note directly beneath it (task 5).
+function CollectionAmountCell({
+  c,
+  width,
+  fontSize,
+  paddingHorizontal,
+  paddingVertical,
+}: {
+  c: CollectionLine;
+  width: string;
+  fontSize: number;
+  paddingHorizontal: number;
+  paddingVertical: number;
+}) {
+  const rate = collectionRateLabel(c);
+  return (
+    <View style={{ width, paddingHorizontal, paddingVertical }}>
+      <Text style={{ fontSize }}>{collectionAmountLabel(c)}</Text>
+      {rate && <Text style={styles.rateNote}>{rate}</Text>}
+    </View>
+  );
+}
+
+function statusLabel(s: InstallmentStatus): string {
+  return s === "ODENDI" ? "Ödendi" : s === "GECIKMIS" ? "Gecikmiş" : "Bekliyor";
+}
+
+// A key/value price-breakdown block (per apartment). Commission intentionally omitted.
+function PriceBreakdown({
+  a,
+  showTahsilat,
+}: {
+  a: ContractFisiData["apartments"][number];
+  showTahsilat: boolean;
+}) {
+  return (
+    <View style={styles.col}>
+      <Text style={styles.subLabel}>Fiyat Bilgileri</Text>
+      <View style={styles.kv}>
+        <Text style={styles.kvLabel}>Liste Fiyatı</Text>
+        <Text style={styles.kvValue}>{formatEUR(a.listPriceEur)}</Text>
+      </View>
+      <View style={styles.kv}>
+        <Text style={styles.kvLabel}>İndirim Tutarı</Text>
+        <Text style={[styles.kvValue, { color: ROSE_600 }]}>- {formatEUR(a.discountTotal)}</Text>
+      </View>
+      <View style={styles.kv}>
+        <Text style={styles.kvLabel}>Satış Fiyatı</Text>
+        <Text style={styles.kvStrong}>{formatEUR(a.salePriceEur)}</Text>
+      </View>
+      {a.penaltyEur > 0 && (
+        <View style={styles.kv}>
+          <Text style={styles.kvLabel}>Teslim Gecikme Cezası</Text>
+          <Text style={styles.kvValue}>{formatEUR(a.penaltyEur)}</Text>
+        </View>
+      )}
+      {a.extraWorksAmountEur > 0 && (
+        <View style={styles.kv}>
+          <Text style={styles.kvLabel}>Ek İşler Tutarı</Text>
+          <Text style={styles.kvValue}>{formatEUR(a.extraWorksAmountEur)}</Text>
+        </View>
+      )}
+      {showTahsilat && (
+        <>
+          <View style={styles.kv}>
+            <Text style={styles.kvLabel}>Toplam Tahsilat</Text>
+            <Text style={styles.kvValue}>{formatEUR(a.collected)}</Text>
+          </View>
+          <View style={styles.kv}>
+            <Text style={styles.kvLabel}>Kalan Borç</Text>
+            <Text style={styles.kvStrong}>{formatEUR(a.remaining)}</Text>
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+function CollectionsMini({ collections }: { collections: CollectionLine[] }) {
+  return (
+    <View>
+      <View style={styles.miniTableHead}>
+        <Text style={[styles.miniTh, { width: "26%" }]}>Tarih</Text>
+        <Text style={[styles.miniTh, { width: "54%" }]}>Tutar</Text>
+        <Text style={[styles.miniTh, styles.right, { width: "20%" }]}>Tür</Text>
+      </View>
+      {collections.length === 0 ? (
+        <Text style={styles.emptyNote}>Henüz tahsilat yok.</Text>
+      ) : (
+        collections.map((c, i) => (
+          <View key={i} style={styles.miniRow}>
+            <Text style={[styles.miniTd, { width: "26%" }]}>{fmtDate(c.collectionDate)}</Text>
+            <CollectionAmountCell c={c} width="54%" fontSize={8} paddingHorizontal={4} paddingVertical={2.5} />
+            <Text style={[styles.miniTd, styles.right, { width: "20%", color: SLATE_500 }]}>
+              {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
+            </Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+function InstallmentsMini({ installments }: { installments: InstallmentLine[] }) {
+  return (
+    <View>
+      <View style={styles.miniTableHead}>
+        <Text style={[styles.miniTh, { width: "12%" }]}>No</Text>
+        <Text style={[styles.miniTh, { width: "40%" }]}>Vade</Text>
+        <Text style={[styles.miniTh, styles.right, { width: "28%" }]}>Tutar</Text>
+        <Text style={[styles.miniTh, { width: "20%", textAlign: "right" }]}>Durum</Text>
+      </View>
+      {installments.length === 0 ? (
+        <Text style={styles.emptyNote}>Taksit tanımlanmamış.</Text>
+      ) : (
+        installments.map((inst) => (
+          <View key={inst.installmentNo} style={styles.miniRow}>
+            <Text style={[styles.miniTd, { width: "12%" }]}>{inst.installmentNo}</Text>
+            <Text style={[styles.miniTd, { width: "40%" }]}>{fmtDate(inst.dueDate)}</Text>
+            <Text style={[styles.miniTd, styles.right, { width: "28%" }]}>{formatEUR(inst.amountEur)}</Text>
+            <Text
+              style={[
+                styles.miniTd,
+                { width: "20%", textAlign: "right" },
+                inst.status === "GECIKMIS" ? styles.overdue : {},
+              ]}
+            >
+              {statusLabel(inst.status)}
+            </Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+function ApartmentBlock({
+  a,
+  isOrtak,
+}: {
+  a: ContractFisiData["apartments"][number];
+  isOrtak: boolean;
+}) {
+  const subParts = [
+    a.type,
+    `Kat ${a.floor}`,
+    `${a.areaM2} m²`,
+    a.orientation ?? null,
+  ].filter(Boolean) as string[];
+  return (
+    <View style={styles.aptBlock} wrap={false}>
+      <View style={styles.aptHead}>
+        <View>
+          <Text style={styles.aptTitle}>
+            {a.projectName} — Daire {a.unitNo}
+          </Text>
+          <Text style={styles.aptSub}>{subParts.join("  ·  ")}</Text>
+        </View>
+        <Text style={[styles.statusPill, { color: a.status === "AKTIF" ? SLATE_600 : ROSE_600 }]}>
+          {a.status === "AKTIF" ? "AKTİF" : "İPTAL"}
+        </Text>
+      </View>
+      <View style={styles.aptBody}>
+        <View style={styles.twoCol}>
+          {/* Price breakdown; tahsilat shown here only for DAIRE_BAZLI (ORTAK
+              tahsilat is contract-level/shared, shown once below). */}
+          <PriceBreakdown a={a} showTahsilat={!isOrtak} />
+          {/* Ek İşler detail (only when there is an extra-works amount) */}
+          <View style={styles.col}>
+            {a.extraWorksAmountEur > 0 ? (
+              <>
+                <Text style={styles.subLabel}>Ek İşler</Text>
+                <View style={styles.kv}>
+                  <Text style={styles.kvLabel}>Tutar</Text>
+                  <Text style={styles.kvValue}>{formatEUR(a.extraWorksAmountEur)}</Text>
+                </View>
+                <View style={styles.kv}>
+                  <Text style={styles.kvLabel}>Tahsil Edilen</Text>
+                  <Text style={styles.kvValue}>{formatEUR(a.extraWorksCollected)}</Text>
+                </View>
+                <View style={styles.kv}>
+                  <Text style={styles.kvLabel}>Kalan</Text>
+                  <Text style={styles.kvValue}>{formatEUR(a.extraWorksRemaining)}</Text>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.subLabel}>Ek İşler</Text>
+                <Text style={styles.emptyNote}>Ek iş tanımlanmamış.</Text>
+              </>
+            )}
+          </View>
+        </View>
+
+        {/* Per-apartment collections + installment plan — DAIRE_BAZLI only. */}
+        {!isOrtak && (
+          <View style={{ marginTop: 8 }}>
+            <View style={styles.twoCol}>
+              <View style={styles.col}>
+                <Text style={styles.subLabel}>Taksit Planı</Text>
+                <InstallmentsMini installments={a.installments} />
+              </View>
+              <View style={styles.col}>
+                <Text style={styles.subLabel}>Tahsilatlar</Text>
+                <CollectionsMini collections={a.collections} />
+              </View>
+            </View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+// Column widths for the multi-apartment overview table.
+const OV = { proje: "26%", daire: "14%", tip: "14%", fiyat: "16%", tahsilat: "15%", kalan: "15%" } as const;
 
 export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
+  const isOrtak = data.paymentEntryMode === "ORTAK";
+  const isMulti = data.apartments.length > 1;
+
   return (
     <Document>
       <Page size="A4" style={styles.page}>
@@ -147,10 +503,9 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
           </View>
           <View style={styles.headerRight}>
             <Text style={styles.formTitle}>MÜŞTERİ BİLGİLENDİRME FORMU</Text>
-            <Text style={styles.contractNo}>Sözleşme {data.contractNumber}</Text>
             <Text style={styles.contractDate}>
               Tarih: {fmtDate(data.contractDate)} ·{" "}
-              {data.paymentEntryMode === "ORTAK" ? "Ortak" : "Daire Bazlı"}
+              {isOrtak ? "Ortak" : "Daire Bazlı"}
             </Text>
           </View>
         </View>
@@ -167,103 +522,153 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
             ))}
           </View>
 
-          {/* Apartments */}
-          <Text style={styles.sectionLabel}>Daireler</Text>
-          <View style={styles.table}>
-            <View style={styles.tHead}>
-              <Text style={[styles.th, { width: COL.proje }]}>Proje</Text>
-              <Text style={[styles.th, { width: COL.daire }]}>Daire No</Text>
-              <Text style={[styles.th, { width: COL.tip }]}>Tip</Text>
-              <Text style={[styles.th, styles.right, { width: COL.fiyat }]}>Satış Fiyatı</Text>
-              <Text style={[styles.th, styles.right, { width: COL.tahsilat }]}>Tahsilat</Text>
-              <Text style={[styles.th, styles.right, { width: COL.kalan }]}>Kalan</Text>
-            </View>
-            {data.apartments.map((a, i) => (
-              <View key={i} style={styles.tRow}>
-                <Text style={[styles.td, { width: COL.proje }]}>{a.projectName}</Text>
-                <Text style={[styles.td, { width: COL.daire }]}>
-                  {a.unitNo}
-                  {a.status === "IPTAL" ? " (İptal)" : ""}
-                </Text>
-                <Text style={[styles.td, { width: COL.tip }]}>{a.type}</Text>
-                <Text style={[styles.td, styles.right, { width: COL.fiyat }]}>{formatEUR(a.salePriceEur)}</Text>
-                <Text style={[styles.td, styles.right, { width: COL.tahsilat }]}>{formatEUR(a.collected)}</Text>
-                <Text style={[styles.td, styles.right, { width: COL.kalan }]}>{formatEUR(a.remaining)}</Text>
-              </View>
-            ))}
-            <View style={styles.tTotal}>
-              <Text style={[styles.tdTotal, { width: COL.proje }]}>TOPLAM</Text>
-              <Text style={[styles.tdTotal, { width: COL.daire }]} />
-              <Text style={[styles.tdTotal, { width: COL.tip }]} />
-              <Text style={[styles.tdTotal, styles.right, { width: COL.fiyat }]}>{formatEUR(data.totals.sale)}</Text>
-              <Text style={[styles.tdTotal, styles.right, { width: COL.tahsilat }]}>{formatEUR(data.totals.collected)}</Text>
-              <Text style={[styles.tdTotal, styles.right, { width: COL.kalan }]}>{formatEUR(data.totals.remaining)}</Text>
-            </View>
-          </View>
-
-          {/* Payment plan */}
-          <Text style={styles.sectionLabel}>Ödeme Planı</Text>
-          {data.paymentEntryMode === "ORTAK" ? (
-            <View style={styles.table}>
-              <View style={styles.tHead}>
-                <Text style={[styles.th, { width: "12%" }]}>No</Text>
-                <Text style={[styles.th, { width: "58%" }]}>Vade Tarihi</Text>
-                <Text style={[styles.th, styles.right, { width: "30%" }]}>Tutar</Text>
-              </View>
-              {data.sharedInstallments.map((inst) => (
-                <View key={inst.no} style={styles.tRow}>
-                  <Text style={[styles.td, { width: "12%" }]}>{inst.no}</Text>
-                  <Text style={[styles.td, { width: "58%" }]}>{fmtDate(inst.dueDate)}</Text>
-                  <Text style={[styles.td, styles.right, { width: "30%" }]}>{formatEUR(inst.amountEur)}</Text>
+          {/* Multi-apartment overview + Genel Toplam. Skipped for a single
+              apartment (its full detail block below already says everything). */}
+          {isMulti && (
+            <>
+              <Text style={styles.sectionLabel}>Daireler — Genel Bakış</Text>
+              <View style={styles.table}>
+                <View style={styles.tHead}>
+                  <Text style={[styles.th, { width: OV.proje }]}>Proje</Text>
+                  <Text style={[styles.th, { width: OV.daire }]}>Daire No</Text>
+                  <Text style={[styles.th, { width: OV.tip }]}>Tip</Text>
+                  <Text style={[styles.th, styles.right, { width: OV.fiyat }]}>Satış Fiyatı</Text>
+                  {!isOrtak && (
+                    <>
+                      <Text style={[styles.th, styles.right, { width: OV.tahsilat }]}>Tahsilat</Text>
+                      <Text style={[styles.th, styles.right, { width: OV.kalan }]}>Kalan</Text>
+                    </>
+                  )}
                 </View>
-              ))}
-            </View>
-          ) : (
-            data.apartments.map((a, ai) => (
-              <View key={ai} wrap={false}>
-                <Text style={styles.planTitle}>
-                  Daire {a.unitNo} — {a.installments.length} taksit
-                </Text>
-                <View style={styles.table}>
-                  <View style={styles.tHead}>
-                    <Text style={[styles.th, { width: "12%" }]}>No</Text>
-                    <Text style={[styles.th, { width: "46%" }]}>Vade Tarihi</Text>
-                    <Text style={[styles.th, styles.right, { width: "24%" }]}>Tutar</Text>
-                    <Text style={[styles.th, { width: "18%" }]}>Durum</Text>
+                {data.apartments.map((a, i) => (
+                  <View key={i} style={styles.tRow}>
+                    <Text style={[styles.td, { width: OV.proje }]}>{a.projectName}</Text>
+                    <Text style={[styles.td, { width: OV.daire }]}>
+                      {a.unitNo}
+                      {a.status === "IPTAL" ? " (İptal)" : ""}
+                    </Text>
+                    <Text style={[styles.td, { width: OV.tip }]}>{a.type}</Text>
+                    <Text style={[styles.td, styles.right, { width: OV.fiyat }]}>{formatEUR(a.salePriceEur)}</Text>
+                    {!isOrtak && (
+                      <>
+                        <Text style={[styles.td, styles.right, { width: OV.tahsilat }]}>{formatEUR(a.collected)}</Text>
+                        <Text style={[styles.td, styles.right, { width: OV.kalan }]}>{formatEUR(a.remaining)}</Text>
+                      </>
+                    )}
                   </View>
-                  {a.installments.length === 0 ? (
-                    <View style={styles.tRow}>
-                      <Text style={[styles.td, { width: "100%", color: SLATE_500 }]}>Taksit tanımlanmamış.</Text>
-                    </View>
-                  ) : (
-                    a.installments.map((inst) => (
-                      <View key={inst.installmentNo} style={styles.tRow}>
-                        <Text style={[styles.td, { width: "12%" }]}>{inst.installmentNo}</Text>
-                        <Text style={[styles.td, { width: "46%" }]}>{fmtDate(inst.dueDate)}</Text>
-                        <Text style={[styles.td, styles.right, { width: "24%" }]}>{formatEUR(inst.amountEur)}</Text>
-                        <Text
-                          style={[
-                            styles.td,
-                            { width: "18%" },
-                            inst.status === "GECIKMIS" ? styles.overdue : {},
-                          ]}
-                        >
-                          {inst.status === "ODENDI" ? "Ödendi" : inst.status === "GECIKMIS" ? "Gecikmiş" : "Bekliyor"}
-                        </Text>
-                      </View>
-                    ))
+                ))}
+                <View style={styles.tTotal}>
+                  <Text style={[styles.tdTotal, { width: OV.proje }]}>GENEL TOPLAM</Text>
+                  <Text style={[styles.tdTotal, { width: OV.daire }]} />
+                  <Text style={[styles.tdTotal, { width: OV.tip }]} />
+                  <Text style={[styles.tdTotal, styles.right, { width: OV.fiyat }]}>{formatEUR(data.totals.sale)}</Text>
+                  {!isOrtak && (
+                    <>
+                      <Text style={[styles.tdTotal, styles.right, { width: OV.tahsilat }]}>{formatEUR(data.totals.collected)}</Text>
+                      <Text style={[styles.tdTotal, styles.right, { width: OV.kalan }]}>{formatEUR(data.totals.remaining)}</Text>
+                    </>
                   )}
                 </View>
               </View>
-            ))
+
+              {/* ORTAK: contract-level tahsilat summary (per-daire collected is
+                  not defined; the plan/collections are shared). */}
+              {isOrtak && (
+                <View style={styles.table}>
+                  <View style={styles.tRow}>
+                    <Text style={[styles.td, { width: "70%" }]}>Toplam Satış Fiyatı</Text>
+                    <Text style={[styles.td, styles.right, { width: "30%" }]}>{formatEUR(data.totals.sale)}</Text>
+                  </View>
+                  <View style={styles.tRow}>
+                    <Text style={[styles.td, { width: "70%" }]}>Toplam Tahsilat</Text>
+                    <Text style={[styles.td, styles.right, { width: "30%" }]}>{formatEUR(data.totals.collected)}</Text>
+                  </View>
+                  <View style={styles.tTotal}>
+                    <Text style={[styles.tdTotal, { width: "70%" }]}>KALAN BORÇ</Text>
+                    <Text style={[styles.tdTotal, styles.right, { width: "30%" }]}>{formatEUR(data.totals.remaining)}</Text>
+                  </View>
+                </View>
+              )}
+            </>
+          )}
+
+          {/* Per-apartment detail blocks (attributes + price breakdown + —for
+              DAIRE_BAZLI— collections + plan + extra works). */}
+          <Text style={styles.sectionLabel}>Daire Detayları</Text>
+          {data.apartments.map((a, i) => (
+            <ApartmentBlock key={i} a={a} isOrtak={isOrtak} />
+          ))}
+
+          {/* ORTAK shared plan + shared collections (one for the whole contract). */}
+          {isOrtak && (
+            <>
+              <Text style={styles.sectionLabel}>Ortak Ödeme Planı</Text>
+              <View style={styles.table}>
+                <View style={styles.tHead}>
+                  <Text style={[styles.th, { width: "12%" }]}>No</Text>
+                  <Text style={[styles.th, { width: "46%" }]}>Vade Tarihi</Text>
+                  <Text style={[styles.th, styles.right, { width: "24%" }]}>Tutar</Text>
+                  <Text style={[styles.th, { width: "18%", textAlign: "right" }]}>Durum</Text>
+                </View>
+                {data.sharedInstallments.length === 0 ? (
+                  <View style={styles.tRow}>
+                    <Text style={[styles.td, { width: "100%", color: SLATE_500 }]}>Taksit tanımlanmamış.</Text>
+                  </View>
+                ) : (
+                  data.sharedInstallments.map((inst) => (
+                    <View key={inst.no} style={styles.tRow}>
+                      <Text style={[styles.td, { width: "12%" }]}>{inst.no}</Text>
+                      <Text style={[styles.td, { width: "46%" }]}>{fmtDate(inst.dueDate)}</Text>
+                      <Text style={[styles.td, styles.right, { width: "24%" }]}>{formatEUR(inst.amountEur)}</Text>
+                      <Text
+                        style={[
+                          styles.td,
+                          { width: "18%", textAlign: "right" },
+                          inst.status === "GECIKMIS" ? styles.overdue : {},
+                        ]}
+                      >
+                        {statusLabel(inst.status)}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </View>
+
+              <Text style={styles.sectionLabel}>Ortak Tahsilatlar</Text>
+              <View style={styles.table}>
+                <View style={styles.tHead}>
+                  <Text style={[styles.th, { width: "26%" }]}>Tarih</Text>
+                  <Text style={[styles.th, { width: "54%" }]}>Tutar</Text>
+                  <Text style={[styles.th, styles.right, { width: "20%" }]}>Tür</Text>
+                </View>
+                {data.sharedCollections.length === 0 ? (
+                  <View style={styles.tRow}>
+                    <Text style={[styles.td, { width: "100%", color: SLATE_500 }]}>Henüz tahsilat yok.</Text>
+                  </View>
+                ) : (
+                  data.sharedCollections.map((c, i) => (
+                    <View key={i} style={styles.tRow}>
+                      <Text style={[styles.td, { width: "26%" }]}>{fmtDate(c.collectionDate)}</Text>
+                      <CollectionAmountCell c={c} width="54%" fontSize={8.5} paddingHorizontal={6} paddingVertical={4} />
+                      <Text style={[styles.td, styles.right, { width: "20%", color: SLATE_500 }]}>
+                        {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </View>
+            </>
           )}
         </View>
 
         <View style={styles.footer} fixed>
-          <Text style={styles.footerText}>
-            Bu belge bilgilendirme amaçlıdır ve resmi bir sözleşme yerine geçmez.
-          </Text>
-          <Text style={styles.footerText}>Oluşturma: {data.generatedAt.toLocaleString("tr-TR")}</Text>
+          <Text style={styles.footerContractNo}>Sözleşme No: {data.contractNumber}</Text>
+          <View style={styles.footerRow}>
+            <Text style={styles.footerText}>
+              Bu belge bilgilendirme amaçlıdır ve resmi bir sözleşme yerine geçmez.
+            </Text>
+            <Text style={styles.footerText}>Oluşturma: {data.generatedAt.toLocaleString("tr-TR")}</Text>
+          </View>
         </View>
       </Page>
     </Document>

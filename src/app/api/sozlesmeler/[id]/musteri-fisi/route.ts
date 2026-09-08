@@ -25,8 +25,10 @@ async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
 }
 
 // Unified contract-level Müşteri Bilgilendirme Formu (all apartments + buyers +
-// contract totals). Company-scoped like the per-sale route; never includes any
-// commission data (mirrors the per-sale document's rule).
+// contract totals). Company-scoped like the per-sale route; NEVER includes any
+// commission data — the document is downloadable by the SATIS role, which must
+// never see commission (mirrors the legacy per-sale document's rule + the
+// project-wide "Müşteri Fişi never shows commission" invariant).
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -45,22 +47,64 @@ export async function GET(
       },
       // ORTAK-mode contract-level shared installment plan (empty for DAIRE_BAZLI).
       installments: { orderBy: { installmentNo: "asc" } },
+      // ORTAK-mode contract-level shared collections (empty for DAIRE_BAZLI —
+      // those live per-sale below). Fixes the earlier gap where ORTAK collections
+      // (attached to the Contract, not the Sale) were never read.
+      collections: { orderBy: { collectionDate: "asc" } },
       sales: {
         orderBy: { createdAt: "asc" },
         include: {
           project: { select: { name: true } },
-          apartment: { select: { unitNo: true, type: true } },
+          apartment: {
+            select: {
+              unitNo: true,
+              type: true,
+              floor: true,
+              areaM2: true,
+              orientation: true,
+            },
+          },
           installments: { orderBy: { installmentNo: "asc" } },
-          collections: { select: { amountEur: true } },
+          collections: { orderBy: { collectionDate: "asc" } },
+          extraWorksCollections: { select: { amountEur: true } },
         },
       },
     },
   });
   if (!contract) return new NextResponse("Not found", { status: 404 });
 
+  const isOrtak = contract.paymentEntryMode === "ORTAK";
+
+  // ORTAK: one shared collection list on the Contract. DAIRE_BAZLI: each daire has
+  // its own. The shared total drives the ORTAK contract-level tahsilat figures.
+  const sharedCollected = contract.collections.reduce(
+    (sum, c) => sum + Number(c.amountEur),
+    0
+  );
+  const sharedStatuses = computeInstallmentStatuses(
+    contract.installments.map((i) => ({
+      id: i.id,
+      dueDate: i.dueDate,
+      amountEur: Number(i.amountEur),
+    })),
+    sharedCollected
+  );
+
   const apartments = contract.sales.map((s) => {
+    const listPriceEur = Number(s.listPriceEur);
+    const discountTotal =
+      Number(s.companyDiscountEur) + Number(s.agentCommissionDiscountEur);
     const salePriceEur = Number(s.salePriceEur);
+    const penaltyEur =
+      s.deliveryDelayPenaltyEur != null ? Number(s.deliveryDelayPenaltyEur) : 0;
+    const extraWorksAmountEur = Number(s.extraWorksAmountEur);
+    // Per-daire collected only meaningful for DAIRE_BAZLI (ORTAK collections are
+    // shared on the Contract, not attributable to one daire).
     const collected = s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+    const extraWorksCollected = s.extraWorksCollections.reduce(
+      (sum, c) => sum + Number(c.amountEur),
+      0
+    );
     const statuses = computeInstallmentStatuses(
       s.installments.map((i) => ({ id: i.id, dueDate: i.dueDate, amountEur: Number(i.amountEur) })),
       collected
@@ -69,27 +113,51 @@ export async function GET(
       projectName: s.project.name,
       unitNo: s.apartment.unitNo,
       type: s.apartment.type,
+      floor: s.apartment.floor,
+      areaM2: s.apartment.areaM2.toString(),
+      orientation: s.apartment.orientation,
+      status: s.status,
+      listPriceEur,
+      discountTotal,
       salePriceEur,
+      penaltyEur,
+      extraWorksAmountEur,
+      extraWorksCollected,
+      extraWorksRemaining: extraWorksAmountEur - extraWorksCollected,
       collected,
       remaining: salePriceEur - collected,
-      status: s.status,
       installments: s.installments.map((i) => ({
         installmentNo: i.installmentNo,
         dueDate: i.dueDate,
         amountEur: Number(i.amountEur),
         status: statuses[i.id],
       })),
+      collections: s.collections.map((c) => ({
+        collectionDate: c.collectionDate,
+        amountEur: Number(c.amountEur),
+        originalAmount: Number(c.originalAmount),
+        originalCurrency: c.originalCurrency,
+        exchangeRate: c.exchangeRate != null ? Number(c.exchangeRate) : null,
+        paymentMethod: c.paymentMethod as "BANKA" | "NAKIT",
+      })),
     };
   });
 
-  const totals = apartments.reduce(
-    (acc, a) => ({
-      sale: acc.sale + a.salePriceEur,
-      collected: acc.collected + a.collected,
-      remaining: acc.remaining + a.remaining,
-    }),
-    { sale: 0, collected: 0, remaining: 0 }
-  );
+  // Contract-wide totals. For DAIRE_BAZLI, collected = Σ per-daire; for ORTAK,
+  // collected = the shared list total (per-daire collected is 0 there).
+  const saleTotal = apartments.reduce((sum, a) => sum + a.salePriceEur, 0);
+  const collectedTotal = isOrtak
+    ? sharedCollected
+    : apartments.reduce((sum, a) => sum + a.collected, 0);
+  const totals = {
+    list: apartments.reduce((sum, a) => sum + a.listPriceEur, 0),
+    discount: apartments.reduce((sum, a) => sum + a.discountTotal, 0),
+    sale: saleTotal,
+    penalty: apartments.reduce((sum, a) => sum + a.penaltyEur, 0),
+    extraWorks: apartments.reduce((sum, a) => sum + a.extraWorksAmountEur, 0),
+    collected: collectedTotal,
+    remaining: saleTotal - collectedTotal,
+  };
 
   const logo = await loadLogo(contract.company.logoUrl);
 
@@ -110,6 +178,15 @@ export async function GET(
           no: inst.installmentNo,
           dueDate: inst.dueDate,
           amountEur: Number(inst.amountEur),
+          status: sharedStatuses[inst.id],
+        })),
+        sharedCollections: contract.collections.map((c) => ({
+          collectionDate: c.collectionDate,
+          amountEur: Number(c.amountEur),
+          originalAmount: Number(c.originalAmount),
+          originalCurrency: c.originalCurrency,
+          exchangeRate: c.exchangeRate != null ? Number(c.exchangeRate) : null,
+          paymentMethod: c.paymentMethod as "BANKA" | "NAKIT",
         })),
         generatedAt: new Date(),
       },

@@ -43,8 +43,11 @@ async function getOwnedSale(saleId: string, companyId: string) {
     where: { id: saleId },
     include: {
       // v2: buyer name(s) from the contract's uniform buyer list.
+      // paymentEntryMode is read to reject per-Sale collection writes on an ORTAK
+      // contract (tahsilat there is contract-level, not per-daire).
       contract: {
         select: {
+          paymentEntryMode: true,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customer: { select: { name: true } } },
@@ -124,6 +127,17 @@ export async function createCollection(
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
+
+    // Defense-in-depth: an ORTAK-mode contract keeps its taksit/tahsilat at the
+    // Contract level (saleId null, contractId set). A per-Sale collection on such
+    // a sale is invisible on the Sözleşme Kartı and corrupts the contract's
+    // Kalan/Ortak Tahsilat totals, so reject it here regardless of any UI gap.
+    if (sale.contract?.paymentEntryMode === "ORTAK") {
+      return {
+        error:
+          "Bu daire, ORTAK ödeme planlı bir sözleşmeye ait. Tahsilat daire bazında değil, sözleşme seviyesinde girilir — lütfen Sözleşme Kartı'ndaki \"Tahsilat Ekle\" butonunu kullanın.",
+      };
+    }
 
     const parsed = collectionSchema.safeParse(input);
     if (!parsed.success) {

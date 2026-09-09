@@ -378,7 +378,15 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 - `components/ui/` — shadcn/ui primitives + custom animated components (light-beam-button,
   glowing/light-beam search bars, spotlight, neon-flow, sparkles, animated-counter, vanta-net-
   background, collection-progress-bar, etc.). `components/layout/` — sidebar/header/mobile-nav shell,
-  route progress bar, page transitions, `nav-items.ts`. `components/` root — cross-feature dialogs
+  route progress bar, page transitions, `nav-items.ts`, and the **global header search**
+  (`header-search.tsx` → `search-actions.ts`). **Search behavior:** matches a Sale by ANY contract
+  buyer's name, apartment no, **OR contract number** (full `2026-0088` or partial `0088`); every
+  result row shows its **Sözleşme No**. An **ORTAK contract collapses to ONE row** regardless of how
+  many of its apartments match (deduped by contractId; the row lists ALL its apartment nos, e.g.
+  "Daire D23, D38") — its "Detaylar" → `/sozlesmeler/[contractId]` and its inline "Tahsilat" button
+  creates a **contract-level** collection (`createContractCollection`, `CollectionDialog` contractId
+  mode). A DAIRE_BAZLI/legacy row stays per-apartment: "Detaylar" → `/satislar/[id]`, "Tahsilat" →
+  per-Sale `createCollection` (`QuickCollectionDialog`). `components/` root — cross-feature dialogs
   (`quick-sale-dialog`, `quick-collection-dialog`) and `audit-log-changes`.
 - `hooks/` — shared client hooks: `use-is-mobile.ts` (`useIsMobile`, `matchMedia(max-width:767px)` —
   e.g. suppresses the Combobox search auto-focus on mobile so the keyboard doesn't pop before the
@@ -655,6 +663,15 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
 - Every cross-entity reference in an action (project/apartment/customer/agent/salesRep/salesManager
   ids) is re-verified server-side against `companyId` before use — never trust ids from the client
   beyond existence + tenant checks.
+- **ORTAK collection-entry rule (data-integrity invariant):** a Sale whose Contract is **ORTAK** keeps
+  its taksit/tahsilat at the Contract level (`Collection.contractId` set, `saleId` null). A per-Sale
+  collection on such a sale is invisible on the Sözleşme Kartı and corrupts the contract's Kalan/Ortak
+  Tahsilat totals. So `createCollection` **rejects** (defense-in-depth) any write targeting an
+  ORTAK-contract sale, and every collection-add UI hides that path for ORTAK: the per-sale sections are
+  gated (`showInstallmentsAndCollections`), the sidebar Hızlı Tahsilat picker
+  (`quick-collection-actions.ts`) excludes ORTAK sales, and the header-search row routes ORTAK to the
+  contract-level `createContractCollection` instead. Fixed a bug where the search "Tahsilat"
+  quick-action wrote per-Sale ORTAK collections (bypass independent of `/satislar/[id]`).
 - Money is stored/passed as EUR-denominated `Decimal`; format for display with `formatEUR` from
   `src/lib/format.ts` (never hand-roll `Intl.NumberFormat` calls elsewhere).
 - Enum values stay as Turkish-domain constants (e.g. `YONETICI`, `MUSAIT`, `GECIKMIS`) and are

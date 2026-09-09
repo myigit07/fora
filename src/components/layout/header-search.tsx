@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuickCollectionDialog } from "@/components/quick-collection-dialog";
+import { CollectionDialog } from "@/app/(app)/satislar/[id]/collection-dialog";
 import { cn } from "@/lib/utils";
 import { searchSales, type SaleSearchResult } from "@/app/(app)/search-actions";
 
@@ -70,10 +71,10 @@ export function HeaderSearch({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  function goToDetail(saleId: string) {
+  function navigate(href: string) {
     setIsOpen(false);
     setQuery("");
-    router.push(`/satislar/${saleId}`);
+    router.push(href);
   }
 
   const hasQuery = query.trim().length > 0;
@@ -99,48 +100,78 @@ export function HeaderSearch({
       {hasQuery && (
         <div
           className={cn(
-            "absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-y-auto rounded-lg border border-border bg-card shadow-sm",
+            // Input altında ortalanmış, input'tan (max-w-sm) daha geniş bir panel:
+            // header ortasında iki yanda boşluk var, viewport'u aşmadan genişler.
+            // Böylece ORTAK satırındaki uzun daire listesi ("Daire D23, D38, …")
+            // rahatça sığar; satır ayrıca sarabilir (aşağıya bkz.).
+            "absolute left-1/2 top-full z-40 mt-2 w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 max-h-80 overflow-y-auto rounded-lg border border-border bg-card shadow-sm",
             !isOpen && "hidden"
           )}
         >
           {(results?.length ?? 0) === 0 && !isLoading ? (
             <p className="px-3 py-2.5 text-sm text-muted-foreground">Sonuç bulunamadı.</p>
           ) : (
-            results?.map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 last:border-b-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {r.customerName}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {r.projectName} · Daire {r.unitNo}
-                  </p>
+            results?.map((r) => {
+              const isOrtak = r.kind === "ortak";
+              const key = isOrtak ? `c:${r.contractId}` : `s:${r.id}`;
+              const subtitle = isOrtak
+                ? `${r.projectName} · Daire ${r.unitNos.join(", ")} · Sözleşme ${r.contractNumber}`
+                : `${r.projectName} · Daire ${r.unitNo}${
+                    r.contractNumber ? ` · Sözleşme ${r.contractNumber}` : ""
+                  }`;
+              const detailHref = isOrtak
+                ? `/sozlesmeler/${r.contractId}`
+                : `/satislar/${r.id}`;
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 last:border-b-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {r.customerName}
+                    </p>
+                    {/* Sarabilir (truncate yok): 3+ daireli ORTAK sözleşmelerde
+                        tam daire listesi kesilmeden okunur. */}
+                    <p className="text-xs leading-snug text-muted-foreground">{subtitle}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate(detailHref)}
+                    >
+                      Detaylar
+                    </Button>
+                    {/* Tahsilat: ORTAK → sözleşme seviyesi (createContractCollection);
+                        DAIRE_BAZLI/legacy → per-daire (createCollection). Aynı inline
+                        diyalog deneyimi, sayfa geçişi yok. */}
+                    {canCollect &&
+                      (isOrtak ? (
+                        <CollectionDialog
+                          contractId={r.contractId}
+                          onSaved={() => {}}
+                          trigger={
+                            <Button type="button" size="sm">
+                              Tahsilat
+                            </Button>
+                          }
+                        />
+                      ) : (
+                        <QuickCollectionDialog
+                          saleId={r.id}
+                          trigger={
+                            <Button type="button" size="sm">
+                              Tahsilat
+                            </Button>
+                          }
+                        />
+                      ))}
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => goToDetail(r.id)}
-                  >
-                    Detaylar
-                  </Button>
-                  {canCollect && (
-                    <QuickCollectionDialog
-                      saleId={r.id}
-                      trigger={
-                        <Button type="button" size="sm">
-                          Tahsilat
-                        </Button>
-                      }
-                    />
-                  )}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

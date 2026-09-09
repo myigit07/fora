@@ -18,7 +18,19 @@ export async function getActiveSalesForQuickCollection(): Promise<
   const user = await requireFinans();
 
   const sales = await prisma.sale.findMany({
-    where: { companyId: user.companyId, status: "AKTIF" },
+    // ORTAK-mode sales are excluded on purpose: this sidebar picker is a
+    // Proje → Daire (single-apartment) flow, and an ORTAK contract's tahsilat is
+    // contract-level (spans several apartments), which doesn't fit the daire-centric
+    // model without reworking the picker. Contract-level entry for ORTAK is handled
+    // by the search bar's collapsed contract row (→ createContractCollection) and
+    // the Sözleşme Kartı's "Tahsilat Ekle" button. Offering ORTAK sales here would
+    // create an invisible per-Sale collection (also blocked by createCollection's
+    // server guard). DAIRE_BAZLI + legacy null-contract sales stay eligible.
+    where: {
+      companyId: user.companyId,
+      status: "AKTIF",
+      NOT: { contract: { paymentEntryMode: "ORTAK" } },
+    },
     select: {
       id: true,
       project: { select: { id: true, name: true } },

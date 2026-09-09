@@ -14,6 +14,7 @@ export default async function DashboardPage() {
       where: { companyId: user.companyId },
       select: {
         id: true,
+        contractId: true,
         contractDate: true,
         status: true,
         listPriceEur: true,
@@ -57,6 +58,7 @@ export default async function DashboardPage() {
 
   const salesForReports: SaleForReports[] = sales.map((s) => ({
     id: s.id,
+    contractId: s.contractId,
     contractDate: s.contractDate,
     status: s.status,
     listPriceEur: Number(s.listPriceEur),

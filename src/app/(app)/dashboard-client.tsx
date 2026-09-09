@@ -298,7 +298,9 @@ export function DashboardClient({
                 <TableRow
                   key={s.id}
                   className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => router.push(`/satislar/${s.id}`)}
+                  onClick={() =>
+                    router.push(s.contractId ? `/sozlesmeler/${s.contractId}` : "/satislar")
+                  }
                 >
                   <TableCell>{s.contractDate.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell className="font-medium">
@@ -344,7 +346,9 @@ export function DashboardClient({
                 <TableRow
                   key={c.id}
                   className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => router.push(`/satislar/${c.saleId}`)}
+                  onClick={() =>
+                    router.push(c.contractId ? `/sozlesmeler/${c.contractId}` : "/satislar")
+                  }
                 >
                   <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell className="font-medium">

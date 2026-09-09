@@ -12,8 +12,8 @@ import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import {
   AcenteFisiDocument,
   type AcenteFisiSale,
+  type LogoImage,
 } from "@/lib/pdf/acente-fisi-document";
-import type { LogoImage } from "@/lib/pdf/musteri-fisi-document";
 
 async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
   const dataUriMatch = logoUrl?.match(/^data:image\/(png|jpeg);base64,(.+)$/);

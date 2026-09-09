@@ -366,7 +366,6 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       return updatedSale;
     });
 
-    revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
     revalidatePath("/tanimlar/daireler");
 
@@ -426,7 +425,6 @@ export async function cancelSale(saleId: string) {
       });
     });
 
-    revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
     revalidatePath("/tanimlar/daireler");
 

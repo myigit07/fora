@@ -446,6 +446,9 @@ export type RealizedCollectionRow = {
   customerName: string;
   salesManagerName: string | null;
   saleId: string;
+  // Parent Sözleşme of this collection's sale → dashboard row links open the
+  // Sözleşme Kartı. Null only for legacy null-contract sales (none post-reseed).
+  contractId: string | null;
   overdueAmountEur: number;
 };
 
@@ -472,6 +475,7 @@ export function computeRealizedCollections(
         customerName: sale.customerName,
         salesManagerName: sale.salesManagerName ?? null,
         saleId: sale.id,
+        contractId: sale.contractId ?? null,
         overdueAmountEur,
       });
     }

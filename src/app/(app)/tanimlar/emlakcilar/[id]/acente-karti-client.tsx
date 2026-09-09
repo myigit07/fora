@@ -94,6 +94,7 @@ type AgentCard = {
 
 type SaleCommissionRow = {
   id: string;
+  contractId: string | null;
   projectName: string;
   unitNo: string;
   contractDate: string;
@@ -468,7 +469,7 @@ export function AcenteKartiClient({
                     <TableRow key={s.id}>
                       <TableCell className="font-medium">
                         <Link
-                          href={`/satislar/${s.id}`}
+                          href={s.contractId ? `/sozlesmeler/${s.contractId}` : "/satislar"}
                           className="hover:underline"
                         >
                           {s.projectName}

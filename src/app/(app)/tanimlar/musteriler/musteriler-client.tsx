@@ -49,6 +49,7 @@ import { createCustomer } from "./actions";
 
 type CustomerSale = {
   id: string;
+  contractId: string | null;
   status: "AKTIF" | "IPTAL";
   contractDate: string;
   projectId: string;
@@ -367,7 +368,7 @@ export function MusterilerClient({
                       {customer.sales.map((s) => (
                         <Link
                           key={s.id}
-                          href={`/satislar/${s.id}`}
+                          href={s.contractId ? `/sozlesmeler/${s.contractId}` : "/satislar"}
                           onClick={(e) => e.stopPropagation()}
                           className="text-sm text-primary hover:underline"
                         >

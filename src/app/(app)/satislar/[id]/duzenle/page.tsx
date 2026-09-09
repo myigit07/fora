@@ -33,11 +33,14 @@ export default async function SatisDuzenlePage({
   if (!sale || sale.companyId !== user.companyId) {
     notFound();
   }
+  // The Satış Kartı detail route was removed (Faz 5b); bounce back to the parent
+  // Sözleşme Kartı (or the list for a legacy null-contract sale).
+  const backHref = sale.contractId ? `/sozlesmeler/${sale.contractId}` : "/satislar";
   if (user.role !== "FINANS") {
-    redirect(`/satislar/${sale.id}`);
+    redirect(backHref);
   }
   if (sale.status !== "AKTIF") {
-    redirect(`/satislar/${sale.id}`);
+    redirect(backHref);
   }
 
   const [
@@ -141,6 +144,7 @@ export default async function SatisDuzenlePage({
       </FadeIn>
       <SaleForm
         saleId={sale.id}
+        contractId={sale.contractId}
         initialValues={{
           projectId: sale.projectId,
           apartmentId: sale.apartmentId,

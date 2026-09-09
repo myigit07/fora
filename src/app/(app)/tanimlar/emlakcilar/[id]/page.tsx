@@ -72,6 +72,7 @@ export default async function AcenteKartiPage({
       currencyOptions={currencyOptions.map((c) => c.name)}
       salesCommissions={salesCommissions.map((s) => ({
         id: s.id,
+        contractId: s.contractId,
         projectName: s.projectName,
         unitNo: s.unitNo,
         contractDate: s.contractDate.toISOString(),

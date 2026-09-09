@@ -29,6 +29,7 @@ export default async function MusterilerPage() {
         id: true,
         status: true,
         contractDate: true,
+        contractId: true,
         project: { select: { id: true, name: true } },
         apartment: { select: { unitNo: true } },
         contract: {
@@ -47,6 +48,7 @@ export default async function MusterilerPage() {
   // Map each sale under every one of its buyers (contract-level uniform list).
   type RowSale = {
     id: string;
+    contractId: string | null;
     status: "AKTIF" | "IPTAL";
     contractDate: string;
     projectId: string;
@@ -67,6 +69,7 @@ export default async function MusterilerPage() {
     for (const b of buyers) {
       push(b.customerId, {
         id: s.id,
+        contractId: s.contractId,
         status: s.status,
         contractDate: s.contractDate.toISOString(),
         projectId: s.project.id,

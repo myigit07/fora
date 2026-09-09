@@ -67,9 +67,10 @@ function Field({
  * The PER-APARTMENT (one Sale) detail body — everything that used to live on the
  * Satış Kartı page EXCEPT contract-level concerns (Sözleşme Oluştur / Müşteri Fişi
  * / Sözleşmeyi Düzenle / the contract context strip / Sözleşme Geçmişi), which now
- * live on the parent Sözleşme Kartı. Rendered both by /satislar/[id] (standalone,
- * reached from a multi-apartment contract's row) and inline by /sozlesmeler/[id]
- * for a single-apartment contract. Loads its own data so callers stay thin.
+ * live on the parent Sözleşme Kartı. Since the standalone /satislar/[id] route was
+ * removed (Faz 5b), this is rendered ONLY by /sozlesmeler/[id] — inline for a
+ * single-apartment contract, and inside each apartment accordion for a
+ * multi-apartment one. Loads its own data so callers stay thin.
  */
 export async function SaleCard({ saleId }: { saleId: string }) {
   const user = await requireUserPage();

@@ -85,17 +85,9 @@ export default async function MusteriFisiPage() {
         contractRows.set(s.contractId, row);
         rows.push(row);
       }
-    } else {
-      rows.push({
-        key: s.id,
-        downloadHref: `/api/satislar/${s.id}/musteri-fisi`,
-        contractLabel: "—",
-        customerNames: saleBuyerDisplayName(s),
-        unitNos: s.apartment.unitNo,
-        total: price,
-        status: s.status,
-      });
     }
+    // Legacy null-contract sales (none remain after the F3 reseed) have no
+    // contract-level Müşteri Fişi and the per-sale route was removed — skip them.
   }
 
   return (

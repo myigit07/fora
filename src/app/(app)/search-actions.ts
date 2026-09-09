@@ -12,6 +12,9 @@ export type SaleSearchResult =
   | {
       kind: "sale";
       id: string; // saleId
+      // Parent contract id → "Detaylar" opens the Sözleşme Kartı. Null only for
+      // legacy null-contract sales (none remain after the F3 reseed).
+      contractId: string | null;
       customerName: string;
       unitNo: string;
       projectName: string;
@@ -103,6 +106,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
         row: {
           kind: "sale",
           id: s.id,
+          contractId: s.contractId,
           customerName: saleBuyerDisplayName(s),
           unitNo: s.apartment.unitNo,
           projectName: s.project.name,

@@ -16,8 +16,9 @@ registerPdfFonts();
 // Sözleşme regardless of apartment/buyer count — all buyers, per-apartment detail
 // (attributes + price breakdown + collections + extra works + installment plan),
 // contract-level totals, and a shared (ORTAK) or per-apartment (DAIRE_BAZLI)
-// installment/collection plan. Distinct from the per-sale musteri-fisi-document
-// (single-page luxury card). NEVER shows commission (SATIS-downloadable).
+// installment/collection plan. This is the ONLY Müşteri Fişi now — the legacy
+// per-sale document was removed with the /satislar/[id] route (Faz 5b). NEVER
+// shows commission (SATIS-downloadable).
 
 const NAVY = "#0f172a";
 const GOLD = "#d4af37";

@@ -172,7 +172,6 @@ export async function createCollection(
       },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
 
     await createAuditLog({
@@ -250,7 +249,6 @@ export async function updateCollection(
       },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
 
     await createAuditLog({
@@ -281,7 +279,6 @@ export async function deleteCollection(saleId: string, collectionId: string) {
 
     await prisma.collection.delete({ where: { id: collectionId } });
 
-    revalidatePath(`/satislar/${saleId}`);
     revalidatePath("/satislar");
 
     await createAuditLog({
@@ -423,7 +420,7 @@ export async function createExtraWorksCollection(
       },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
+    revalidatePath("/satislar");
 
     await createAuditLog({
       companyId: user.companyId,
@@ -471,7 +468,7 @@ export async function createCommissionPayment(
       },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
+    revalidatePath("/satislar");
     // Keep the agent's "Satışlar ve Komisyonlar" table (Acente Kartı) fresh.
     revalidatePath(`/tanimlar/emlakcilar/${sale.agentId}`);
 
@@ -544,7 +541,7 @@ export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemV
       },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
+    revalidatePath("/satislar");
 
     await createAuditLog({
       companyId: user.companyId,
@@ -579,7 +576,7 @@ export async function deleteSaleExpenseItem(id: string) {
     }
 
     await prisma.saleExpenseItem.delete({ where: { id } });
-    if (existing.saleId) revalidatePath(`/satislar/${existing.saleId}`);
+    revalidatePath("/satislar");
 
     await createAuditLog({
       companyId: user.companyId,
@@ -619,7 +616,7 @@ export async function updateSaleApartmentFeatures(
       data: { apartmentFeatures: parsed.data.features },
     });
 
-    revalidatePath(`/satislar/${saleId}`);
+    revalidatePath("/satislar");
 
     await createAuditLog({
       companyId: user.companyId,
@@ -804,7 +801,7 @@ export async function generateContract(saleId: string) {
     });
 
     // NOTE: intentionally NO revalidatePath here. Calling it inside this action
-    // makes Next auto-refetch the /satislar/[id] RSC payload the moment the action
+    // makes Next auto-refetch the Sözleşme Kartı RSC payload the moment the action
     // resolves — which on mobile races with (and interrupts) the .docx download the
     // client kicks off next, producing a "This page couldn't load" flash. The
     // client re-renders the "Sözleşme Geçmişi" via a DELAYED router.refresh() AFTER

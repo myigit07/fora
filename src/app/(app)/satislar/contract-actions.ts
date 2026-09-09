@@ -557,7 +557,6 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
     });
 
     revalidatePath("/satislar");
-    revalidatePath(`/satislar/${sale.id}`);
     revalidatePath(`/sozlesmeler/${contract.id}`);
     revalidatePath("/tanimlar/daireler");
 
@@ -645,7 +644,6 @@ export async function removeApartmentFromContract(saleId: string) {
     });
 
     revalidatePath("/satislar");
-    revalidatePath(`/satislar/${saleId}`);
     revalidatePath(`/sozlesmeler/${oldContractId}`);
 
     await createAuditLog({

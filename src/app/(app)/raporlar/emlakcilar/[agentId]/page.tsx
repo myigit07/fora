@@ -132,7 +132,7 @@ export default async function AgentDrilldownPage({
                 <TableRow key={s.id}>
                   <TableCell>
                     <Link
-                      href={`/satislar/${s.id}`}
+                      href={s.contractId ? `/sozlesmeler/${s.contractId}` : "/satislar"}
                       className="text-primary hover:underline"
                     >
                       {s.projectName}

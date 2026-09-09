@@ -84,6 +84,7 @@ export default async function DaireKartiPage({
         );
         return {
           id: activeSale.id,
+          contractId: activeSale.contractId,
           customerName: saleBuyerDisplayName(activeSale),
           agentName: activeSale.agent?.name ?? null,
           contractDate: activeSale.contractDate.toISOString(),

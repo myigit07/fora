@@ -115,6 +115,7 @@ const MAX_INSTALLMENTS = 200;
 
 export function SaleForm({
   saleId,
+  contractId,
   initialValues,
   projects,
   apartments,
@@ -128,6 +129,9 @@ export function SaleForm({
   onCreated,
 }: {
   saleId?: string;
+  // Parent Sözleşme of the sale being edited — after save/cancel the form
+  // returns to the Sözleşme Kartı (the per-sale Satış Kartı route was removed).
+  contractId?: string | null;
   initialValues?: SaleFormValues;
   projects: ProjectOption[];
   apartments: ApartmentOption[];
@@ -296,7 +300,9 @@ export function SaleForm({
       onCreated(result.saleId);
       return;
     }
-    router.push(`/satislar/${result.saleId}`);
+    // Editing returns to the parent Sözleşme Kartı; a create (unused now that the
+    // wizard owns creation) falls back to the list.
+    router.push(contractId ? `/sozlesmeler/${contractId}` : "/satislar");
   }
 
   function onInvalid(errors: FieldErrors<SaleFormValues>) {
@@ -1085,7 +1091,9 @@ export function SaleForm({
                   onCancel();
                   return;
                 }
-                router.push(isEditing ? `/satislar/${saleId}` : "/satislar");
+                router.push(
+                  isEditing && contractId ? `/sozlesmeler/${contractId}` : "/satislar"
+                );
               }}
             >
               İptal

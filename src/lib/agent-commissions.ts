@@ -7,6 +7,9 @@ import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 // "Satışlar ve Komisyonlar" section so the query lives in exactly one place.
 export type AgentSaleCommission = {
   id: string;
+  // Parent Sözleşme → links open the Sözleşme Kartı. Non-null in practice (an
+  // AKTIF ACENTE_ILE sale is always contract-wrapped), nullable for safety.
+  contractId: string | null;
   projectName: string;
   unitNo: string;
   apartmentType: string;
@@ -34,6 +37,7 @@ export async function getAgentSalesWithCommission(
     where: { agentId, companyId, status: "AKTIF", salesChannel: "ACENTE_ILE" },
     select: {
       id: true,
+      contractId: true,
       contractDate: true,
       salePriceEur: true,
       commissionAmountEur: true,
@@ -62,6 +66,7 @@ export async function getAgentSalesWithCommission(
     );
     return {
       id: s.id,
+      contractId: s.contractId,
       projectName: s.project.name,
       unitNo: s.apartment.unitNo,
       apartmentType: s.apartment.type,

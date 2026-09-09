@@ -363,13 +363,13 @@ export function SatislarClient({
       group.kind === "single" ? group.line.contractDate : group.contractDate;
     const rep = lines[0].salesManagerName;
     const groupTotal = lines.reduce((sum, l) => sum + Number(l.salePriceEur), 0);
-    // Row-click always goes to the Sözleşme Kartı for a real contract; a legacy
-    // null-contract sale (pre-F2, until the F3 reseed) has no contract → its own
-    // Satış Kartı.
+    // Row-click always goes to the Sözleşme Kartı for a real contract. A legacy
+    // null-contract sale (pre-F2, none remain after the F3 reseed) has no contract
+    // and the per-sale Satış Kartı route was removed — it stays on the list.
     const target =
       group.kind === "contract"
         ? `/sozlesmeler/${group.contractId}`
-        : `/satislar/${group.line.id}`;
+        : "/satislar";
 
     return lines.map((line, i) => {
       const isLast = i === lines.length - 1;

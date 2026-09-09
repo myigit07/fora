@@ -68,6 +68,7 @@ type ProjectInfo = {
 // hidden, not just empty.
 type SaleInfo = {
   id: string;
+  contractId: string | null;
   customerName: string;
   agentName: string | null;
   contractDate: string;
@@ -296,12 +297,14 @@ export function DaireKartiClient({
               <Receipt className="h-4 w-4" />
               Satış Bilgileri
             </h2>
-            <Link
-              href={`/satislar/${saleInfo.id}`}
-              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-            >
-              Satış Kartına Git
-            </Link>
+            {saleInfo.contractId && (
+              <Link
+                href={`/sozlesmeler/${saleInfo.contractId}`}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                Sözleşme Kartına Git
+              </Link>
+            )}
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
             <div>

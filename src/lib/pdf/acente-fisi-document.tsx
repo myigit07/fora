@@ -8,12 +8,14 @@ import {
 } from "@react-pdf/renderer";
 import { formatEUR } from "@/lib/format";
 import { registerPdfFonts } from "./fonts";
-import type { LogoImage } from "./musteri-fisi-document";
 
 registerPdfFonts();
 
-// Same navy/gold "luxury" palette as the Müşteri Fişi so the two documents read
-// as one family (see musteri-fisi-document.tsx).
+// Shared logo-image shape for the PDF document family (decoded bytes + format).
+export type LogoImage = { data: Buffer; format: "png" | "jpg" } | null;
+
+// Same navy/gold "luxury" palette as the customer-facing Müşteri Fişi so the
+// documents read as one family (see sozlesme-fisi-document.tsx).
 const NAVY = "#0f172a";
 const GOLD = "#d4af37";
 const AMBER_500 = "#f59e0b";

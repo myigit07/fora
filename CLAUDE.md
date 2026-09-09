@@ -137,33 +137,38 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     same-day `[X, X]` range excluded that day's sales (server `lte` was start-of-day) and the old
     `toISOString().slice(0,10)` shifted the day back one in +offset timezones. **Sözleşme Kartı restructure:**
     the list row-click now navigates to the **Sözleşme Kartı** (`/sozlesmeler/[contractId]`, the PRIMARY detail
-    surface for a contract), NOT to a Sale — a legacy null-contract sale still links to its own `/satislar/[id]`.
+    surface for a contract), NOT to a Sale — a legacy null-contract sale (`single` group, none remain
+    post-reseed) has no contract and the `/satislar/[id]` route is gone, so its row stays on the `/satislar` list.
     `/sozlesmeler/[id]` (`sozlesmeler/[id]/page.tsx`) shows the contract header (No/tarih/daire·alıcı sayısı/Σ
     tutar/ödeme-modu), the contract-level actions (**Sözleşme Oluştur** — single-daire `generateContract`, multi
     `generateBundledContract`+contractId; **Müşteri Fişi İndir** — the unified contract-level PDF; **Sözleşmeyi
     Düzenle** — `ContractEditDialog`), the buyer union, an **adaptive body** (1 daire → the full `SaleCard`
     inline for zero extra hop; 2+ daireler → an apartment table with per-row `/satislar/[id]` links + buyers/
     ownership%), a Σ financial summary (+ ORTAK shared plan), and the `contractId`-keyed Sözleşme Geçmişi.
-    `/sozlesmeler` (bare) redirects to `/satislar`. The detail page (`/satislar/[id]`) is
-    the **Satış Kartı** (Sale Card) — now a **subordinate per-apartment page** reached from a multi-daire
-    contract's row: a thin wrapper (breadcrumb "Sözleşme {no} · Daire i/n" → the contract) around the shared
-    **`SaleCard`** server component (`satislar/[id]/sale-card.tsx`), which holds the per-apartment body only
-    (Temel Bilgiler, collections/installments via `SaleFinancials`, ek işler, komisyon, daire özellikleri,
-    masraf kalemleri, Düzenle/İptal). The contract-level concerns (Sözleşme Oluştur, Müşteri Fişi, Sözleşmeyi
-    Düzenle, the F1 context strip, Sözleşme Geçmişi) **moved to the Sözleşme Kartı**. It hosts collections,
-    extra-works collections, commission
-    payments, and installment schedule. **Sözleşme bağlam şeridi (F1):** when the sale's `contractId`
-    is non-null, a compact banner below the header (above the main content) shows the contract number,
-    "Bu sözleşmede X daire, Y alıcı var", chips linking to the sibling Sales in the same contract, and
-    (if >1 buyer) chips to the additional `ContractCustomer` buyers; it renders nothing for null-contract
-    (single-Sale) sales, the common case. Plus the Step-7 additions — read-only Satış Kanalı / Acente
+    `/sozlesmeler` (bare) redirects to `/satislar`. **The standalone Satış Kartı detail route
+    `/satislar/[id]` was REMOVED (Faz 5b).** It was a thin wrapper (a breadcrumb + `SaleCard`) with **no
+    unique functionality**: the shared **`SaleCard`** server component (`satislar/[id]/sale-card.tsx`) is now
+    embedded per-apartment inside the **Sözleşme Kartı** accordion, so every sale's detail is reached through
+    its contract. Visiting `/satislar/<saleId>` now 404s (no redirect stub); all former links (Daire Kartı,
+    Satış Sözleşmeleri list, header search, Müşteri/Acente cards, dashboard, agent report) point to
+    `/sozlesmeler/[contractId]` instead. **The `satislar/[id]/` FOLDER stays** — it holds `SaleCard`, the
+    collection/commission/extra-works dialogs, `actions.ts`/`schema.ts`/`collection-form-fields.tsx` and the
+    `generate-contract-button` — all **shared modules** imported by the Sözleşme Kartı, header search, and
+    quick dialogs; only its `page.tsx` was deleted. **The single-sale EDIT route `satislar/[id]/duzenle` is
+    KEPT** — it is the only surface for editing one Sale's price/discounts/installments/apartment/features
+    (the Sözleşme Kartı's `ContractEditDialog` only manages buyers + add/remove daire, not this); its
+    "Düzenle" entry point is the `SaleCard` button, and after save/cancel it returns to the parent Sözleşme
+    Kartı (`/sozlesmeler/[contractId]`). `SaleCard` holds the per-apartment body only (Temel Bilgiler,
+    collections/installments via `SaleFinancials`, ek işler, komisyon, daire özellikleri, masraf kalemleri,
+    Düzenle/İptal); the contract-level concerns (Sözleşme Oluştur, Müşteri Fişi, Sözleşmeyi Düzenle, the F1
+    context strip, Sözleşme Geçmişi) live on the **Sözleşme Kartı**. Plus the Step-7 additions — read-only Satış Kanalı / Acente
     Temsilcisi / Proje Teslim Tarihi (from Project) / Teslim Gecikmesi Ceza Tutarı, an editable
     sale-specific **Daire Özellikleri** editor (`sale-apartment-features.tsx`, now sourced from the
     company's `ApartmentFeatureOption` catalog — the same field is a **required multi-select** on the
     new/edit sale wizard), a repeatable
     **Masraf Kalemleri** list (`sale-expense-items.tsx`, add/remove), and read-only **Site
     Özellikleri** pulled from the Project.
-    **> Sözleşme/Satış mimarisi v2 — faz durumu:** **Faz 1-3 + 5a + 5b-ön + FIFO DONE** (this doc reflects them). **Faz 1** =
+    **> Sözleşme/Satış mimarisi v2 — faz durumu:** **Faz 1-3 + 5a + 5b-ön + 5b + FIFO DONE** (this doc reflects them). **Faz 1** =
     schema reshaped (`SaleCustomer` + per-apartment buyer subsets removed; buyers are the uniform contract-level
     `ContractCustomer` list; `ContractPaymentEntry`/`distributeByPriceRatio`-for-payments removed; payment mode
     renamed TEK_GIRIS→**ORTAK** with a same-project rule + permanent lock; `Installment`/`Collection` now
@@ -190,10 +195,17 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     EUR-dışı tahsilatta satır-içi kur). **Taksit Tahsilat Dağıtımı (FIFO) DONE** — see `installment-status.ts`:
     `computeInstallmentAllocations` her taksit için `{status, paidAmount, remaining}` + `totalOverpayment` üretir (5-durumlu
     taksonomi: ODENDI/KISMI_ODENDI/KISMI_ODENDI_GECIKMIS/GECIKMIS/BEKLIYOR); vadesi-geçen tutar artık KALAN bakiye üzerinden,
-    Kalan/Fazla Ödeme her okuma-sitesinde (Satış/Sözleşme Kartı, raporlar, dashboard, WhatsApp, iki fiş PDF'i, acente fişi).
-    **Pending:** **Faz 4** = report contract-awareness (group by contractNumber); **Faz 5b** = the actual `/satislar/[id]`
-    route removal + Müşteri Fişi relocation + Daire Kartı button fix (deliberately deferred — the SaleCard embed is verified
-    first; this is the NEXT real step); **Faz 5c** = the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
+    Kalan/Fazla Ödeme her okuma-sitesinde (Satış/Sözleşme Kartı, raporlar, dashboard, WhatsApp, sözleşme fişi PDF'i, acente fişi).
+    **Faz 5b DONE** = the standalone `/satislar/[id]` detail route was removed (page.tsx deleted; the `[id]/` folder kept for
+    its shared modules; `[id]/duzenle` edit route kept, its redirects repointed to the Sözleşme Kartı). Every former Satış-Kartı
+    link (Daire Kartı — now "Sözleşme Kartına Git", Satış Sözleşmeleri list `single` rows, header search kind:"sale" Detaylar,
+    Müşteri Kartı liste, Acente Kartı + `raporlar/emlakcilar` tables, dashboard son satış/tahsilat rows) now targets
+    `/sozlesmeler/[contractId]` (a legacy null-contract sale — none remain post-reseed — falls back to the `/satislar` list).
+    The legacy **per-sale Müşteri Fişi** (`src/lib/pdf/musteri-fisi-document.tsx` + `api/satislar/[id]/musteri-fisi/route.ts`)
+    was DELETED — the Müşteri Fişi is now ONLY the contract-level `sozlesme-fisi-document` reached from the Sözleşme Kartı (and
+    the SATIS `musteri-fisi` view, which already grouped by contract). `LogoImage` (was exported by the deleted doc) moved to
+    `acente-fisi-document.tsx`.
+    **Pending:** **Faz 4** = report contract-awareness (group by contractNumber); **Faz 5c** = the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
     **Sale creation is a Sözleşme wizard now (v2):** `/satislar/yeni`
     and the Hızlı Yeni Satış dialog both render **`ContractForm`** (`contract-form.tsx`, schema
     `contract-schema.ts`, action `createContract` in `contract-actions.ts`) — a 4-step wizard (Sözleşme
@@ -368,9 +380,9 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   webhook (`api/whatsapp`), Excel template + export downloads, the **contract-level unified Müşteri Fişi
   PDF** (`api/sozlesmeler/[id]/musteri-fisi` — all buyers + one row per apartment + contract-level Σ totals +
   shared/per-daire installment plan; `src/lib/pdf/sozlesme-fisi-document.tsx`; company-scoped, never shows
-  commission), the legacy **per-sale Müşteri Fişi PDF** (`api/satislar/[id]/musteri-fisi` — now effectively dead
-  after the Faz-3 reseed since no null-contract sales remain; its buyer name/nationality was migrated to read the
-  contract's first buyer (Faz 3), so it survives the `Sale.customerId` drop and is removable in Faz 5), the
+  commission) — this is the **ONLY** Müşteri Fişi now; the legacy per-sale `api/satislar/[id]/musteri-fisi`
+  route and its `musteri-fisi-document.tsx` were **DELETED in Faz 5b** (the SATIS `musteri-fisi` view already
+  groups by contract and downloads the contract-level doc). The
   Daireler/Acenteler (agents) list-PDF endpoints, and the per-agent **Acente Fişi PDF**
   (`api/tanimlar/emlakcilar/[agentId]/acente-fisi` — a commission statement; **FINANS/YONETICI only**,
   returns 403 for SATIS, company-scoped).
@@ -421,7 +433,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `passive-user.ts` | "Pasif" user convention (`@pasif.fora.local` placeholder emails) — see below |
 | `storage/` | Cloudflare R2 (S3-compatible) file storage: `uploadFile`, `getPresignedDownloadUrl`, `deleteFile` (`index.ts`), the R2 `S3Client` singleton (`r2-client.ts`), and content-signature upload validation (`validation.ts`) — see "File Storage" below |
 | `excel/` | `export-workbook`, `sale-import-columns`, `sanitize-cell` (formula-injection guard) |
-| `pdf/` | `@react-pdf/renderer` documents: `musteri-fisi-document`, `acente-fisi-document` (per-agent commission statement, landscape A4, same navy/gold family + Firma/Acente signature boxes), `daireler-document`, `emlakcilar-document`, shared `fonts` |
+| `pdf/` | `@react-pdf/renderer` documents: `sozlesme-fisi-document` (the contract-level Müşteri Fişi — the only one, since the per-sale `musteri-fisi-document` was deleted in Faz 5b; also owns the shared `LogoImage` type via `acente-fisi-document`), `acente-fisi-document` (per-agent commission statement, landscape A4, same navy/gold family + Firma/Acente signature boxes; exports the shared `LogoImage` type), `daireler-document`, `emlakcilar-document`, shared `fonts` |
 | `agent-commissions.ts` | `getAgentSalesWithCommission(agentId, companyId)` — an agent's **AKTIF + `ACENTE_ILE`** sales with per-sale commission paid/remaining (paid = sum of that sale's `CommissionPayment` rows). Shared by the Acente Kartı "Satışlar ve Komisyonlar" table and the `raporlar/emlakcilar/[agentId]` drill-down so the query lives in one place |
 | `contract/plan.ts` | **v2** pure, DB-free financial planner (`planContract`) for the Sözleşme creation/edit flow: resolves per-daire sale price / commission (COMPUTED or negotiated-total `CONTRACT_DISTRIBUTED`) + either per-Sale installment rows (DAIRE_BAZLI) or the single shared contract-level schedule (**ORTAK**, no longer split). **`distributeByPriceRatio` is used ONLY for the negotiated-commission split** (never for installments). Buyers are NOT part of the plan (they're contract-level). Deterministic + unit-testable; also drives the form's live price display. No "use server" |
 | `customer-sales-where.ts` | **v2/Faz 3** `customerIsBuyer(customerId)` → a Sale-where fragment `{ contract: { customers: { some: { customerId } } } }` matching every sale a customer is a buyer on (via the uniform `ContractCustomer` list). The legacy `Sale.customerId` OR-branch was removed with the column drop. Used everywhere "this customer's sales/contracts" is meant (Müşteri Kartı, Toplu Sözleşme, arama, WhatsApp lookup) |

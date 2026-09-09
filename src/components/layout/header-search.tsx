@@ -119,9 +119,14 @@ export function HeaderSearch({
                 : `${r.projectName} · Daire ${r.unitNo}${
                     r.contractNumber ? ` · Sözleşme ${r.contractNumber}` : ""
                   }`;
+              // Both kinds open the Sözleşme Kartı. A DAIRE_BAZLI/legacy sale
+              // routes to its parent contract; a null-contract legacy sale (none
+              // remain post-reseed) falls back to the Satış Sözleşmeleri list.
               const detailHref = isOrtak
                 ? `/sozlesmeler/${r.contractId}`
-                : `/satislar/${r.id}`;
+                : r.contractId
+                  ? `/sozlesmeler/${r.contractId}`
+                  : "/satislar";
               return (
                 <div
                   key={key}

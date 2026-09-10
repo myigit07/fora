@@ -32,6 +32,7 @@ import {
   computeApartmentTypeBreakdown,
   computeMonthlySales,
   computePerProjectSalesSummary,
+  computeRecentSales,
   computeYearlySalesTotals,
   getAvailableYears,
   type SaleForReports,
@@ -39,6 +40,8 @@ import {
 
 const ALL_TIME = "all";
 const ALL_PROJECTS = "all";
+// "Son Yapılan Satışlar" varsayılan ilk 15 satır; "Devamını Gör" +15 açar.
+const RECENT_PAGE_SIZE = 15;
 
 export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
   const availableYears = useMemo(() => getAvailableYears(sales), [sales]);
@@ -90,6 +93,9 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
     () => computePerProjectSalesSummary(sales),
     [sales]
   );
+  const recentSales = useMemo(() => computeRecentSales(sales), [sales]);
+  const [recentVisible, setRecentVisible] = useState(RECENT_PAGE_SIZE);
+  const visibleRecentSales = recentSales.slice(0, recentVisible);
   // Chart-shaped copy of the per-project summary: ToggleableChart keys its
   // XAxis on `label`, so expose projectName under that key (values unchanged).
   const perProjectChartData = useMemo(
@@ -393,6 +399,66 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             </TableBody>
           </Table>
         </div>
+      </div>
+
+      <div className="card-surface p-5">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
+          Son Yapılan Satışlar
+        </h2>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Sözleşme tarihine göre en yeni satışlar. Çok daireli sözleşmeler tek
+          satırda birleşik gösterilir.
+        </p>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tarih</TableHead>
+              <TableHead>Proje</TableHead>
+              <TableHead>Daire(ler)</TableHead>
+              <TableHead>Alıcı(lar)</TableHead>
+              <TableHead>Satış Fiyatı</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {recentSales.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  Veri yok.
+                </TableCell>
+              </TableRow>
+            )}
+            {visibleRecentSales.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell>{r.contractDate.toLocaleDateString("tr-TR")}</TableCell>
+                <TableCell>{r.projectName}</TableCell>
+                <TableCell className="font-medium">
+                  {r.unitNos}
+                  {r.isOrtak && (
+                    <span className="ml-1 text-xs text-muted-foreground">(Ortak)</span>
+                  )}
+                </TableCell>
+                <TableCell>{r.customerName}</TableCell>
+                <TableCell><Money value={r.salePriceEur} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {recentSales.length > RECENT_PAGE_SIZE && (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {Math.min(recentVisible, recentSales.length)} / {recentSales.length} satır
+              gösteriliyor
+            </span>
+            {recentVisible < recentSales.length && (
+              <Button
+                variant="outline"
+                onClick={() => setRecentVisible((v) => v + RECENT_PAGE_SIZE)}
+              >
+                Devamını Gör
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -106,6 +106,7 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       customerName: saleBuyerDisplayName(s),
       contractId: s.contractId,
       contractNumber: s.contract?.contractNumber ?? null,
+      paymentEntryMode: s.contract?.paymentEntryMode ?? null,
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,

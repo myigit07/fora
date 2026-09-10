@@ -22,10 +22,23 @@ import {
 } from "@/components/ui/table";
 import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
-import { computePerAgentSummary, type SaleForReports } from "./aggregations";
+import {
+  computePerAgentSummary,
+  computePerProjectCommission,
+  type SaleForReports,
+} from "./aggregations";
 
 const ALL = "__all__";
+const NONE = "__none__";
 const SEARCH_DEBOUNCE_MS = 300;
+
+// Komisyon (toplam/ödenen/kalan) yalnızca ACENTE_ILE kanalında gerçektir —
+// computePerAgentSummary / getAgentSalesWithCommission ile aynı kapı.
+function saleCommission(sale: SaleForReports) {
+  const total = sale.salesChannel === "ACENTE_ILE" ? sale.commissionAmountEur : 0;
+  const paid = sale.salesChannel === "ACENTE_ILE" ? sale.totalCommissionPaid : 0;
+  return { total, paid, remaining: total - paid };
+}
 
 export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
   const [search, setSearch] = useState("");
@@ -93,6 +106,75 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
     [filteredSummary]
   );
 
+  // Part B.1 — Proje Bazlı Komisyon Özeti (ACENTE_ILE gated, tüm satışlar).
+  const perProjectCommission = useMemo(
+    () => computePerProjectCommission(sales),
+    [sales]
+  );
+  const projectCommissionTotals = useMemo(
+    () =>
+      perProjectCommission.reduce(
+        (acc, p) => ({
+          total: acc.total + p.totalCommission,
+          paid: acc.paid + p.paidCommission,
+          remaining: acc.remaining + p.remainingCommission,
+        }),
+        { total: 0, paid: 0, remaining: 0 }
+      ),
+    [perProjectCommission]
+  );
+
+  // Part B.2 — Komisyon Detay Bilgisi (kademeli Proje → Daire seçimi).
+  const [detailProjectId, setDetailProjectId] = useState(NONE);
+  const [detailSaleId, setDetailSaleId] = useState(NONE);
+
+  const detailApartmentOptions = useMemo(
+    () =>
+      detailProjectId === NONE
+        ? []
+        : sales
+            .filter((s) => s.projectId === detailProjectId)
+            .map((s) => ({ saleId: s.id, unitNo: s.unitNo }))
+            .sort((a, b) => a.unitNo.localeCompare(b.unitNo, "tr")),
+    [sales, detailProjectId]
+  );
+
+  const selectedDetailSale =
+    detailSaleId === NONE ? undefined : sales.find((s) => s.id === detailSaleId);
+  // ORTAK: taksit/tahsilat sözleşme seviyesinde ortak olduğundan tek daireyi
+  // izole göstermek yanıltıcı olur — aynı sözleşmedeki tüm daireleri getir.
+  const detailIsOrtak =
+    !!selectedDetailSale &&
+    selectedDetailSale.paymentEntryMode === "ORTAK" &&
+    !!selectedDetailSale.contractId;
+  const detailSales = useMemo(() => {
+    if (!selectedDetailSale) return [];
+    if (detailIsOrtak) {
+      return sales
+        .filter((s) => s.contractId === selectedDetailSale.contractId)
+        .sort((a, b) => a.unitNo.localeCompare(b.unitNo, "tr"));
+    }
+    return [selectedDetailSale];
+  }, [sales, selectedDetailSale, detailIsOrtak]);
+
+  const detailTotals = useMemo(
+    () =>
+      detailSales.reduce(
+        (acc, s) => {
+          const c = saleCommission(s);
+          return {
+            total: acc.total + c.total,
+            paid: acc.paid + c.paid,
+            remaining: acc.remaining + c.remaining,
+            collected: acc.collected + s.totalCollected,
+            balance: acc.balance + (s.salePriceEur - s.totalCollected),
+          };
+        },
+        { total: 0, paid: 0, remaining: 0, collected: 0, balance: 0 }
+      ),
+    [detailSales]
+  );
+
   function handleExport() {
     downloadWorkbook(
       [
@@ -103,7 +185,6 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             Firma: a.firmName || "",
             "Satış Adedi": a.salesCount,
             "Toplam Satış": a.totalSalesEur,
-            "Daire Tipleri": a.apartmentTypes,
             "Toplam Komisyon": a.totalCommission,
             Ödenen: a.paidCommission,
             Kalan: a.remainingCommission,
@@ -235,7 +316,6 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               <TableHead>Firma</TableHead>
               <TableHead>Satış Adedi</TableHead>
               <TableHead>Toplam Satış</TableHead>
-              <TableHead>Daire Tipleri</TableHead>
               <TableHead>Toplam Komisyon</TableHead>
               <TableHead>Ödenen</TableHead>
               <TableHead>Kalan</TableHead>
@@ -244,7 +324,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           <TableBody>
             {filteredSummary.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-muted-foreground">
+                <TableCell colSpan={7} className="text-center text-muted-foreground">
                   {perAgentSummary.length === 0
                     ? "Veri yok."
                     : "Aramayla eşleşen acente bulunamadı."}
@@ -266,9 +346,6 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                 </TableCell>
                 <TableCell>{a.salesCount}</TableCell>
                 <TableCell><Money value={a.totalSalesEur} /></TableCell>
-                <TableCell className="text-muted-foreground">
-                  {a.apartmentTypes}
-                </TableCell>
                 <TableCell><Money value={a.totalCommission} /></TableCell>
                 <TableCell><Money value={a.paidCommission} /></TableCell>
                 <TableCell><Money value={a.remainingCommission} /></TableCell>
@@ -276,6 +353,177 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             ))}
           </TableBody>
         </Table>
+      </div>
+
+      <div className="card-surface p-5">
+        <h2 className="mb-3 text-sm font-semibold text-foreground">
+          Proje Bazlı Komisyon Özeti
+        </h2>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Proje</TableHead>
+              <TableHead>Satış Adedi</TableHead>
+              <TableHead>Toplam Komisyon</TableHead>
+              <TableHead>Ödenen</TableHead>
+              <TableHead>Kalan</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {perProjectCommission.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  Veri yok.
+                </TableCell>
+              </TableRow>
+            )}
+            {perProjectCommission.map((p) => (
+              <TableRow key={p.projectId}>
+                <TableCell className="font-medium">{p.projectName}</TableCell>
+                <TableCell>{p.salesCount}</TableCell>
+                <TableCell><Money value={p.totalCommission} /></TableCell>
+                <TableCell><Money value={p.paidCommission} /></TableCell>
+                <TableCell><Money value={p.remainingCommission} /></TableCell>
+              </TableRow>
+            ))}
+            {perProjectCommission.length > 0 && (
+              <TableRow className="border-t-2 font-semibold">
+                <TableCell>Toplam</TableCell>
+                <TableCell />
+                <TableCell><Money value={projectCommissionTotals.total} /></TableCell>
+                <TableCell><Money value={projectCommissionTotals.paid} /></TableCell>
+                <TableCell><Money value={projectCommissionTotals.remaining} /></TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="card-surface p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-foreground">
+            Komisyon Detay Bilgisi
+          </h2>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Proje</span>
+              <Select
+                value={detailProjectId}
+                onValueChange={(v) => {
+                  setDetailProjectId(v ?? NONE);
+                  setDetailSaleId(NONE);
+                }}
+              >
+                <SelectTrigger className="w-44">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === NONE
+                        ? "Proje seçin"
+                        : projectOptions.find((p) => p.id === v)?.name ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Daire</span>
+              <Select
+                value={detailSaleId}
+                onValueChange={(v) => setDetailSaleId(v ?? NONE)}
+                disabled={detailProjectId === NONE}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue>
+                    {(v: string) =>
+                      v === NONE
+                        ? "Daire seçin"
+                        : detailApartmentOptions.find((a) => a.saleId === v)?.unitNo ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {detailApartmentOptions.map((a) => (
+                    <SelectItem key={a.saleId} value={a.saleId}>
+                      {a.unitNo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+        {!selectedDetailSale ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Komisyon detayını görmek için bir proje ve daire seçin.
+          </p>
+        ) : (
+          <>
+            {detailIsOrtak && (
+              <div className="mb-3 rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  ORTAK Sözleşme{selectedDetailSale.contractNumber ? ` (${selectedDetailSale.contractNumber})` : ""}.
+                </span>{" "}
+                Bu daire aynı sözleşmedeki diğer daire(ler)le taksit ve tahsilatı
+                ortak paylaşır; aşağıda sözleşmedeki tüm daireler gösterilmektedir.
+              </div>
+            )}
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Daire</TableHead>
+                  <TableHead>Alıcı(lar)</TableHead>
+                  <TableHead>Acente</TableHead>
+                  <TableHead>Satış Temsilcisi</TableHead>
+                  <TableHead>Toplam Komisyon</TableHead>
+                  <TableHead>Ödenen</TableHead>
+                  <TableHead>Kalan Komisyon</TableHead>
+                  <TableHead>Tahsil Edilen</TableHead>
+                  <TableHead>Kalan Bakiye</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {detailSales.map((s) => {
+                  const c = saleCommission(s);
+                  const isAcente = s.salesChannel === "ACENTE_ILE";
+                  return (
+                    <TableRow key={s.id}>
+                      <TableCell className="font-medium">{s.unitNo}</TableCell>
+                      <TableCell>{s.customerName}</TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {isAcente ? s.agentName ?? "—" : "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {s.salesManagerName ?? "—"}
+                      </TableCell>
+                      <TableCell>{isAcente ? <Money value={c.total} /> : "—"}</TableCell>
+                      <TableCell>{isAcente ? <Money value={c.paid} /> : "—"}</TableCell>
+                      <TableCell>{isAcente ? <Money value={c.remaining} /> : "—"}</TableCell>
+                      <TableCell><Money value={s.totalCollected} /></TableCell>
+                      <TableCell><Money value={s.salePriceEur - s.totalCollected} /></TableCell>
+                    </TableRow>
+                  );
+                })}
+                {detailIsOrtak && detailSales.length > 1 && (
+                  <TableRow className="border-t-2 font-semibold">
+                    <TableCell colSpan={4}>Sözleşme Toplamı</TableCell>
+                    <TableCell><Money value={detailTotals.total} /></TableCell>
+                    <TableCell><Money value={detailTotals.paid} /></TableCell>
+                    <TableCell><Money value={detailTotals.remaining} /></TableCell>
+                    <TableCell><Money value={detailTotals.collected} /></TableCell>
+                    <TableCell><Money value={detailTotals.balance} /></TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </>
+        )}
       </div>
     </div>
   );

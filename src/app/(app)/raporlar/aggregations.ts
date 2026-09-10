@@ -40,6 +40,10 @@ export type SaleForReports = {
   // overdue report can consolidate by contract. Null on legacy pre-F2 sales.
   contractId?: string | null;
   contractNumber?: string | null;
+  // Parent contract's payment mode — optional (only the shared report loader
+  // fetches it). Used to detect ORTAK contracts for the unified "Son Yapılan
+  // Satışlar" row and the ORTAK commission-detail view.
+  paymentEntryMode?: "DAIRE_BAZLI" | "ORTAK" | null;
   agentId: string | null;
   agentName: string | null;
   agentFirmName: string | null;
@@ -589,7 +593,6 @@ export function computePerAgentSummary(sales: SaleForReports[]) {
       firmName: string | null;
       salesCount: number;
       totalSalesEur: number;
-      apartmentTypes: Set<string>;
       totalCommission: number;
       paidCommission: number;
     }
@@ -607,13 +610,11 @@ export function computePerAgentSummary(sales: SaleForReports[]) {
       firmName: sale.agentFirmName,
       salesCount: 0,
       totalSalesEur: 0,
-      apartmentTypes: new Set<string>(),
       totalCommission: 0,
       paidCommission: 0,
     };
     existing.salesCount += 1;
     existing.totalSalesEur += sale.salePriceEur;
-    existing.apartmentTypes.add(sale.apartmentType);
     existing.totalCommission += sale.commissionAmountEur;
     existing.paidCommission += sale.totalCommissionPaid;
     byAgent.set(sale.agentId, existing);
@@ -622,9 +623,128 @@ export function computePerAgentSummary(sales: SaleForReports[]) {
   return Array.from(byAgent.values())
     .map((a) => ({
       ...a,
-      apartmentTypes: Array.from(a.apartmentTypes).sort().join(", "),
       remainingCommission: a.totalCommission - a.paidCommission,
     }))
+    .sort((a, b) => b.totalCommission - a.totalCommission);
+}
+
+// ── Son Yapılan Satışlar (Satış Raporları) ─────────────────────────────────
+// One row per CONTRACT (a sale transaction), newest contractDate first. A
+// multi-apartment contract collapses to a single unified row with a combined
+// apartment label ("D23, D38"), mirroring the ORTAK pattern used elsewhere; a
+// legacy null-contract sale is its own single-apartment row.
+export type RecentSaleRow = {
+  key: string;
+  contractDate: Date;
+  contractNumber: string | null;
+  projectName: string;
+  unitNos: string;
+  daireCount: number;
+  customerName: string;
+  salePriceEur: number;
+  isOrtak: boolean;
+};
+
+export function computeRecentSales(sales: SaleForReports[]): RecentSaleRow[] {
+  const groups = new Map<
+    string,
+    {
+      key: string;
+      contractDate: Date;
+      contractNumber: string | null;
+      projects: Set<string>;
+      units: Set<string>;
+      customerName: string;
+      salePriceEur: number;
+      isOrtak: boolean;
+    }
+  >();
+
+  for (const sale of sales) {
+    const key = sale.contractId ?? `s:${sale.id}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        key,
+        contractDate: sale.contractDate,
+        contractNumber: sale.contractNumber ?? null,
+        projects: new Set(),
+        units: new Set(),
+        customerName: sale.customerName,
+        salePriceEur: 0,
+        isOrtak: sale.paymentEntryMode === "ORTAK",
+      };
+      groups.set(key, g);
+    }
+    g.projects.add(sale.projectName);
+    g.units.add(sale.unitNo);
+    g.salePriceEur += sale.salePriceEur;
+  }
+
+  return Array.from(groups.values())
+    .map((g) => ({
+      key: g.key,
+      contractDate: g.contractDate,
+      contractNumber: g.contractNumber,
+      projectName: [...g.projects].join(", "),
+      unitNos: [...g.units].sort((a, b) => a.localeCompare(b, "tr")).join(", "),
+      daireCount: g.units.size,
+      customerName: g.customerName,
+      salePriceEur: g.salePriceEur,
+      isOrtak: g.isOrtak,
+    }))
+    .sort(
+      (a, b) =>
+        b.contractDate.getTime() - a.contractDate.getTime() ||
+        (b.contractNumber ?? "").localeCompare(a.contractNumber ?? "")
+    );
+}
+
+// ── Proje Bazlı Komisyon Özeti (Acente & Komisyon) ─────────────────────────
+// Per-project commission owed/paid/remaining, gated on the SAME ACENTE_ILE rule
+// as computePerAgentSummary / getAgentSalesWithCommission, so a stray-agentId
+// direct/legacy sale never leaks commission. Summing every project's total
+// equals summing every agent's total (both aggregate the same ACENTE_ILE set).
+export type PerProjectCommissionRow = {
+  projectId: string;
+  projectName: string;
+  salesCount: number;
+  totalCommission: number;
+  paidCommission: number;
+  remainingCommission: number;
+};
+
+export function computePerProjectCommission(
+  sales: SaleForReports[]
+): PerProjectCommissionRow[] {
+  const byProject = new Map<
+    string,
+    {
+      projectId: string;
+      projectName: string;
+      salesCount: number;
+      totalCommission: number;
+      paidCommission: number;
+    }
+  >();
+
+  for (const sale of sales) {
+    if (sale.salesChannel !== "ACENTE_ILE") continue;
+    const existing = byProject.get(sale.projectId) ?? {
+      projectId: sale.projectId,
+      projectName: sale.projectName,
+      salesCount: 0,
+      totalCommission: 0,
+      paidCommission: 0,
+    };
+    existing.salesCount += 1;
+    existing.totalCommission += sale.commissionAmountEur;
+    existing.paidCommission += sale.totalCommissionPaid;
+    byProject.set(sale.projectId, existing);
+  }
+
+  return Array.from(byProject.values())
+    .map((p) => ({ ...p, remainingCommission: p.totalCommission - p.paidCommission }))
     .sort((a, b) => b.totalCommission - a.totalCommission);
 }
 

@@ -299,6 +299,15 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     komisyon toplamı artık `salesChannel === "ACENTE_ILE"` kapılı (`SaleForReports.salesChannel` eklendi) —
     `getAgentSalesWithCommission` (Acente Kartı) ile birebir; stray-agentId direct/legacy satırlar artık komisyona
     sızmıyor (Acente & Komisyon raporu ile Acente Kartı 0-drift).
+    **> Reporting Faz R2–R5 (rapor içi eklemeler) DONE:** **R2** — Satış Ekibi'nden bilgi-amaçlı Satış Sorumlusu
+    (salesRep) alt-raporları kaldırıldı (yalnız Satış Temsilcisi/salesManager kaldı; `salesRepId/Name` `SaleForReports`'tan
+    da düştü). **R3** — Satış Raporları 4 kartı tam-genişlik dikey istif + kart içi grafik-yanında-liste (Tahsilat & Alacak
+    deseni). **R4** — Vadesi Geçmiş raporuna Müşteri Adı / Daire No metin filtreleri (contains, Sözleşme Bazlı'da birleşik
+    daire listesine) + 15 satır "Devamını Gör" sayfalama. **R5** — Satış Raporları'na **Son Yapılan Satışlar** (sözleşme
+    başına tek satır, çok-daire birleşik "D23, D38", en yeni `contractDate` üstte, 15+Devamını Gör); Acente & Komisyon'a
+    **Proje Bazlı Komisyon Özeti** (`computePerProjectCommission`, aynı `ACENTE_ILE` kapısı) + **Komisyon Detay Bilgisi**
+    (kademeli Proje→Daire; ORTAK dairede sözleşmedeki tüm daireleri birlikte gösterir); Acente Bazlı Komisyon Özeti'nden
+    "Daire Tipleri" sütunu (+ ölü `apartmentTypes` alanı) kaldırıldı. `SaleForReports`'a `paymentEntryMode` eklendi.
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
     export (`api/log-kayitlari/disa-aktar`). Reached via a link at the bottom of the Firma Bilgileri
     page (`tanimlar/firma-ayarlari`), not the sidebar (removed from `nav-items.ts`).

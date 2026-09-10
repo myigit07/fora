@@ -190,6 +190,34 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   );
 
   function handleExport() {
+    // Vadesi Geçmiş: aktif görünüm (Sözleşme/Daire) + tüm aktif filtreler
+    // (proje, zaman aralığı, Müşteri Adı, Daire No) — sayfalamadan bağımsız,
+    // ekrandaki filtrelenmiş TÜM satırlar (görünen 15 değil).
+    const overdueSheet =
+      overdueView === "contract"
+        ? {
+            name: "Vadesi Geçmiş (Sözleşme)",
+            rows: filteredOverdueContracts.map((c) => ({
+              "Sözleşme No": c.contractNumber,
+              "Müşteri(ler)": c.customerNames,
+              "Daire(ler)": c.unitNos,
+              "Vadesi Geçmiş Tutar": c.overdueAmountEur,
+              "Kalan Bakiye": c.salePriceEur - c.totalCollected,
+            })),
+            currencyColumns: ["Vadesi Geçmiş Tutar", "Kalan Bakiye"],
+          }
+        : {
+            name: "Vadesi Geçmiş (Daire)",
+            rows: filteredOverdueCustomers.map((c) => ({
+              Müşteri: c.customerName,
+              Proje: c.projectName,
+              Daire: c.unitNo,
+              "Vadesi Geçmiş Tutar": c.overdueAmountEur,
+              Açıklama: buildOverdueCommentary(c),
+            })),
+            currencyColumns: ["Vadesi Geçmiş Tutar"],
+          };
+
     downloadWorkbook(
       [
         {
@@ -218,17 +246,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           rows: yearlyExpected.map((y) => ({ Yıl: y.year, Tutar: y.amount })),
           currencyColumns: ["Tutar"],
         },
-        {
-          name: "Tahsilat Vadesi Geçmiş Müşteriler",
-          rows: overdueCustomers.map((c) => ({
-            Müşteri: c.customerName,
-            Proje: c.projectName,
-            Daire: c.unitNo,
-            "Vadesi Geçmiş Tutar": c.overdueAmountEur,
-            Açıklama: buildOverdueCommentary(c),
-          })),
-          currencyColumns: ["Vadesi Geçmiş Tutar"],
-        },
+        overdueSheet,
       ],
       "tahsilat-alacak-raporlari.xlsx"
     );

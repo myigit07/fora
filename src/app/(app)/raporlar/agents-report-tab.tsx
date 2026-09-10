@@ -21,7 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Money } from "@/components/ui/money";
-import { downloadWorkbook } from "@/lib/excel/export-workbook";
+import { downloadWorkbook, type ExportSheet } from "@/lib/excel/export-workbook";
 import {
   computePerAgentSummary,
   computePerProjectCommission,
@@ -176,29 +176,73 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
   );
 
   function handleExport() {
-    downloadWorkbook(
-      [
-        {
-          name: "Acente Özeti",
-          rows: filteredSummary.map((a) => ({
-            Acente: a.agentName,
-            Firma: a.firmName || "",
-            "Satış Adedi": a.salesCount,
-            "Toplam Satış": a.totalSalesEur,
-            "Toplam Komisyon": a.totalCommission,
-            Ödenen: a.paidCommission,
-            Kalan: a.remainingCommission,
-          })),
-          currencyColumns: [
-            "Toplam Satış",
-            "Toplam Komisyon",
-            "Ödenen",
-            "Kalan",
-          ],
-        },
-      ],
-      "acente-komisyon-raporlari.xlsx"
-    );
+    const sheets: ExportSheet[] = [
+      {
+        name: "Komisyon Özeti (KPI)",
+        rows: [
+          { Kalem: "Toplam Ödenecek Komisyon", Tutar: totals.totalPayable },
+          { Kalem: "Ödenen Komisyon", Tutar: totals.totalPaid },
+          { Kalem: "Kalan Komisyon", Tutar: totals.totalRemaining },
+        ],
+        currencyColumns: ["Tutar"],
+      },
+      {
+        name: "Acente Özeti",
+        rows: filteredSummary.map((a) => ({
+          Acente: a.agentName,
+          Firma: a.firmName || "",
+          "Satış Adedi": a.salesCount,
+          "Toplam Satış": a.totalSalesEur,
+          "Toplam Komisyon": a.totalCommission,
+          Ödenen: a.paidCommission,
+          Kalan: a.remainingCommission,
+        })),
+        currencyColumns: ["Toplam Satış", "Toplam Komisyon", "Ödenen", "Kalan"],
+      },
+      {
+        name: "Proje Bazlı Komisyon",
+        rows: perProjectCommission.map((p) => ({
+          Proje: p.projectName,
+          "Satış Adedi": p.salesCount,
+          "Toplam Komisyon": p.totalCommission,
+          Ödenen: p.paidCommission,
+          Kalan: p.remainingCommission,
+        })),
+        currencyColumns: ["Toplam Komisyon", "Ödenen", "Kalan"],
+      },
+    ];
+
+    // Komisyon Detay: yalnızca bir daire seçiliyse. Seçili görünüm neyse (tek
+    // daire veya ORTAK sözleşmenin tüm daireleri) onu aynen dışa aktarır.
+    if (selectedDetailSale) {
+      sheets.push({
+        name: "Komisyon Detay",
+        rows: detailSales.map((s) => {
+          const c = saleCommission(s);
+          const isAcente = s.salesChannel === "ACENTE_ILE";
+          return {
+            Daire: s.unitNo,
+            "Alıcı(lar)": s.customerName,
+            Acente: isAcente ? s.agentName ?? "" : "",
+            "Satış Temsilcisi": s.salesManagerName ?? "",
+            "Toplam Komisyon": c.total,
+            Ödenen: c.paid,
+            "Kalan Komisyon": c.remaining,
+            "Tahsil Edilen": s.totalCollected,
+            "Kalan Bakiye": s.salePriceEur - s.totalCollected,
+          };
+        }),
+        currencyColumns: [
+          "Toplam Komisyon",
+          "Ödenen",
+          "Kalan Komisyon",
+          "Tahsil Edilen",
+          "Kalan Bakiye",
+        ],
+      });
+    }
+
+    downloadWorkbook(sheets, "acente-komisyon-raporlari.xlsx");
   }
 
   return (

@@ -216,6 +216,19 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
           })),
           currencyColumns: ["Bu Ay Ciro", "Geçen Ay Ciro"],
         },
+        {
+          // Son 6 ay, temsilci başına aylık ciro (€) — ekrandaki grafiğin/veri
+          // tablosunun kaynağı. Her temsilci kendi (para) sütunu olur.
+          name: "Temsilci Aylık Performans",
+          rows: managerSeries.data.map((row) => {
+            const out: Record<string, string | number> = { Ay: String(row.label) };
+            for (const p of managerSeries.people) {
+              out[p.name] = Number(row[p.id] ?? 0);
+            }
+            return out;
+          }),
+          currencyColumns: managerSeries.people.map((p) => p.name),
+        },
       ],
       "satis-ekibi-raporu.xlsx"
     );

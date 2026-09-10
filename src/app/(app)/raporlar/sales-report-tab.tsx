@@ -137,6 +137,17 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
           })),
           currencyColumns: ["Toplam Satış"],
         },
+        {
+          name: "Son Yapılan Satışlar",
+          rows: recentSales.map((r) => ({
+            Tarih: r.contractDate.toLocaleDateString("tr-TR"),
+            Proje: r.projectName,
+            "Daire(ler)": r.isOrtak ? `${r.unitNos} (Ortak)` : r.unitNos,
+            "Alıcı(lar)": r.customerName,
+            "Satış Fiyatı": r.salePriceEur,
+          })),
+          currencyColumns: ["Satış Fiyatı"],
+        },
       ],
       "satis-raporlari.xlsx"
     );

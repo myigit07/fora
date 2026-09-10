@@ -120,7 +120,6 @@ async function fetchSalesForReports(
         },
       },
       agent: { select: { id: true, name: true, firmName: true } },
-      salesRep: { select: { id: true, name: true } },
       installments: { select: { id: true, dueDate: true, amountEur: true } },
       collections: {
         select: { id: true, collectionDate: true, amountEur: true, paymentMethod: true },
@@ -175,8 +174,6 @@ async function fetchSalesForReports(
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,
-      salesRepId: s.salesRep?.id ?? null,
-      salesRepName: s.salesRep?.name ?? null,
       commissionAmountEur: Number(s.commissionAmountEur),
       installments,
       collections,

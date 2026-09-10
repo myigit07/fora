@@ -38,7 +38,6 @@ export default async function DashboardPage() {
           },
         },
         agent: { select: { id: true, name: true, firmName: true } },
-        salesRep: { select: { id: true, name: true } },
         installments: { select: { id: true, dueDate: true, amountEur: true } },
         collections: {
           select: {
@@ -105,8 +104,6 @@ export default async function DashboardPage() {
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,
-      salesRepId: s.salesRep?.id ?? null,
-      salesRepName: s.salesRep?.name ?? null,
       commissionAmountEur: Number(s.commissionAmountEur),
       installments,
       collections,

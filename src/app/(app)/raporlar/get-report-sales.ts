@@ -47,7 +47,6 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       project: { select: { id: true, name: true } },
       apartment: { select: { type: true, unitNo: true } },
       agent: { select: { id: true, name: true, firmName: true } },
-      salesRep: { select: { id: true, name: true } },
       salesManager: { select: { id: true, name: true } },
       installments: { select: { id: true, dueDate: true, amountEur: true } },
       collections: {
@@ -110,8 +109,6 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,
-      salesRepId: s.salesRep?.id ?? null,
-      salesRepName: s.salesRep?.name ?? null,
       salesManagerId: s.salesManager?.id ?? null,
       salesManagerName: s.salesManager?.name ?? null,
       commissionAmountEur: Number(s.commissionAmountEur),

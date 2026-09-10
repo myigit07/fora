@@ -20,7 +20,6 @@ import {
   computePerPersonSummary,
   computePersonMonthComparison,
   computePersonMonthlySeries,
-  getSalesRep,
   getSalesManager,
   type SaleForReports,
 } from "./aggregations";
@@ -48,8 +47,8 @@ function ChangeBadge({ percent }: { percent: number }) {
   );
 }
 
-// One full breakdown (summary + month comparison + monthly chart) for a
-// person dimension: Satış Temsilcisi or Satış Sorumlusu.
+// One full breakdown (summary + month comparison + monthly chart) for the
+// Satış Temsilcisi (salesManager) person dimension.
 function PersonBreakdown({
   heading,
   personLabel,
@@ -179,16 +178,6 @@ function PersonBreakdown({
 }
 
 export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
-  const repSummary = useMemo(() => computePerPersonSummary(sales, getSalesRep), [sales]);
-  const repComparison = useMemo(
-    () => computePersonMonthComparison(sales, getSalesRep),
-    [sales]
-  );
-  const repSeries = useMemo(
-    () => computePersonMonthlySeries(sales, getSalesRep, 6),
-    [sales]
-  );
-
   const managerSummary = useMemo(
     () => computePerPersonSummary(sales, getSalesManager),
     [sales]
@@ -205,28 +194,6 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
   function handleExport() {
     downloadWorkbook(
       [
-        {
-          name: "Sorumlu Özeti",
-          rows: repSummary.map((r) => ({
-            Sorumlu: r.personName,
-            "Satış Adedi": r.salesCount,
-            "Toplam Ciro": r.totalRevenueEur,
-            "Baz Fiyat Toplamı": r.totalBasePriceEur,
-          })),
-          currencyColumns: ["Toplam Ciro", "Baz Fiyat Toplamı"],
-        },
-        {
-          name: "Sorumlu Ay Karşılaştırma",
-          rows: repComparison.map((r) => ({
-            Sorumlu: r.personName,
-            "Bu Ay Adet": r.thisMonthCount,
-            "Bu Ay Ciro": r.thisMonthRevenue,
-            "Geçen Ay Adet": r.lastMonthCount,
-            "Geçen Ay Ciro": r.lastMonthRevenue,
-            "Değişim (%)": r.revenueChangePercent,
-          })),
-          currencyColumns: ["Bu Ay Ciro", "Geçen Ay Ciro"],
-        },
         {
           name: "Temsilci Özeti",
           rows: managerSummary.map((r) => ({
@@ -258,8 +225,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Satış sorumlusu ve satış temsilcisi bazında sözleşme hacmi ve aylık
-          performans trendi.
+          Satış temsilcisi bazında sözleşme hacmi ve aylık performans trendi.
         </p>
         <Button variant="outline" onClick={handleExport}>
           <Download className="h-4 w-4" />
@@ -267,17 +233,9 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         </Button>
       </div>
 
-      {/* salesRep (repSummary) is displayed as "Satış Sorumlusu"; salesManager
-          (managerSummary) as "Satış Temsilcisi" — the DATA source is unchanged,
-          only the display label. */}
-      <PersonBreakdown
-        heading="Satış Sorumlusu"
-        personLabel="Sorumlu"
-        summary={repSummary}
-        monthComparison={repComparison}
-        monthlySeries={repSeries}
-      />
-
+      {/* salesManager (managerSummary) is displayed as "Satış Temsilcisi" —
+          the real salesperson. The salesRep ("Satış Sorumlusu") field is
+          purely informational and no longer gets its own report (Faz R2). */}
       <PersonBreakdown
         heading="Satış Temsilcisi"
         personLabel="Temsilci"

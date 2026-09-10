@@ -43,8 +43,6 @@ export type SaleForReports = {
   agentId: string | null;
   agentName: string | null;
   agentFirmName: string | null;
-  salesRepId: string | null;
-  salesRepName: string | null;
   // Optional because only the Satış Ekibi tab needs them — other
   // SaleForReports producers (dashboard, WhatsApp bot) don't fetch them.
   salesManagerId?: string | null;
@@ -630,17 +628,12 @@ export function computePerAgentSummary(sales: SaleForReports[]) {
     .sort((a, b) => b.totalCommission - a.totalCommission);
 }
 
-// The Satış Ekibi report breaks sales down by two different people fields
-// (Satış Temsilcisi and Satış Sorumlusu), so the aggregations are keyed on a
-// selector instead of hardcoding salesRepId/Name.
+// The Satış Ekibi report breaks sales down by the Satış Temsilcisi
+// (salesManager) person field, so the aggregations are keyed on a selector
+// instead of hardcoding salesManagerId/Name. (The Satış Sorumlusu / salesRep
+// field is informational only and no longer has its own report — Faz R2.)
 export type PersonRef = { id: string; name: string };
 export type PersonSelector = (sale: SaleForReports) => PersonRef | null;
-
-export function getSalesRep(sale: SaleForReports): PersonRef | null {
-  return sale.salesRepId && sale.salesRepName
-    ? { id: sale.salesRepId, name: sale.salesRepName }
-    : null;
-}
 
 export function getSalesManager(sale: SaleForReports): PersonRef | null {
   return sale.salesManagerId && sale.salesManagerName

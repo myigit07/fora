@@ -2,8 +2,9 @@
 import Link from "next/link";
 
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -37,6 +38,10 @@ import {
 } from "./aggregations";
 
 const ALL = "__all__";
+
+// Vadesi geçmiş listesi varsayılan olarak ilk 15 satırı gösterir; "Devamını Gör"
+// her tıklamada 15 satır daha açar.
+const OVERDUE_PAGE_SIZE = 15;
 
 const OVERDUE_RANGE_OPTIONS = [
   { value: "1", label: "Son 1 Ay" },
@@ -109,6 +114,54 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   // Overdue grouping view: "contract" (default) consolidates by Sözleşme No;
   // "customer" keeps the per-apartment/per-customer breakdown.
   const [overdueView, setOverdueView] = useState<"contract" | "customer">("contract");
+  // Text filters (contains, tr-locale, case-insensitive). Daire No matches the
+  // COMBINED unit list in Sözleşme Bazlı view, so "D23" surfaces a "D23, D38" row.
+  const [overdueCustomerQuery, setOverdueCustomerQuery] = useState("");
+  const [overdueUnitQuery, setOverdueUnitQuery] = useState("");
+  const [overdueVisible, setOverdueVisible] = useState(OVERDUE_PAGE_SIZE);
+
+  const overdueCustomerNeedle = overdueCustomerQuery.trim().toLocaleLowerCase("tr");
+  const overdueUnitNeedle = overdueUnitQuery.trim().toLocaleLowerCase("tr");
+
+  // Reset pagination whenever the active filter set changes so "Devamını Gör"
+  // always starts from the first page of the new result. React's sanctioned
+  // "adjust state during render" pattern (no effect, no extra commit).
+  const overdueFilterKey = `${overdueView}|${overdueCustomerNeedle}|${overdueUnitNeedle}|${overdueProjectId}|${overdueRange}`;
+  const [prevOverdueFilterKey, setPrevOverdueFilterKey] = useState(overdueFilterKey);
+  if (overdueFilterKey !== prevOverdueFilterKey) {
+    setPrevOverdueFilterKey(overdueFilterKey);
+    setOverdueVisible(OVERDUE_PAGE_SIZE);
+  }
+
+  const filteredOverdueCustomers = useMemo(
+    () =>
+      overdueCustomers.filter(
+        (c) =>
+          (overdueCustomerNeedle === "" ||
+            c.customerName.toLocaleLowerCase("tr").includes(overdueCustomerNeedle)) &&
+          (overdueUnitNeedle === "" ||
+            c.unitNo.toLocaleLowerCase("tr").includes(overdueUnitNeedle))
+      ),
+    [overdueCustomers, overdueCustomerNeedle, overdueUnitNeedle]
+  );
+  const filteredOverdueContracts = useMemo(
+    () =>
+      overdueContracts.filter(
+        (c) =>
+          (overdueCustomerNeedle === "" ||
+            c.customerNames.toLocaleLowerCase("tr").includes(overdueCustomerNeedle)) &&
+          (overdueUnitNeedle === "" ||
+            c.unitNos.toLocaleLowerCase("tr").includes(overdueUnitNeedle))
+      ),
+    [overdueContracts, overdueCustomerNeedle, overdueUnitNeedle]
+  );
+
+  const overdueRowCount =
+    overdueView === "contract"
+      ? filteredOverdueContracts.length
+      : filteredOverdueCustomers.length;
+  const visibleOverdueContracts = filteredOverdueContracts.slice(0, overdueVisible);
+  const visibleOverdueCustomers = filteredOverdueCustomers.slice(0, overdueVisible);
 
   const expectedSales = useMemo(
     () =>
@@ -383,6 +436,30 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Müşteri Adı</span>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={overdueCustomerQuery}
+                  onChange={(e) => setOverdueCustomerQuery(e.target.value)}
+                  placeholder="Ara..."
+                  className="w-40 pl-8"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Daire No</span>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={overdueUnitQuery}
+                  onChange={(e) => setOverdueUnitQuery(e.target.value)}
+                  placeholder="Ara..."
+                  className="w-32 pl-8"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">Proje</span>
               <Select
                 value={overdueProjectId}
@@ -443,14 +520,14 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {overdueContracts.length === 0 && (
+              {filteredOverdueContracts.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={5} className="text-center text-muted-foreground">
                     Vadesi geçmiş ödeme bulunmuyor.
                   </TableCell>
                 </TableRow>
               )}
-              {overdueContracts.map((c) => (
+              {visibleOverdueContracts.map((c) => (
                 <TableRow key={c.contractId ?? c.unitNos}>
                   <TableCell className="font-medium">
                     {c.contractId ? (
@@ -484,14 +561,14 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {overdueCustomers.length === 0 && (
+              {filteredOverdueCustomers.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center text-muted-foreground">
                     Vadesi geçmiş ödeme bulunmuyor.
                   </TableCell>
                 </TableRow>
               )}
-              {overdueCustomers.map((c, i) => (
+              {visibleOverdueCustomers.map((c, i) => (
                 <TableRow key={i}>
                   <TableCell className="font-medium">{c.customerName}</TableCell>
                   <TableCell>{c.projectName}</TableCell>
@@ -503,6 +580,24 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               ))}
             </TableBody>
           </Table>
+        )}
+        {overdueRowCount > OVERDUE_PAGE_SIZE && (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {Math.min(overdueVisible, overdueRowCount)} / {overdueRowCount} satır
+              gösteriliyor
+            </span>
+            {overdueVisible < overdueRowCount && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setOverdueVisible((v) => v + OVERDUE_PAGE_SIZE)
+                }
+              >
+                Devamını Gör
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </div>

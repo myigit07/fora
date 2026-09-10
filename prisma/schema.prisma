@@ -78,6 +78,7 @@ enum AuditAction {
   PASSWORD_CHANGED
   WHATSAPP_NUMBER_ADDED
   CONTRACT_GENERATED
+  CONTRACT_CANCELLED
 }
 
 enum AuditEntityType {
@@ -248,6 +249,7 @@ model User {
   apartmentNotes        ApartmentNote[]
   agentNotes            AgentNote[]
   salesContactFor       CompanySalesContact[]
+  cancelledContracts    Contract[]            @relation("ContractCancelledBy")
 
   @@map("users")
 }
@@ -1020,8 +1022,15 @@ model Contract {
   // CONTRACT_DISTRIBUTED. Null = no override; every Sale keeps its own COMPUTED
   // rate × price commission (the single-Sale default). Nothing writes it in F0.
   negotiatedCommissionTotalEur Decimal?                 @map("negotiated_commission_total_eur")
+  // Sözleşme iptali (Faz 5c). cancelledAt DOLU = sözleşme iptal edilmiş → tüm
+  // satışları İPTAL, daireleri MUSAIT, sözleşme salt-okunur (arşiv). Tek gösterge
+  // budur (ayrı status enum yok); her mutasyon aksiyonu bunu kontrol edip iptalli
+  // sözleşmeye yazmayı reddeder. İptal GERİ ALINAMAZ. cancelledById = iptal eden.
+  cancelledAt                  DateTime?                @map("cancelled_at")
+  cancelledById                String?                  @map("cancelled_by_id")
   createdAt                    DateTime                 @default(now()) @map("created_at")
 
+  cancelledBy        User?               @relation("ContractCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   sales              Sale[]
   customers          ContractCustomer[]
   expenseItems       SaleExpenseItem[]

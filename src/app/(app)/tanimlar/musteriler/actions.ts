@@ -26,6 +26,7 @@ import {
 } from "@/lib/contract/feature-name-ru";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
+import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import {
   customerSchema,
   customerNoteSchema,
@@ -431,6 +432,16 @@ export async function generateBundledContract(
     const customer = await getOwnedCustomer(customerId, user.companyId);
     if (!customer) {
       return { error: "Müşteri bulunamadı." };
+    }
+
+    // Faz 5c: when invoked from a Sözleşme Kartı, a cancelled (read-only) contract
+    // cannot generate new documents.
+    if (contractId) {
+      const parent = await prisma.contract.findFirst({
+        where: { id: contractId, companyId: user.companyId },
+        select: { cancelledAt: true },
+      });
+      if (isContractCancelled(parent)) return { error: CONTRACT_CANCELLED_ERROR };
     }
 
     const uniqueIds = Array.from(new Set(saleIds));

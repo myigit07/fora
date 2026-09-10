@@ -5,10 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
-import { yeniSatis } from "@/lib/notification-templates";
+import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { planContract, type PlanContractInput } from "@/lib/contract/plan";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
+import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   contractFormSchema,
@@ -409,9 +410,10 @@ export async function setContractBuyers(
 
     const contract = await prisma.contract.findFirst({
       where: { id: contractId, companyId: user.companyId },
-      select: { id: true, contractNumber: true },
+      select: { id: true, contractNumber: true, cancelledAt: true },
     });
     if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     // No duplicate buyers.
     const ids = parsed.data.map((b) => b.customerId);
@@ -465,6 +467,7 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
       include: { sales: { orderBy: { createdAt: "asc" } } },
     });
     if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
     const rep = contract.sales[0];
     if (!rep) return { error: "Sözleşmeye ait bir satış bulunamadı." };
     const isAgentChannel = rep.salesChannel === "ACENTE_ILE";
@@ -601,6 +604,7 @@ export async function removeApartmentFromContract(saleId: string) {
             id: true,
             contractDate: true,
             paymentEntryMode: true,
+            cancelledAt: true,
             _count: { select: { sales: true } },
             customers: { orderBy: { sortOrder: "asc" }, select: { customerId: true, sortOrder: true, ownershipPercent: true } },
           },
@@ -608,6 +612,7 @@ export async function removeApartmentFromContract(saleId: string) {
       },
     });
     if (!sale || !sale.contract || !sale.contractId) return { error: "Satış bir sözleşmeye bağlı değil." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
     if (sale.contract.paymentEntryMode === "ORTAK") {
       return {
         error:
@@ -659,6 +664,103 @@ export async function removeApartmentFromContract(saleId: string) {
     });
 
     return { success: true as const, newContractNumber: result.contractNumber };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Faz 5c — Sözleşme iptali (TEK iptal mekanizması).
+// ---------------------------------------------------------------------------
+// Cancels the WHOLE contract atomically, independent of apartment count/mode:
+//   • every AKTIF Sale → İPTAL, its apartment → MUSAIT (freed, re-sellable);
+//   • Contract.cancelledAt = now(), cancelledById = current user (→ read-only).
+// Installment/collection/commission records are PRESERVED (archive/audit) — never
+// deleted, mirroring the removed per-sale cancel. IRREVERSIBLE (no un-cancel).
+// Exactly ONE CONTRACT_CANCELLED audit entry is written (not one per Sale).
+export async function cancelContract(contractId: string) {
+  try {
+    const user = await requireFinans();
+    const contract = await prisma.contract.findFirst({
+      where: { id: contractId, companyId: user.companyId },
+      select: {
+        id: true,
+        contractNumber: true,
+        cancelledAt: true,
+        customers: {
+          orderBy: { sortOrder: "asc" },
+          select: { customer: { select: { name: true } } },
+        },
+        sales: {
+          select: {
+            id: true,
+            status: true,
+            apartmentId: true,
+            salePriceEur: true,
+            project: { select: { name: true } },
+          },
+        },
+      },
+    });
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (contract.cancelledAt) return { error: "Bu sözleşme zaten iptal edilmiş." };
+
+    const activeSales = contract.sales.filter((s) => s.status === "AKTIF");
+
+    // Single atomic transaction: İPTAL every active sale, free its apartment, then
+    // lock the contract. Ledgers (installments/collections/commission) untouched.
+    await prisma.$transaction(async (tx) => {
+      for (const s of activeSales) {
+        await tx.sale.update({ where: { id: s.id }, data: { status: "IPTAL" } });
+        await tx.apartment.update({
+          where: { id: s.apartmentId },
+          data: { status: "MUSAIT" },
+        });
+      }
+      await tx.contract.update({
+        where: { id: contractId },
+        data: { cancelledAt: new Date(), cancelledById: user.id },
+      });
+    });
+
+    revalidatePath("/satislar");
+    revalidatePath(`/sozlesmeler/${contractId}`);
+    revalidatePath("/tanimlar/daireler");
+
+    const buyerNames = contract.customers.map((c) => c.customer.name).join(", ") || "-";
+    const totalEur = contract.sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
+
+    // ONE CONTRACT_CANCELLED entry per contract cancellation (not per Sale).
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "CONTRACT_CANCELLED",
+      entityType: "CONTRACT",
+      entityId: contractId,
+      entityName: `Sözleşme ${contract.contractNumber}`,
+      oldValues: { cancelledAt: null },
+      newValues: {
+        cancelledAt: new Date().toISOString(),
+        cancelledSaleCount: activeSales.length,
+      },
+    });
+
+    // One contract-level cancellation notification (best-effort, never throws).
+    await sendWhatsAppNotification(
+      user.companyId,
+      "SATIS_IPTAL_EDILDI",
+      satisIptalEdildi({
+        project: contract.sales[0]?.project.name ?? "-",
+        unit: `Sözleşme ${contract.contractNumber} (${activeSales.length} daire)`,
+        customer: buyerNames,
+        amountEur: totalEur,
+        date: new Date(),
+      }),
+    );
+
+    return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

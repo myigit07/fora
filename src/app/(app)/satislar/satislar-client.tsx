@@ -77,6 +77,8 @@ export type SaleGroup =
       contractId: string;
       contractNumber: string;
       contractDate: string;
+      // Faz 5c: cancelled (read-only/archived) contract → shown greyed + "İptal".
+      cancelled: boolean;
       lines: SaleLine[];
     };
 
@@ -170,6 +172,7 @@ function ContractCell({
   total,
   rowSpan,
   thick,
+  cancelled,
 }: {
   no: string | null;
   rep: string | null;
@@ -177,19 +180,22 @@ function ContractCell({
   total: number;
   rowSpan: number;
   thick: boolean;
+  cancelled?: boolean;
 }) {
   return (
     <TableCell
       rowSpan={rowSpan}
       className={cn(
-        "min-w-[212px] whitespace-normal border-l-2 border-l-primary bg-muted/40 align-middle",
+        "min-w-[212px] whitespace-normal border-l-2 align-middle",
+        cancelled ? "border-l-danger-border bg-danger-bg/40" : "border-l-primary bg-muted/40",
         thick && "border-b-[3px] border-b-muted-foreground/25"
       )}
     >
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 font-mono text-[13px] font-semibold">
-          <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <FileText className={cn("h-3.5 w-3.5 shrink-0", cancelled ? "text-danger-text" : "text-primary")} />
           <span>{no ?? "—"}</span>
+          {cancelled && <Badge variant="danger">İptal</Badge>}
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <User className="h-3.5 w-3.5 shrink-0" />
@@ -362,6 +368,7 @@ export function SatislarClient({
     const date =
       group.kind === "single" ? group.line.contractDate : group.contractDate;
     const rep = lines[0].salesManagerName;
+    const cancelled = group.kind === "contract" && group.cancelled;
     const groupTotal = lines.reduce((sum, l) => sum + Number(l.salePriceEur), 0);
     // Row-click always goes to the Sözleşme Kartı for a real contract. A legacy
     // null-contract sale (pre-F2, none remain after the F3 reseed) has no contract
@@ -378,6 +385,7 @@ export function SatislarClient({
           key={line.id}
           className={cn(
             "cursor-pointer",
+            cancelled && "text-muted-foreground opacity-60",
             thick && isLast && "border-b-[3px] border-b-muted-foreground/25"
           )}
           onMouseEnter={() => router.prefetch(target)}
@@ -391,6 +399,7 @@ export function SatislarClient({
               total={groupTotal}
               rowSpan={lines.length}
               thick={thick}
+              cancelled={cancelled}
             />
           )}
           <LineCells line={line} />

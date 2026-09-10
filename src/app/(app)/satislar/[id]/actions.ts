@@ -25,6 +25,7 @@ import {
 } from "@/lib/contract/feature-name-ru";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { saleBuyerDisplayName, type SaleBuyersShape } from "@/lib/contract/buyer-names";
+import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import {
   collectionSchema,
   extraWorksCollectionSchema,
@@ -48,6 +49,8 @@ async function getOwnedSale(saleId: string, companyId: string) {
       contract: {
         select: {
           paymentEntryMode: true,
+          // Faz 5c read-only lock — every mutation on this sale checks it.
+          cancelledAt: true,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customer: { select: { name: true } } },
@@ -127,6 +130,7 @@ export async function createCollection(
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     // Defense-in-depth: an ORTAK-mode contract keeps its taksit/tahsilat at the
     // Contract level (saleId null, contractId set). A per-Sale collection on such
@@ -215,6 +219,7 @@ export async function updateCollection(
     const owned = await getOwnedCollection(saleId, collectionId, user.companyId);
     if (!owned) return { error: "Tahsilat bulunamadı." };
     const { sale, collection: existing } = owned;
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     const parsed = collectionSchema.safeParse(input);
     if (!parsed.success) {
@@ -276,6 +281,7 @@ export async function deleteCollection(saleId: string, collectionId: string) {
     const owned = await getOwnedCollection(saleId, collectionId, user.companyId);
     if (!owned) return { error: "Tahsilat bulunamadı." };
     const { sale, collection: existing } = owned;
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     await prisma.collection.delete({ where: { id: collectionId } });
 
@@ -313,6 +319,7 @@ export async function createContractCollection(
       select: {
         id: true,
         contractNumber: true,
+        cancelledAt: true,
         customers: {
           orderBy: { sortOrder: "asc" },
           select: { customer: { select: { name: true } } },
@@ -325,6 +332,7 @@ export async function createContractCollection(
       },
     });
     if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     const parsed = collectionSchema.safeParse(input);
     if (!parsed.success) {
@@ -401,6 +409,7 @@ export async function createExtraWorksCollection(
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     const parsed = extraWorksCollectionSchema.safeParse(input);
     if (!parsed.success) {
@@ -448,6 +457,7 @@ export async function createCommissionPayment(
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
     if (!sale.agentId) return { error: "Bu satışa bağlı bir acente yok." };
 
     const parsed = commissionPaymentSchema.safeParse(input);
@@ -509,6 +519,7 @@ export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemV
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     const parsed = saleExpenseItemSchema.safeParse(input);
     if (!parsed.success) {
@@ -566,13 +577,24 @@ export async function deleteSaleExpenseItem(id: string) {
     const user = await requireFinans();
     const existing = await prisma.saleExpenseItem.findUnique({
       where: { id },
-      include: { sale: { select: { companyId: true, id: true } } },
+      include: {
+        sale: {
+          select: {
+            companyId: true,
+            id: true,
+            contract: { select: { cancelledAt: true } },
+          },
+        },
+      },
     });
     // sale is now an optional relation (a masraf line can be an "Ortak"
     // contract-level line with no saleId). This per-sale delete action only
     // handles daire-tagged lines; contract-level lines are F3's concern.
     if (!existing || existing.sale?.companyId !== user.companyId) {
       return { error: "Masraf kalemi bulunamadı." };
+    }
+    if (isContractCancelled(existing.sale.contract)) {
+      return { error: CONTRACT_CANCELLED_ERROR };
     }
 
     await prisma.saleExpenseItem.delete({ where: { id } });
@@ -605,6 +627,7 @@ export async function updateSaleApartmentFeatures(
     const user = await requireFinans();
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
 
     const parsed = saleApartmentFeaturesSchema.safeParse(input);
     if (!parsed.success) {
@@ -688,6 +711,7 @@ export async function generateContract(saleId: string) {
         // uniform buyer list (Contract.customers), not the removed SaleCustomer.
         contract: {
           select: {
+            cancelledAt: true,
             customers: {
               orderBy: { sortOrder: "asc" },
               select: {
@@ -716,6 +740,7 @@ export async function generateContract(saleId: string) {
     if (!sale || sale.companyId !== user.companyId) {
       return { error: "Satış bulunamadı." };
     }
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
     // v2: the buyer list must be populated (Faz 1 wraps every sale in a contract).
     // If it's somehow empty we stop rather than silently fall back to the primary.
     if (!sale.contract || sale.contract.customers.length === 0) {

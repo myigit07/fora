@@ -20,6 +20,8 @@ export type SaleSearchResult =
       projectName: string;
       // Parent contract number; null only for legacy null-contract sales.
       contractNumber: string | null;
+      // Faz 5c: parent contract is cancelled (read-only) → suppress Tahsilat + tag.
+      cancelled: boolean;
     }
   | {
       kind: "ortak";
@@ -28,6 +30,7 @@ export type SaleSearchResult =
       customerName: string;
       unitNos: string[]; // ALL apartments in the contract
       projectName: string;
+      cancelled: boolean;
     };
 
 // Fetch more raw matches than we show, because several apartments of one ORTAK
@@ -60,6 +63,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
         select: {
           paymentEntryMode: true,
           contractNumber: true,
+          cancelledAt: true,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customer: { select: { name: true } } },
@@ -81,6 +85,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
     contractNumber: string;
     customerName: string;
     projectName: string;
+    cancelled: boolean;
   };
   type SaleToken = { t: "sale"; row: Extract<SaleSearchResult, { kind: "sale" }> };
   const tokens: (OrtakToken | SaleToken)[] = [];
@@ -99,6 +104,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
           s.contract!.customers.map((c) => c.customer.name)
         ),
         projectName: s.project.name,
+        cancelled: s.contract!.cancelledAt != null,
       });
     } else {
       tokens.push({
@@ -111,6 +117,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
           unitNo: s.apartment.unitNo,
           projectName: s.project.name,
           contractNumber: s.contract?.contractNumber ?? null,
+          cancelled: s.contract?.cancelledAt != null,
         },
       });
     }
@@ -148,6 +155,7 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
           customerName: tk.customerName,
           unitNos: unitMap.get(tk.contractId) ?? [],
           projectName: tk.projectName,
+          cancelled: tk.cancelled,
         }
   );
 

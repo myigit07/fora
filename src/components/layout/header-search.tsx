@@ -133,8 +133,13 @@ export function HeaderSearch({
                   className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 last:border-b-0"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {r.customerName}
+                    <p className="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
+                      <span className="truncate">{r.customerName}</span>
+                      {r.cancelled && (
+                        <span className="shrink-0 rounded bg-danger-bg px-1.5 py-0.5 text-[10px] font-semibold text-danger-text">
+                          İptal
+                        </span>
+                      )}
                     </p>
                     {/* Sarabilir (truncate yok): 3+ daireli ORTAK sözleşmelerde
                         tam daire listesi kesilmeden okunur. */}
@@ -151,8 +156,10 @@ export function HeaderSearch({
                     </Button>
                     {/* Tahsilat: ORTAK → sözleşme seviyesi (createContractCollection);
                         DAIRE_BAZLI/legacy → per-daire (createCollection). Aynı inline
-                        diyalog deneyimi, sayfa geçişi yok. */}
+                        diyalog deneyimi, sayfa geçişi yok. İptal edilmiş (salt-okunur)
+                        sözleşmede tahsilat girişi kapalı (Faz 5c). */}
                     {canCollect &&
+                      !r.cancelled &&
                       (isOrtak ? (
                         <CollectionDialog
                           contractId={r.contractId}

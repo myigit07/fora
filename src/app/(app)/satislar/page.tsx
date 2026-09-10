@@ -89,7 +89,7 @@ export default async function SatislarPage({
   const contracts = contractIds.length
     ? await prisma.contract.findMany({
         where: { id: { in: contractIds }, companyId: user.companyId },
-        select: { id: true, contractNumber: true, contractDate: true },
+        select: { id: true, contractNumber: true, contractDate: true, cancelledAt: true },
       })
     : [];
   const contractMap = new Map(contracts.map((c) => [c.id, c]));
@@ -114,6 +114,7 @@ export default async function SatislarPage({
         contractId: s.contractId,
         contractNumber: c?.contractNumber ?? "—",
         contractDate: (c?.contractDate ?? s.contractDate).toISOString(),
+        cancelled: c?.cancelledAt != null,
         lines: [toLine(s)],
       });
     } else {

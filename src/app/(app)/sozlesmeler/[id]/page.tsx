@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
-import { Building2, Download, FileText, Layers, Users, Wallet } from "lucide-react";
+import { Ban, Building2, Download, FileText, Layers, Users, Wallet } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -31,6 +31,7 @@ import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
 import { BundledContractButton } from "../../tanimlar/musteriler/[id]/bundled-contract-button";
 import { ContractCollectionButton } from "./contract-collection-button";
 import { ApartmentAccordion } from "./apartment-accordion";
+import { CancelContractButton } from "./cancel-contract-button";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,8 @@ export default async function SozlesmeKartiPage({
   const contract = await prisma.contract.findFirst({
     where: { id, companyId: user.companyId },
     include: {
+      // Faz 5c: cancelledAt/By drive the read-only (archived) state.
+      cancelledBy: { select: { name: true } },
       customers: {
         orderBy: { sortOrder: "asc" },
         select: {
@@ -159,6 +162,11 @@ export default async function SozlesmeKartiPage({
   if (!contract) notFound();
 
   const canEdit = user.role === "FINANS";
+  // Faz 5c: a cancelled contract is read-only (archive). canEdit gates FINANS
+  // write access; canWrite additionally requires the contract NOT be cancelled.
+  const isCancelled = contract.cancelledAt != null;
+  const canWrite = canEdit && !isCancelled;
+  const cancelledByName = contract.cancelledBy?.name ?? null;
   const sales = contract.sales;
   const isSingle = sales.length === 1;
   const buyers = contract.customers.map((c) => c.customer);
@@ -369,15 +377,35 @@ export default async function SozlesmeKartiPage({
                 Fazla Ödeme: <Money value={contractOverpayment} />
               </p>
             )}
-            <Badge variant="outline">
-              {CONTRACT_PAYMENT_MODE_LABELS[contract.paymentEntryMode] ?? contract.paymentEntryMode}
-            </Badge>
+            <div className="flex items-center gap-2">
+              {isCancelled && <Badge variant="danger">İptal Edilmiş</Badge>}
+              <Badge variant="outline">
+                {CONTRACT_PAYMENT_MODE_LABELS[contract.paymentEntryMode] ?? contract.paymentEntryMode}
+              </Badge>
+            </div>
           </div>
         </div>
 
+        {/* Faz 5c — İptal edilmiş sözleşme banner'ı: salt-okunur/arşiv olduğunu net
+            gösterir. Tüm veri görünür kalır; yalnızca yazma aksiyonları gizlenir. */}
+        {isCancelled && (
+          <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger-border bg-danger-bg p-3 text-sm text-danger-text">
+            <Ban className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">Bu sözleşme iptal edilmiştir.</p>
+              <p className="mt-0.5 text-xs">
+                {contract.cancelledAt!.toLocaleDateString("tr-TR")}
+                {cancelledByName ? ` · ${cancelledByName}` : ""} tarafından iptal edildi.
+                İçindeki tüm satışlar iptal edilmiş, daireler serbest bırakılmıştır. Sözleşme
+                yalnızca kayıt/arşiv amaçlı görüntülenebilir; üzerinde değişiklik yapılamaz.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Action row */}
         <div className="mt-4 flex flex-col gap-2 [&_a]:w-full [&_button]:w-full sm:flex-row sm:flex-wrap sm:items-center sm:[&_a]:w-auto sm:[&_button]:w-auto">
-          {canEdit &&
+          {canWrite &&
             (isSingle && singleSale ? (
               <GenerateContractButton
                 saleId={singleSale.id}
@@ -395,21 +423,29 @@ export default async function SozlesmeKartiPage({
                 triggerLabel="Sözleşme Oluştur"
               />
             ))}
+          {/* Müşteri Fişi — read-only, always available (even for cancelled). */}
           <a href={`/api/sozlesmeler/${contract.id}/musteri-fisi`}>
             <Button variant="outline">
               <Download className="h-4 w-4" />
               Müşteri Fişi İndir
             </Button>
           </a>
-          {canEdit && (isOrtak || collectableApartments.length > 0) && (
+          {canWrite && (isOrtak || collectableApartments.length > 0) && (
             <ContractCollectionButton
               contractId={contract.id}
               isOrtak={isOrtak}
               apartments={collectableApartments}
             />
           )}
-          {canEdit && (
+          {canWrite && (
             <ContractEditDialog contractId={contract.id} saleId={singleSale?.id} />
+          )}
+          {canWrite && (
+            <CancelContractButton
+              contractId={contract.id}
+              contractNumber={contract.contractNumber}
+              apartmentCount={sales.length}
+            />
           )}
         </div>
       </FadeIn>

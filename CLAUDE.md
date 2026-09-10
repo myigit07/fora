@@ -205,7 +205,22 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     was DELETED — the Müşteri Fişi is now ONLY the contract-level `sozlesme-fisi-document` reached from the Sözleşme Kartı (and
     the SATIS `musteri-fisi` view, which already grouped by contract). `LogoImage` (was exported by the deleted doc) moved to
     `acente-fisi-document.tsx`.
-    **Pending:** **Faz 4** = report contract-awareness (group by contractNumber); **Faz 5c** = the ORTAK→DAIRE_BAZLI cancellation-conversion flow.
+    **Faz 5c DONE** = **Sözleşme İptali (TEK iptal mekanizması).** Per-apartment cancellation was **REMOVED ENTIRELY**
+    for all contract types — `cancelSale` + the `SaleCard` "İptal Et" button are gone. There is now ONE cancellation:
+    **contract-level `cancelContract(contractId)`** (`contract-actions.ts`) which in one atomic transaction İPTAL's every
+    AKTIF Sale in the contract + frees each apartment (→ MUSAIT) + sets `Contract.cancelledAt`/`cancelledById`; ledgers
+    (installments/collections/commission) are PRESERVED (archive), never deleted; IRREVERSIBLE; ONE `CONTRACT_CANCELLED`
+    audit entry (not per Sale). To cancel one apartment of a multi-daire contract you cancel the whole contract and create
+    a new one for the apartments to keep (so there is NO ORTAK installment-rebalancing to handle — the Faz-5 conversion/
+    rebalance flow was scrapped). A cancelled contract is **read-only**: `cancelledAt != null` is the sole lock indicator
+    and **every mutation action guards on it server-side** (`isContractCancelled`/`CONTRACT_CANCELLED_ERROR` in
+    `src/lib/contract/cancellation.ts`) — tahsilat (sale + contract level), komisyon, ek-iş, masraf, Daire Özellikleri,
+    `updateSale`, buyer management, daire add/remove, Sözleşme Oluştur (single + bundled). UI: the Sözleşme Kartı shows an
+    "İptal Edilmiş" banner (date + who) + a red badge, hides every write button (keeps **Müşteri Fişi İndir**, read-only),
+    and adds the **"Sözleşmeyi İptal Et"** action; the Satış Sözleşmeleri list greys the row + tags "İptal"; header search
+    tags "İptal" and suppresses its Tahsilat button. A cancelled contract's apartments free up, so the Daire Kartı simply
+    shows no active sale (re-sellable).
+    **Pending:** **Faz 4** = report contract-awareness (group by contractNumber).
     **Sale creation is a Sözleşme wizard now (v2):** `/satislar/yeni`
     and the Hızlı Yeni Satış dialog both render **`ContractForm`** (`contract-form.tsx`, schema
     `contract-schema.ts`, action `createContract` in `contract-actions.ts`) — a 4-step wizard (Sözleşme
@@ -228,8 +243,9 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     reorder/ownership%, applied to every Sale), **add a daire** (`addApartmentToContract` — inherits the
     contract's buyers + COMPUTED commission; DAIRE_BAZLI → its own installments, ORTAK → same-project-only, joins
     the shared plan), and **remove a daire** (`removeApartmentFromContract` — the Sale is never deleted; moved to
-    its own new single-line Contract with a copy of the buyer list; **BLOCKED for ORTAK contracts** until the
-    Faz-5 cancellation-conversion flow). `masraf` stays OUT of the create/edit wizard (Satış Kartı). **`sale-form.tsx`
+    its own new single-line Contract with a copy of the buyer list; **BLOCKED for ORTAK contracts** — to split an ORTAK
+    contract, cancel it (Faz 5c) and create new ones. Every edit action here is also blocked on a cancelled contract).
+    `masraf` stays OUT of the create/edit wizard (Satış Kartı). **`sale-form.tsx`
     / `createSale` / `updateSale` remain for single-sale EDIT** (the `[id]/duzenle` page); `updateSale` keeps the
     contract's buyer list consistent via `reconcileContractPrimaryBuyer`.
     **Excel import (`ice-aktar`) also contract-wraps** each imported sale (single-line Contract +
@@ -543,7 +559,7 @@ Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE
 `NotificationEventType` (YENI_SATIS/TAHSILAT_EKLENDI/SATIS_IPTAL_EDILDI/KOMISYON_ODENDI),
 `AuditAction` (CREATE/UPDATE/DELETE/LOGIN/LOGOUT/EXPORT/IMPORT/PDF_GENERATED/COLLECTION_ADDED/
 COMMISSION_PAID/SALE_CANCELLED/LOGO_UPLOADED/USER_CREATED/USER_DEACTIVATED/PASSWORD_CHANGED/
-WHATSAPP_NUMBER_ADDED/CONTRACT_GENERATED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/
+WHATSAPP_NUMBER_ADDED/CONTRACT_GENERATED/CONTRACT_CANCELLED), `AuditEntityType` (SALE/CUSTOMER/APARTMENT/PROJECT/AGENT/
 USER/COLLECTION/INSTALLMENT/COMMISSION/COMPANY/EXTRA_WORKS/EXPENSE_ITEM/APARTMENT_TYPE/FACADE/
 CURRENCY/APARTMENT_FEATURE/SITE_FEATURE/STORE_FEATURE/CONTRACT_TEMPLATE/GENERATED_CONTRACT/CONTRACT).
 
@@ -581,7 +597,7 @@ CURRENCY/APARTMENT_FEATURE/SITE_FEATURE/STORE_FEATURE/CONTRACT_TEMPLATE/GENERATE
 | `ContractTemplate` (`contract_templates`) | companyId, **type (`ContractTemplateType` TEKLI/TOPLU, default TEKLI)**, fileKey (R2 object key for the uploaded **.docx**), originalFileName, uploadedByName (snapshot), isActive, uploadedAt — **company-scoped** (each tenant uploads its OWN Word contract templates). **One active row per company PER type** (TEKLI single-sale + TOPLU multi-apartment coexist): uploading a new template deactivates only the SAME type's active row(s) in a transaction — old rows and their R2 objects are **retained** (history), never hard-deleted. Managed from the **Firma Kartı** (`tanimlar/firma-ayarlari`) as two upload slots ("Tekli/Toplu Sözleşme Şablonu"), FINANS read/write, YONETICI read-only, SATIS blocked. Filled from card data by `src/lib/contract/fill.ts`. Indexed on [companyId, type, isActive] |
 | `GeneratedContract` (`generated_contracts`) | **saleId? (nullable)**, **customerId? (nullable, FK→Customer, Cascade)**, **contractId? (nullable, FK→Contract, SetNull — the Sözleşme this doc belongs to; written by both generate actions going forward, null on legacy rows; powers the Sözleşme Kartı "Sözleşme Geçmişi" via `[contractId, generatedAt]`)**, templateId? (FK→ContractTemplate, SetNull), fileKey (R2 object key for the filled **.docx**), fileName, generatedByName (snapshot), generatedAt — one filled contract. **Two shapes:** single-sale (TEKLI, `saleId` set, `customerId` null, no `includedSales`) — created by `generateContract` from the Satış Kartı; and **bundled** (TOPLU, `saleId` null, `customerId` set, one `GeneratedContractSale` per apartment) — created by `generateBundledContract` from the Müşteri Kartı. **Regenerating appends a new row** (history retained). Bundled rows surface on the Müşteri Kartı (by customerId, "Toplu Sözleşme Geçmişi") AND each included Satış Kartı (via `includedSales`, "Toplu Sözleşme" badge). FINANS only. Indexed on [saleId, generatedAt] + [customerId, generatedAt] |
 | `GeneratedContractSale` (`generated_contract_sales`) | generatedContractId (FK, Cascade), saleId (FK, Cascade) — join table listing which sales/apartments a **bundled** (TOPLU) `GeneratedContract` covers. Single-sale contracts don't use it (they carry `saleId` directly). Unique [generatedContractId, saleId], indexed on [saleId] |
-| `Contract` (`contracts`) **(v2)** | companyId, contractNumber (**human-readable, `@@unique([companyId, contractNumber])`** — `{year}-{seq}` via `src/lib/contract/contract-number.ts`, gap-free per `ContractCounter`), contractDate, paymentEntryMode (`ContractPaymentEntryMode`, default DAIRE_BAZLI — see enum: DAIRE_BAZLI vs **ORTAK**; **permanently LOCKED once any installment exists**), negotiatedCommissionTotalEur? (single negotiated total for a multi-Sale ACENTE_ILE contract, distributed into each Sale's commission via `distributeByPriceRatio`). The **layer ABOVE Sale**: 1 Contract groups 1+ Sales (each keeping its own price/commission) signed by 1+ buyers (`ContractCustomer`, the **single uniform buyer list**). **Deliberately NO contract-level status** — cancellation stays daire-atomic (per-Sale `status`). `sales`/`customers`/`expenseItems` + (ORTAK) `installments`/`collections` are the relations. Written on every sale creation (`createContract`) + edited via `contract-actions.ts` (Part C). Indexed on [companyId] |
+| `Contract` (`contracts`) **(v2)** | companyId, contractNumber (**human-readable, `@@unique([companyId, contractNumber])`** — `{year}-{seq}` via `src/lib/contract/contract-number.ts`, gap-free per `ContractCounter`), contractDate, paymentEntryMode (`ContractPaymentEntryMode`, default DAIRE_BAZLI — see enum: DAIRE_BAZLI vs **ORTAK**; **permanently LOCKED once any installment exists**), negotiatedCommissionTotalEur? (single negotiated total for a multi-Sale ACENTE_ILE contract, distributed into each Sale's commission via `distributeByPriceRatio`), **cancelledAt? / cancelledById? (Faz 5c — Sözleşme İptali)**. The **layer ABOVE Sale**: 1 Contract groups 1+ Sales (each keeping its own price/commission) signed by 1+ buyers (`ContractCustomer`, the **single uniform buyer list**). **`cancelledAt` DOLU = contract cancelled** — the SOLE lock indicator (no status enum): `cancelContract` İPTAL's every Sale + frees every apartment + stamps cancelledAt/By in one atomic tx, IRREVERSIBLE, and the contract goes read-only (every mutation action guards via `isContractCancelled`). Per-Sale cancellation was REMOVED — this is the only cancel path. `cancelledBy`/`sales`/`customers`/`expenseItems` + (ORTAK) `installments`/`collections` are the relations. Written on every sale creation (`createContract`) + edited via `contract-actions.ts` (Part C). Indexed on [companyId] |
 | `ContractCustomer` (`contract_customers`) **(v2)** | contractId (FK, Cascade), customerId (FK, Cascade), sortOrder, **ownershipPercent? (Decimal, nullable, display-only)** — the contract's **single, authoritative buyer set** (1+), applied **UNIFORMLY to every Sale** in the contract (v2: there are NO per-apartment buyer subsets — a buyer wanting a different combination gets a separate Contract). The write paths (`replaceContractBuyers`/`reconcileContractPrimaryBuyer` in `src/lib/contract/sync-customers.ts`) manage it; the sortOrder-0 buyer is the contract's PRIMARY (source of the singular alici_* contract-detail tags). **ownershipPercent** is INFORMATIONAL/display only — **NO sum-to-100 validation**, no user-facing "primary"; null for all → even split (100/n) shown at display. Feeds the "Y alıcı var" summary + the `{#alicilar}` contract loop (Faz 2). Unique [contractId, customerId], indexed on [customerId] |
 | `ContractCounter` (`contract_counters`) **(F0)** | companyId (FK, Cascade), year, lastSeq, updatedAt — gap-free per-company, per-year sequence backing `contractNumber` (bumped in the contract-create transaction via `reserveContractNumber`). Unique [companyId, year] |
 

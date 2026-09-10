@@ -30,7 +30,6 @@ import { SaleApartmentFeatures } from "./sale-apartment-features";
 import { SaleFinancials } from "./sale-financials";
 import { ExtraWorksDialog } from "./extra-works-dialog";
 import { CommissionPaymentDialog } from "./commission-payment-dialog";
-import { CancelSaleButton } from "./cancel-sale-button";
 
 function Field({
   label,
@@ -186,12 +185,9 @@ export async function SaleCard({ saleId }: { saleId: string }) {
             </Button>
           </Link>
           {canEdit && sale.status === "AKTIF" && (
-            <>
-              <Link href={`/satislar/${sale.id}/duzenle`}>
-                <Button variant="outline">Düzenle</Button>
-              </Link>
-              <CancelSaleButton saleId={sale.id} />
-            </>
+            <Link href={`/satislar/${sale.id}/duzenle`}>
+              <Button variant="outline">Düzenle</Button>
+            </Link>
           )}
         </div>
       </FadeIn>

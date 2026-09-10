@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
-import { createAuditLog, getSaleAuditLabel, toAuditJson } from "@/lib/audit-log";
+import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
-import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
+import { yeniSatis } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
-import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
@@ -286,6 +286,16 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     if (!existingSale || existingSale.companyId !== user.companyId) {
       return { error: "Satış bulunamadı." };
     }
+    // Faz 5c: an İPTAL contract is read-only — reject edits to its sales.
+    if (existingSale.contractId) {
+      const parentContract = await prisma.contract.findUnique({
+        where: { id: existingSale.contractId },
+        select: { cancelledAt: true },
+      });
+      if (isContractCancelled(parentContract)) {
+        return { error: CONTRACT_CANCELLED_ERROR };
+      }
+    }
 
     const parsed = saleFormSchema.safeParse(input);
     if (!parsed.success) {
@@ -388,73 +398,9 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
   }
 }
 
-export async function cancelSale(saleId: string) {
-  try {
-    const user = await requireFinans();
-    const sale = await prisma.sale.findUnique({
-      where: { id: saleId },
-      include: {
-        project: { select: { name: true } },
-        apartment: { select: { unitNo: true } },
-        // v2: buyer name(s) from the contract's uniform buyer list.
-        contract: {
-          select: {
-            customers: {
-              orderBy: { sortOrder: "asc" },
-              select: { customer: { select: { name: true } } },
-            },
-          },
-        },
-      },
-    });
-    if (!sale || sale.companyId !== user.companyId) {
-      return { error: "Satış bulunamadı." };
-    }
-    if (sale.status === "IPTAL") {
-      return { error: "Satış zaten iptal edilmiş." };
-    }
+// NOTE (Faz 5c): per-apartment cancellation (`cancelSale`) was REMOVED. There is
+// now a SINGLE cancellation mechanism — contract-level `cancelContract`
+// (contract-actions.ts), which İPTAL's every sale in the contract atomically and
+// locks the contract read-only. To cancel one apartment, cancel the whole contract
+// and create a new one for the apartment(s) to keep.
 
-    await prisma.$transaction(async (tx) => {
-      await tx.sale.update({
-        where: { id: saleId },
-        data: { status: "IPTAL" },
-      });
-      await tx.apartment.update({
-        where: { id: sale.apartmentId },
-        data: { status: "MUSAIT" },
-      });
-    });
-
-    revalidatePath("/satislar");
-    revalidatePath("/tanimlar/daireler");
-
-    await createAuditLog({
-      companyId: user.companyId,
-      userId: user.id,
-      userEmail: user.email,
-      userRole: user.role,
-      action: "SALE_CANCELLED",
-      entityType: "SALE",
-      entityId: saleId,
-      entityName: await getSaleAuditLabel(saleId),
-      oldValues: { status: sale.status },
-      newValues: { status: "IPTAL" },
-    });
-
-    await sendWhatsAppNotification(
-      user.companyId,
-      "SATIS_IPTAL_EDILDI",
-      satisIptalEdildi({
-        project: sale.project.name,
-        unit: sale.apartment.unitNo,
-        customer: saleBuyerDisplayName(sale),
-        amountEur: Number(sale.salePriceEur),
-        date: new Date(),
-      })
-    );
-
-    return { success: true as const };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
-  }
-}

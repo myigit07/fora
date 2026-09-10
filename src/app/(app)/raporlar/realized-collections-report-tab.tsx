@@ -161,7 +161,9 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
           rows: rows.map((r) => ({
             Tarih: r.date.toLocaleDateString("tr-TR"),
             Proje: r.projectName,
-            Daire: r.unitNo,
+            Daire: r.isOrtak
+              ? `${r.unitNo} (Ortak)${r.contractNumber ? ` · Sözleşme ${r.contractNumber}` : ""}`
+              : r.unitNo,
             Müşteri: r.customerName,
             Tutar: r.amountEur,
             "Ödeme Yöntemi": r.paymentMethod === "BANKA" ? "Banka" : "Nakit",
@@ -292,7 +294,21 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
               <TableRow key={r.id}>
                 <TableCell>{r.date.toLocaleDateString("tr-TR")}</TableCell>
                 <TableCell>{r.projectName}</TableCell>
-                <TableCell>{r.unitNo}</TableCell>
+                <TableCell>
+                  {r.isOrtak ? (
+                    <span>
+                      {r.unitNo}{" "}
+                      <span className="text-muted-foreground">(Ortak)</span>
+                      {r.contractNumber && (
+                        <span className="text-xs text-muted-foreground">
+                          {" "}· Sözleşme {r.contractNumber}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    r.unitNo
+                  )}
+                </TableCell>
                 <TableCell className="font-medium">
                   <div className="flex flex-wrap items-center gap-2">
                     {r.customerName}

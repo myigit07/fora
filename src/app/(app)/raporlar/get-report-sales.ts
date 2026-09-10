@@ -1,6 +1,7 @@
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import type { SaleForReports } from "./aggregations";
 
 /**
@@ -8,6 +9,12 @@ import type { SaleForReports } from "./aggregations";
  * acente-komisyon / gerceklesen-tahsilat / satis-ekibi). Each report page is
  * its own route now, so the (previously page-local) query lives here to avoid
  * duplicating it five times. Scopes to the current user's company + AKTIF sales.
+ *
+ * ORTAK-mode contracts keep their installments/collections at the Contract level
+ * (saleId NULL), so the per-Sale relations below are empty for them. We fetch the
+ * contract-level rows separately and distribute them across the contract's sales
+ * by price ratio (see `distributeOrtakContract`) so every downstream aggregation
+ * (collected, remaining, overdue, expected, realized) reflects ORTAK contracts too.
  */
 export async function getReportSales(): Promise<SaleForReports[]> {
   const user = await requireUserPage();
@@ -18,6 +25,7 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       id: true,
       contractDate: true,
       status: true,
+      salesChannel: true,
       listPriceEur: true,
       companyDiscountEur: true,
       agentCommissionDiscountEur: true,
@@ -28,6 +36,7 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       contract: {
         select: {
           contractNumber: true,
+          paymentEntryMode: true,
           // v2: buyer name(s) come from the contract's uniform buyer list.
           customers: {
             orderBy: { sortOrder: "asc" },
@@ -55,47 +64,64 @@ export async function getReportSales(): Promise<SaleForReports[]> {
     orderBy: { contractDate: "asc" },
   });
 
-  return sales.map((s) => ({
-    id: s.id,
-    contractDate: s.contractDate,
-    status: s.status,
-    listPriceEur: Number(s.listPriceEur),
-    companyDiscountEur: Number(s.companyDiscountEur),
-    agentCommissionDiscountEur: Number(s.agentCommissionDiscountEur),
-    salePriceEur: Number(s.salePriceEur),
-    basePriceEur: Number(s.basePriceEur),
-    projectId: s.project.id,
-    projectName: s.project.name,
-    apartmentType: s.apartment.type,
-    unitNo: s.apartment.unitNo,
-    // v2: joined contract buyer names (falls back to the legacy Sale.customer for
-    // null-contract sales). Grouping/counting logic is unchanged (Faz 4).
-    customerName: saleBuyerDisplayName(s),
-    contractId: s.contractId,
-    contractNumber: s.contract?.contractNumber ?? null,
-    agentId: s.agent?.id ?? null,
-    agentName: s.agent?.name ?? null,
-    agentFirmName: s.agent?.firmName ?? null,
-    salesRepId: s.salesRep?.id ?? null,
-    salesRepName: s.salesRep?.name ?? null,
-    salesManagerId: s.salesManager?.id ?? null,
-    salesManagerName: s.salesManager?.name ?? null,
-    commissionAmountEur: Number(s.commissionAmountEur),
-    installments: s.installments.map((i) => ({
-      id: i.id,
-      dueDate: i.dueDate,
-      amountEur: Number(i.amountEur),
-    })),
-    collections: s.collections.map((c) => ({
-      id: c.id,
-      date: c.collectionDate,
-      amountEur: Number(c.amountEur),
-      paymentMethod: c.paymentMethod,
-    })),
-    totalCollected: s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0),
-    totalCommissionPaid: s.commissionPayments.reduce(
-      (sum, c) => sum + Number(c.amountEur),
-      0
-    ),
-  }));
+  const ortakLedgers = await buildOrtakLedgers(user.companyId, sales);
+
+  return sales.map((s) => {
+    const ledger =
+      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
+    const installments = ledger
+      ? ledger.installments
+      : s.installments.map((i) => ({
+          id: i.id,
+          dueDate: i.dueDate,
+          amountEur: Number(i.amountEur),
+        }));
+    const collections = ledger
+      ? ledger.collections
+      : s.collections.map((c) => ({
+          id: c.id,
+          date: c.collectionDate,
+          amountEur: Number(c.amountEur),
+          paymentMethod: c.paymentMethod,
+        }));
+    const totalCollected = ledger
+      ? ledger.totalCollected
+      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+
+    return {
+      id: s.id,
+      contractDate: s.contractDate,
+      status: s.status,
+      salesChannel: s.salesChannel,
+      listPriceEur: Number(s.listPriceEur),
+      companyDiscountEur: Number(s.companyDiscountEur),
+      agentCommissionDiscountEur: Number(s.agentCommissionDiscountEur),
+      salePriceEur: Number(s.salePriceEur),
+      basePriceEur: Number(s.basePriceEur),
+      projectId: s.project.id,
+      projectName: s.project.name,
+      apartmentType: s.apartment.type,
+      unitNo: s.apartment.unitNo,
+      // v2: joined contract buyer names (falls back to the legacy Sale.customer for
+      // null-contract sales). Grouping/counting logic is unchanged (Faz 4).
+      customerName: saleBuyerDisplayName(s),
+      contractId: s.contractId,
+      contractNumber: s.contract?.contractNumber ?? null,
+      agentId: s.agent?.id ?? null,
+      agentName: s.agent?.name ?? null,
+      agentFirmName: s.agent?.firmName ?? null,
+      salesRepId: s.salesRep?.id ?? null,
+      salesRepName: s.salesRep?.name ?? null,
+      salesManagerId: s.salesManager?.id ?? null,
+      salesManagerName: s.salesManager?.name ?? null,
+      commissionAmountEur: Number(s.commissionAmountEur),
+      installments,
+      collections,
+      totalCollected,
+      totalCommissionPaid: s.commissionPayments.reduce(
+        (sum, c) => sum + Number(c.amountEur),
+        0
+      ),
+    };
+  });
 }

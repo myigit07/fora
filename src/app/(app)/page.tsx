@@ -2,6 +2,7 @@ import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { DashboardClient } from "./dashboard-client";
+import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import type { SaleForReports } from "./raporlar/aggregations";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export default async function DashboardPage() {
         contractId: true,
         contractDate: true,
         status: true,
+        salesChannel: true,
         listPriceEur: true,
         companyDiscountEur: true,
         agentCommissionDiscountEur: true,
@@ -28,6 +30,7 @@ export default async function DashboardPage() {
         // v2: buyer name(s) from the contract's uniform buyer list.
         contract: {
           select: {
+            paymentEntryMode: true,
             customers: {
               orderBy: { sortOrder: "asc" },
               select: { customer: { select: { name: true } } },
@@ -56,44 +59,64 @@ export default async function DashboardPage() {
     }),
   ]);
 
-  const salesForReports: SaleForReports[] = sales.map((s) => ({
-    id: s.id,
-    contractId: s.contractId,
-    contractDate: s.contractDate,
-    status: s.status,
-    listPriceEur: Number(s.listPriceEur),
-    companyDiscountEur: Number(s.companyDiscountEur),
-    agentCommissionDiscountEur: Number(s.agentCommissionDiscountEur),
-    salePriceEur: Number(s.salePriceEur),
-    basePriceEur: Number(s.basePriceEur),
-    projectId: s.project.id,
-    projectName: s.project.name,
-    apartmentType: s.apartment.type,
-    unitNo: s.apartment.unitNo,
-    customerName: saleBuyerDisplayName(s),
-    agentId: s.agent?.id ?? null,
-    agentName: s.agent?.name ?? null,
-    agentFirmName: s.agent?.firmName ?? null,
-    salesRepId: s.salesRep?.id ?? null,
-    salesRepName: s.salesRep?.name ?? null,
-    commissionAmountEur: Number(s.commissionAmountEur),
-    installments: s.installments.map((i) => ({
-      id: i.id,
-      dueDate: i.dueDate,
-      amountEur: Number(i.amountEur),
-    })),
-    collections: s.collections.map((c) => ({
-      id: c.id,
-      date: c.collectionDate,
-      amountEur: Number(c.amountEur),
-      paymentMethod: c.paymentMethod,
-    })),
-    totalCollected: s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0),
-    totalCommissionPaid: s.commissionPayments.reduce(
-      (sum, c) => sum + Number(c.amountEur),
-      0
-    ),
-  }));
+  // ORTAK contracts keep their installments/collections at the Contract level;
+  // distribute them across each contract's sales by price ratio so the dashboard
+  // KPIs (collected/remaining/overdue + realized collections) reflect them too.
+  const ortakLedgers = await buildOrtakLedgers(user.companyId, sales);
+
+  const salesForReports: SaleForReports[] = sales.map((s) => {
+    const ledger =
+      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
+    const installments = ledger
+      ? ledger.installments
+      : s.installments.map((i) => ({
+          id: i.id,
+          dueDate: i.dueDate,
+          amountEur: Number(i.amountEur),
+        }));
+    const collections = ledger
+      ? ledger.collections
+      : s.collections.map((c) => ({
+          id: c.id,
+          date: c.collectionDate,
+          amountEur: Number(c.amountEur),
+          paymentMethod: c.paymentMethod,
+        }));
+    const totalCollected = ledger
+      ? ledger.totalCollected
+      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+
+    return {
+      id: s.id,
+      contractId: s.contractId,
+      contractDate: s.contractDate,
+      status: s.status,
+      salesChannel: s.salesChannel,
+      listPriceEur: Number(s.listPriceEur),
+      companyDiscountEur: Number(s.companyDiscountEur),
+      agentCommissionDiscountEur: Number(s.agentCommissionDiscountEur),
+      salePriceEur: Number(s.salePriceEur),
+      basePriceEur: Number(s.basePriceEur),
+      projectId: s.project.id,
+      projectName: s.project.name,
+      apartmentType: s.apartment.type,
+      unitNo: s.apartment.unitNo,
+      customerName: saleBuyerDisplayName(s),
+      agentId: s.agent?.id ?? null,
+      agentName: s.agent?.name ?? null,
+      agentFirmName: s.agent?.firmName ?? null,
+      salesRepId: s.salesRep?.id ?? null,
+      salesRepName: s.salesRep?.name ?? null,
+      commissionAmountEur: Number(s.commissionAmountEur),
+      installments,
+      collections,
+      totalCollected,
+      totalCommissionPaid: s.commissionPayments.reduce(
+        (sum, c) => sum + Number(c.amountEur),
+        0
+      ),
+    };
+  });
 
   return <DashboardClient sales={salesForReports} projects={projects} />;
 }

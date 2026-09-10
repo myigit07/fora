@@ -22,6 +22,10 @@ export type SaleForReports = {
   id: string;
   contractDate: Date;
   status: "AKTIF" | "IPTAL";
+  // Sales channel — commission only applies (and is only counted) for ACENTE_ILE,
+  // matching getAgentSalesWithCommission. Optional because not every producer
+  // fetches it; a missing value is treated as "not ACENTE_ILE" for commission.
+  salesChannel?: "FIRMA_DIREKT" | "FIRMA_TEMSILCISI_DIREKT" | "ACENTE_ILE" | null;
   listPriceEur: number;
   companyDiscountEur: number;
   agentCommissionDiscountEur: number;
@@ -51,11 +55,15 @@ export type SaleForReports = {
   totalCommissionPaid: number;
   // Raw collection records — optional because only pages that need a
   // collection-level list (dashboard, Gerçekleşen Tahsilat Raporu) fetch them.
+  // `ortak` is set on an ORTAK contract's WHOLE collection event (kept on one
+  // representative apartment) so the realized list renders it as a single unified
+  // row ("D23, D38 (Ortak) · Sözleşme …") instead of per-apartment slivers.
   collections?: {
     id: string;
     date: Date;
     amountEur: number;
     paymentMethod: "BANKA" | "NAKIT";
+    ortak?: { unitNosLabel: string; contractNumber: string | null };
   }[];
 };
 
@@ -449,6 +457,10 @@ export type RealizedCollectionRow = {
   // Parent Sözleşme of this collection's sale → dashboard row links open the
   // Sözleşme Kartı. Null only for legacy null-contract sales (none post-reseed).
   contractId: string | null;
+  // ORTAK contracts: contract number + whether this is the unified ORTAK row.
+  // For an ORTAK row `unitNo` is the whole contract's apartment list ("D23, D38").
+  contractNumber: string | null;
+  isOrtak: boolean;
   overdueAmountEur: number;
 };
 
@@ -458,6 +470,18 @@ export function computeRealizedCollections(
 ): RealizedCollectionRow[] {
   const rows: RealizedCollectionRow[] = [];
 
+  // Pre-pass: contract-level overdue (sum of every apartment's distributed
+  // overdue) so an ORTAK unified row shows the WHOLE contract's overdue, not just
+  // the representative apartment's share. DAIRE_BAZLI rows keep their per-sale value.
+  const contractOverdue = new Map<string, number>();
+  for (const sale of sales) {
+    if (!sale.contractId) continue;
+    contractOverdue.set(
+      sale.contractId,
+      (contractOverdue.get(sale.contractId) ?? 0) + saleOverdueAmount(sale)
+    );
+  }
+
   for (const sale of sales) {
     if (projectId && sale.projectId !== projectId) continue;
     if (!sale.collections) continue;
@@ -465,18 +489,25 @@ export function computeRealizedCollections(
     for (const c of sale.collections) {
       if (start && c.date < start) continue;
       if (end && c.date > end) continue;
+      const isOrtak = !!c.ortak;
       rows.push({
         id: c.id,
         date: c.date,
         amountEur: c.amountEur,
         paymentMethod: c.paymentMethod,
         projectName: sale.projectName,
-        unitNo: sale.unitNo,
+        // ORTAK: the whole contract's apartment list; else the single apartment.
+        unitNo: c.ortak ? c.ortak.unitNosLabel : sale.unitNo,
         customerName: sale.customerName,
         salesManagerName: sale.salesManagerName ?? null,
         saleId: sale.id,
         contractId: sale.contractId ?? null,
-        overdueAmountEur,
+        contractNumber: c.ortak ? c.ortak.contractNumber : sale.contractNumber ?? null,
+        isOrtak,
+        overdueAmountEur:
+          isOrtak && sale.contractId
+            ? contractOverdue.get(sale.contractId) ?? 0
+            : overdueAmountEur,
       });
     }
   }
@@ -495,7 +526,13 @@ export function computeDashboardTotals(sales: SaleForReports[]) {
     (sum, s) => sum + s.companyDiscountEur + s.agentCommissionDiscountEur,
     0
   );
-  const totalCommissionEur = sales.reduce((sum, s) => sum + s.commissionAmountEur, 0);
+  // Same commission gate as computePerAgentSummary / getAgentSalesWithCommission:
+  // only ACENTE_ILE sales carry real commission, so a stray-agentId direct/legacy
+  // sale never inflates the "Toplam Komisyon" card.
+  const totalCommissionEur = sales.reduce(
+    (sum, s) => (s.salesChannel === "ACENTE_ILE" ? sum + s.commissionAmountEur : sum),
+    0
+  );
   const totalBasePriceEur = sales.reduce((sum, s) => sum + s.basePriceEur, 0);
   const collectedPercent =
     totalRevenueEur > 0
@@ -562,6 +599,10 @@ export function computePerAgentSummary(sales: SaleForReports[]) {
 
   for (const sale of sales) {
     if (!sale.agentId || !sale.agentName) continue;
+    // Commission is only real for the ACENTE_ILE channel — mirror
+    // getAgentSalesWithCommission exactly so the Acente & Komisyon report never
+    // counts a stray-agentId direct/legacy sale that the Acente Kartı excludes.
+    if (sale.salesChannel !== "ACENTE_ILE") continue;
     const existing = byAgent.get(sale.agentId) ?? {
       agentId: sale.agentId,
       agentName: sale.agentName,

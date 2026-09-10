@@ -353,6 +353,9 @@ export function DashboardClient({
                   <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell className="font-medium">
                     {c.projectName} — {c.unitNo}
+                    {c.isOrtak && (
+                      <span className="text-muted-foreground"> (Ortak)</span>
+                    )}
                   </TableCell>
                   <TableCell className="font-medium">{c.customerName}</TableCell>
                   <TableCell>{c.salesManagerName ?? "—"}</TableCell>

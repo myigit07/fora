@@ -9,6 +9,7 @@ import {
 } from "@/lib/installment-status";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import { Prisma, type Role } from "@/generated/prisma/client";
 
 // Commission data is only exposed to numbers explicitly registered at
@@ -96,8 +97,10 @@ async function fetchSalesForReports(
     where: { companyId, status: "AKTIF", ...extraWhere },
     select: {
       id: true,
+      contractId: true,
       contractDate: true,
       status: true,
+      salesChannel: true,
       listPriceEur: true,
       companyDiscountEur: true,
       agentCommissionDiscountEur: true,
@@ -109,6 +112,7 @@ async function fetchSalesForReports(
       // v2: buyer name(s) from the contract's uniform buyer list.
       contract: {
         select: {
+          paymentEntryMode: true,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customer: { select: { name: true } } },
@@ -126,43 +130,63 @@ async function fetchSalesForReports(
     },
   });
 
-  return sales.map((s) => ({
-    id: s.id,
-    contractDate: s.contractDate,
-    status: s.status,
-    listPriceEur: Number(s.listPriceEur),
-    companyDiscountEur: Number(s.companyDiscountEur),
-    agentCommissionDiscountEur: Number(s.agentCommissionDiscountEur),
-    salePriceEur: Number(s.salePriceEur),
-    basePriceEur: Number(s.basePriceEur),
-    projectId: s.project.id,
-    projectName: s.project.name,
-    apartmentType: s.apartment.type,
-    unitNo: s.apartment.unitNo,
-    customerName: saleBuyerDisplayName(s),
-    agentId: s.agent?.id ?? null,
-    agentName: s.agent?.name ?? null,
-    agentFirmName: s.agent?.firmName ?? null,
-    salesRepId: s.salesRep?.id ?? null,
-    salesRepName: s.salesRep?.name ?? null,
-    commissionAmountEur: Number(s.commissionAmountEur),
-    installments: s.installments.map((i) => ({
-      id: i.id,
-      dueDate: i.dueDate,
-      amountEur: Number(i.amountEur),
-    })),
-    collections: s.collections.map((c) => ({
-      id: c.id,
-      date: c.collectionDate,
-      amountEur: Number(c.amountEur),
-      paymentMethod: c.paymentMethod,
-    })),
-    totalCollected: s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0),
-    totalCommissionPaid: s.commissionPayments.reduce(
-      (sum, c) => sum + Number(c.amountEur),
-      0
-    ),
-  }));
+  // ORTAK contracts store installments/collections at the Contract level; the
+  // per-Sale reads above miss them. Distribute them by price ratio so the bot's
+  // answers (collected/remaining/overdue/expected + commission) match the app.
+  const ortakLedgers = await buildOrtakLedgers(companyId, sales);
+
+  return sales.map((s) => {
+    const ledger =
+      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
+    const installments = ledger
+      ? ledger.installments
+      : s.installments.map((i) => ({
+          id: i.id,
+          dueDate: i.dueDate,
+          amountEur: Number(i.amountEur),
+        }));
+    const collections = ledger
+      ? ledger.collections
+      : s.collections.map((c) => ({
+          id: c.id,
+          date: c.collectionDate,
+          amountEur: Number(c.amountEur),
+          paymentMethod: c.paymentMethod,
+        }));
+    const totalCollected = ledger
+      ? ledger.totalCollected
+      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+
+    return {
+      id: s.id,
+      contractDate: s.contractDate,
+      status: s.status,
+      salesChannel: s.salesChannel,
+      listPriceEur: Number(s.listPriceEur),
+      companyDiscountEur: Number(s.companyDiscountEur),
+      agentCommissionDiscountEur: Number(s.agentCommissionDiscountEur),
+      salePriceEur: Number(s.salePriceEur),
+      basePriceEur: Number(s.basePriceEur),
+      projectId: s.project.id,
+      projectName: s.project.name,
+      apartmentType: s.apartment.type,
+      unitNo: s.apartment.unitNo,
+      customerName: saleBuyerDisplayName(s),
+      agentId: s.agent?.id ?? null,
+      agentName: s.agent?.name ?? null,
+      agentFirmName: s.agent?.firmName ?? null,
+      salesRepId: s.salesRep?.id ?? null,
+      salesRepName: s.salesRep?.name ?? null,
+      commissionAmountEur: Number(s.commissionAmountEur),
+      installments,
+      collections,
+      totalCollected,
+      totalCommissionPaid: s.commissionPayments.reduce(
+        (sum, c) => sum + Number(c.amountEur),
+        0
+      ),
+    };
+  });
 }
 
 // WhatsApp questions refer to projects/agents by name, not by their internal

@@ -25,7 +25,7 @@ import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { fadeInUp } from "@/lib/motion";
 import { CATEGORICAL_PALETTE, CHART_AQUA, CHART_BLUE } from "./chart-colors";
-import { ToggleableChart, type ChartType } from "./toggleable-chart";
+import { ToggleableChart } from "./toggleable-chart";
 import { ChartTooltip } from "./report-tooltip";
 import { ChartDataTable } from "./report-data-table";
 import {
@@ -64,9 +64,6 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
     [sales, projectSelection]
   );
 
-  const [countView, setCountView] = useState<ChartType>("bar");
-  const [amountView, setAmountView] = useState<ChartType>("bar");
-
   const monthlySales = useMemo(
     () => (year === null ? [] : computeMonthlySales(salesForCharts, year)),
     [salesForCharts, year]
@@ -92,6 +89,17 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
   const perProjectSummary = useMemo(
     () => computePerProjectSalesSummary(sales),
     [sales]
+  );
+  // Chart-shaped copy of the per-project summary: ToggleableChart keys its
+  // XAxis on `label`, so expose projectName under that key (values unchanged).
+  const perProjectChartData = useMemo(
+    () =>
+      perProjectSummary.map((p) => ({
+        label: p.projectName,
+        salesCount: p.salesCount,
+        totalSalesEur: p.totalSalesEur,
+      })),
+    [perProjectSummary]
   );
 
   function handleExport() {
@@ -141,135 +149,19 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         </Button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card-surface p-5">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">
-              {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
-            </h2>
-            <div className="flex items-end gap-3">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs text-muted-foreground">Proje</span>
-                <Select
-                  value={projectSelection}
-                  onValueChange={(v) => setProjectSelection(v ?? ALL_PROJECTS)}
-                >
-                  <SelectTrigger className="w-36">
-                    <SelectValue>
-                      {(v: string) =>
-                        v === ALL_PROJECTS
-                          ? "Tümü"
-                          : projectOptions.find((p) => p.id === v)?.name ?? "Tümü"
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
-                    {projectOptions.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
-                <Select
-                  value={yearSelection}
-                  onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
-                >
-                  <SelectTrigger className="w-32">
-                    <SelectValue>
-                      {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
-                    {availableYears.map((y) => (
-                      <SelectItem key={y} value={String(y)}>
-                        {y}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-          <p className="mb-3 text-xs text-muted-foreground">
-            {isAllTime
-              ? "Tüm yıllar için yıl bazında sözleşme adedi."
-              : `${year} yılı için ay bazında sözleşme adedi.`}
-          </p>
-          <ToggleableChart
-            data={salesChartData}
-            dataKey="count"
-            name="Adet"
-            color={CHART_BLUE}
-            allowList
-            value={countView}
-            onChange={setCountView}
-          />
-          {countView === "list" && (
-            <ChartDataTable
-              columns={[
-                { key: "label", header: isAllTime ? "Yıl" : "Ay" },
-                { key: "count", header: "Adet", align: "right" },
-              ]}
-              rows={salesChartData}
-            />
-          )}
-        </div>
-
-        <div className="card-surface p-5">
-          <h2 className="mb-1 text-sm font-semibold text-foreground">
-            {isAllTime ? "Yıllık Satış Tutarı" : "Aylık Satış Tutarı"}
+      <div className="card-surface p-5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
           </h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            {isAllTime
-              ? "Tüm yıllar için yıl bazında toplam sözleşme tutarı (€)."
-              : `${year} yılı için ay bazında toplam sözleşme tutarı (€).`}
-          </p>
-          <ToggleableChart
-            data={salesChartData}
-            dataKey="totalEur"
-            name="Tutar"
-            color={CHART_AQUA}
-            valueFormatter={(v) => formatEUR(v)}
-            allowList
-            value={amountView}
-            onChange={setAmountView}
-          />
-          {amountView === "list" && (
-            <ChartDataTable
-              columns={[
-                { key: "label", header: isAllTime ? "Yıl" : "Ay" },
-                {
-                  key: "totalEur",
-                  header: "Tutar",
-                  align: "right",
-                  format: (row) => formatEUR(Number(row.totalEur)),
-                },
-              ]}
-              rows={salesChartData}
-            />
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card-surface p-5">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-sm font-semibold text-foreground">
-              Daire Tipi Dağılımı
-            </h2>
+          <div className="flex items-end gap-3">
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">Proje</span>
               <Select
-                value={apartmentTypeProjectId}
-                onValueChange={(v) => setApartmentTypeProjectId(v ?? ALL_PROJECTS)}
+                value={projectSelection}
+                onValueChange={(v) => setProjectSelection(v ?? ALL_PROJECTS)}
               >
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-36">
                   <SelectValue>
                     {(v: string) =>
                       v === ALL_PROJECTS
@@ -288,92 +180,193 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
                 </SelectContent>
               </Select>
             </div>
-          </div>
-          {apartmentBreakdown.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Veri yok.
-            </p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 sm:items-center">
-              <motion.div
-                variants={fadeInUp}
-                initial="hidden"
-                animate="show"
-                style={{ width: "100%", height: 220 }}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
+              <Select
+                value={yearSelection}
+                onValueChange={(v) => setYearSelection(v ?? ALL_TIME)}
               >
-                <ResponsiveContainer>
-                  <PieChart>
-                    <Pie
-                      data={apartmentBreakdown}
-                      dataKey="count"
-                      nameKey="type"
-                      innerRadius={45}
-                      outerRadius={90}
-                      paddingAngle={2}
-                      isAnimationActive
-                      animationDuration={600}
-                    >
-                      {apartmentBreakdown.map((entry, index) => (
-                        <Cell
-                          key={entry.type}
-                          fill={CATEGORICAL_PALETTE[index % CATEGORICAL_PALETTE.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      content={
-                        <ChartTooltip
-                          formatter={(value, _name, entry) => [
-                            `${value} (%${entry.payload?.percent})`,
-                            String(entry.payload?.type ?? ""),
-                          ]}
-                        />
-                      }
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </motion.div>
-              <ul className="space-y-2">
-                {apartmentBreakdown.map((a, index) => (
-                  <li key={a.type} className="flex items-center gap-2.5 text-sm">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor:
-                          CATEGORICAL_PALETTE[index % CATEGORICAL_PALETTE.length],
-                      }}
-                    />
-                    <span className="flex-1 font-medium text-foreground">
-                      {a.type}
-                    </span>
-                    <span className="text-muted-foreground">{a.count} adet</span>
-                    <span className="w-12 text-right font-semibold text-foreground">
-                      %{a.percent.toLocaleString("tr-TR")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                <SelectTrigger className="w-32">
+                  <SelectValue>
+                    {(v: string) => (v === ALL_TIME ? "Tüm Zamanlar" : v)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_TIME}>Tüm Zamanlar</SelectItem>
+                  {availableYears.map((y) => (
+                    <SelectItem key={y} value={String(y)}>
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          )}
+          </div>
+        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          {isAllTime
+            ? "Tüm yıllar için yıl bazında sözleşme adedi."
+            : `${year} yılı için ay bazında sözleşme adedi.`}
+        </p>
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <ToggleableChart
+            data={salesChartData}
+            dataKey="count"
+            name="Adet"
+            color={CHART_BLUE}
+          />
           <ChartDataTable
             columns={[
-              { key: "type", header: "Tip" },
+              { key: "label", header: isAllTime ? "Yıl" : "Ay" },
               { key: "count", header: "Adet", align: "right" },
-              {
-                key: "percent",
-                header: "Yüzde",
-                align: "right",
-                format: (row) => `%${Number(row.percent).toLocaleString("tr-TR")}`,
-              },
             ]}
-            rows={apartmentBreakdown}
+            rows={salesChartData}
           />
         </div>
+      </div>
 
-        <div className="card-surface p-5">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            Proje Bazlı Satış Özeti
+      <div className="card-surface p-5">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
+          {isAllTime ? "Yıllık Satış Tutarı" : "Aylık Satış Tutarı"}
+        </h2>
+        <p className="mb-3 text-xs text-muted-foreground">
+          {isAllTime
+            ? "Tüm yıllar için yıl bazında toplam sözleşme tutarı (€)."
+            : `${year} yılı için ay bazında toplam sözleşme tutarı (€).`}
+        </p>
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <ToggleableChart
+            data={salesChartData}
+            dataKey="totalEur"
+            name="Tutar"
+            color={CHART_AQUA}
+            valueFormatter={(v) => formatEUR(v)}
+          />
+          <ChartDataTable
+            columns={[
+              { key: "label", header: isAllTime ? "Yıl" : "Ay" },
+              {
+                key: "totalEur",
+                header: "Tutar",
+                align: "right",
+                format: (row) => formatEUR(Number(row.totalEur)),
+              },
+            ]}
+            rows={salesChartData}
+          />
+        </div>
+      </div>
+
+      <div className="card-surface p-5">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <h2 className="text-sm font-semibold text-foreground">
+            Daire Tipi Dağılımı
           </h2>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Proje</span>
+            <Select
+              value={apartmentTypeProjectId}
+              onValueChange={(v) => setApartmentTypeProjectId(v ?? ALL_PROJECTS)}
+            >
+              <SelectTrigger className="w-40">
+                <SelectValue>
+                  {(v: string) =>
+                    v === ALL_PROJECTS
+                      ? "Tümü"
+                      : projectOptions.find((p) => p.id === v)?.name ?? "Tümü"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_PROJECTS}>Tümü</SelectItem>
+                {projectOptions.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        {apartmentBreakdown.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Veri yok.
+          </p>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-center">
+            <motion.div
+              variants={fadeInUp}
+              initial="hidden"
+              animate="show"
+              style={{ width: "100%", height: 260 }}
+            >
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie
+                    data={apartmentBreakdown}
+                    dataKey="count"
+                    nameKey="type"
+                    innerRadius={55}
+                    outerRadius={100}
+                    paddingAngle={2}
+                    isAnimationActive
+                    animationDuration={600}
+                  >
+                    {apartmentBreakdown.map((entry, index) => (
+                      <Cell
+                        key={entry.type}
+                        fill={CATEGORICAL_PALETTE[index % CATEGORICAL_PALETTE.length]}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    content={
+                      <ChartTooltip
+                        formatter={(value, _name, entry) => [
+                          `${value} (%${entry.payload?.percent})`,
+                          String(entry.payload?.type ?? ""),
+                        ]}
+                      />
+                    }
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </motion.div>
+            <ChartDataTable
+              columns={[
+                { key: "type", header: "Tip" },
+                { key: "count", header: "Adet", align: "right" },
+                {
+                  key: "percent",
+                  header: "Yüzde",
+                  align: "right",
+                  format: (row) => `%${Number(row.percent).toLocaleString("tr-TR")}`,
+                },
+              ]}
+              rows={apartmentBreakdown}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="card-surface p-5">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
+          Proje Bazlı Satış Özeti
+        </h2>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Proje bazında toplam sözleşme tutarı (€). Liste görünümünde satış adedi
+          de yer alır.
+        </p>
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <ToggleableChart
+            data={perProjectChartData}
+            dataKey="totalSalesEur"
+            name="Toplam Satış"
+            color={CHART_BLUE}
+            angledLabels
+            valueFormatter={(v) => formatEUR(v)}
+            height={320}
+          />
           <Table>
             <TableHeader>
               <TableRow>

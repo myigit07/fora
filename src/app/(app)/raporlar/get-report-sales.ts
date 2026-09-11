@@ -1,4 +1,4 @@
-import { requireUserPage } from "@/lib/guards";
+import { requireNonSatisPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
@@ -17,7 +17,9 @@ import type { SaleForReports } from "./aggregations";
  * (collected, remaining, overdue, expected, realized) reflects ORTAK contracts too.
  */
 export async function getReportSales(): Promise<SaleForReports[]> {
-  const user = await requireUserPage();
+  // Data-layer guard: SATIS bounced to /musteri-fisi before any report data
+  // is loaded (authoritative block; middleware is edge defense-in-depth only).
+  const user = await requireNonSatisPage();
 
   const sales = await prisma.sale.findMany({
     where: { companyId: user.companyId, status: "AKTIF" },

@@ -92,6 +92,10 @@ function validateModel(body: unknown): { model: ReportPdfModel; filename: string
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
+  // GEÇİCİ (2026-09-11): SATIS 403 kaldırıldı — SATIS şu an FINANS/YONETICI ile eşit
+  // erişimli (kullanıcı kararı). KALICI hâlde SATIS burada 403 almalı:
+  //   if (user.role === "SATIS") return new NextResponse("Forbidden", { status: 403 });
+  // Kapsamlı rol/yetki yeniden yapılandırması planlanıyor — bkz. CLAUDE.md "Roles".
 
   let body: unknown;
   try {

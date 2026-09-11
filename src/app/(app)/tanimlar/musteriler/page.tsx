@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { MusterilerClient } from "./musteriler-client";
@@ -7,11 +6,9 @@ export const dynamic = "force-dynamic";
 
 export default async function MusterilerPage() {
   const user = await requireUserPage();
-  // Customers hold sensitive PII (passport data) and live under settings —
-  // SATIS is restricted to /musteri-fisi only.
-  if (user.role === "SATIS") {
-    redirect("/musteri-fisi");
-  }
+  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
+  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
+  // yönlendirilmeli (Müşteri Kartı PII içerir). bkz. CLAUDE.md "Roles".
 
   // Base customer list (every customer, incl. those with no sales) + ALL company
   // sales with their full buyer set, so each customer is attributed every sale
@@ -112,7 +109,7 @@ export default async function MusterilerPage() {
       customers={rows}
       projectOptions={projectOptions}
       nationalityOptions={nationalityOptions}
-      canEdit={user.role === "FINANS"}
+      canEdit={user.role !== "YONETICI"}
     />
   );
 }

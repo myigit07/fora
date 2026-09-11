@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
@@ -67,9 +67,8 @@ export default async function MusteriKartiPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUserPage();
-  if (user.role === "SATIS") {
-    redirect("/musteri-fisi");
-  }
+  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
+  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
 
   const { id } = await params;
   const customer = await prisma.customer.findUnique({
@@ -166,7 +165,7 @@ export default async function MusteriKartiPage({
 
   return (
     <MusteriKartiClient
-      canEdit={user.role === "FINANS"}
+      canEdit={user.role !== "YONETICI"}
       bundledSales={bundledSales}
       saleSummaries={saleSummaries}
       hasTopluTemplate={topluTemplateCount > 0}

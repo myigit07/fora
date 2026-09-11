@@ -25,7 +25,10 @@ export function HeaderSearch({
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const canCollect = userRole === "FINANS";
+  // GEÇİCİ (2026-09-11): SATIS de tahsilat girebilir (FINANS ile eşit yetki,
+  // kullanıcı kararı); YONETICI salt-okunur. KALICI hâlde bu `=== "FINANS"` olmalı.
+  // bkz. CLAUDE.md "Roles".
+  const canCollect = userRole !== "YONETICI";
 
   useEffect(() => {
     const trimmed = query.trim();

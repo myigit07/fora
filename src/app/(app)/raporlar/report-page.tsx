@@ -1,4 +1,5 @@
 import { BarChart3 } from "lucide-react";
+import { requireNonSatisPage } from "@/lib/guards";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -18,6 +19,9 @@ export async function ReportPage({
   title: string;
   description: string;
 }) {
+  // Route/page-layer guard for all five report routes (SATIS → /musteri-fisi).
+  // getReportSales guards again at the data layer — both layers are intentional.
+  await requireNonSatisPage();
   const sales = await getReportSales();
 
   return (

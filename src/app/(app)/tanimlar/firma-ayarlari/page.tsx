@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -21,12 +20,9 @@ async function safePresign(key: string | null): Promise<string | null> {
 
 export default async function FirmaAyarlariPage() {
   const user = await requireUserPage();
-  // Firma Kartı carries tenant-wide config incl. bank/IBAN details — SATIS is
-  // restricted to /musteri-fisi only (consistent with the other Kartı pages and
-  // the SATIS role rule in CLAUDE.md). YONETICI keeps read-only access.
-  if (user.role === "SATIS") {
-    redirect("/musteri-fisi");
-  }
+  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
+  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
+  // yönlendirilmeli (Firma Kartı banka/IBAN içerir). YONETICI salt-okunur. bkz. CLAUDE.md "Roles".
 
   const [company, users, currencyOptions, contractTemplate] = await Promise.all([
     prisma.company.findUniqueOrThrow({
@@ -100,7 +96,7 @@ export default async function FirmaAyarlariPage() {
 
   return (
     <FirmaAyarlariClient
-      canEdit={user.role === "FINANS"}
+      canEdit={user.role !== "YONETICI"}
       company={{
         name: company.name,
         logoUrl: company.logoUrl,

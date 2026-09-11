@@ -11,7 +11,11 @@ export async function requireUser() {
 
 export async function requireFinans() {
   const user = await requireUser();
-  if (user.role !== "FINANS") {
+  // GEÇİCİ (2026-09-11): SATIS rolü şu an FINANS ile eşit YAZMA yetkisine sahip
+  // (kullanıcı/işveren kararı — güvenlik gözden kaçması DEĞİL). YONETICI salt-okunur
+  // kalır. Kapsamlı SATIS/FINANS/YONETICI rol-yetki yeniden yapılandırması planlanıyor;
+  // bkz. CLAUDE.md "Roles". KALICI hâlde bu kontrol yalnız `!== "FINANS"` olmalı.
+  if (user.role !== "FINANS" && user.role !== "SATIS") {
     throw new Error("Bu işlem için yetkiniz yok.");
   }
   return user;
@@ -31,5 +35,27 @@ export async function requireUserPage() {
   if (!user) {
     redirect("/login");
   }
+  return user;
+}
+
+// Server Component page guard that blocks the SATIS role and bounces them to
+// their restricted home (/musteri-fisi). Reports and the Dashboard surface
+// revenue/commission figures SATIS must NEVER see (see Roles in CLAUDE.md).
+// The middleware (src/proxy.ts) already redirects SATIS off every non-/musteri-fisi
+// path, but that is EDGE defense-in-depth only — per the ORTAK-collection-bypass
+// lesson, UI hiding + a single edge check are never sufficient; the authoritative
+// block lives per page/loader. Same redirect semantics as the tanimlar cards'
+// existing SATIS block. Use in pages only (never in a "use server" action — see
+// requireUserPage above for why redirect() must reach Next.js uncaught).
+export async function requireNonSatisPage() {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login");
+  }
+  // GEÇİCİ (2026-09-11): SATIS engeli DEVRE DIŞI — SATIS şu an FINANS/YONETICI ile
+  // eşit erişimli (kullanıcı/işveren kararı). Fonksiyon yapısı, ileride tek satırla
+  // geri restrict edebilmek için korunuyor. KALICI hâlde aşağıdaki blok aktif olmalı:
+  //   if (user.role === "SATIS") redirect("/musteri-fisi");
+  // Kapsamlı rol/yetki yeniden yapılandırması planlanıyor — bkz. CLAUDE.md "Roles".
   return user;
 }

@@ -24,6 +24,9 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Raporlar",
     icon: BarChart3,
     separatorAfter: true,
+    // GEÇİCİ (2026-09-11): SATIS de Raporlar'ı görür — şu an FINANS/YONETICI ile eşit
+    // erişimli (kullanıcı kararı). KALICI hâlde `roles: ["YONETICI", "FINANS"]` ile
+    // SATIS'ten gizlenmeli. bkz. CLAUDE.md "Roles".
     children: [
       { label: "Satış Raporları", href: "/raporlar/satis" },
       { label: "Tahsilat & Alacak Raporları", href: "/raporlar/tahsilat-alacak" },
@@ -32,17 +35,20 @@ export const NAV_ITEMS: NavItem[] = [
       { label: "Satış Ekibi Raporu", href: "/raporlar/satis-ekibi" },
     ],
   },
+  // GEÇİCİ (2026-09-11): Hızlı işlemler SATIS'e de açık (FINANS ile eşit yetki,
+  // kullanıcı kararı); YONETICI salt-okunur kaldığından görmez. KALICI hâlde
+  // `roles: ["FINANS"]` olmalı. bkz. CLAUDE.md "Roles".
   {
     label: "Hızlı Yeni Satış Ekle",
     icon: PlusCircle,
     action: "quick-sale",
-    roles: ["FINANS"],
+    roles: ["FINANS", "SATIS"],
   },
   {
     label: "Hızlı Tahsilat Girişi",
     icon: Wallet,
     action: "quick-collection",
-    roles: ["FINANS"],
+    roles: ["FINANS", "SATIS"],
     separatorAfter: true,
   },
   {

@@ -12,7 +12,17 @@ import { getToken } from "next-auth/jwt";
 
 const PUBLIC_PATHS = ["/login", "/setup"];
 const SATIS_HOME = "/musteri-fisi";
-const MUSTERI_FISI_API = /^\/api\/satislar\/[^/]+\/musteri-fisi$/;
+// PART A düzeltmesi: Müşteri Fişi artık SÖZLEŞME-seviyesi route'tan indirilir
+// (/api/sozlesmeler/[id]/musteri-fisi). Eski per-sale route (/api/satislar/.../
+// musteri-fisi) Faz 5b'de silinmişti; allowlist yanlışlıkla ona işaret ediyordu.
+const MUSTERI_FISI_API = /^\/api\/sozlesmeler\/[^/]+\/musteri-fisi$/;
+
+// GEÇİCİ (2026-09-11): SATIS rolü şu an FINANS/YONETICI ile eşit erişimli
+// (kullanıcı/işveren kararı — güvenlik gözden kaçması DEĞİL). Aşağıdaki
+// SATIS→/musteri-fisi blanket kilidi bu nedenle DEVRE DIŞI. Bayrağı `true` yapmak
+// eski kısıtı aynen geri getirir (allowlist regex'i PART A ile düzeltilmiş hâlde).
+// Kapsamlı rol/yetki yeniden yapılandırması planlanıyor — bkz. CLAUDE.md "Roles".
+const RESTRICT_SATIS_TO_MUSTERI_FISI = false;
 
 function isPublicPath(pathname: string) {
   return (
@@ -60,6 +70,7 @@ export async function proxy(req: NextRequest) {
   }
 
   if (
+    RESTRICT_SATIS_TO_MUSTERI_FISI &&
     token.role === "SATIS" &&
     !pathname.startsWith(SATIS_HOME) &&
     !MUSTERI_FISI_API.test(pathname)

@@ -10,7 +10,9 @@ import {
 
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || user.role !== "FINANS") {
+  // GEÇİCİ (2026-09-11): SATIS de şablon indirebilir (FINANS ile eşit yazma, kullanıcı
+  // kararı); YONETICI salt-okunur engelli kalır. KALICI hâlde: user.role !== "FINANS".
+  if (!user || (user.role !== "FINANS" && user.role !== "SATIS")) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 

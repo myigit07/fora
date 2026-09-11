@@ -44,7 +44,9 @@ export async function fetchCompanyAuditLogs(
 ): Promise<FetchCompanyAuditLogsResult> {
   try {
     const user = await requireUser();
-    if (user.role !== "YONETICI" && user.role !== "FINANS") {
+    // GEÇİCİ (2026-09-11): SATIS de erişebilir — FINANS/YONETICI ile eşit (kullanıcı
+    // kararı). KALICI hâlde son `&& user.role !== "SATIS"` kaldırılmalı. bkz. CLAUDE.md.
+    if (user.role !== "YONETICI" && user.role !== "FINANS" && user.role !== "SATIS") {
       return { error: "Bu sayfa için yetkiniz yok." };
     }
 

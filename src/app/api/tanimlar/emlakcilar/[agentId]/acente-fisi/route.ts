@@ -38,7 +38,10 @@ export async function GET(
     return new NextResponse("Unauthorized", { status: 401 });
   }
   // Commission data must never reach SATIS — same posture as everywhere else.
-  if (user.role !== "FINANS" && user.role !== "YONETICI") {
+  // GEÇİCİ (2026-09-11): SATIS de indirebilir (komisyon görünürlüğü dahil) — FINANS/
+  // YONETICI ile eşit (kullanıcı kararı). KALICI hâlde son `&& user.role !== "SATIS"`
+  // kaldırılmalı (SATIS tekrar 403 alır). bkz. CLAUDE.md "Roles".
+  if (user.role !== "FINANS" && user.role !== "YONETICI" && user.role !== "SATIS") {
     return new NextResponse("Forbidden", { status: 403 });
   }
 

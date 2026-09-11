@@ -21,7 +21,10 @@ export default async function LoginPage() {
   // live in the middleware, but a DB check can't run in that runtime.
   const currentUser = await getCurrentUser();
   if (currentUser) {
-    redirect(currentUser.role === "SATIS" ? "/musteri-fisi" : "/");
+    // GEÇİCİ (2026-09-11): SATIS de "/" (dashboard) ana sayfasına gider — şu an
+    // FINANS/YONETICI ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS
+    // "/musteri-fisi"ye yönlenmeli. bkz. CLAUDE.md "Roles".
+    redirect("/");
   }
 
   return (

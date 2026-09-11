@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 
 export default async function IceAktarPage() {
   const user = await requireUserPage();
-  if (user.role !== "FINANS") {
+  // GEÇİCİ (2026-09-11): SATIS de erişebilir (FINANS ile eşit yazma, kullanıcı kararı);
+  // YONETICI salt-okunur engelli kalır. KALICI hâlde: if (user.role !== "FINANS").
+  if (user.role !== "FINANS" && user.role !== "SATIS") {
     redirect("/satislar");
   }
 

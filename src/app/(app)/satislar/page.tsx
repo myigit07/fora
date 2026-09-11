@@ -137,7 +137,7 @@ export default async function SatislarPage({
       agents={agents}
       types={apartmentTypes.map((t) => t.type)}
       salesReps={salesReps}
-      canCreate={user.role === "FINANS"}
+      canCreate={user.role !== "YONETICI"}
       filters={{
         projectId: resolvedSearchParams.projectId ?? "",
         agentId: resolvedSearchParams.agentId ?? "",

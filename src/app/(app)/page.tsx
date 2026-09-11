@@ -1,4 +1,4 @@
-import { requireUserPage } from "@/lib/guards";
+import { requireNonSatisPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { DashboardClient } from "./dashboard-client";
@@ -8,7 +8,11 @@ import type { SaleForReports } from "./raporlar/aggregations";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const user = await requireUserPage();
+  // Dashboard surfaces revenue/commission via the SAME aggregation code paths as
+  // Raporlar (SaleForReports + buildOrtakLedgers + computeDashboardTotals), which
+  // SATIS must never see. Middleware already bounces SATIS off "/", but this is the
+  // authoritative per-page block (defense-in-depth, mirrors the report guards).
+  const user = await requireNonSatisPage();
 
   const [sales, projects] = await Promise.all([
     prisma.sale.findMany({

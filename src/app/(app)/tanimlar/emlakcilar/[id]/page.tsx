@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -24,9 +24,8 @@ export default async function AcenteKartiPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUserPage();
-  if (user.role === "SATIS") {
-    redirect("/musteri-fisi");
-  }
+  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
+  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
 
   const { id } = await params;
   const [agent, currencyOptions] = await Promise.all([
@@ -68,7 +67,7 @@ export default async function AcenteKartiPage({
 
   return (
     <AcenteKartiClient
-      canEdit={user.role === "FINANS"}
+      canEdit={user.role !== "YONETICI"}
       currencyOptions={currencyOptions.map((c) => c.name)}
       salesCommissions={salesCommissions.map((s) => ({
         id: s.id,

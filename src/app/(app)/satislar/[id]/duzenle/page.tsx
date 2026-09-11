@@ -36,7 +36,9 @@ export default async function SatisDuzenlePage({
   // The Satış Kartı detail route was removed (Faz 5b); bounce back to the parent
   // Sözleşme Kartı (or the list for a legacy null-contract sale).
   const backHref = sale.contractId ? `/sozlesmeler/${sale.contractId}` : "/satislar";
-  if (user.role !== "FINANS") {
+  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir (FINANS ile eşit yazma, kullanıcı
+  // kararı); YONETICI salt-okunur engelli kalır. KALICI hâlde: if (user.role !== "FINANS").
+  if (user.role !== "FINANS" && user.role !== "SATIS") {
     redirect(backHref);
   }
   if (sale.status !== "AKTIF") {

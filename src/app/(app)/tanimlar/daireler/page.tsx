@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
@@ -15,11 +14,9 @@ export default async function DairelerPage({
   searchParams: Promise<{ projectId?: string }>;
 }) {
   const user = await requireUserPage();
-  // Daireler live under settings (Tanımlar) — SATIS is restricted to
-  // /musteri-fisi only, consistent with the Müşteri/Proje Kartı pages.
-  if (user.role === "SATIS") {
-    redirect("/musteri-fisi");
-  }
+  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
+  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
+  // yönlendirilmeli. bkz. CLAUDE.md "Roles".
   const resolvedSearchParams = await searchParams;
   const [projects, typeOptions, facadeOptions] = await Promise.all([
     prisma.project.findMany({
@@ -98,7 +95,7 @@ export default async function DairelerPage({
         status: a.status,
         projectName: a.project.name,
       }))}
-      canEdit={user.role === "FINANS"}
+      canEdit={user.role !== "YONETICI"}
     />
   );
 }

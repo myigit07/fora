@@ -161,7 +161,9 @@ export default async function SozlesmeKartiPage({
   });
   if (!contract) notFound();
 
-  const canEdit = user.role === "FINANS";
+  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir (FINANS ile eşit, kullanıcı kararı);
+  // YONETICI salt-okunur. KALICI hâlde: user.role === "FINANS". bkz. CLAUDE.md "Roles".
+  const canEdit = user.role !== "YONETICI";
   // Faz 5c: a cancelled contract is read-only (archive). canEdit gates FINANS
   // write access; canWrite additionally requires the contract NOT be cancelled.
   const isCancelled = contract.cancelledAt != null;

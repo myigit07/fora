@@ -678,13 +678,24 @@ avoid SQLite-only features in new migrations.
   no access to data-entry forms.
 - **FINANS** (finance team): full read/write access to everything, including commissions, quick
   add/collection actions, Excel import, settings, and the audit log.
-- **SATIS** (sales team): restricted to `/musteri-fisi` only — a simple sales list with a "Müşteri
-  Bilgilendirme Formu" (customer info form) PDF download per row. Must never see commission data, and
-  has no access to data entry, reports, or settings.
+- **SATIS** (sales team): **⚠️ GEÇİCİ (2026-09-11 itibarıyla) — şu an FINANS ile TAM okuma-yazma
+  eşitliğinde** (Raporlar + komisyon görünürlüğü dahil her yer). Bu, işverenin bilinçli **geçici**
+  kararıdır (güvenlik gözden kaçması değil); **kalıcı mimari DEĞİL.** Eski durum: SATIS yalnız
+  `/musteri-fisi`'ye kısıtlıydı, komisyon/rapor/veri-girişi/ayarlar yasaktı. **Pending: kapsamlı
+  SATIS/FINANS/YONETICI rol-yetki yeniden yapılandırması** sıfırdan planlanıyor — o zamana dek SATIS
+  = FINANS. Geri almak için: `RESTRICT_SATIS_TO_MUSTERI_FISI` (proxy.ts) → `true`; `requireFinans`
+  (guards.ts) → yalnız `"FINANS"`; `requireNonSatisPage` içindeki SATIS redirect'i aç; nav-items
+  Raporlar/Hızlı `roles` kısıtlarını + tanimlar sayfa redirect'lerini + `canEdit`/gate'leri geri koy
+  (hepsi `GEÇİCİ (2026-09-11)` yorumuyla işaretli — `grep "GEÇİCİ (2026-09-11)"`). YONETICI salt-okunur
+  ve FINANS bu değişiklikten **etkilenmedi**.
 
 The generated Müşteri Bilgilendirme Formu PDF itself must never include commission information,
-regardless of the viewing role. WhatsApp authorizations are likewise restricted to FINANS/YONETICI
-so the bot can never leak commission data to a SATIS-equivalent number.
+regardless of the viewing role. **This is a DOCUMENT-level invariant (no role sees commission in that
+PDF, including FINANS/YONETICI) — NOT a SATIS gate — so it is untouched by the temporary SATIS parity
+above.** WhatsApp authorizations are likewise restricted to FINANS/YONETICI so the bot can never leak
+commission data to a SATIS-equivalent number — this is about **WhatsApp phone-number authorization
+role** (`WhatsAppAuthorization.role`, never SATIS at the data level), a separate subsystem from the
+app-login SATIS user, so it is also **out of scope** for and untouched by the temporary parity change.
 
 **Passive users** (`src/lib/passive-user.ts`): the "Yeni Satış Sorumlusu Ekle" flow on the sale form
 creates real `User` rows by name only, made un-loginable via a placeholder `@pasif.fora.local` email

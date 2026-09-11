@@ -118,7 +118,9 @@ export async function SaleCard({ saleId }: { saleId: string }) {
     }),
   ]);
 
-  const canEdit = user.role === "FINANS";
+  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir (FINANS ile eşit, kullanıcı kararı);
+  // YONETICI salt-okunur. KALICI hâlde: user.role === "FINANS". bkz. CLAUDE.md "Roles".
+  const canEdit = user.role !== "YONETICI";
   // v2: the apartment's buyer(s) = its contract's uniform buyer list. The single
   // "Müşteri" link targets the first buyer.
   const buyerDisplayName = saleBuyerDisplayName(sale);

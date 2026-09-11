@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { ProjelerClient } from "./projeler-client";
@@ -7,11 +6,9 @@ export const dynamic = "force-dynamic";
 
 export default async function ProjelerPage() {
   const user = await requireUserPage();
-  // Projects live under settings (Tanımlar) — SATIS is restricted to
-  // /musteri-fisi only.
-  if (user.role === "SATIS") {
-    redirect("/musteri-fisi");
-  }
+  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
+  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
+  // yönlendirilmeli. bkz. CLAUDE.md "Roles".
 
   const projects = await prisma.project.findMany({
     where: { companyId: user.companyId },
@@ -27,5 +24,5 @@ export default async function ProjelerPage() {
     orderBy: { createdAt: "desc" },
   });
 
-  return <ProjelerClient projects={projects} canEdit={user.role === "FINANS"} />;
+  return <ProjelerClient projects={projects} canEdit={user.role !== "YONETICI"} />;
 }

@@ -7,7 +7,9 @@ export const dynamic = "force-dynamic";
 
 export default async function LogKayitlariPage() {
   const user = await requireUserPage();
-  if (user.role !== "YONETICI" && user.role !== "FINANS") {
+  // GEÇİCİ (2026-09-11): SATIS de erişebilir — FINANS/YONETICI ile eşit (kullanıcı
+  // kararı). KALICI hâlde son `&& user.role !== "SATIS"` kaldırılmalı. bkz. CLAUDE.md.
+  if (user.role !== "YONETICI" && user.role !== "FINANS" && user.role !== "SATIS") {
     redirect("/");
   }
 

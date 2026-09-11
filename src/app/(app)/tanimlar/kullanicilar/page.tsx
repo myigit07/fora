@@ -19,6 +19,6 @@ export default async function KullanicilarPage() {
   });
 
   return (
-    <KullanicilarClient users={users} canEdit={user.role === "FINANS"} />
+    <KullanicilarClient users={users} canEdit={user.role !== "YONETICI"} />
   );
 }

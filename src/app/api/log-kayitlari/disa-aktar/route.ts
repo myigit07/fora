@@ -15,7 +15,9 @@ export async function GET(req: NextRequest) {
   if (!user) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  if (user.role !== "YONETICI" && user.role !== "FINANS") {
+  // GEÇİCİ (2026-09-11): SATIS de erişebilir — FINANS/YONETICI ile eşit (kullanıcı
+  // kararı). KALICI hâlde son `&& user.role !== "SATIS"` kaldırılmalı. bkz. CLAUDE.md.
+  if (user.role !== "YONETICI" && user.role !== "FINANS" && user.role !== "SATIS") {
     return new NextResponse("Forbidden", { status: 403 });
   }
 

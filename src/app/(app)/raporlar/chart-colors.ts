@@ -22,3 +22,19 @@ export const CATEGORICAL_PALETTE = [
 export const CHART_BLUE = "#2563eb";
 export const CHART_AQUA = "#60a5fa";
 export const CHART_VIOLET = "#1d4ed8";
+
+// Pasta/kategorik grafikler için AYIRT EDİLEBİLİR palet. Genel monokrom-mavi
+// disiplininden (CATEGORICAL_PALETTE) bilinçli sapma: dilimler birbirinden net
+// ayrışsın diye — ama yine de doygun/kurumsal tonlar (mavi + camgöbeği + kehribar
+// + gül + mor + zümrüt + slate), pastel/neon değil. Sabit hex (SVG attribute'unda
+// var() çözülmez → PDF SVG→PNG yakalamasında da renkler korunur).
+export const PIE_PALETTE = [
+  "#2563eb", // mavi
+  "#0d9488", // camgöbeği (teal-600)
+  "#f59e0b", // kehribar (amber-500)
+  "#e11d48", // gül (rose-600)
+  "#7c3aed", // mor (violet-600)
+  "#059669", // zümrüt (emerald-600)
+  "#64748b", // slate-500
+  "#db2777", // pembe (pink-600)
+] as const;

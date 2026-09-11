@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -24,10 +23,17 @@ import { formatEUR } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { fadeInUp } from "@/lib/motion";
-import { CATEGORICAL_PALETTE, CHART_AQUA, CHART_BLUE } from "./chart-colors";
+import type {
+  ReportPdfModel,
+  ReportPdfSection,
+} from "@/lib/pdf/report-pdf-model";
+import { CHART_AQUA, CHART_BLUE, PIE_PALETTE } from "./chart-colors";
 import { ToggleableChart } from "./toggleable-chart";
 import { ChartTooltip } from "./report-tooltip";
 import { ChartDataTable } from "./report-data-table";
+import { ExportButtons } from "./export-buttons";
+import { useReportPdfExport } from "./use-report-pdf-export";
+import { captureChart } from "./chart-to-png";
 import {
   computeApartmentTypeBreakdown,
   computeMonthlySales,
@@ -42,6 +48,40 @@ const ALL_TIME = "all";
 const ALL_PROJECTS = "all";
 // "Son Yapılan Satışlar" varsayılan ilk 15 satır; "Devamını Gör" +15 açar.
 const RECENT_PAGE_SIZE = 15;
+
+const RADIAN = Math.PI / 180;
+// Pasta diliminin dışına, kalıcı (hover'sız) etiket: "3+1: 55 Adet (%25,5)".
+// Bir SVG <text> döndürür → recharts-surface içinde kalır, PDF SVG→PNG
+// yakalamasında da görünür.
+type PieDatum = { type: string; count: number; percent: number };
+function renderPieLabel(props: unknown) {
+  const p = props as {
+    cx: number;
+    cy: number;
+    midAngle: number;
+    outerRadius: number;
+    payload?: PieDatum & { payload?: PieDatum };
+  };
+  // recharts sürüm/şekil farkı: datum bazen p.payload, bazen p.payload.payload.
+  const d = p.payload?.payload ?? p.payload;
+  if (!d) return null;
+  const r = p.outerRadius + 14;
+  const x = p.cx + r * Math.cos(-p.midAngle * RADIAN);
+  const y = p.cy + r * Math.sin(-p.midAngle * RADIAN);
+  return (
+    <text
+      x={x}
+      y={y}
+      textAnchor={x >= p.cx ? "start" : "end"}
+      dominantBaseline="central"
+      fontSize={10.5}
+      fontWeight={600}
+      fill="#1e293b"
+    >
+      {`${d.type}: ${d.count} Adet (%${d.percent.toLocaleString("tr-TR")})`}
+    </text>
+  );
+}
 
 export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
   const availableYears = useMemo(() => getAvailableYears(sales), [sales]);
@@ -108,6 +148,115 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
     [perProjectSummary]
   );
 
+  // Chart wrappers for PDF capture (recharts SVG lives inside each).
+  const countChartRef = useRef<HTMLDivElement>(null);
+  const amountChartRef = useRef<HTMLDivElement>(null);
+  const pieChartRef = useRef<HTMLDivElement>(null);
+  const projectChartRef = useRef<HTMLDivElement>(null);
+  const { exportPdf, isExporting } = useReportPdfExport();
+
+  const projectLabel =
+    projectSelection === ALL_PROJECTS
+      ? "Tümü"
+      : projectOptions.find((p) => p.id === projectSelection)?.name ?? "Tümü";
+  const periodLabel = isAllTime ? "Tüm Zamanlar" : String(year);
+
+  async function buildPdfModel(): Promise<ReportPdfModel> {
+    const periodHeader = isAllTime ? "Yıl" : "Ay";
+    const sections: ReportPdfSection[] = [
+      {
+        heading: isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi",
+        description: `Proje: ${projectLabel} · ${periodLabel}`,
+        chart: await captureChart(countChartRef.current),
+        table: {
+          columns: [{ header: periodHeader }, { header: "Adet", align: "right" }],
+          rows: salesChartData.map((m) => [m.label, m.count]),
+        },
+      },
+      {
+        heading: isAllTime ? "Yıllık Satış Tutarı" : "Aylık Satış Tutarı",
+        description: `Proje: ${projectLabel} · ${periodLabel}`,
+        chart: await captureChart(amountChartRef.current),
+        table: {
+          columns: [{ header: periodHeader }, { header: "Tutar", align: "right" }],
+          rows: salesChartData.map((m) => [m.label, formatEUR(m.totalEur)]),
+        },
+      },
+      {
+        heading: "Daire Tipi Dağılımı",
+        description: `Proje: ${
+          apartmentTypeProjectId === ALL_PROJECTS
+            ? "Tümü"
+            : projectOptions.find((p) => p.id === apartmentTypeProjectId)?.name ?? "Tümü"
+        }`,
+        chart: await captureChart(pieChartRef.current),
+        table: {
+          columns: [
+            { header: "Tip" },
+            { header: "Adet", align: "right" },
+            { header: "Yüzde", align: "right" },
+          ],
+          rows: apartmentBreakdown.map((a) => [
+            a.type,
+            a.count,
+            `%${a.percent.toLocaleString("tr-TR")}`,
+          ]),
+        },
+      },
+      {
+        heading: "Proje Bazlı Satış Özeti",
+        chart: await captureChart(projectChartRef.current),
+        table: {
+          columns: [
+            { header: "Proje" },
+            { header: "Satış Adedi", align: "right" },
+            { header: "Toplam Satış", align: "right" },
+          ],
+          rows: perProjectSummary.map((p) => [
+            p.projectName,
+            p.salesCount,
+            formatEUR(p.totalSalesEur),
+          ]),
+        },
+      },
+      {
+        heading: "Son Yapılan Satışlar",
+        // Ekrandaki "Devamını Gör" durumunu birebir yansıt (görünen satırlar),
+        // tüm veri seti değil. Gizli satır varsa "X / Y" notu — tam liste Excel'de.
+        note:
+          recentSales.length > visibleRecentSales.length
+            ? `${visibleRecentSales.length} / ${recentSales.length} satır gösteriliyor · Tam liste için Excel'e aktarın`
+            : undefined,
+        table: {
+          columns: [
+            { header: "Tarih" },
+            { header: "Proje" },
+            { header: "Daire(ler)" },
+            { header: "Alıcı(lar)", width: 1.4 },
+            { header: "Satış Fiyatı", align: "right" },
+          ],
+          rows: visibleRecentSales.map((r) => [
+            r.contractDate.toLocaleDateString("tr-TR"),
+            r.projectName,
+            r.isOrtak ? `${r.unitNos} (Ortak)` : r.unitNos,
+            r.customerName,
+            formatEUR(r.salePriceEur),
+          ]),
+        },
+      },
+    ];
+
+    return {
+      title: "Satış Raporları",
+      subtitle: `Proje: ${projectLabel} · ${periodLabel}`,
+      sections,
+    };
+  }
+
+  function handlePdfExport() {
+    exportPdf(buildPdfModel, "satis-raporlari.pdf");
+  }
+
   function handleExport() {
     downloadWorkbook(
       [
@@ -160,10 +309,11 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
           Sözleşme tarihine göre satış hacmi, daire tipi dağılımı ve proje
           performansı.
         </p>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4" />
-          Excel&apos;e Aktar
-        </Button>
+        <ExportButtons
+          onExcel={handleExport}
+          onPdf={handlePdfExport}
+          isPdfLoading={isExporting}
+        />
       </div>
 
       <div className="card-surface p-5">
@@ -226,12 +376,14 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             : `${year} yılı için ay bazında sözleşme adedi.`}
         </p>
         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-          <ToggleableChart
-            data={salesChartData}
-            dataKey="count"
-            name="Adet"
-            color={CHART_BLUE}
-          />
+          <div ref={countChartRef}>
+            <ToggleableChart
+              data={salesChartData}
+              dataKey="count"
+              name="Adet"
+              color={CHART_BLUE}
+            />
+          </div>
           <ChartDataTable
             columns={[
               { key: "label", header: isAllTime ? "Yıl" : "Ay" },
@@ -252,13 +404,15 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             : `${year} yılı için ay bazında toplam sözleşme tutarı (€).`}
         </p>
         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-          <ToggleableChart
-            data={salesChartData}
-            dataKey="totalEur"
-            name="Tutar"
-            color={CHART_AQUA}
-            valueFormatter={(v) => formatEUR(v)}
-          />
+          <div ref={amountChartRef}>
+            <ToggleableChart
+              data={salesChartData}
+              dataKey="totalEur"
+              name="Tutar"
+              color={CHART_AQUA}
+              valueFormatter={(v) => formatEUR(v)}
+            />
+          </div>
           <ChartDataTable
             columns={[
               { key: "label", header: isAllTime ? "Yıl" : "Ay" },
@@ -312,10 +466,11 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         ) : (
           <div className="grid gap-6 lg:grid-cols-2 lg:items-center">
             <motion.div
+              ref={pieChartRef}
               variants={fadeInUp}
               initial="hidden"
               animate="show"
-              style={{ width: "100%", height: 260 }}
+              style={{ width: "100%", height: 300 }}
             >
               <ResponsiveContainer>
                 <PieChart>
@@ -323,16 +478,18 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
                     data={apartmentBreakdown}
                     dataKey="count"
                     nameKey="type"
-                    innerRadius={55}
-                    outerRadius={100}
+                    innerRadius={48}
+                    outerRadius={82}
                     paddingAngle={2}
                     isAnimationActive
                     animationDuration={600}
+                    label={renderPieLabel}
+                    labelLine={{ stroke: "#cbd5e1", strokeWidth: 1 }}
                   >
                     {apartmentBreakdown.map((entry, index) => (
                       <Cell
                         key={entry.type}
-                        fill={CATEGORICAL_PALETTE[index % CATEGORICAL_PALETTE.length]}
+                        fill={PIE_PALETTE[index % PIE_PALETTE.length]}
                       />
                     ))}
                   </Pie>
@@ -375,15 +532,17 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
           de yer alır.
         </p>
         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-          <ToggleableChart
-            data={perProjectChartData}
-            dataKey="totalSalesEur"
-            name="Toplam Satış"
-            color={CHART_BLUE}
-            angledLabels
-            valueFormatter={(v) => formatEUR(v)}
-            height={320}
-          />
+          <div ref={projectChartRef}>
+            <ToggleableChart
+              data={perProjectChartData}
+              dataKey="totalSalesEur"
+              name="Toplam Satış"
+              color={CHART_BLUE}
+              angledLabels
+              valueFormatter={(v) => formatEUR(v)}
+              height={320}
+            />
+          </div>
           <Table>
             <TableHeader>
               <TableRow>

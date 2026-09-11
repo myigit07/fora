@@ -1,0 +1,60 @@
+// Shared, dependency-free block model for the generic report PDF export.
+//
+// Assembled on the CLIENT from the SAME already-filtered data the report renders
+// on screen, then POSTed to `/api/raporlar/export-pdf`, where
+// `ReportPdfDocument` renders it with @react-pdf/renderer in the app's brand
+// styling. Charts are captured on the client as PNG data URLs (the recharts SVG
+// only exists in the browser) and embedded as images. No server-only imports
+// here, so both the client hook and the server route/document can import it.
+
+export type ReportPdfTableColumn = {
+  header: string;
+  align?: "left" | "right";
+  // Relative flex width. Defaults to 1.
+  width?: number;
+};
+
+export type ReportPdfTable = {
+  columns: ReportPdfTableColumn[];
+  // Each row is an array of cells positionally matching `columns`.
+  rows: (string | number)[][];
+  // Optional gold-accented total/footer row (same column layout).
+  totalRow?: (string | number)[];
+};
+
+export type ReportPdfChart = {
+  // PNG data URL captured from the on-screen recharts SVG (data:image/png;base64,…).
+  pngDataUrl: string;
+  // Captured width / height, so the printed image preserves aspect ratio.
+  aspectRatio: number;
+};
+
+export type ReportPdfKpi = { label: string; value: string };
+
+// One card / sub-report. Any combination of kpis / chart / table / note; the
+// document renders whatever is present, in that order, under the heading.
+export type ReportPdfSection = {
+  heading: string;
+  description?: string;
+  kpis?: ReportPdfKpi[];
+  chart?: ReportPdfChart;
+  table?: ReportPdfTable;
+  note?: string;
+};
+
+export type ReportPdfModel = {
+  title: string;
+  subtitle?: string;
+  sections: ReportPdfSection[];
+};
+
+// Defensive caps — enforced server-side before rendering an untrusted payload.
+export const REPORT_PDF_LIMITS = {
+  maxSections: 40,
+  maxRowsPerTable: 5000,
+  maxColumns: 16,
+  maxCharts: 20,
+  // Per-chart PNG data URL byte length (~2 MB) and whole-payload byte length.
+  maxChartChars: 2_800_000,
+  maxTotalChars: 14_000_000,
+} as const;

@@ -1,0 +1,267 @@
+import {
+  Document,
+  Image,
+  Page,
+  StyleSheet,
+  Text,
+  View,
+} from "@react-pdf/renderer";
+import type { LogoImage } from "./sozlesme-fisi-document";
+import type {
+  ReportPdfModel,
+  ReportPdfSection,
+  ReportPdfTable,
+} from "./report-pdf-model";
+
+// Brand palette — mirrors sozlesme-fisi-document.tsx for a consistent language.
+const NAVY = "#0f172a";
+const GOLD = "#d4af37";
+const BORDER = "#e2e8f0";
+const ROW_LINE = "#f1f5f9";
+const PAGE_BG = "#f8fafc";
+const CELL_BG = "#f8fafc";
+const SLATE_800 = "#1e293b";
+const SLATE_600 = "#475569";
+const SLATE_500 = "#64748b";
+
+// A4 printable width: 595.28pt − 2×30 body padding ≈ 535pt.
+const CONTENT_WIDTH = 535;
+const CHART_MAX_HEIGHT = 235;
+
+const styles = StyleSheet.create({
+  page: {
+    fontFamily: "Jakarta",
+    fontSize: 9,
+    lineHeight: 1.15,
+    color: SLATE_800,
+    backgroundColor: PAGE_BG,
+    paddingTop: 84,
+    paddingBottom: 52,
+  },
+  header: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: NAVY,
+    color: "#ffffff",
+    paddingHorizontal: 30,
+    paddingVertical: 18,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  logo: { height: 30, marginRight: 10 },
+  companyName: { fontSize: 14, fontWeight: 700, color: "#ffffff" },
+  headerRight: { alignItems: "flex-end", maxWidth: 260 },
+  formTitle: { fontSize: 8, letterSpacing: 1.5, color: GOLD, fontWeight: 600 },
+  headerSub: { fontSize: 7.5, color: "#cbd5e1", marginTop: 3, textAlign: "right" },
+  body: { paddingHorizontal: 30 },
+
+  section: { marginBottom: 16 },
+  sectionHeading: { fontSize: 11, fontWeight: 700, color: NAVY, marginBottom: 2 },
+  sectionDesc: { fontSize: 8, color: SLATE_500, marginBottom: 6 },
+  note: { fontSize: 8, color: SLATE_500, marginTop: 4 },
+
+  // KPI chips row
+  kpiRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  kpiCard: {
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: "#ffffff",
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minWidth: 150,
+  },
+  kpiLabel: {
+    fontSize: 7,
+    letterSpacing: 0.8,
+    color: SLATE_600,
+    fontWeight: 700,
+    textTransform: "uppercase",
+  },
+  kpiValue: { fontSize: 12, fontWeight: 700, color: NAVY, marginTop: 2 },
+
+  chartWrap: { alignItems: "center", marginBottom: 8 },
+
+  // Table
+  table: { borderWidth: 1, borderColor: BORDER, borderRadius: 4, marginBottom: 4 },
+  tHead: {
+    flexDirection: "row",
+    backgroundColor: NAVY,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+  th: { color: "#ffffff", fontSize: 7.5, fontWeight: 600, paddingHorizontal: 6, paddingVertical: 5 },
+  tRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: ROW_LINE },
+  tRowAlt: { backgroundColor: CELL_BG },
+  td: { fontSize: 8, paddingHorizontal: 6, paddingVertical: 4, color: SLATE_800 },
+  tTotal: { flexDirection: "row", borderTopWidth: 1.5, borderTopColor: GOLD, backgroundColor: CELL_BG },
+  tdTotal: { fontSize: 8.5, fontWeight: 700, paddingHorizontal: 6, paddingVertical: 5, color: NAVY },
+  right: { textAlign: "right" },
+
+  footer: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: BORDER,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  footerText: { fontSize: 7, color: SLATE_500 },
+});
+
+function TableView({ table }: { table: ReportPdfTable }) {
+  const totalWeight =
+    table.columns.reduce((sum, c) => sum + (c.width ?? 1), 0) || 1;
+  const flexOf = (i: number) => (table.columns[i]?.width ?? 1) / totalWeight;
+
+  return (
+    <View style={styles.table}>
+      <View style={styles.tHead} wrap={false}>
+        {table.columns.map((c, i) => (
+          <Text
+            key={i}
+            style={[
+              styles.th,
+              { width: `${flexOf(i) * 100}%` },
+              c.align === "right" ? styles.right : {},
+            ]}
+          >
+            {c.header}
+          </Text>
+        ))}
+      </View>
+      {table.rows.map((row, ri) => (
+        <View key={ri} style={[styles.tRow, ri % 2 === 1 ? styles.tRowAlt : {}]} wrap={false}>
+          {table.columns.map((c, ci) => (
+            <Text
+              key={ci}
+              style={[
+                styles.td,
+                { width: `${flexOf(ci) * 100}%` },
+                c.align === "right" ? styles.right : {},
+              ]}
+            >
+              {String(row[ci] ?? "")}
+            </Text>
+          ))}
+        </View>
+      ))}
+      {table.totalRow && (
+        <View style={styles.tTotal} wrap={false}>
+          {table.columns.map((c, ci) => (
+            <Text
+              key={ci}
+              style={[
+                styles.tdTotal,
+                { width: `${flexOf(ci) * 100}%` },
+                c.align === "right" ? styles.right : {},
+              ]}
+            >
+              {String(table.totalRow?.[ci] ?? "")}
+            </Text>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function SectionView({
+  section,
+  isFirst,
+}: {
+  section: ReportPdfSection;
+  isFirst: boolean;
+}) {
+  let chartW = CONTENT_WIDTH;
+  let chartH = section.chart ? CONTENT_WIDTH / section.chart.aspectRatio : 0;
+  if (section.chart && chartH > CHART_MAX_HEIGHT) {
+    chartH = CHART_MAX_HEIGHT;
+    chartW = chartH * section.chart.aspectRatio;
+  }
+
+  return (
+    // Her bölüm yeni sayfada başlar (ilk hariç) — başlık/grafik/tablo bir sayfa
+    // sınırında bölünmez, bölüm başlığı asla önceki sayfanın kuyruğunda kalmaz.
+    <View style={styles.section} break={!isFirst} wrap={section.table ? true : false}>
+      <Text style={styles.sectionHeading}>{section.heading}</Text>
+      {section.description && (
+        <Text style={styles.sectionDesc}>{section.description}</Text>
+      )}
+
+      {section.kpis && section.kpis.length > 0 && (
+        <View style={styles.kpiRow}>
+          {section.kpis.map((k, i) => (
+            <View key={i} style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>{k.label}</Text>
+              <Text style={styles.kpiValue}>{k.value}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {section.chart && (
+        <View style={styles.chartWrap} wrap={false}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf Image, not HTML <img> */}
+          <Image src={section.chart.pngDataUrl} style={{ width: chartW, height: chartH }} />
+        </View>
+      )}
+
+      {section.table && <TableView table={section.table} />}
+      {section.note && <Text style={styles.note}>{section.note}</Text>}
+    </View>
+  );
+}
+
+export function ReportPdfDocument({
+  model,
+  company,
+}: {
+  model: ReportPdfModel;
+  company: { name: string; logo: LogoImage };
+}) {
+  const generatedAt = new Date().toLocaleString("tr-TR");
+  return (
+    <Document>
+      <Page size="A4" style={styles.page}>
+        <View style={styles.header} fixed>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            {company.logo && (
+              // eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf Image, not HTML <img>
+              <Image
+                style={styles.logo}
+                src={{ data: company.logo.data, format: company.logo.format }}
+              />
+            )}
+            <Text style={styles.companyName}>{company.name}</Text>
+          </View>
+          <View style={styles.headerRight}>
+            <Text style={styles.formTitle}>{model.title.toLocaleUpperCase("tr")}</Text>
+            {model.subtitle && <Text style={styles.headerSub}>{model.subtitle}</Text>}
+          </View>
+        </View>
+
+        <View style={styles.body}>
+          {model.sections.map((section, i) => (
+            <SectionView key={i} section={section} isFirst={i === 0} />
+          ))}
+        </View>
+
+        <View style={styles.footer} fixed>
+          <Text style={styles.footerText}>Oluşturulma: {generatedAt}</Text>
+          <Text
+            style={styles.footerText}
+            render={({ pageNumber, totalPages }) => `Sayfa ${pageNumber} / ${totalPages}`}
+          />
+        </View>
+      </Page>
+    </Document>
+  );
+}

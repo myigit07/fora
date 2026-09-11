@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, Landmark, Search, Wallet, Clock3 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Landmark, Search, Wallet, Clock3 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,7 +20,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Money } from "@/components/ui/money";
+import { formatEUR } from "@/lib/format";
 import { downloadWorkbook, type ExportSheet } from "@/lib/excel/export-workbook";
+import type {
+  ReportPdfModel,
+  ReportPdfSection,
+} from "@/lib/pdf/report-pdf-model";
+import { ExportButtons } from "./export-buttons";
+import { useReportPdfExport } from "./use-report-pdf-export";
 import {
   computePerAgentSummary,
   computePerProjectCommission,
@@ -175,6 +181,148 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
     [detailSales]
   );
 
+  const { exportPdf, isExporting } = useReportPdfExport();
+
+  async function buildPdfModel(): Promise<ReportPdfModel> {
+    const projectLabel =
+      projectId === ALL ? "Tümü" : projectOptions.find((p) => p.id === projectId)?.name ?? projectId;
+    const agentLabel =
+      agentId === ALL ? "Tümü" : agentOptions.find((a) => a.id === agentId)?.name ?? agentId;
+    const summaryDescParts = [`Proje: ${projectLabel}`, `Acente: ${agentLabel}`];
+    if (debouncedSearch.trim()) summaryDescParts.push(`Ara: "${debouncedSearch.trim()}"`);
+
+    const sections: ReportPdfSection[] = [
+      {
+        heading: "Komisyon Özeti",
+        kpis: [
+          { label: "Toplam Ödenecek Komisyon", value: formatEUR(totals.totalPayable) },
+          { label: "Ödenen Komisyon", value: formatEUR(totals.totalPaid) },
+          { label: "Kalan Komisyon", value: formatEUR(totals.totalRemaining) },
+        ],
+      },
+      {
+        heading: "Acente Bazlı Komisyon Özeti",
+        description: summaryDescParts.join(" · "),
+        table: {
+          columns: [
+            { header: "Acente", width: 1.3 },
+            { header: "Firma", width: 1.2 },
+            { header: "Satış Adedi", align: "right" },
+            { header: "Toplam Satış", align: "right" },
+            { header: "Toplam Komisyon", align: "right" },
+            { header: "Ödenen", align: "right" },
+            { header: "Kalan", align: "right" },
+          ],
+          rows: filteredSummary.map((a) => [
+            a.agentName,
+            a.firmName || "—",
+            a.salesCount,
+            formatEUR(a.totalSalesEur),
+            formatEUR(a.totalCommission),
+            formatEUR(a.paidCommission),
+            formatEUR(a.remainingCommission),
+          ]),
+        },
+      },
+      {
+        heading: "Proje Bazlı Komisyon Özeti",
+        table: {
+          columns: [
+            { header: "Proje" },
+            { header: "Satış Adedi", align: "right" },
+            { header: "Toplam Komisyon", align: "right" },
+            { header: "Ödenen", align: "right" },
+            { header: "Kalan", align: "right" },
+          ],
+          rows: perProjectCommission.map((p) => [
+            p.projectName,
+            p.salesCount,
+            formatEUR(p.totalCommission),
+            formatEUR(p.paidCommission),
+            formatEUR(p.remainingCommission),
+          ]),
+          totalRow:
+            perProjectCommission.length > 0
+              ? [
+                  "Toplam",
+                  "",
+                  formatEUR(projectCommissionTotals.total),
+                  formatEUR(projectCommissionTotals.paid),
+                  formatEUR(projectCommissionTotals.remaining),
+                ]
+              : undefined,
+        },
+      },
+    ];
+
+    // Komisyon Detay: yalnızca bir daire seçiliyse (ekrandaki drill-down neyse o).
+    // ORTAK sözleşmede sözleşmedeki tüm daireler + "Sözleşme Toplamı" satırı.
+    if (selectedDetailSale) {
+      const detailProjectLabel =
+        projectOptions.find((p) => p.id === detailProjectId)?.name ?? detailProjectId;
+      const detailDesc = `Proje: ${detailProjectLabel} · Daire: ${selectedDetailSale.unitNo}${
+        detailIsOrtak
+          ? ` · ORTAK Sözleşme${selectedDetailSale.contractNumber ? ` (${selectedDetailSale.contractNumber})` : ""}`
+          : ""
+      }`;
+      sections.push({
+        heading: "Komisyon Detay Bilgisi",
+        description: detailDesc,
+        note: detailIsOrtak
+          ? "ORTAK sözleşme: taksit/tahsilat ortak paylaşıldığından sözleşmedeki tüm daireler birlikte gösteriliyor."
+          : undefined,
+        table: {
+          columns: [
+            { header: "Daire" },
+            { header: "Alıcı(lar)", width: 1.4 },
+            { header: "Acente", width: 1.1 },
+            { header: "Satış Temsilcisi", width: 1.1 },
+            { header: "Toplam Komisyon", align: "right" },
+            { header: "Ödenen", align: "right" },
+            { header: "Kalan Komisyon", align: "right" },
+            { header: "Tahsil Edilen", align: "right" },
+            { header: "Kalan Bakiye", align: "right" },
+          ],
+          rows: detailSales.map((s) => {
+            const c = saleCommission(s);
+            const isAcente = s.salesChannel === "ACENTE_ILE";
+            return [
+              s.unitNo,
+              s.customerName,
+              isAcente ? s.agentName ?? "—" : "—",
+              s.salesManagerName ?? "—",
+              isAcente ? formatEUR(c.total) : "—",
+              isAcente ? formatEUR(c.paid) : "—",
+              isAcente ? formatEUR(c.remaining) : "—",
+              formatEUR(s.totalCollected),
+              formatEUR(s.salePriceEur - s.totalCollected),
+            ];
+          }),
+          totalRow:
+            detailIsOrtak && detailSales.length > 1
+              ? [
+                  "Sözleşme Toplamı",
+                  "",
+                  "",
+                  "",
+                  formatEUR(detailTotals.total),
+                  formatEUR(detailTotals.paid),
+                  formatEUR(detailTotals.remaining),
+                  formatEUR(detailTotals.collected),
+                  formatEUR(detailTotals.balance),
+                ]
+              : undefined,
+        },
+      });
+    }
+
+    return { title: "Acente & Komisyon Raporları", sections };
+  }
+
+  function handlePdfExport() {
+    exportPdf(buildPdfModel, "acente-komisyon-raporlari.pdf");
+  }
+
   function handleExport() {
     const sheets: ExportSheet[] = [
       {
@@ -251,10 +399,11 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         <p className="text-sm text-muted-foreground">
           Acente bazlı satış hacmi ve komisyon tahsilat durumu.
         </p>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4" />
-          Excel&apos;e Aktar
-        </Button>
+        <ExportButtons
+          onExcel={handleExport}
+          onPdf={handlePdfExport}
+          isPdfLoading={isExporting}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Bar,
@@ -13,8 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { BarChart3, Download, LineChart as LineChartIcon, List, Wallet } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BarChart3, LineChart as LineChartIcon, List, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -37,11 +36,18 @@ import {
 import { formatEUR } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
+import type {
+  ReportPdfModel,
+  ReportPdfSection,
+} from "@/lib/pdf/report-pdf-model";
 import { fadeInUp } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { CHART_BLUE } from "./chart-colors";
 import { ChartTooltip } from "./report-tooltip";
 import { ChartDataTable } from "./report-data-table";
+import { ExportButtons } from "./export-buttons";
+import { useReportPdfExport } from "./use-report-pdf-export";
+import { captureChart } from "./chart-to-png";
 import {
   computeRealizedCollections,
   MONTH_LABELS,
@@ -111,6 +117,11 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
   const [showOverdueBadge, setShowOverdueBadge] = useState(false);
   const gradientId = useId();
 
+  // Ay Bazlı Gerçekleşen Tahsilat grafiğini PDF için yakalar (liste görünümünde
+  // recharts SVG olmadığından captureChart undefined döner → tablo-only).
+  const monthlyChartRef = useRef<HTMLDivElement>(null);
+  const { exportPdf, isExporting } = useReportPdfExport();
+
   const projectOptions = useMemo(() => {
     const byId = new Map<string, string>();
     for (const s of sales) byId.set(s.projectId, s.projectName);
@@ -153,6 +164,61 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
     return Array.from(buckets.values()).sort((a, b) => a.sortKey - b.sortKey);
   }, [rows]);
 
+  async function buildPdfModel(): Promise<ReportPdfModel> {
+    const projectLabel =
+      projectId === ALL ? "Tümü" : projectOptions.find((p) => p.id === projectId)?.name ?? projectId;
+    const rangeLabel =
+      DATE_RANGE_OPTIONS.find((o) => o.value === dateRange)?.label ?? dateRange;
+    const filterDesc = `Proje: ${projectLabel} · Aralık: ${rangeLabel}`;
+
+    const sections: ReportPdfSection[] = [
+      {
+        heading: "Son Tahsilatlar",
+        description: filterDesc,
+        // Ekranda ilk 20 satır gösteriliyor; tam liste Excel'de.
+        note:
+          rows.length > recentRows.length
+            ? `${recentRows.length} / ${rows.length} satır gösteriliyor · Tam liste için Excel'e aktarın`
+            : undefined,
+        table: {
+          columns: [
+            { header: "Tarih" },
+            { header: "Proje" },
+            { header: "Daire" },
+            { header: "Müşteri", width: 1.3 },
+            { header: "Tutar", align: "right" },
+            { header: "Ödeme Yöntemi" },
+          ],
+          rows: recentRows.map((r) => [
+            r.date.toLocaleDateString("tr-TR"),
+            r.projectName,
+            r.isOrtak
+              ? `${r.unitNo} (Ortak)${r.contractNumber ? ` · Sözleşme ${r.contractNumber}` : ""}`
+              : r.unitNo,
+            r.customerName,
+            formatEUR(r.amountEur),
+            r.paymentMethod === "BANKA" ? "Banka" : "Nakit",
+          ]),
+        },
+      },
+      {
+        heading: "Ay Bazlı Gerçekleşen Tahsilat",
+        description: filterDesc,
+        chart: await captureChart(monthlyChartRef.current),
+        table: {
+          columns: [{ header: "Ay" }, { header: "Tutar", align: "right" }],
+          rows: monthlyChartData.map((m) => [m.label, formatEUR(m.totalEur)]),
+        },
+      },
+    ];
+
+    return { title: "Gerçekleşen Tahsilat Raporu", sections };
+  }
+
+  function handlePdfExport() {
+    exportPdf(buildPdfModel, "gerceklesen-tahsilat-raporu.pdf");
+  }
+
   function handleExport() {
     downloadWorkbook(
       [
@@ -186,10 +252,11 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
         <p className="text-sm text-muted-foreground">
           Fiilen gerçekleşen tahsilatların proje ve tarih bazlı dökümü.
         </p>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4" />
-          Excel&apos;e Aktar
-        </Button>
+        <ExportButtons
+          onExcel={handleExport}
+          onPdf={handlePdfExport}
+          isPdfLoading={isExporting}
+        />
       </div>
 
       <div className="card-surface p-5">
@@ -337,6 +404,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
         <p className="mb-3 text-xs text-muted-foreground">
           Seçili filtrelere göre ay bazında gerçekleşen tahsilat tutarı (€).
         </p>
+        <div ref={monthlyChartRef}>
         {viewMode === "list" ? (
           <ChartDataTable
             columns={[
@@ -427,6 +495,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
             </ResponsiveContainer>
           </motion.div>
         )}
+        </div>
       </div>
     </div>
   );

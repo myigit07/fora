@@ -321,8 +321,13 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     (kırpılma değil; capture yolu pasta etiketleri için güvenilmez): dilimler + leader-line + dilim-dışı etiketler
     `ReportPdfDocument` içinde `@react-pdf` `Svg/Path/Line/Text/Circle` ile sunucuda çizilir (`section.pie` yapısal verisi;
     `chart` PNG yolundan ayrı). Renkler ekrandaki `PIE_PALETTE` ile birebir; sadece dilim başlangıç açısı/yönü recharts'tan
-    farklı (kozmetik, veri/renk/etiket eşlemesi doğru). **Sıradaki:** **R6-C** — PDF dışa aktarmayı kalan 4 rapor sayfasına
-    (Tahsilat & Alacak, Acente & Komisyon, Gerçekleşen Tahsilat, Satış Ekibi) aynı altyapıyla yaymak.
+    farklı (kozmetik, veri/renk/etiket eşlemesi doğru). **R6-C DONE** — PDF dışa aktarma kalan 4 rapor sayfasına da (Tahsilat
+    & Alacak, Acente & Komisyon, Gerçekleşen Tahsilat, Satış Ekibi) aynı paylaşılan altyapıyla yayıldı (`ExportButtons` +
+    `useReportPdfExport` + `buildPdfModel` + chart ref-div sarma; grafik yalnız grafik görünümünde gömülür, liste görünümü
+    tablo-only). PDF ekrandaki aktif filtreleri + sayfalama durumunu ("X / Y satır" notu) yansıtır; ORTAK birleşik-satır
+    konvansiyonu (Vadesi Geçmiş Sözleşme Bazlı, Gerçekleşen "Dxx, Dyy (Ortak)", Komisyon Detay ORTAK) korunur. Vadesi Geçmiş
+    PDF↔Excel aynı filtre için birebir tutarlı doğrulandı. **Böylece planlanan tüm rapor fazları (R1–R6-C) tamamlandı;
+    kalan tek faz R7 (SATIS rolü erişim kısıtı).**
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
     export (`api/log-kayitlari/disa-aktar`). Reached via a link at the bottom of the Firma Bilgileri
     page (`tanimlar/firma-ayarlari`), not the sidebar (removed from `nav-items.ts`).

@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 
-import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,9 +24,16 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { formatEUR } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
+import type {
+  ReportPdfModel,
+  ReportPdfSection,
+} from "@/lib/pdf/report-pdf-model";
 import { CHART_BLUE } from "./chart-colors";
 import { ToggleableChart, type ChartType } from "./toggleable-chart";
 import { ChartDataTable } from "./report-data-table";
+import { ExportButtons } from "./export-buttons";
+import { useReportPdfExport } from "./use-report-pdf-export";
+import { captureChart } from "./chart-to-png";
 import {
   buildOverdueCommentary,
   computeOverdueContracts,
@@ -76,6 +83,11 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   const [manualFrom, setManualFrom] = useState<Date | undefined>();
   const [manualTo, setManualTo] = useState<Date | undefined>();
   const [expectedView, setExpectedView] = useState<ChartType>("bar");
+
+  // Ay Bazlı Beklenen Tahsilatlar grafiğini PDF için yakalar (liste görünümünde
+  // recharts SVG olmadığından captureChart undefined döner → tablo-only).
+  const expectedChartRef = useRef<HTMLDivElement>(null);
+  const { exportPdf, isExporting } = useReportPdfExport();
 
   const projectOptions = useMemo(() => {
     const byId = new Map<string, string>();
@@ -189,6 +201,131 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
     [expectedSales, expectedRange]
   );
 
+  const projectNameOf = (id: string) =>
+    id === ALL ? "Tümü" : projectOptions.find((p) => p.id === id)?.name ?? id;
+
+  async function buildPdfModel(): Promise<ReportPdfModel> {
+    const expectedProjectLabel = projectNameOf(expectedProjectId);
+    const expectedPeriodLabel =
+      PERIOD_OPTIONS.find((o) => o.value === period)?.label ?? period;
+    const overdueViewLabel =
+      overdueView === "contract" ? "Sözleşme Bazlı" : "Daire / Müşteri Bazlı";
+    const overdueRangeLabel =
+      OVERDUE_RANGE_OPTIONS.find((o) => o.value === overdueRange)?.label ?? overdueRange;
+    const overdueDescParts = [
+      `Görünüm: ${overdueViewLabel}`,
+      `Proje: ${projectNameOf(overdueProjectId)}`,
+      `Aralık: ${overdueRangeLabel}`,
+    ];
+    if (overdueCustomerQuery.trim())
+      overdueDescParts.push(`Müşteri: "${overdueCustomerQuery.trim()}"`);
+    if (overdueUnitQuery.trim())
+      overdueDescParts.push(`Daire: "${overdueUnitQuery.trim()}"`);
+
+    const overdueVisibleCount =
+      overdueView === "contract"
+        ? visibleOverdueContracts.length
+        : visibleOverdueCustomers.length;
+    const overdueNote =
+      overdueRowCount > overdueVisibleCount
+        ? `${overdueVisibleCount} / ${overdueRowCount} satır gösteriliyor · Tam liste için Excel'e aktarın`
+        : undefined;
+
+    const overdueSection: ReportPdfSection =
+      overdueView === "contract"
+        ? {
+            heading: "Tahsilat Vadesi Geçmiş Müşteriler",
+            description: overdueDescParts.join(" · "),
+            note: overdueNote,
+            table: {
+              columns: [
+                { header: "Sözleşme No" },
+                { header: "Müşteri(ler)", width: 1.4 },
+                { header: "Daire(ler)" },
+                { header: "Vadesi Geçmiş Tutar", align: "right" },
+                { header: "Kalan Bakiye", align: "right" },
+              ],
+              rows: visibleOverdueContracts.map((c) => [
+                c.contractNumber,
+                c.customerNames,
+                c.unitNos,
+                formatEUR(c.overdueAmountEur),
+                formatEUR(c.salePriceEur - c.totalCollected),
+              ]),
+            },
+          }
+        : {
+            heading: "Tahsilat Vadesi Geçmiş Müşteriler",
+            description: overdueDescParts.join(" · "),
+            note: overdueNote,
+            table: {
+              columns: [
+                { header: "Müşteri", width: 1.3 },
+                { header: "Proje" },
+                { header: "Daire" },
+                { header: "Vadesi Geçmiş Tutar", align: "right" },
+              ],
+              rows: visibleOverdueCustomers.map((c) => [
+                c.customerName,
+                c.projectName,
+                c.unitNo,
+                formatEUR(c.overdueAmountEur),
+              ]),
+            },
+          };
+
+    const sections: ReportPdfSection[] = [
+      {
+        heading: "Proje Bazlı Alacak Durumu",
+        table: {
+          columns: [
+            { header: "Proje" },
+            { header: "Toplam Alacak", align: "right" },
+            { header: "Tahsil Edilen", align: "right" },
+            { header: "Kalan", align: "right" },
+            { header: "Vadesi Geçmiş", align: "right" },
+          ],
+          rows: perProjectReceivables.map((p) => [
+            p.projectName,
+            formatEUR(p.totalReceivable),
+            formatEUR(p.collected),
+            formatEUR(p.remaining),
+            formatEUR(p.overdue),
+          ]),
+        },
+      },
+      {
+        heading: "Ay Bazlı Beklenen Tahsilatlar",
+        description: `Proje: ${expectedProjectLabel} · Aralık: ${expectedPeriodLabel}`,
+        chart: await captureChart(expectedChartRef.current),
+        table: {
+          columns: [
+            { header: "Ay" },
+            { header: "Beklenen Tahsilat", align: "right" },
+          ],
+          rows: expectedCollections.map((u) => [u.label, formatEUR(u.amount)]),
+        },
+      },
+      {
+        heading: "Yıl Bazlı Beklenen Tahsilat",
+        table: {
+          columns: [
+            { header: "Yıl" },
+            { header: "Toplam Beklenen Tahsilat", align: "right" },
+          ],
+          rows: yearlyExpected.map((y) => [y.year, formatEUR(y.amount)]),
+        },
+      },
+      overdueSection,
+    ];
+
+    return { title: "Tahsilat & Alacak Raporları", sections };
+  }
+
+  function handlePdfExport() {
+    exportPdf(buildPdfModel, "tahsilat-alacak-raporlari.pdf");
+  }
+
   function handleExport() {
     // Vadesi Geçmiş: aktif görünüm (Sözleşme/Daire) + tüm aktif filtreler
     // (proje, zaman aralığı, Müşteri Adı, Daire No) — sayfalamadan bağımsız,
@@ -259,10 +396,11 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           Proje bazlı alacak durumu, beklenen tahsilat takvimi ve vadesi geçmiş
           bakiyeler.
         </p>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4" />
-          Excel&apos;e Aktar
-        </Button>
+        <ExportButtons
+          onExcel={handleExport}
+          onPdf={handlePdfExport}
+          isPdfLoading={isExporting}
+        />
       </div>
 
       <div className="card-surface p-5">
@@ -373,18 +511,20 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         <p className="mb-3 text-xs text-muted-foreground">
           Ödenmemiş taksitlerin vade ayına göre dağılımı.
         </p>
-        <ToggleableChart
-          data={expectedCollections}
-          dataKey="amount"
-          name="Beklenen Tahsilat"
-          color={CHART_BLUE}
-          angledLabels
-          valueFormatter={(v) => formatEUR(v)}
-          height={320}
-          allowList
-          value={expectedView}
-          onChange={setExpectedView}
-        />
+        <div ref={expectedChartRef}>
+          <ToggleableChart
+            data={expectedCollections}
+            dataKey="amount"
+            name="Beklenen Tahsilat"
+            color={CHART_BLUE}
+            angledLabels
+            valueFormatter={(v) => formatEUR(v)}
+            height={320}
+            allowList
+            value={expectedView}
+            onChange={setExpectedView}
+          />
+        </div>
         {expectedView === "list" && (
           <ChartDataTable
             columns={[

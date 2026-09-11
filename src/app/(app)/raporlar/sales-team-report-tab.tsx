@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { Download, TrendingDown, TrendingUp } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useMemo, useRef, type RefObject } from "react";
+import { TrendingDown, TrendingUp } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -14,8 +13,15 @@ import {
 import { formatEUR } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
+import type {
+  ReportPdfModel,
+  ReportPdfSection,
+} from "@/lib/pdf/report-pdf-model";
 import { MultiSeriesToggleableChart } from "./multi-series-chart";
 import { ChartDataTable } from "./report-data-table";
+import { ExportButtons } from "./export-buttons";
+import { useReportPdfExport } from "./use-report-pdf-export";
+import { captureChart } from "./chart-to-png";
 import {
   computePerPersonSummary,
   computePersonMonthComparison,
@@ -55,12 +61,15 @@ function PersonBreakdown({
   summary,
   monthComparison,
   monthlySeries,
+  chartRef,
 }: {
   heading: string;
   personLabel: string;
   summary: ReturnType<typeof computePerPersonSummary>;
   monthComparison: ReturnType<typeof computePersonMonthComparison>;
   monthlySeries: ReturnType<typeof computePersonMonthlySeries>;
+  // Aylık Performans grafiğini PDF yakalaması için sarar (parent'ta tanımlı ref).
+  chartRef: RefObject<HTMLDivElement | null>;
 }) {
   return (
     <>
@@ -152,11 +161,13 @@ function PersonBreakdown({
           </p>
         ) : (
           <>
-            <MultiSeriesToggleableChart
-              data={monthlySeries.data}
-              series={monthlySeries.people.map((p) => ({ key: p.id, name: p.name }))}
-              valueFormatter={(v) => formatEUR(v)}
-            />
+            <div ref={chartRef}>
+              <MultiSeriesToggleableChart
+                data={monthlySeries.data}
+                series={monthlySeries.people.map((p) => ({ key: p.id, name: p.name }))}
+                valueFormatter={(v) => formatEUR(v)}
+              />
+            </div>
             <ChartDataTable
               columns={[
                 { key: "label", header: "Ay" },
@@ -190,6 +201,82 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
     () => computePersonMonthlySeries(sales, getSalesManager, 6),
     [sales]
   );
+
+  const perfChartRef = useRef<HTMLDivElement>(null);
+  const { exportPdf, isExporting } = useReportPdfExport();
+
+  async function buildPdfModel(): Promise<ReportPdfModel> {
+    const sections: ReportPdfSection[] = [
+      {
+        heading: "Satış Temsilcisi Bazlı Özet",
+        table: {
+          columns: [
+            { header: "Temsilci", width: 1.3 },
+            { header: "Toplam Satış Adedi", align: "right" },
+            { header: "Toplam Ciro", align: "right" },
+            { header: "Baz Fiyat Toplamı", align: "right" },
+          ],
+          rows: managerSummary.map((r) => [
+            r.personName,
+            r.salesCount,
+            formatEUR(r.totalRevenueEur),
+            formatEUR(r.totalBasePriceEur),
+          ]),
+        },
+      },
+      {
+        heading: "Satış Temsilcisi — Geçen Ay / Bu Ay Karşılaştırması",
+        description: "Sözleşme tarihine göre kişi başına aylık değişim.",
+        table: {
+          columns: [
+            { header: "Temsilci", width: 1.3 },
+            { header: "Bu Ay Adet", align: "right" },
+            { header: "Bu Ay Ciro", align: "right" },
+            { header: "Geçen Ay Adet", align: "right" },
+            { header: "Geçen Ay Ciro", align: "right" },
+            { header: "Değişim", align: "right" },
+          ],
+          rows: managerComparison.map((r) => [
+            r.personName,
+            r.thisMonthCount,
+            formatEUR(r.thisMonthRevenue),
+            r.lastMonthCount,
+            formatEUR(r.lastMonthRevenue),
+            `${r.revenueChangePercent > 0 ? "+" : ""}${r.revenueChangePercent.toLocaleString(
+              "tr-TR",
+              { maximumFractionDigits: 1 }
+            )}%`,
+          ]),
+        },
+      },
+      {
+        heading: "Satış Temsilcisi Bazlı Aylık Performans",
+        description: "Son 6 ayda kişi başına sözleşme cirosu (€).",
+        chart: await captureChart(perfChartRef.current),
+        table:
+          managerSeries.people.length > 0
+            ? {
+                columns: [
+                  { header: "Ay" },
+                  ...managerSeries.people.map((p) => ({
+                    header: p.name,
+                    align: "right" as const,
+                  })),
+                ],
+                rows: managerSeries.data.map((row) => [
+                  String(row.label),
+                  ...managerSeries.people.map((p) => formatEUR(Number(row[p.id] ?? 0))),
+                ]),
+              }
+            : undefined,
+      },
+    ];
+    return { title: "Satış Ekibi Raporu", sections };
+  }
+
+  function handlePdfExport() {
+    exportPdf(buildPdfModel, "satis-ekibi-raporu.pdf");
+  }
 
   function handleExport() {
     downloadWorkbook(
@@ -240,10 +327,11 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         <p className="text-sm text-muted-foreground">
           Satış temsilcisi bazında sözleşme hacmi ve aylık performans trendi.
         </p>
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4" />
-          Excel&apos;e Aktar
-        </Button>
+        <ExportButtons
+          onExcel={handleExport}
+          onPdf={handlePdfExport}
+          isPdfLoading={isExporting}
+        />
       </div>
 
       {/* salesManager (managerSummary) is displayed as "Satış Temsilcisi" —
@@ -255,6 +343,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         summary={managerSummary}
         monthComparison={managerComparison}
         monthlySeries={managerSeries}
+        chartRef={perfChartRef}
       />
     </div>
   );

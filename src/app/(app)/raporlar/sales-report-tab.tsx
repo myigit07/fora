@@ -189,7 +189,20 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             ? "Tümü"
             : projectOptions.find((p) => p.id === apartmentTypeProjectId)?.name ?? "Tümü"
         }`,
-        chart: await captureChart(pieChartRef.current),
+        // Pasta grafiği PDF'te NATIVE (vektör) çizilir — istemci SVG→PNG yakalaması
+        // dilim-dışı etiketleri kaybettiği için. Ekrandaki PIE_PALETTE renkleriyle
+        // birebir; dilimler/etiketler sunucuda ReportPdfDocument tarafından render edilir.
+        pie:
+          apartmentBreakdown.length > 0
+            ? {
+                slices: apartmentBreakdown.map((a, i) => ({
+                  label: a.type,
+                  count: a.count,
+                  percent: a.percent,
+                  color: PIE_PALETTE[i % PIE_PALETTE.length],
+                })),
+              }
+            : undefined,
         table: {
           columns: [
             { header: "Tip" },

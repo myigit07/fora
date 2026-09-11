@@ -54,6 +54,23 @@ function validateModel(body: unknown): { model: ReportPdfModel; filename: string
         return "Geçersiz grafik oranı.";
       }
     }
+    if (s.pie) {
+      if (!Array.isArray(s.pie.slices) || s.pie.slices.length > REPORT_PDF_LIMITS.maxPieSlices) {
+        return "Geçersiz pasta grafiği.";
+      }
+      for (const slice of s.pie.slices) {
+        if (
+          !slice ||
+          typeof slice.label !== "string" ||
+          typeof slice.count !== "number" ||
+          typeof slice.percent !== "number" ||
+          typeof slice.color !== "string" ||
+          !/^#[0-9a-fA-F]{3,8}$/.test(slice.color)
+        ) {
+          return "Geçersiz pasta dilimi.";
+        }
+      }
+    }
     if (s.table) {
       if (!Array.isArray(s.table.columns) || s.table.columns.length > REPORT_PDF_LIMITS.maxColumns) {
         return "Geçersiz tablo sütunları.";

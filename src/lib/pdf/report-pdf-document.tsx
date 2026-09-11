@@ -1,14 +1,20 @@
 import {
+  Circle,
   Document,
+  G,
   Image,
+  Line,
   Page,
+  Path,
   StyleSheet,
+  Svg,
   Text,
   View,
 } from "@react-pdf/renderer";
 import type { LogoImage } from "./sozlesme-fisi-document";
 import type {
   ReportPdfModel,
+  ReportPdfPie,
   ReportPdfSection,
   ReportPdfTable,
 } from "./report-pdf-model";
@@ -27,6 +33,13 @@ const SLATE_500 = "#64748b";
 // A4 printable width: 595.28pt − 2×30 body padding ≈ 535pt.
 const CONTENT_WIDTH = 535;
 const CHART_MAX_HEIGHT = 235;
+
+// Native (vector) donut chart layout — see PieView.
+const PIE_W = CONTENT_WIDTH;
+const PIE_H = 210;
+const PIE_OUTER_R = 72;
+const PIE_INNER_R = 42;
+const PIE_LABEL_STYLE = { fontFamily: "Jakarta", fontSize: 8.5 } as const;
 
 const styles = StyleSheet.create({
   page: {
@@ -173,6 +186,119 @@ function TableView({ table }: { table: ReportPdfTable }) {
   );
 }
 
+// --- Native donut geometry (vector, server-rendered) ---
+// 0° at the top, increasing clockwise (SVG y-down).
+function polarPoint(cx: number, cy: number, radius: number, angleDeg: number) {
+  const a = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a) };
+}
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function donutSlicePath(
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  startAngle: number,
+  endAngle: number
+): string {
+  const os = polarPoint(cx, cy, outerR, endAngle);
+  const oe = polarPoint(cx, cy, outerR, startAngle);
+  const is = polarPoint(cx, cy, innerR, endAngle);
+  const ie = polarPoint(cx, cy, innerR, startAngle);
+  const large = endAngle - startAngle <= 180 ? 0 : 1;
+  return [
+    "M", round2(os.x), round2(os.y),
+    "A", outerR, outerR, 0, large, 0, round2(oe.x), round2(oe.y),
+    "L", round2(ie.x), round2(ie.y),
+    "A", innerR, innerR, 0, large, 1, round2(is.x), round2(is.y),
+    "Z",
+  ].join(" ");
+}
+
+const pieLabelText = (s: { label: string; count: number; percent: number }) =>
+  `${s.label}: ${s.count} Adet (%${s.percent.toLocaleString("tr-TR")})`;
+
+// Pasta grafiği PDF'te NATIVE (vektör) çizilir — istemci SVG→PNG yakalaması
+// dilim-dışı etiketleri kaybettiği için. Dilimler + leader-line + dilim-dışı
+// etiketler @react-pdf Svg/Path/Line/Text ile sunucuda çizilir; renkler ekrandaki
+// PIE_PALETTE ile birebir aynı sabit hex.
+function PieView({ pie }: { pie: ReportPdfPie }) {
+  const slices = pie.slices.filter((s) => s.count > 0);
+  const total = slices.reduce((sum, s) => sum + s.count, 0);
+  if (slices.length === 0 || total <= 0) return null;
+  const cx = PIE_W / 2;
+  const cy = PIE_H / 2;
+
+  // Tek dilim (%100) → tam halka; 360°'lik tek arc yolu dejenere olur.
+  if (slices.length === 1) {
+    const s = slices[0];
+    const lp = polarPoint(cx, cy, PIE_OUTER_R + 12, 90);
+    return (
+      <View style={styles.chartWrap} wrap={false}>
+        <Svg width={PIE_W} height={PIE_H} viewBox={`0 0 ${PIE_W} ${PIE_H}`}>
+          <Circle cx={cx} cy={cy} r={PIE_OUTER_R} fill={s.color} />
+          <Circle cx={cx} cy={cy} r={PIE_INNER_R} fill="#ffffff" />
+          <Text x={round2(lp.x + 2)} y={round2(lp.y + 3)} fill={SLATE_800} textAnchor="start" style={PIE_LABEL_STYLE}>
+            {pieLabelText(s)}
+          </Text>
+        </Svg>
+      </View>
+    );
+  }
+
+  // Kümülatif açılar mutasyonsuz: her dilimin başlangıcı önceki dilimlerin toplamı.
+  const arcs = slices.map((s, i) => {
+    const priorCount = slices
+      .slice(0, i)
+      .reduce((sum, x) => sum + x.count, 0);
+    const start = (priorCount / total) * 360;
+    const end = ((priorCount + s.count) / total) * 360;
+    return { s, start, end, mid: (start + end) / 2 };
+  });
+
+  return (
+    <View style={styles.chartWrap} wrap={false}>
+      <Svg width={PIE_W} height={PIE_H} viewBox={`0 0 ${PIE_W} ${PIE_H}`}>
+        {arcs.map((a, i) => (
+          <Path
+            key={`s${i}`}
+            d={donutSlicePath(cx, cy, PIE_OUTER_R, PIE_INNER_R, a.start, a.end)}
+            fill={a.s.color}
+          />
+        ))}
+        {arcs.map((a, i) => {
+          const edge = polarPoint(cx, cy, PIE_OUTER_R, a.mid);
+          const knee = polarPoint(cx, cy, PIE_OUTER_R + 9, a.mid);
+          const lp = polarPoint(cx, cy, PIE_OUTER_R + 12, a.mid);
+          const toRight = lp.x >= cx;
+          return (
+            <G key={`l${i}`}>
+              <Line
+                x1={round2(edge.x)}
+                y1={round2(edge.y)}
+                x2={round2(knee.x)}
+                y2={round2(knee.y)}
+                stroke="#cbd5e1"
+                strokeWidth={1}
+              />
+              <Text
+                x={round2(toRight ? lp.x + 2 : lp.x - 2)}
+                y={round2(lp.y + 3)}
+                fill={SLATE_800}
+                textAnchor={toRight ? "start" : "end"}
+                style={PIE_LABEL_STYLE}
+              >
+                {pieLabelText(a.s)}
+              </Text>
+            </G>
+          );
+        })}
+      </Svg>
+    </View>
+  );
+}
+
 function SectionView({
   section,
   isFirst,
@@ -213,6 +339,8 @@ function SectionView({
           <Image src={section.chart.pngDataUrl} style={{ width: chartW, height: chartH }} />
         </View>
       )}
+
+      {section.pie && <PieView pie={section.pie} />}
 
       {section.table && <TableView table={section.table} />}
       {section.note && <Text style={styles.note}>{section.note}</Text>}

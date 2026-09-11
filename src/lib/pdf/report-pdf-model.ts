@@ -31,13 +31,30 @@ export type ReportPdfChart = {
 
 export type ReportPdfKpi = { label: string; value: string };
 
-// One card / sub-report. Any combination of kpis / chart / table / note; the
-// document renders whatever is present, in that order, under the heading.
+// A pie/donut chart rendered NATIVELY as vector graphics by the PDF document
+// (@react-pdf Svg/Path/Text) from this structured data — NOT a rasterized SVG
+// capture. This is deliberately separate from `chart` (PNG): pie slice-outside
+// labels don't survive the client SVG→PNG capture, so the pie is drawn
+// server-side where the labels are guaranteed to render. Colors are the same
+// fixed hex the on-screen pie uses, so the two match.
+export type ReportPdfPieSlice = {
+  label: string;
+  count: number;
+  percent: number;
+  // Fill hex, e.g. "#2563eb" (from PIE_PALETTE).
+  color: string;
+};
+
+export type ReportPdfPie = { slices: ReportPdfPieSlice[] };
+
+// One card / sub-report. Any combination of kpis / chart / pie / table / note;
+// the document renders whatever is present, in that order, under the heading.
 export type ReportPdfSection = {
   heading: string;
   description?: string;
   kpis?: ReportPdfKpi[];
   chart?: ReportPdfChart;
+  pie?: ReportPdfPie;
   table?: ReportPdfTable;
   note?: string;
 };
@@ -54,6 +71,8 @@ export const REPORT_PDF_LIMITS = {
   maxRowsPerTable: 5000,
   maxColumns: 16,
   maxCharts: 20,
+  // Max slices in a natively-rendered pie (labels would collide beyond this).
+  maxPieSlices: 40,
   // Per-chart PNG data URL byte length (~2 MB) and whole-payload byte length.
   maxChartChars: 2_800_000,
   maxTotalChars: 14_000_000,

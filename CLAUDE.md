@@ -732,7 +732,13 @@ must live on a **persistent volume** (the logo data-URI-on-row design also depen
 Security headers + CSP are set in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS, and a
 CSP; `script-src`/`style-src` use `'unsafe-inline'` as a documented tradeoff for next-themes/Framer/
 Vanta/tsParticles, and `'unsafe-eval'` is dev-only for HMR). Server Actions body limit is raised to
-3 MB there so 2 MB logo uploads aren't rejected before the action's own size check.
+**12 MB** there because several uploads go through Server Actions as multipart FormData and are
+validated at up to **10 MB** (apartment plan, customer passport PDF, agent signature circular,
+contract `.docx` template — see `MAX_FILE_SIZE_BYTES`/`MAX_DOCX_SIZE_BYTES`). Next rejects an oversize
+action POST with "Body exceeded Nmb limit" as an **uncaught 500 BEFORE the action's own size check
+runs**, so this limit must exceed the largest allowed upload + multipart overhead. (Was 3 MB, which
+500'd any 3–10 MB upload — e.g. a 7 MB Daire planı; fixed 2026-09-12. Client dialogs also guard the
+size for a friendly toast instead of the 500.)
 
 Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`,
 `ADMIN_SECRET`, and — for the WhatsApp integration — `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,

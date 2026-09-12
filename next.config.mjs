@@ -31,9 +31,17 @@ const nextConfig = {
   serverExternalPackages: ["sharp"],
   experimental: {
     serverActions: {
-      // Server Actions default to a 1 MB body limit, which silently rejects
-      // company logo uploads before uploadCompanyLogo's own 2 MB check runs.
-      bodySizeLimit: "3mb",
+      // Server Actions default to a 1 MB body limit, and Next rejects an
+      // oversize action POST with "Body exceeded Nmb limit" BEFORE the action
+      // code (and its own size check) runs — surfacing as an uncaught 500, not a
+      // friendly {error}. Several uploads go through Server Actions as multipart
+      // FormData and are validated at up to 10 MB (apartment plan, customer
+      // passport PDF, agent signature circular, contract .docx template — see
+      // MAX_FILE_SIZE_BYTES / MAX_DOCX_SIZE_BYTES in src/lib/storage/validation.ts).
+      // So this limit MUST exceed the largest allowed upload plus multipart
+      // overhead; 12 MB covers the 10 MB cap with headroom. (Previously 3 MB,
+      // which 500'd any 3–10 MB upload — e.g. a 7 MB Daire planı.)
+      bodySizeLimit: "12mb",
     },
   },
   async headers() {

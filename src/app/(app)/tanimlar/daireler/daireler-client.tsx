@@ -138,6 +138,12 @@ function CatalogSelect({
   );
 }
 
+// Daire planı upload cap — mirrors the server-side storage validation
+// (MAX_FILE_SIZE_BYTES). Checked client-side too so an oversize pick shows a
+// friendly toast instead of tripping Next's Server Action body limit (an uncaught
+// 500). Keep in sync with next.config.mjs serverActions.bodySizeLimit (> this).
+const MAX_PLAN_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
 function ApartmentFormDialog({
   open,
   onOpenChange,
@@ -157,7 +163,6 @@ function ApartmentFormDialog({
   facadeOptions: string[];
   onSaved: () => void;
 }) {
-  const router = useRouter();
   const isAllProjects = projectId === ALL_PROJECTS;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [targetProjectId, setTargetProjectId] = useState(
@@ -226,6 +231,10 @@ function ApartmentFormDialog({
       toast.error("Daire planı gereklidir.");
       return;
     }
+    if (planFile.size > MAX_PLAN_SIZE_BYTES) {
+      toast.error("Daire planı en fazla 10 MB olabilir.");
+      return;
+    }
 
     const formData = new FormData();
     formData.set("unitNo", values.unitNo);
@@ -245,8 +254,9 @@ function ApartmentFormDialog({
     }
     toast.success("Daire eklendi.");
     onOpenChange(false);
-    // Jump straight to the new card so the rest of the details can be filled in.
-    router.push(`/tanimlar/daireler/${result.id}`);
+    // Stay on the Daireler list and refresh so the new apartment appears; the
+    // user opens its card manually from the list when they want to.
+    onSaved();
   }
 
   return (
@@ -419,7 +429,7 @@ function ApartmentFormDialog({
                   ? "Kaydediliyor..."
                   : editing
                     ? "Kaydet"
-                    : "Kaydet ve Karta Git"}
+                    : "Oluştur"}
               </Button>
             </DialogFooter>
           </form>

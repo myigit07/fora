@@ -62,6 +62,7 @@ export function SaleFinancials({
   canEdit,
   saleActive,
   isAgentSale,
+  showPriceSummary = true,
   showInstallmentsAndCollections = true,
   listPriceEur,
   companyDiscountEur,
@@ -77,6 +78,10 @@ export function SaleFinancials({
   canEdit: boolean;
   saleActive: boolean;
   isAgentSale: boolean;
+  // Tek-daireli Sözleşme Kartı'nda düz "Fiyat Özeti" bloğu gizlenir (sözleşme
+  // seviyesinde D2 PriceSummaryD2 gösterildiği için). Default true. Taksit/tahsilat
+  // bölümlerini etkilemez.
+  showPriceSummary?: boolean;
   // ORTAK contracts keep taksit/tahsilat at the contract level → hide the per-sale
   // "Taksit Planı" + "Tahsilatlar" sections here. Fiyat Özeti stays. Default true.
   showInstallmentsAndCollections?: boolean;
@@ -135,6 +140,7 @@ export function SaleFinancials({
 
   return (
     <>
+      {showPriceSummary && (
       <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-foreground">Fiyat Özeti</h2>
         <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
@@ -199,6 +205,7 @@ export function SaleFinancials({
           </div>
         )}
       </section>
+      )}
 
       {showInstallmentsAndCollections && (
       <section className="card-surface p-4">

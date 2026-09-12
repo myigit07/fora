@@ -71,7 +71,16 @@ function Field({
  * single-apartment contract, and inside each apartment accordion for a
  * multi-apartment one. Loads its own data so callers stay thin.
  */
-export async function SaleCard({ saleId }: { saleId: string }) {
+export async function SaleCard({
+  saleId,
+  // Tek-daireli Sözleşme Kartı'nda düz "Fiyat Özeti" bloğu gizlenir; onun yerine
+  // sözleşme seviyesinde D2 PriceSummaryD2 gösterilir (çift oluşumu önler). Çok
+  // daireli sözleşmelerde her daire kartı kendi detaylı Fiyat Özeti'ni korur.
+  showPriceSummary = true,
+}: {
+  saleId: string;
+  showPriceSummary?: boolean;
+}) {
   const user = await requireUserPage();
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
@@ -263,6 +272,7 @@ export async function SaleCard({ saleId }: { saleId: string }) {
         saleId={sale.id}
         canEdit={canEdit}
         saleActive={sale.status === "AKTIF"}
+        showPriceSummary={showPriceSummary}
         showInstallmentsAndCollections={!isOrtakContract}
         isAgentSale={isAgentSale}
         listPriceEur={Number(sale.listPriceEur)}

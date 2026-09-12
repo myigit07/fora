@@ -69,6 +69,15 @@ const CONTRACT_SALE_INCLUDE = {
   // sale's contract buyer list (Contract.customers), not the removed SaleCustomer.
   contract: {
     select: {
+      // v2 CHANGE 3: payment mode drives the Toplu {#ortak_mi}/{#daire_bazli_mi}
+      // branch; the ORTAK shared plan lives at the contract level (contractId set,
+      // saleId null) — Contract.installments returns exactly those (empty for a
+      // DAIRE_BAZLI contract), feeding the top-level {#taksitler} inside {#ortak_mi}.
+      paymentEntryMode: true,
+      installments: {
+        orderBy: { installmentNo: "asc" },
+        select: { installmentNo: true, dueDate: true, amountEur: true },
+      },
       customers: {
         orderBy: { sortOrder: "asc" },
         select: {

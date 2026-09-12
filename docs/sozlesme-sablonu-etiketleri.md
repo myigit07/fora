@@ -28,10 +28,12 @@ kullanabileceğiniz etiketleri (placeholder) listeler. Etiketler
 {il} {ilce} {mahalle} {ada} {parsel} {adres}
 ```
 
-**Alıcı (Müşteri)**
+**Alıcı (Müşteri)** — v2: alıcılar artık **`{#alicilar}` döngüsüyle** listelenir (aşağıdaki
+"Döngüler" bölümüne bakın). Her alıcı KENDİ tam bilgi bloğuyla tekrar eder; **eski tekil
+`{alici_*}` etiketleri (`{alici_ad_soyad}`, `{alici_ulke}`, …) v2 şablonlarından
+kaldırıldı.** Döngü içi alan adları `alici_` öneki olmadan yazılır:
 ```
-{alici_ad_soyad} {alici_ulke} {alici_pasaport_no} {alici_anne_adi}
-{alici_baba_adi} {alici_adres} {alici_telefon} {alici_email}
+{ad_soyad} {ulke} {pasaport_no} {anne_adi} {baba_adi} {adres} {telefon} {email}
 ```
 
 **Acente** (yalnızca "Acente İle Satış" kanalında dolar; diğer kanallarda boş)
@@ -49,6 +51,11 @@ kullanabileceğiniz etiketleri (placeholder) listeler. Etiketler
 ```
 Doğrudan satışta (`FIRMA_DIREKT` / `FIRMA_TEMSILCISI_DIREKT`) `{#acente_var}`
 bloğu hiç render edilmez — sadece alanlar değil, blok başlıkları da çıkmaz.
+
+> **v2:** `{#acente_var}` bloğu artık İKİ yeri sarar: (1) üstteki **EMLAKÇI bilgi
+> tablosu** ve (2) **9. İMZA** bölümündeki **9.1 / 9.2** maddeleri (`{acente_adi}`
+> içerir). Acentesiz bir satışta ikisi de tamamen kaybolur; imza bloğu 9.3'ten
+> devam eder. (Tekli ve Toplu şablonlar bu konuda artık birebir aynı desendedir.)
 
 **Satıcı (Firma)**
 ```
@@ -75,7 +82,7 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 ### Döngüler
 
 ```
-{#alicilar}{alici_ad_soyad} — %{pay_yuzdesi}{/alicilar}
+{#alicilar}{ad_soyad} — {ulke} — {pasaport_no} — {anne_adi} — {baba_adi} — {adres} — {telefon} — {email}{/alicilar}
 {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
 {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
 {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
@@ -83,12 +90,13 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 {#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
 ```
 
-> `{#alicilar}` = bu **dairenin TÜM alıcıları** (birincil + ortak alıcılar), her biri
-> için `{alici_ad_soyad}` ve `{pay_yuzdesi}` (mülkiyet payı; açıkça girilmemişse eşit
-> bölünmüş değer, ör. 2 alıcı → 50). Tek alıcılı satışta tek satır (%100) döner.
-> Tekil `{alici_ad_soyad}` (döngü dışı) = **birincil alıcı** olarak korunur; `{#alicilar}`
-> **ek**tir, eski tek-alıcılı şablonları bozmaz. `{pay_yuzdesi}` sayıdır (ör. `33,33`) —
-> `%` işaretini şablonda siz koyarsınız.
+> **v2:** `{#alicilar}` = sözleşmenin **TÜM alıcıları**, her biri için **tam bilgi
+> bloğuyla** (`{ad_soyad}` / `{ulke}` / `{pasaport_no}` / `{anne_adi}` / `{baba_adi}` /
+> `{adres}` / `{telefon}` / `{email}` — `alici_` öneki YOK). Genelde ALICI tablosunun
+> tamamını `{#alicilar}...{/alicilar}` içine alırsınız; blok her alıcı için tekrar eder
+> (tek alıcı → tek blok). Eski tekil `{alici_*}` etiketleri kaldırıldı. (Geriye uyum:
+> motor her satıra `{alici_ad_soyad}` ve `{pay_yuzdesi}`'ni de yazar; yeni v2 şablonları
+> bunları kullanmaz, R2'de duran eski şablonlar bozulmasın diye tutulur.)
 
 > `{#masraflar}` İÇİNDEKİ `{masraf_kim_oder}` = o **masraf satırının** ödeyeni
 > (her `SaleExpenseItem`'in kendi Alıcı/Satıcı değeri). Döngü dışındaki aynı
@@ -157,16 +165,18 @@ daire ise `{#daireler}` döngüsünün bir elemanıdır ve **kendi** daire bilgi
 
 ### Üst seviye tekli alanlar
 
-**Alıcı (Müşteri)** — tekil alanlar sözleşmeyi oluşturan müşteriyi gösterir
+**Alıcı (Müşteri)** — v2: üst seviyede `{#alicilar}` döngüsü, her alıcı **tam bilgi
+bloğuyla**
 ```
-{alici_ad_soyad} {alici_ulke} {alici_pasaport_no} {alici_anne_adi}
-{alici_baba_adi} {alici_adres} {alici_telefon} {alici_email}
-{#alicilar}{alici_ad_soyad}{/alicilar}   → sözleşmedeki TÜM alıcıların birleşimi (pay boş)
+{#alicilar}{ad_soyad} — {ulke} — {pasaport_no} — {anne_adi} — {baba_adi} — {adres} — {telefon} — {email}{/alicilar}
 ```
 
-> Üst seviye `{#alicilar}` = sözleşmedeki tüm dairelerin alıcılarının **birleşimi**
-> (her alıcı bir kez). Pay yüzdesi daire bazlı olduğundan üst seviyede **boş** kalır;
-> gerçek paylar `{#daireler}` içindeki `{#alicilar}` döngüsündedir.
+> **v2:** Üst seviye `{#alicilar}` = sözleşmedeki tüm dairelerin alıcılarının
+> **birleşimi** (her alıcı bir kez, `customerId` ile tekilleştirilir), her biri **tam
+> bilgi bloğuyla** (`{ad_soyad}`/`{ulke}`/… — Tekli ile aynı alan adları). Eski tekil
+> `{alici_*}` etiketleri kaldırıldı. **Daire başına ayrı alıcı listesi yoktur** (v2:
+> alıcı listesi sözleşme genelinde tekdüzedir), bu yüzden `{#daireler}` döngüsünün İÇİNDE
+> artık `{#alicilar}` bulunmaz.
 
 **Satıcı (Firma)** — tüm daireler için ortak
 ```
@@ -206,6 +216,43 @@ değil):
 {toplam_satis_fiyati}  → seçilen dairelerin satış fiyatı toplamı
 ```
 
+### Ödeme planı — ORTAK vs DAIRE_BAZLI (v2)
+
+Toplu şablonun "SATIŞ FİYATI VE ÖDEME PLANI" bölümü, sözleşmenin ödeme moduna göre
+**iki koşullu üst-seviye dala** ayrılır (birbirini dışlar):
+```
+{#ortak_mi}
+  {#daire_fiyatlari}{daire_no} : {fiyat}{/daire_fiyatlari}
+  TOPLAM : {toplam_satis_fiyati}
+  {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}   → PAYLAŞILAN (sözleşme) plan
+{/ortak_mi}
+
+{#daireler}
+  ...
+  {#daire_bazli_mi}
+    {satis_fiyati}
+    {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}   → bu dairenin KENDİ planı
+  {/daire_bazli_mi}
+  ...
+{/daireler}
+```
+
+- `{#ortak_mi}` / `{#daire_bazli_mi}` = üst-seviye boolean'lar. `ortak_mi`, sözleşmenin
+  `paymentEntryMode`'u **ORTAK** ise `true`'dur — yalnızca bundle'daki **tüm daireler TEK
+  bir sözleşmeye** aitse. Müşteri Kartı'ndan gelen **çok-sözleşmeli** toplu üretimde (veya
+  karışık modda) daima `daire_bazli_mi=true` olur — farklı sözleşmelerin planları tek bir
+  "ortak toplam" altında birleştirilmez.
+- `daire_bazli_mi` `{#daireler}` döngüsünün İÇİNDE kullanılsa da üst-seviyede tanımlıdır;
+  docxtemplater bulamadığı etiketi üst kapsamda arar, dolayısıyla her dairede doğru çalışır.
+- **ORTAK dalı** (döngü DIŞINDA, bir kez): `{#daire_fiyatlari}` her daireyi
+  `{daire_no} : {fiyat}` olarak listeler, `{toplam_satis_fiyati}` toplamı verir; üst-seviye
+  `{#taksitler}` = **sözleşme-seviyesi paylaşılan taksit planı** (`Installment.contractId`
+  dolu, `saleId` boş). ORTAK modda daireler döngüsündeki per-daire fiyat/taksit gizlenir.
+- **DAIRE_BAZLI dalı** (`{#daireler}` İÇİNDE, her daire için): `{satis_fiyati}` + o dairenin
+  KENDİ `{#taksitler}`'i (per-Sale taksitler). ORTAK modda bunlar `{#daire_bazli_mi}` false
+  olduğu için render edilmez.
+- `{fiyat}` ve `{toplam_satis_fiyati}` `{satis_fiyati}` ile aynı biçimdedir (`€ 460.000`).
+
 ### `{#daireler}` döngüsü
 
 Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
@@ -215,11 +262,13 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {daire_sira}                          → 1, 2, 3 ... (sıra numarası)
   {proje_adi} {daire_no} {kat} {daire_tipi} {cephe} {brut_alan}
   {il} {ilce} {mahalle} {ada} {parsel} {adres}
-  {satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
+  {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
   {firma_yetkili}                       → bu satışın Firma Yetkilisi
 
-  {#alicilar}{alici_ad_soyad} — %{pay_yuzdesi}{/alicilar}   → bu dairenin alıcıları + payları
-  {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
+  {#daire_bazli_mi}                      → yalnızca DAIRE_BAZLI modda (ORTAK'ta gizli)
+    {satis_fiyati}
+    {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}   → bu dairenin KENDİ planı
+  {/daire_bazli_mi}
   {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
   {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
   {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
@@ -254,9 +303,9 @@ Böylece 1., 2. ... dairelerden sonra sayfa sonu gelir, **son daireden sonra
 gelmez**. (`{%kat_plani}` görselleri zaten `{/daireler}` sonrasındaki ayrı
 `{#kat_planlari}` döngüsünde olduğundan bundan etkilenmez.)
 
-> **Not:** Her `{#daireler}` elemanı, üst seviyedeki `{alici_*}` ve
-> `{firma_adi/adres/telefon/email}` alanlarını da (aynı değerlerle) taşır — ama bu
-> alanları döngü **dışında**, üst seviyede kullanın. Döngü içinde daireye özgü
+> **Not:** Alıcılar (`{#alicilar}`) ve `{firma_adi/adres/telefon/email}` **üst
+> seviyededir** — bunları döngü **dışında** kullanın (v2: daire başına ayrı alıcı
+> listesi yoktur). Döngü içinde daireye özgü
 > alanları (`{daire_no}`, `{satis_fiyati}`, taksit/masraf listeleri) kullanın;
 > bunlar daireden daireye değişir. **Emlakçı/Acente artık döngü içinde DEĞİL** —
 > üst seviyede tekildir (yukarı bkz.); `{acente_*}` alanları `{#daireler}`
@@ -302,7 +351,7 @@ yer alır (dairelerin arasına serpiştirilmez):
 |---|---|
 | `proje_*`, `il/ilce/mahalle/ada/parsel/adres`, `teslim_tarihi`, `{#site_ozellikleri}`, `{#dukkan_ozellikleri}` | Proje Kartı |
 | `daire_no/kat/daire_tipi/cephe/brut_alan` | Daire Kartı |
-| `alici_*` | Müşteri Kartı |
+| `{#alicilar}` ({ad_soyad}/{ulke}/{pasaport_no}/{anne_adi}/{baba_adi}/{adres}/{telefon}/{email}) | Müşteri Kartı (sözleşmenin tüm alıcıları) |
 | `firma_adi/adres/telefon/email` | Firma Kartı |
 | `firma_yetkili` | Satışın "Firma Yetkilisi" (Firma Kartı → Firma Yetkilileri havuzundan; TOPLU'da üst seviyede ilk satışın yetkilisi) |
 | `acente_*`, `acente_var` | Acente Kartı / Satış Kanalı (yalnız "Acente İle Satış") |

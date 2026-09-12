@@ -98,7 +98,19 @@ export interface ContractSaleInput {
   // generate paths always select it. `contract` is null only for legacy pre-v2
   // null-contract sales (which never reach contract generation — the generate
   // actions guard against an empty buyer list).
+  // Parent contract id (scalar). The bundled builder uses it to detect a
+  // SINGLE-contract bundle for ORTAK mode (v2 CHANGE 3). Optional so callers that
+  // only run collectMissingContractFields stay valid.
+  contractId?: string | null;
   contract?: {
+    // v2 CHANGE 3: the payment mode drives the Toplu template's top-level
+    // {#ortak_mi}/{#daire_bazli_mi} branch. Optional — only the bundled generate
+    // path selects it (the single-sale/missing-field callers don't need it).
+    paymentEntryMode?: string | null;
+    // The ORTAK shared plan: contract-level installments (contractId set, saleId
+    // null). Empty/absent for a DAIRE_BAZLI contract. Only the bundled generate
+    // path selects it; the top-level {#taksitler} inside {#ortak_mi} reads it.
+    installments?: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
     customers: {
       customerId: string;
       sortOrder: number;
@@ -148,20 +160,43 @@ function primaryBuyerDetail(sale: ContractSaleInput): ContractBuyerDetail | null
   return contractBuyers(sale)[0]?.customer ?? null;
 }
 
-// The {#alicilar} loop rows for ONE sale/apartment: every contract buyer with name
-// + ownership share (from ContractCustomer.ownershipPercent; even-split shown when
-// none are set). v2: sourced ONLY from the uniform Contract.customers list — no
-// per-apartment subset, no primary-buyer fallback.
-function buildBuyersList(
-  sale: ContractSaleInput,
-): { alici_ad_soyad: string; pay_yuzdesi: string }[] {
+// Maps ONE buyer's full detail onto the v2 {#alicilar} loop fields. v2 templates
+// repeat the whole ALICI block per buyer and read the UN-prefixed detail tags
+// ({ad_soyad}/{ulke}/{pasaport_no}/{anne_adi}/{baba_adi}/{adres}/{telefon}/{email}).
+// The `alici_ad_soyad` + `pay_yuzdesi` keys are kept ONLY for backward compatibility
+// with pre-v2 templates still uploaded in R2 (which used {#alicilar}{alici_ad_soyad}
+// %{pay_yuzdesi}) — harmless extra keys the v2 templates simply ignore.
+function buyerLoopRow(
+  c: ContractBuyerDetail,
+  payYuzdesi: string,
+): Record<string, string> {
+  return {
+    ad_soyad: c.name,
+    ulke: c.nationality ?? "",
+    pasaport_no: c.passportNo ?? "",
+    anne_adi: c.motherName ?? "",
+    baba_adi: c.fatherName ?? "",
+    adres: c.address ?? "",
+    telefon: c.phone ?? "",
+    email: c.email ?? "",
+    // Backward-compat with pre-v2 uploaded templates.
+    alici_ad_soyad: c.name,
+    pay_yuzdesi: payYuzdesi,
+  };
+}
+
+// The {#alicilar} loop rows for ONE sale/apartment: every contract buyer with FULL
+// detail (v2 — each buyer gets its own repeated block). Ownership share
+// (ContractCustomer.ownershipPercent; even-split when none set) is emitted as the
+// backward-compat pay_yuzdesi. v2: sourced ONLY from the uniform Contract.customers
+// list — no per-apartment subset, no primary-buyer fallback.
+function buildBuyersList(sale: ContractSaleInput): Record<string, string>[] {
   const buyers = contractBuyers(sale);
   const anyPct = buyers.some((b) => b.ownershipPercent != null);
   const even = buyers.length > 0 ? Math.round((100 / buyers.length) * 100) / 100 : 0;
-  return buyers.map((b) => ({
-    alici_ad_soyad: b.customer.name,
-    pay_yuzdesi: formatPct(anyPct ? Number(b.ownershipPercent) : even),
-  }));
+  return buyers.map((b) =>
+    buyerLoopRow(b.customer, formatPct(anyPct ? Number(b.ownershipPercent) : even)),
+  );
 }
 
 function money(value: Decimalish): string {
@@ -486,16 +521,48 @@ export function buildBundledContractTemplateData(
   // left blank at the contract level (it can differ per contract) — each
   // {#daireler} element carries its OWN {#alicilar} with the real shares.
   const unionSeen = new Set<string>();
-  const unionNames: string[] = [];
+  const unionBuyers: ContractBuyerDetail[] = [];
   for (const s of sales) {
     for (const b of contractBuyers(s)) {
       if (!unionSeen.has(b.customerId)) {
         unionSeen.add(b.customerId);
-        unionNames.push(b.customer.name);
+        unionBuyers.push(b.customer);
       }
     }
   }
-  const alicilarUnion = unionNames.map((name) => ({ alici_ad_soyad: name, pay_yuzdesi: "" }));
+  const unionNames = unionBuyers.map((c) => c.name);
+  // v2: the Toplu top-level {#alicilar} carries FULL detail per distinct buyer
+  // (was name-only). Pay left blank at the contract level (it can differ per
+  // contract); the (now removed from the v2 template) per-daire loop would carry
+  // the real shares.
+  const alicilarUnion = unionBuyers.map((c) => buyerLoopRow(c, ""));
+
+  // v2 CHANGE 3 — ODEME MODU (top-level, mutually exclusive). ORTAK yalnızca bundle
+  // TEK bir gerçek sözleşmeye ait VE o sözleşmenin modu ORTAK ise. Müşteri Kartı'ndan
+  // gelen ÇOK-sözleşmeli (veya karışık) toplu üretimde daima DAIRE_BAZLI — farklı
+  // sözleşmelerin planları sahte tek "ortak toplam" altında birleştirilmez.
+  const contractIds = new Set(sales.map((s) => s.contractId ?? null));
+  const singleRealContract = contractIds.size === 1 && !contractIds.has(null);
+  const parentContract = sales[0]?.contract ?? null;
+  const ortakMi = singleRealContract && parentContract?.paymentEntryMode === "ORTAK";
+
+  // ORTAK fiyat listesi: her daire "D.. : € fiyat" (yalnız ortak_mi bloğunda render
+  // edilir; harmlessly populated her zaman). {fiyat} satis_fiyati ile aynı biçim.
+  const daireFiyatlari = sales.map((s) => ({
+    daire_no: s.apartment.unitNo,
+    fiyat: money(s.salePriceEur),
+  }));
+  // ORTAK paylaşımlı taksit planı = sözleşme-seviyesi taksitler (contractId dolu,
+  // saleId null). Yalnız ortak_mi iken doldurulur; DAIRE_BAZLI'da üst-seviye
+  // {#ortak_mi} bloğu render edilmez, dolayısıyla değer önemsizdir ([]).
+  const ortakTaksitler = ortakMi
+    ? [...(parentContract?.installments ?? [])]
+        .sort((a, b) => a.installmentNo - b.installmentNo)
+        .map((i) => ({
+          taksit_tarihi: formatDateTr(i.dueDate),
+          taksit_tutari: money(i.amountEur),
+        }))
+    : [];
 
   return {
     // Alıcı (singular) — v2: ALL bundled buyers joined Turkish-style. (Other alici_*
@@ -540,7 +607,18 @@ export function buildBundledContractTemplateData(
     daire_adedi: String(sales.length),
     toplam_satis_fiyati: money(toplamSatis),
 
-    // Her daire kendi tekli alanlarını + iç içe döngülerini taşır.
+    // v2 CHANGE 3 — ödeme modu dalları. Üst-seviye boolean'lar; {#daireler}
+    // içindeki {#daire_bazli_mi} docxtemplater scope walk-up ile buraya düşer.
+    ortak_mi: ortakMi,
+    daire_bazli_mi: !ortakMi,
+    // ORTAK bloğu: fiyat listesi + üst-seviye {#taksitler} (paylaşımlı plan).
+    daire_fiyatlari: daireFiyatlari,
+    taksitler: ortakTaksitler,
+
+    // Her daire kendi tekli alanlarını + iç içe döngülerini taşır. DAIRE_BAZLI
+    // modda {#daire_bazli_mi} içindeki {satis_fiyati} + per-sale {#taksitler}
+    // buradan; ORTAK modda bunlar gizlenir (satis_fiyati/taksitler yine taşınır
+    // ama {#daire_bazli_mi} false olduğu için render edilmez).
     daireler,
     // Tüm kat planları en sonda, ayrı döngüde (bkz. yukarı).
     kat_planlari,

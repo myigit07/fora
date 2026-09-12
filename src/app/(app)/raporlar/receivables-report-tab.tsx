@@ -29,7 +29,7 @@ import type {
   ReportPdfSection,
 } from "@/lib/pdf/report-pdf-model";
 import { CHART_BLUE } from "./chart-colors";
-import { ToggleableChart, type ChartType } from "./toggleable-chart";
+import { ToggleableChart } from "./toggleable-chart";
 import { ChartDataTable } from "./report-data-table";
 import { ExportButtons } from "./export-buttons";
 import { useReportPdfExport } from "./use-report-pdf-export";
@@ -82,10 +82,10 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
   const [period, setPeriod] = useState<string>("12");
   const [manualFrom, setManualFrom] = useState<Date | undefined>();
   const [manualTo, setManualTo] = useState<Date | undefined>();
-  const [expectedView, setExpectedView] = useState<ChartType>("bar");
 
-  // Ay Bazlı Beklenen Tahsilatlar grafiğini PDF için yakalar (liste görünümünde
-  // recharts SVG olmadığından captureChart undefined döner → tablo-only).
+  // Ay Bazlı Beklenen Tahsilatlar grafiğini PDF için yakalar. Grafik her zaman
+  // ekranda (Satış Raporları R3 deseni: sol grafik + sağ liste), o yüzden
+  // captureChart daima geçerli bir PNG döner.
   const expectedChartRef = useRef<HTMLDivElement>(null);
   const { exportPdf, isExporting } = useReportPdfExport();
 
@@ -511,21 +511,18 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         <p className="mb-3 text-xs text-muted-foreground">
           Ödenmemiş taksitlerin vade ayına göre dağılımı.
         </p>
-        <div ref={expectedChartRef}>
-          <ToggleableChart
-            data={expectedCollections}
-            dataKey="amount"
-            name="Beklenen Tahsilat"
-            color={CHART_BLUE}
-            angledLabels
-            valueFormatter={(v) => formatEUR(v)}
-            height={320}
-            allowList
-            value={expectedView}
-            onChange={setExpectedView}
-          />
-        </div>
-        {expectedView === "list" && (
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <div ref={expectedChartRef}>
+            <ToggleableChart
+              data={expectedCollections}
+              dataKey="amount"
+              name="Beklenen Tahsilat"
+              color={CHART_BLUE}
+              angledLabels
+              valueFormatter={(v) => formatEUR(v)}
+              height={320}
+            />
+          </div>
           <ChartDataTable
             columns={[
               { key: "label", header: "Ay" },
@@ -538,7 +535,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             ]}
             rows={expectedCollections}
           />
-        )}
+        </div>
       </div>
 
       <div className="card-surface p-5">

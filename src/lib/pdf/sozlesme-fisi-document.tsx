@@ -220,6 +220,27 @@ const styles = StyleSheet.create({
   miniRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: ROW_LINE },
   miniTd: { fontSize: 8, paddingHorizontal: 4, paddingVertical: 2.5 },
   emptyNote: { fontSize: 8, color: SLATE_500, paddingVertical: 3 },
+  // Compact "Ek İşler" card (right column) — a small boxed strip, deliberately
+  // short so extra-works info never dominates the apartment block.
+  ekIsCard: {
+    borderWidth: 1,
+    borderColor: GOLD,
+    borderRadius: 4,
+    backgroundColor: "#fffdf5",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  ekIsTitle: {
+    fontSize: 7,
+    letterSpacing: 0.8,
+    color: AMBER_700,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  ekIsMetrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  ekIsMetric: { fontSize: 8.5, fontWeight: 700, color: SLATE_800 },
+  ekIsMetricDim: { fontSize: 8.5, color: SLATE_600 },
   // Inline FX-rate note beneath a non-EUR collection amount (task 5).
   rateNote: { fontSize: 6.5, color: SLATE_500, marginTop: 1 },
   footer: {
@@ -334,18 +355,6 @@ function PriceBreakdown({
         <Text style={styles.kvLabel}>Satış Fiyatı</Text>
         <Text style={styles.kvStrong}>{formatEUR(a.salePriceEur)}</Text>
       </View>
-      {a.penaltyEur > 0 && (
-        <View style={styles.kv}>
-          <Text style={styles.kvLabel}>Teslim Gecikme Cezası</Text>
-          <Text style={styles.kvValue}>{formatEUR(a.penaltyEur)}</Text>
-        </View>
-      )}
-      {a.extraWorksAmountEur > 0 && (
-        <View style={styles.kv}>
-          <Text style={styles.kvLabel}>Ek İşler Tutarı</Text>
-          <Text style={styles.kvValue}>{formatEUR(a.extraWorksAmountEur)}</Text>
-        </View>
-      )}
       {showTahsilat && (
         <>
           <View style={styles.kv}>
@@ -461,29 +470,19 @@ function ApartmentBlock({
           {/* Price breakdown; tahsilat shown here only for DAIRE_BAZLI (ORTAK
               tahsilat is contract-level/shared, shown once below). */}
           <PriceBreakdown a={a} showTahsilat={!isOrtak} />
-          {/* Ek İşler detail (only when there is an extra-works amount) */}
+          {/* Ek İşler — a small, compact card in the right column (only when
+              there is an extra-works amount). Reserving the column keeps the
+              price breakdown at its original half-width; no empty-state note. */}
           <View style={styles.col}>
-            {a.extraWorksAmountEur > 0 ? (
-              <>
-                <Text style={styles.subLabel}>Ek İşler</Text>
-                <View style={styles.kv}>
-                  <Text style={styles.kvLabel}>Tutar</Text>
-                  <Text style={styles.kvValue}>{formatEUR(a.extraWorksAmountEur)}</Text>
+            {a.extraWorksAmountEur > 0 && (
+              <View style={styles.ekIsCard}>
+                <Text style={styles.ekIsTitle}>Ek İşler</Text>
+                <View style={styles.ekIsMetrics}>
+                  <Text style={styles.ekIsMetric}>Tutar: {formatEUR(a.extraWorksAmountEur)}</Text>
+                  <Text style={styles.ekIsMetricDim}>Tahsil Edilen: {formatEUR(a.extraWorksCollected)}</Text>
+                  <Text style={styles.ekIsMetricDim}>Kalan: {formatEUR(a.extraWorksRemaining)}</Text>
                 </View>
-                <View style={styles.kv}>
-                  <Text style={styles.kvLabel}>Tahsil Edilen</Text>
-                  <Text style={styles.kvValue}>{formatEUR(a.extraWorksCollected)}</Text>
-                </View>
-                <View style={styles.kv}>
-                  <Text style={styles.kvLabel}>Kalan</Text>
-                  <Text style={styles.kvValue}>{formatEUR(a.extraWorksRemaining)}</Text>
-                </View>
-              </>
-            ) : (
-              <>
-                <Text style={styles.subLabel}>Ek İşler</Text>
-                <Text style={styles.emptyNote}>Ek iş tanımlanmamış.</Text>
-              </>
+              </View>
             )}
           </View>
         </View>
@@ -531,10 +530,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
           </View>
           <View style={styles.headerRight}>
             <Text style={styles.formTitle}>MÜŞTERİ BİLGİLENDİRME FORMU</Text>
-            <Text style={styles.contractDate}>
-              Tarih: {fmtDate(data.contractDate)} ·{" "}
-              {isOrtak ? "Ortak" : "Daire Bazlı"}
-            </Text>
+            <Text style={styles.contractDate}>Tarih: {fmtDate(data.contractDate)}</Text>
           </View>
         </View>
 

@@ -43,7 +43,10 @@ export async function GET(
       company: { select: { name: true, logoUrl: true } },
       customers: {
         orderBy: { sortOrder: "asc" },
-        select: { customer: { select: { name: true, nationality: true } } },
+        select: {
+          ownershipPercent: true,
+          customer: { select: { name: true } },
+        },
       },
       // ORTAK-mode contract-level shared installment plan (empty for DAIRE_BAZLI).
       installments: { orderBy: { installmentNo: "asc" } },
@@ -178,7 +181,7 @@ export async function GET(
         paymentEntryMode: contract.paymentEntryMode,
         buyers: contract.customers.map((c) => ({
           name: c.customer.name,
-          nationality: c.customer.nationality,
+          ownershipPercent: c.ownershipPercent != null ? Number(c.ownershipPercent) : null,
         })),
         apartments,
         totals,

@@ -35,7 +35,8 @@ an ad-hoc, environment-specific seed (not wired to a script) — the canonical s
 ## Architecture
 
 **Stack**: Next.js 16 (App Router) + React 19 + TypeScript, Prisma ORM (Prisma 7, driver-adapter
-mode) on SQLite, NextAuth.js v4 (credentials/JWT) for auth, Tailwind CSS v4 + shadcn/ui (Radix +
+mode) on **PostgreSQL** (via `@prisma/adapter-pg`/node-postgres — migrated off SQLite), NextAuth.js
+v4 (credentials/JWT) for auth, Tailwind CSS v4 + shadcn/ui (Radix +
 `@base-ui/react`), `@react-pdf/renderer` for PDFs, `xlsx` for Excel import/export, `docxtemplater` +
 `pizzip` (both MIT) for Word `.docx` contract templates (infra only so far — tag reading verified;
 the fill/generate step is a later phase), Recharts for charts, react-hook-form + zod v4 for forms. **AI/messaging**: `@anthropic-ai/sdk` (Claude) powers a
@@ -474,7 +475,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 
 | Module | Responsibility |
 |---|---|
-| `prisma.ts` | Singleton client using `@prisma/adapter-better-sqlite3` |
+| `prisma.ts` | Singleton client using `@prisma/adapter-pg` (node-postgres), `connectionString` from `DATABASE_URL` |
 | `auth.ts` / `session.ts` / `guards.ts` | NextAuth config, current-user resolution, action/page guards |
 | `admin-secret.ts` | Constant-time `ADMIN_SECRET` check; now called only inside `admin-session.ts` to validate the secret POSTed at `/admin/login` |
 | `admin-session.ts` | Cookie-based admin session: `startAdminSession` (validate secret → set signed HttpOnly cookie), `hasAdminSession` (cookie check used by every `/admin/*` route/action + logs export), `endAdminSession` (logout). Replaces the old `?secret=` query-param gate |
@@ -595,7 +596,7 @@ round-trip without changing the stored value. Extra-works collections have no ma
 user types the EUR amount directly), so they're unaffected. No historical migration needed — the fix is
 render/input-time only.
 
-## Database (Prisma / SQLite)
+## Database (Prisma / PostgreSQL)
 
 Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE), `SaleStatus`
 (AKTIF/IPTAL), `ExchangeRateType` (MERKEZ_BANKASI/MANUEL), `PaymentMethod` (BANKA/NAKIT),
@@ -670,8 +671,22 @@ CURRENCY/APARTMENT_FEATURE/SITE_FEATURE/STORE_FEATURE/CONTRACT_TEMPLATE/GENERATE
 > place while hiding it in another.
 
 All tables/fields are `@map`'ed to snake_case; Prisma model/field names in code stay camelCase.
-Schema targets SQLite now but is deliberately kept portable for a future PostgreSQL migration —
-avoid SQLite-only features in new migrations.
+Schema runs on **PostgreSQL** (migrated off SQLite). Prisma enums are now **native Postgres enum
+types** (were TEXT on SQLite — the conversion was automatic when the fresh baseline migration was
+generated); `Decimal` maps to `NUMERIC` (real fixed-point, so money precision is exact). The
+migration history was **reset to a single fresh baseline** against Postgres (the old SQLite
+migrations, which used `PRAGMA` + table-rebuild `INSERT...SELECT` patterns, could not replay on
+Postgres and were deleted) — this is fine because all pre-migration data was disposable test data.
+
+> **Known cosmetic difference (case/collation):** all `contains` text filters (global search, sales
+> list, report filters, WhatsApp bot, audit-log email) carry `mode: "insensitive"` so
+> case-insensitive substring search behaves as it did on SQLite. **But** Postgres's default collation
+> orders Turkish-specific letters (ç, ğ, ı, ö, ş, ü) differently from SQLite's binary ordering, so
+> `orderBy` on name/text columns can sort those rows in a slightly different order than before. This
+> is **cosmetic only** (no data-correctness impact) and deliberately left as-is — do not "fix" it with
+> per-query collation unless a full Turkish-collation pass is explicitly scoped. Note `mode:
+> "insensitive"` (ILIKE) still does NOT case-fold Turkish İ/ı, Ğ/ğ etc. — that matches SQLite's prior
+> behavior; true Turkish-accent-insensitive search (citext/unaccent) is out of scope.
 
 ## Roles
 
@@ -714,20 +729,37 @@ unauthenticated `200 "ok"` route — `src/app/api/health/route.ts`, exempted fro
 `src/proxy.ts`). **Do not point the healthcheck back at `/`**: the root path redirects unauthenticated
 traffic to `/login` (307) via the middleware, so the platform probe never gets a 200 — this caused a
 full 502 outage on 2026-08-29 (Railway healthcheck reports `service unavailable`, kills the container
-with SIGTERM after the 5-min window, and the *same known-good image* fails identically). Database is SQLite via `better-sqlite3`
-(see `prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_URL` defaults to `file:./prisma/dev.db`) and
-must live on a **persistent volume** (the logo data-URI-on-row design also depends on DB persistence).
+with SIGTERM after the 5-min window, and the *same known-good image* fails identically). Database is
+**PostgreSQL** via a **Railway Postgres plugin** (`@prisma/adapter-pg`/node-postgres; see
+`prisma.config.ts` / `src/lib/prisma.ts`, `DATABASE_URL` is injected by the plugin). Each Railway
+service has its OWN Postgres plugin — the `master`/production service and the `staging` service point
+at **separate databases**. No persistent volume is needed for the DB anymore (Postgres is a managed
+service); the logo data-URI-on-row design now simply lives in Postgres. The build no longer needs the
+python3/gcc native toolchain (that was only for compiling `better-sqlite3`; `pg` is pure JS) — it was
+removed from `railway.json`/`nixpacks.toml`.
 
-> **Local dev: keep the SQLite DB OUTSIDE the repo root** (set `DATABASE_URL` to an absolute
-> path outside `c:\MFP`, e.g. `file:C:/MFP-data/dev.db` — `.env` is gitignored, so this is
-> per-machine and does not affect prod). `next dev` (Turbopack) watches the whole project tree and
-> recompiles on **any** file change under it; better-sqlite3 churns `dev.db`/`dev.db-journal` on
-> every write, so a DB under `./prisma` turns each DB write into a recompile + full-reload — a
-> self-amplifying storm that **pegs the CPU (whole-machine freeze), floods the HMR/console, and hangs
-> Chrome**. This is a *separate* issue from the Prisma-in-`proxy.ts` edge-bundling crash (commit
-> 6f65a85); do **not** move the dev DB back under `./prisma` to "simplify". Verified by A/B test:
-> identical SQLite write-churn produced 0 recompiles outside the root vs a full Turbopack recompile
-> inside `./prisma`. Prod is unaffected (Railway has no dev watcher).
+> **Environments & git-branch workflow (staging vs production).** Two Railway services:
+> - **production** — auto-deploys from the **`master`** branch, injects the production Postgres
+>   `DATABASE_URL`.
+> - **staging** — auto-deploys from the **`staging`** branch, injects a SEPARATE staging Postgres
+>   `DATABASE_URL`.
+>
+> **Daily development happens on the `staging` branch** and is pushed there → Railway deploys it to the
+> staging environment. Both developer machines work off the **same `staging` branch + the same shared
+> staging Postgres**, so code and data stay in sync across machines (the shared staging DB is NOT a
+> personal/local DB — its URL goes in each machine's gitignored `.env`; see `.env.example`). When work
+> is finished and tested on staging, **`staging` is merged into `master` and pushed → THAT is what
+> deploys to production.** **Never push day-to-day work directly to `master`.** Before relying on this,
+> confirm in the Railway dashboard that the production service watches ONLY `master` (a
+> misconfiguration where production also builds `staging` would ship untested code to production).
+
+> **Local dev — no SQLite/Turbopack caveat anymore.** The old rule ("keep the SQLite `dev.db` outside
+> the repo root or `next dev` Turbopack loops into a CPU-pegging recompile storm") is **OBSOLETE**: it
+> existed only because `better-sqlite3` churned a `dev.db` file that Turbopack watched. With Postgres
+> (a network service, not a watched file in the tree) there is no DB file to churn, so that whole class
+> of freeze is gone — `DATABASE_URL` just points at the shared staging Postgres. (The separate
+> `next dev --webpack` choice for the Turbopack dev-worker fork-bomb, and the Prisma-in-`proxy.ts`
+> edge-bundling crash, are UNRELATED and still stand.)
 
 Security headers + CSP are set in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS, and a
 CSP; `script-src`/`style-src` use `'unsafe-inline'` as a documented tradeoff for next-themes/Framer/

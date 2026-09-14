@@ -445,6 +445,11 @@ export function buildContractTemplateData(
     // the apartment id, the key into the action's images map.
     kat_plani_var: imagePlanApartmentIds?.has(sale.apartment.id) ?? false,
     kat_plani: sale.apartment.id,
+    // Defensive: always an array so a template that (unexpectedly) uses a
+    // {#kat_planlari} loop in the single-sale layout never leaves the tags as
+    // unresolved literal text. The single-sale template normally uses
+    // {#kat_plani_var}{%kat_plani}{/kat_plani_var} instead, so this stays empty.
+    kat_planlari: [] as Array<Record<string, unknown>>,
   };
 }
 
@@ -497,13 +502,20 @@ export function buildBundledContractTemplateData(
   // at the very END of the doc, one page per apartment, in daire_sira order —
   // only apartments with an embeddable image plan. daire_baslik keeps the sira
   // number even after filtering; kat_plani is the apartment id (images-map key).
-  const kat_planlari = sales
+  const katPlaniItems = sales
     .map((sale, index) => ({ sale, index }))
-    .filter(({ sale }) => imagePlanApartmentIds?.has(sale.apartment.id) ?? false)
-    .map(({ sale, index }) => ({
-      daire_baslik: `${index + 1}. Daire — ${sale.project.name} / ${sale.apartment.unitNo}`,
-      kat_plani: sale.apartment.id,
-    }));
+    .filter(({ sale }) => imagePlanApartmentIds?.has(sale.apartment.id) ?? false);
+  const kat_planlari = katPlaniItems.map(({ sale, index }, filteredIndex) => ({
+    daire_baslik: `${index + 1}. Daire — ${sale.project.name} / ${sale.apartment.unitNo}`,
+    kat_plani: sale.apartment.id,
+    // true for every floor plan EXCEPT the last in THIS (filtered) loop — mirrors
+    // son_daire_degil: lets the template wrap the page-break paragraph in
+    // {#son_kat_plani_degil}...{/son_kat_plani_degil} so a break fires BETWEEN
+    // plans but not after the final one (no trailing blank page). Computed on the
+    // FILTERED list (only apartments with an embeddable image plan), not the raw
+    // sales index, so "last" means the last plan actually rendered.
+    son_kat_plani_degil: filteredIndex < katPlaniItems.length - 1,
+  }));
 
   // Firma fields are identical across the customer's sales — hoist them from the
   // first built daire so the mapping logic lives in exactly one place. (firma_
@@ -622,6 +634,12 @@ export function buildBundledContractTemplateData(
     daireler,
     // Tüm kat planları en sonda, ayrı döngüde (bkz. yukarı).
     kat_planlari,
+    // true yalnızca gömülebilir görsel planı olan EN AZ BİR daire varsa — türetimi
+    // kat_planlari (filtrelenmiş dizi) ile aynı. Şablon, tüm "(EK-2) KAT PLANI"
+    // bölümünü (sayfa sonu + başlık + boşluklar) {#kat_planlari_var}...
+    // {/kat_planlari_var} ile sarar; hiç plan yoksa bölüm tamamen kaybolur (boş
+    // başlık/boş sayfa kalmaz).
+    kat_planlari_var: katPlaniItems.length > 0,
   };
 }
 

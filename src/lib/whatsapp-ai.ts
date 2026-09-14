@@ -193,7 +193,7 @@ async function resolveProjectId(companyId: string, value: string) {
   const byId = await prisma.project.findFirst({ where: { id: value, companyId } });
   if (byId) return byId.id;
   const byName = await prisma.project.findFirst({
-    where: { companyId, name: { contains: value } },
+    where: { companyId, name: { contains: value, mode: "insensitive" } },
   });
   return byName?.id ?? null;
 }
@@ -204,7 +204,10 @@ async function resolveAgentId(companyId: string, value: string) {
   const byName = await prisma.agent.findFirst({
     where: {
       companyId,
-      OR: [{ name: { contains: value } }, { firmName: { contains: value } }],
+      OR: [
+        { name: { contains: value, mode: "insensitive" } },
+        { firmName: { contains: value, mode: "insensitive" } },
+      ],
     },
   });
   return byName?.id ?? null;
@@ -378,7 +381,7 @@ export async function queryCustomerBalance(
   // list). This is a per-sale listing for that customer (not a cross-customer sum),
   // so including co-owned sales here can't double-count.
   const sales = await fetchSalesForReports(companyId, {
-    contract: { customers: { some: { customer: { name: { contains: params.customerName } } } } },
+    contract: { customers: { some: { customer: { name: { contains: params.customerName, mode: "insensitive" } } } } },
   });
   if (sales.length === 0) {
     return { hata: `"${params.customerName}" adında bir müşteri bulunamadı.` };
@@ -663,7 +666,7 @@ export async function queryApartmentAvailability(
     where: {
       status: "MUSAIT",
       project: { companyId, ...(projectId ? { id: projectId } : {}) },
-      ...(params.type ? { type: { contains: params.type } } : {}),
+      ...(params.type ? { type: { contains: params.type, mode: "insensitive" } } : {}),
     },
     select: {
       unitNo: true,

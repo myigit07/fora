@@ -15,7 +15,8 @@ export function buildAuditLogWhere(filters: AuditLogFilters): Prisma.AuditLogWhe
   const where: Prisma.AuditLogWhereInput = {};
   if (filters.companyId) where.companyId = filters.companyId;
   if (filters.userId) where.userId = filters.userId;
-  if (filters.userQuery) where.userEmail = { contains: filters.userQuery };
+  if (filters.userQuery)
+    where.userEmail = { contains: filters.userQuery, mode: "insensitive" };
   if (filters.action) where.action = filters.action as AuditAction;
   if (filters.entityType) where.entityType = filters.entityType as AuditEntityType;
   if (filters.dateFrom || filters.dateTo) {

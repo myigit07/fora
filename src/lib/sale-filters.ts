@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
@@ -29,7 +30,10 @@ function dateRange(params: SalesFilterParams) {
   };
 }
 
-export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
+export function buildSalesWhere(
+  companyId: string,
+  params: SalesFilterParams,
+): Prisma.SaleWhereInput {
   const showCancelled = params.showCancelled === "1";
   const hasDate = Boolean(params.from || params.to);
 
@@ -44,13 +48,13 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
     // relation filter, so null-contract sales never match (correct: they have no
     // contract number yet).
     ...(params.sozlesmeNo
-      ? { contract: { contractNumber: { contains: params.sozlesmeNo } } }
+      ? { contract: { contractNumber: { contains: params.sozlesmeNo, mode: "insensitive" } } }
       : {}),
     ...(params.type || params.unitNo
       ? {
           apartment: {
             ...(params.type ? { type: params.type } : {}),
-            ...(params.unitNo ? { unitNo: { contains: params.unitNo } } : {}),
+            ...(params.unitNo ? { unitNo: { contains: params.unitNo, mode: "insensitive" } } : {}),
           },
         }
       : {}),
@@ -61,7 +65,7 @@ export function buildSalesWhere(companyId: string, params: SalesFilterParams) {
       ? {
           AND: [
             {
-              contract: { customers: { some: { customer: { name: { contains: params.customer } } } } },
+              contract: { customers: { some: { customer: { name: { contains: params.customer, mode: "insensitive" } } } } },
             },
           ],
         }

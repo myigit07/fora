@@ -48,10 +48,10 @@ export async function searchSales(query: string): Promise<SaleSearchResult[]> {
       companyId: user.companyId,
       OR: [
         // Match ANY contract buyer's name (ContractCustomer, v2's uniform list).
-        { contract: { customers: { some: { customer: { name: { contains: trimmed } } } } } },
-        { apartment: { unitNo: { contains: trimmed } } },
+        { contract: { customers: { some: { customer: { name: { contains: trimmed, mode: "insensitive" } } } } } },
+        { apartment: { unitNo: { contains: trimmed, mode: "insensitive" } } },
         // Contract number, full ("2026-0088") or partial ("0088").
-        { contract: { contractNumber: { contains: trimmed } } },
+        { contract: { contractNumber: { contains: trimmed, mode: "insensitive" } } },
       ],
     },
     select: {

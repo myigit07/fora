@@ -3,12 +3,7 @@
     "builder": "NIXPACKS",
     "nixpacksPlan": {
       "providers": ["node"],
-      "variables": { "NIXPACKS_NODE_VERSION": "20" },
-      "phases": {
-        "setup": {
-          "nixPkgs": ["...", "python3", "gcc", "gnumake", "pkg-config"]
-        }
-      }
+      "variables": { "NIXPACKS_NODE_VERSION": "20" }
     }
   },
   "deploy": {

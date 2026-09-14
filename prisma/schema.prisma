@@ -1,6 +1,7 @@
 // Prisma schema for Müşteri Finans Portalı (MFP)
-// Provider: SQLite (development). Uses driver adapters (Prisma 7) — see prisma.config.ts
-// and src/lib/prisma.ts. Field/table names are @map'ed to snake_case to match the spec.
+// Provider: PostgreSQL. Uses driver adapters (Prisma 7, @prisma/adapter-pg) — see
+// prisma.config.ts and src/lib/prisma.ts. Field/table names are @map'ed to snake_case
+// to match the spec.
 
 generator client {
   provider = "prisma-client"
@@ -8,7 +9,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 enum Role {

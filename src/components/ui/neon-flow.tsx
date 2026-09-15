@@ -1,121 +1,90 @@
-import React, { useEffect, useRef } from 'react';
-import { cn } from "@/lib/utils"; // We'll define this or use inline
+"use client";
 
-// Helper for random colors
-const randomColors = (count: number) => {
-  return new Array(count)
-    .fill(0)
-    .map(() => "#" + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'));
-};
+import React from "react";
+import { cn } from "@/lib/utils";
 
 interface TubesBackgroundProps {
   children?: React.ReactNode;
   className?: string;
+  // Kept for API compatibility with the former WebGL version (was: click to
+  // recolor the tubes). The CSS version animates on its own, so this is a no-op.
   enableClickInteraction?: boolean;
 }
 
-type TubesApp = {
-  tubes: {
-    setColors: (colors: string[]) => void;
-    setLightsColors: (colors: string[]) => void;
-  };
-  dispose: () => void;
-};
-
-export function TubesBackground({
-  children,
-  className,
-  enableClickInteraction = true
-}: TubesBackgroundProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const tubesRef = useRef<TubesApp | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    let cleanup: (() => void) | undefined;
-
-    const initTubes = async () => {
-      if (!canvasRef.current) return;
-
-      try {
-        // Bundled locally from the threejs-components npm package (pinned in
-        // package-lock.json) rather than fetched from a CDN at runtime — avoids
-        // executing unpinned third-party code inside an authenticated app.
-        // @ts-expect-error - threejs-components ships no type declarations
-        const tubesModule = await import('threejs-components/build/cursors/tubes1.min.js');
-        const TubesCursor = tubesModule.default;
-
-        if (!mounted) return;
-
-        const app: TubesApp = TubesCursor(canvasRef.current, {
-          tubes: {
-            colors: ["#f967fb", "#53bc28", "#6958d5"],
-            lights: {
-              intensity: 200,
-              colors: ["#83f36e", "#fe8a2e", "#ff008a", "#60aed5"]
-            }
-          }
-        });
-
-        tubesRef.current = app;
-
-        // Handle resize if the library doesn't automatically
-        const handleResize = () => {
-          // The library might handle it, but typically we ensure canvas matches container
-          // For this specific lib, it likely attaches to window resize or we might need to manually resize
-        };
-
-        window.addEventListener('resize', handleResize);
-
-        cleanup = () => {
-          window.removeEventListener('resize', handleResize);
-          // If the library has a destroy method, call it
-          // app.destroy?.();
-          // Based on typical threejs-components, it might not have an explicit destroy exposed easily
-          // but we should at least nullify the ref
-        };
-
-      } catch (error) {
-        console.error("Failed to load TubesCursor:", error);
-      }
-    };
-
-    initTubes();
-
-    return () => {
-      mounted = false;
-      if (cleanup) cleanup();
-    };
-  }, []);
-
-  const handleClick = () => {
-    if (!enableClickInteraction || !tubesRef.current) return;
-
-    const colors = randomColors(3);
-    const lightsColors = randomColors(4);
-
-    tubesRef.current.tubes.setColors(colors);
-    tubesRef.current.tubes.setLightsColors(lightsColors);
-  };
-
+// Pure-CSS replacement for the former `threejs-components` "tubes" WebGL effect.
+// That library called `new Function(...)` at runtime, which the app's CSP
+// (`script-src` without 'unsafe-eval' in production) blocks — surfacing as the
+// repeating "Content Security Policy blocks the use of eval" console error. The
+// effect is purely decorative, so rather than weakening the CSP it's replaced
+// here with an animated multi-colour aurora built from blurred gradient blobs.
+// Same vibrant, moving, neon feel; no eval, no WebGL, no third-party runtime code.
+export function TubesBackground({ children, className }: TubesBackgroundProps) {
   return (
     <div
-      className={cn("relative w-full h-full min-h-[400px] overflow-hidden bg-background", className)}
-      onClick={handleClick}
+      className={cn(
+        "relative h-full min-h-[400px] w-full overflow-hidden bg-[#05060a]",
+        className
+      )}
     >
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full block"
-        style={{ touchAction: 'none' }}
+      <style>{`
+        @keyframes fora-aurora-a {
+          0%   { transform: translate3d(-10%, -8%, 0) rotate(0deg) scale(1.1); }
+          50%  { transform: translate3d(12%, 6%, 0) rotate(24deg) scale(1.35); }
+          100% { transform: translate3d(-10%, -8%, 0) rotate(0deg) scale(1.1); }
+        }
+        @keyframes fora-aurora-b {
+          0%   { transform: translate3d(10%, 10%, 0) rotate(0deg) scale(1.2); }
+          50%  { transform: translate3d(-12%, -6%, 0) rotate(-30deg) scale(1.45); }
+          100% { transform: translate3d(10%, 10%, 0) rotate(0deg) scale(1.2); }
+        }
+        @keyframes fora-aurora-hue {
+          from { filter: blur(60px) hue-rotate(0deg); }
+          to   { filter: blur(60px) hue-rotate(360deg); }
+        }
+      `}</style>
+
+      {/* Layered blurred colour blobs, hue-rotating for a living neon feel. */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ animation: "fora-aurora-hue 18s linear infinite" }}
+      >
+        <div
+          className="absolute left-1/2 top-1/2 h-[70vmax] w-[70vmax] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle at 30% 30%, #f967fb 0%, transparent 55%)," +
+              "radial-gradient(circle at 70% 60%, #6958d5 0%, transparent 55%)",
+            animation: "fora-aurora-a 16s ease-in-out infinite",
+            willChange: "transform",
+          }}
+        />
+        <div
+          className="absolute left-1/2 top-1/2 h-[60vmax] w-[60vmax] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle at 60% 35%, #53bc28 0%, transparent 55%)," +
+              "radial-gradient(circle at 35% 70%, #60aed5 0%, transparent 55%)",
+            animation: "fora-aurora-b 20s ease-in-out infinite",
+            willChange: "transform",
+          }}
+        />
+      </div>
+
+      {/* Slight darkening vignette so overlaid content stays readable. */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse at 50% 50%, transparent 30%, rgba(5,6,10,0.55) 100%)",
+        }}
       />
 
-      {/* Content Overlay */}
-      <div className="relative z-10 w-full h-full pointer-events-none">
+      {/* Content overlay (unchanged from the WebGL version). */}
+      <div className="pointer-events-none relative z-10 h-full w-full">
         {children}
       </div>
     </div>
   );
 }
 
-// Default export
 export default TubesBackground;

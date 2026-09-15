@@ -71,6 +71,18 @@ const FormItemContext = React.createContext<FormItemContextValue>(
   {} as FormItemContextValue
 )
 
+// Returns the id that FormLabel points its `htmlFor` at, so a CUSTOM control
+// (one not wrapped in <FormControl>, e.g. Combobox / DatePicker / a popover
+// multi-select) can put it on its own focusable trigger element. Without this,
+// FormLabel emits `htmlFor={formItemId}` but nothing carries that id → the
+// browser's "Incorrect use of <label for=...>" warning, app-wide, on every form
+// that pairs a FormLabel with such a control. Returns undefined outside a
+// <FormItem> (e.g. a filter bar), so the control simply renders no id there.
+function useFormItemId(): string | undefined {
+  const itemContext = React.useContext(FormItemContext)
+  return itemContext.id ? `${itemContext.id}-form-item` : undefined
+}
+
 function FormItem({ className, ...props }: React.ComponentProps<"div">) {
   const id = React.useId()
 
@@ -159,6 +171,7 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
 
 export {
   useFormField,
+  useFormItemId,
   Form,
   FormItem,
   FormLabel,

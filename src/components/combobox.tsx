@@ -11,6 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDropdownDensity } from "@/components/dropdown-density";
+import { useFormItemId } from "@/components/ui/form";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
 export type ComboboxOption = {
@@ -51,6 +52,9 @@ export function Combobox({
   const [query, setQuery] = useState("");
   const density = useDropdownDensity();
   const isMobile = useIsMobile();
+  // Adopt the FormItem's id so a paired <FormLabel htmlFor=...> associates with
+  // this trigger (undefined outside a form → no id rendered).
+  const formItemId = useFormItemId();
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr");
@@ -74,6 +78,7 @@ export function Combobox({
         render={
           <Button
             type="button"
+            id={formItemId}
             variant="outline"
             disabled={disabled}
             className={cn(

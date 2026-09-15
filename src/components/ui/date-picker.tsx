@@ -14,6 +14,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useFormItemId } from "@/components/ui/form";
 
 function formatDisplayDate(date: Date) {
   return format(date, "dd MMMM yyyy", { locale: tr });
@@ -51,6 +52,9 @@ export function DatePicker({
   const [textValue, setTextValue] = React.useState(() =>
     value ? formatDisplayDate(value) : ""
   );
+  // Adopt the FormItem's id so a paired <FormLabel htmlFor=...> focuses this
+  // input (undefined outside a form → no id rendered).
+  const formItemId = useFormItemId();
 
   React.useEffect(() => {
     // Syncs the display text to the `value` prop except while the user is
@@ -82,6 +86,7 @@ export function DatePicker({
     <Popover open={open} onOpenChange={setOpen}>
       <div className="relative flex items-center">
         <Input
+          id={formItemId}
           value={textValue}
           placeholder={placeholder}
           disabled={disabled}

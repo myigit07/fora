@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useFormItemId } from "@/components/ui/form";
 import { NO_FEATURES_VALUE } from "./apartment-features";
 
 // Required multi-select for a sale's "Daire Özellikleri". The first row is "Yok"
@@ -29,6 +30,7 @@ export function ApartmentFeatureMultiSelect({
   invalid?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const formItemId = useFormItemId();
 
   const isNone = value.includes(NO_FEATURES_VALUE);
   const realSelected = useMemo(
@@ -72,6 +74,7 @@ export function ApartmentFeatureMultiSelect({
         render={
           <button
             type="button"
+            id={formItemId}
             className={cn(
               "border-input flex h-8 w-full items-center justify-between rounded-md border bg-transparent px-2.5 text-sm shadow-xs",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",

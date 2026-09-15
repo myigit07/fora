@@ -277,8 +277,30 @@ export function ContractForm({
   const isLastStep = activeStepIndex === STEPS.length - 1;
 
   async function goNext() {
-    const ok = await form.trigger(STEP_FIELDS[activeStep], { shouldFocus: true });
-    if (ok && !isLastStep) setActiveStep(STEPS[activeStepIndex + 1]);
+    // Validate the WHOLE form, not just this step's fields. The schema has a
+    // top-level `.superRefine`, and with such a schema react-hook-form's PARTIAL
+    // trigger (`form.trigger([...names])`) returns false but does NOT populate
+    // `formState.errors` — so no field message renders and, previously, the
+    // "Devam" button looked completely dead (no toast, no field errors, no
+    // navigation). A full trigger populates every field's error; only the CURRENT
+    // step's fields are mounted, so only their messages show. Advancement is still
+    // gated on the current step's fields alone.
+    await form.trigger(undefined, { shouldFocus: true });
+    const stepHasError = STEP_FIELDS[activeStep].some(
+      (f) => !!form.getFieldState(f).error
+    );
+    if (stepHasError) {
+      toast.error("Bu adımdaki eksik/hatalı alanları doldurun.");
+      // Scroll the first visible field error into view (custom controls aren't
+      // focusable, so shouldFocus alone doesn't move the viewport). Runs after the
+      // render that mounts the FormMessage element.
+      setTimeout(() => {
+        const el = document.querySelector('[data-slot="form-message"]');
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 0);
+      return;
+    }
+    if (!isLastStep) setActiveStep(STEPS[activeStepIndex + 1]);
   }
 
   function goBack() {

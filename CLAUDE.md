@@ -403,14 +403,20 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 - `app/(app)/page.tsx` — the dashboard (**Genel Bakış**; the sidebar's top item, renamed from "Kontrol
   Paneli"). Same route/page.
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
-- `app/hakkinda` — public "About/Hakkında" marketing page. **The decorative WebGL
-  hero animation was REMOVED** (the `threejs-components` "tubes" effect JIT-compiles
-  shaders with `new Function`, which the production CSP — `script-src` without
-  `'unsafe-eval'` — blocks): the page now uses a plain dark background (the
-  `--background` token `#0a0a0a`, the same dark tone as `/login`). `neon-flow.tsx`
-  (`TubesBackground`) is no longer used here but is **kept in the tree for reference**.
-  The **Login page keeps its own (eval-free) `VantaNetBackground`** solution untouched —
-  Vanta NET uses plain `three` (no `new Function`), so it never tripped the CSP.
+- `app/hakkinda` — public "About/Hakkında" marketing page with a decorative WebGL
+  hero: `TubesBackground` (`src/components/ui/neon-flow.tsx`) lazy-loads the
+  `threejs-components` "tubes" cursor effect (glowing neon tubes that follow the
+  cursor; click recolours them). **Note on the CSP `eval` warning:** this effect's
+  bundled `three` **does** contain a single `new Function` — but it lives in
+  three.js's **optional `ScriptableNode`** (a node-scripting feature) which the tubes
+  effect **never instantiates** (dead/unreachable code in this path), so the
+  production CSP (`script-src` without `'unsafe-eval'`) blocking it has **zero visual
+  or functional effect** — the animation renders and works identically. An earlier
+  attempt to "remove the eval" replaced the whole hero with a plain background /
+  a from-scratch raw-WebGL reimplementation; both were **reverted** as unnecessary
+  (the eval was never in the render path — CSP was already protecting us at no cost),
+  and the page is back to the original `TubesBackground`. The **Login page keeps its
+  own `VantaNetBackground`** (plain `three`, genuinely eval-free) untouched.
 - `app/musteri-fisi` — the restricted SATIS-role view (sales list + "Müşteri Bilgilendirme Formu"
   PDF download only).
 - `app/admin` — standalone ops panel gated by the admin session cookie (see Auth above; login at

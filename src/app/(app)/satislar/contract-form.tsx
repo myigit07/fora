@@ -282,13 +282,23 @@ export function ContractForm({
     // trigger (`form.trigger([...names])`) returns false but does NOT populate
     // `formState.errors` — so no field message renders and, previously, the
     // "Devam" button looked completely dead (no toast, no field errors, no
-    // navigation). A full trigger populates every field's error; only the CURRENT
-    // step's fields are mounted, so only their messages show. Advancement is still
-    // gated on the current step's fields alone.
+    // navigation). A full trigger populates every field's error; advancement is
+    // still gated on the current step's fields alone.
     await form.trigger(undefined, { shouldFocus: true });
     const stepHasError = STEP_FIELDS[activeStep].some(
       (f) => !!form.getFieldState(f).error
     );
+    // The full trigger also flags fields on steps the user hasn't reached yet,
+    // which would make the NEXT step mount already red before it's ever touched
+    // (form `mode` is the default "onSubmit", so nothing else would clear them).
+    // Strip every error that doesn't belong to the CURRENT step, so a red/invalid
+    // state only ever appears as the result of a failed validation attempt on the
+    // step the user is actually on — never pre-emptively on step entry. (The final
+    // submit re-validates the whole form via handleSubmit, so nothing is lost.)
+    const otherStepFields = STEPS.filter((s) => s !== activeStep).flatMap(
+      (s) => STEP_FIELDS[s]
+    );
+    form.clearErrors(otherStepFields);
     if (stepHasError) {
       toast.error("Bu adımdaki eksik/hatalı alanları doldurun.");
       // Scroll the first visible field error into view (custom controls aren't

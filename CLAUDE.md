@@ -403,7 +403,14 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 - `app/(app)/page.tsx` — the dashboard (**Genel Bakış**; the sidebar's top item, renamed from "Kontrol
   Paneli"). Same route/page.
 - `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
-- `app/hakkinda` — public "About/Hakkında" marketing page (WebGL/animated hero).
+- `app/hakkinda` — public "About/Hakkında" marketing page. **The decorative WebGL
+  hero animation was REMOVED** (the `threejs-components` "tubes" effect JIT-compiles
+  shaders with `new Function`, which the production CSP — `script-src` without
+  `'unsafe-eval'` — blocks): the page now uses a plain dark background (the
+  `--background` token `#0a0a0a`, the same dark tone as `/login`). `neon-flow.tsx`
+  (`TubesBackground`) is no longer used here but is **kept in the tree for reference**.
+  The **Login page keeps its own (eval-free) `VantaNetBackground`** solution untouched —
+  Vanta NET uses plain `three` (no `new Function`), so it never tripped the CSP.
 - `app/musteri-fisi` — the restricted SATIS-role view (sales list + "Müşteri Bilgilendirme Formu"
   PDF download only).
 - `app/admin` — standalone ops panel gated by the admin session cookie (see Auth above; login at

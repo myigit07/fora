@@ -1,85 +1,185 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 interface TubesBackgroundProps {
   children?: React.ReactNode;
   className?: string;
-  // Kept for API compatibility with the former WebGL version (was: click to
-  // recolor the tubes). The CSS version animates on its own, so this is a no-op.
+  // Click to recolour the tubes (matches the original threejs-components effect).
   enableClickInteraction?: boolean;
 }
 
-// Pure-CSS replacement for the former `threejs-components` "tubes" WebGL effect.
-// That library called `new Function(...)` at runtime, which the app's CSP
-// (`script-src` without 'unsafe-eval' in production) blocks — surfacing as the
-// repeating "Content Security Policy blocks the use of eval" console error. The
-// effect is purely decorative, so rather than weakening the CSP it's replaced
-// here with an animated multi-colour aurora built from blurred gradient blobs.
-// Same vibrant, moving, neon feel; no eval, no WebGL, no third-party runtime code.
-export function TubesBackground({ children, className }: TubesBackgroundProps) {
+const TUBE_COLORS = [0xf967fb, 0x53bc28, 0x6958d5];
+const POINTS = 10;
+
+function randomHexColor(): number {
+  return Math.floor(Math.random() * 0xffffff);
+}
+
+// Raw-three.js recreation of the former `threejs-components` "tubes" neon effect
+// on /hakkinda. The original library JIT-compiled its TSL shader nodes with
+// `new Function(...)`, which the production CSP (`script-src` without
+// 'unsafe-eval') blocks — surfacing as the repeating "Content Security Policy
+// blocks the use of eval" console error. three.js core + its postprocessing
+// addons contain NO eval/new Function (verified), so this hand-built scene keeps
+// the same glowing-neon-tubes look without tripping the CSP: animated TubeGeometry
+// curves in the original palette, lit purely by an UnrealBloom pass. Preserves the
+// `{ children, className, enableClickInteraction }` API.
+export function TubesBackground({
+  children,
+  className,
+  enableClickInteraction = true,
+}: TubesBackgroundProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const recolorRef = useRef<(() => void) | null>(null);
+
+  // A perpetually running WebGL scene can freeze weak/software-rendered GPUs;
+  // `NEXT_PUBLIC_DISABLE_WEBGL=1` skips it (dark background stays). Unset in prod.
+  const webglDisabled = process.env.NEXT_PUBLIC_DISABLE_WEBGL === "1";
+
+  useEffect(() => {
+    if (webglDisabled) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    let cancelled = false;
+    let raf = 0;
+    let dispose: (() => void) | undefined;
+
+    Promise.all([
+      import("three"),
+      import("three/examples/jsm/postprocessing/EffectComposer.js"),
+      import("three/examples/jsm/postprocessing/RenderPass.js"),
+      import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
+    ])
+      .then(([THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }]) => {
+        if (cancelled) return;
+
+        const parent = canvas.parentElement;
+        const w = parent?.clientWidth || window.innerWidth;
+        const h = parent?.clientHeight || window.innerHeight;
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(w, h, false);
+        renderer.setClearColor(0x000000, 1);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 100);
+        camera.position.set(0, 0, 7);
+
+        const tubes = TUBE_COLORS.map((color, i) => {
+          const mat = new THREE.MeshBasicMaterial({ color });
+          const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+          scene.add(mesh);
+          return { mesh, mat, phase: i * 2.1 };
+        });
+
+        function buildCurve(t: number, phase: number) {
+          const pts = [];
+          for (let j = 0; j < POINTS; j++) {
+            const p = j / (POINTS - 1);
+            const x = (p - 0.5) * 12;
+            const y =
+              Math.sin(p * 6.0 + t + phase) * 1.6 +
+              Math.sin(p * 2.0 - t * 0.6 + phase) * 0.8;
+            const z = Math.cos(p * 4.0 + t * 0.8 + phase) * 1.6;
+            pts.push(new THREE.Vector3(x, y, z));
+          }
+          return new THREE.CatmullRomCurve3(pts);
+        }
+
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        const bloom = new UnrealBloomPass(
+          new THREE.Vector2(w, h),
+          1.7,
+          0.6,
+          0.0
+        );
+        composer.addPass(bloom);
+        composer.setSize(w, h);
+
+        let mx = 0;
+        let my = 0;
+        const onPointerMove = (e: PointerEvent) => {
+          mx = e.clientX / window.innerWidth - 0.5;
+          my = e.clientY / window.innerHeight - 0.5;
+        };
+        window.addEventListener("pointermove", onPointerMove);
+
+        const onResize = () => {
+          const nw = parent?.clientWidth || window.innerWidth;
+          const nh = parent?.clientHeight || window.innerHeight;
+          camera.aspect = nw / nh;
+          camera.updateProjectionMatrix();
+          renderer.setSize(nw, nh, false);
+          composer.setSize(nw, nh);
+        };
+        window.addEventListener("resize", onResize);
+
+        recolorRef.current = () => {
+          tubes.forEach((tube) => tube.mat.color.setHex(randomHexColor()));
+        };
+
+        const reduceMotion = window.matchMedia(
+          "(prefers-reduced-motion: reduce)"
+        ).matches;
+
+        const start = performance.now();
+        function frame(now: number, still = false) {
+          const t = still ? 6 : ((now - start) / 1000) * 0.5;
+          for (const tube of tubes) {
+            const curve = buildCurve(t, tube.phase);
+            const geo = new THREE.TubeGeometry(curve, 160, 0.12, 12, false);
+            tube.mesh.geometry.dispose();
+            tube.mesh.geometry = geo;
+          }
+          camera.position.x += (mx * 2 - camera.position.x) * 0.05;
+          camera.position.y += (-my * 1.2 - camera.position.y) * 0.05;
+          camera.lookAt(0, 0, 0);
+          composer.render();
+          if (!reduceMotion) raf = requestAnimationFrame(frame);
+        }
+        if (reduceMotion) frame(0, true);
+        else raf = requestAnimationFrame(frame);
+
+        dispose = () => {
+          window.removeEventListener("pointermove", onPointerMove);
+          window.removeEventListener("resize", onResize);
+          tubes.forEach((tube) => {
+            tube.mesh.geometry.dispose();
+            tube.mat.dispose();
+          });
+          renderer.dispose();
+          recolorRef.current = null;
+        };
+      })
+      .catch(() => {
+        // WebGL / addon load failed — leave the dark background in place.
+      });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      dispose?.();
+    };
+  }, [webglDisabled]);
+
+  const handleClick = () => {
+    if (enableClickInteraction) recolorRef.current?.();
+  };
+
   return (
     <div
       className={cn(
-        "relative h-full min-h-[400px] w-full overflow-hidden bg-[#05060a]",
+        "relative h-full min-h-[400px] w-full overflow-hidden bg-black",
         className
       )}
+      onClick={handleClick}
     >
-      <style>{`
-        @keyframes fora-aurora-a {
-          0%   { transform: translate3d(-10%, -8%, 0) rotate(0deg) scale(1.1); }
-          50%  { transform: translate3d(12%, 6%, 0) rotate(24deg) scale(1.35); }
-          100% { transform: translate3d(-10%, -8%, 0) rotate(0deg) scale(1.1); }
-        }
-        @keyframes fora-aurora-b {
-          0%   { transform: translate3d(10%, 10%, 0) rotate(0deg) scale(1.2); }
-          50%  { transform: translate3d(-12%, -6%, 0) rotate(-30deg) scale(1.45); }
-          100% { transform: translate3d(10%, 10%, 0) rotate(0deg) scale(1.2); }
-        }
-        @keyframes fora-aurora-hue {
-          from { filter: blur(60px) hue-rotate(0deg); }
-          to   { filter: blur(60px) hue-rotate(360deg); }
-        }
-      `}</style>
-
-      {/* Layered blurred colour blobs, hue-rotating for a living neon feel. */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{ animation: "fora-aurora-hue 18s linear infinite" }}
-      >
-        <div
-          className="absolute left-1/2 top-1/2 h-[70vmax] w-[70vmax] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle at 30% 30%, #f967fb 0%, transparent 55%)," +
-              "radial-gradient(circle at 70% 60%, #6958d5 0%, transparent 55%)",
-            animation: "fora-aurora-a 16s ease-in-out infinite",
-            willChange: "transform",
-          }}
-        />
-        <div
-          className="absolute left-1/2 top-1/2 h-[60vmax] w-[60vmax] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle at 60% 35%, #53bc28 0%, transparent 55%)," +
-              "radial-gradient(circle at 35% 70%, #60aed5 0%, transparent 55%)",
-            animation: "fora-aurora-b 20s ease-in-out infinite",
-            willChange: "transform",
-          }}
-        />
-      </div>
-
-      {/* Slight darkening vignette so overlaid content stays readable. */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse at 50% 50%, transparent 30%, rgba(5,6,10,0.55) 100%)",
-        }}
-      />
-
-      {/* Content overlay (unchanged from the WebGL version). */}
+      <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full" />
       <div className="pointer-events-none relative z-10 h-full w-full">
         {children}
       </div>

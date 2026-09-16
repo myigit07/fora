@@ -38,14 +38,24 @@ const MAX_RADIUS = 0.05;
 const MIN_TUBULAR_SEGMENTS = 32;
 const MAX_TUBULAR_SEGMENTS = 128;
 const RADIAL_SEGMENTS = 8;
-const MATERIAL = { metalness: 1, roughness: 0.25 } as const;
-const LIGHT_INTENSITY = 200;
+// NOTE: the library renders on the WebGPU/node pipeline; its light intensity
+// (200) and metalness (1) are calibrated for that renderer's exposure + tone
+// mapping. This project runs the classic WebGLRenderer on three r134 (older
+// non-physical exposure), so on that pipeline intensity 200 + metalness 1 blows
+// the whole scene out to pure white. To reproduce the SAME neon look we render
+// with physically-correct lights (decay 2), a lower intensity, a touch of
+// self-emissive so the thin tubes keep their own hue, and no tone mapping —
+// tuned to match the original's vivid coloured-tube appearance.
+const MATERIAL = { metalness: 0.85, roughness: 0.3 } as const;
+const EMISSIVE_INTENSITY = 0.4;
+const LIGHT_INTENSITY = 55;
+const LIGHT_DECAY = 2;
 const LIGHT_COLORS = ["#83f36e", "#fe8a2e", "#ff008a", "#60aed5"];
 const LERP = 0.5;
 const NOISE = 0.05;
 
-// App defaults (library `NB`).
-const BLOOM = { threshold: 0, strength: 1.5, radius: 0.5 } as const;
+// App defaults (library `NB`, bloom radius/strength nudged for the WebGL path).
+const BLOOM = { threshold: 0, strength: 1.6, radius: 0.6 } as const;
 const SLEEP_RADIUS_X = 300;
 const SLEEP_RADIUS_Y = 150;
 const SLEEP_TIME_SCALE_1 = 1;
@@ -116,6 +126,14 @@ export function TubesBackground({
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(w, h, false);
         renderer.setClearColor(0x000000, 1);
+        // Physically-correct lights so the corner point lights' decay/intensity
+        // behave like the original's renderer instead of blowing out to white.
+        (renderer as unknown as { physicallyCorrectLights: boolean }).physicallyCorrectLights = true;
+        const sRGB = (THREE as unknown as { sRGBEncoding?: number }).sRGBEncoding;
+        if (sRGB !== undefined) {
+          (renderer as unknown as { outputEncoding: number }).outputEncoding = sRGB;
+        }
+        renderer.toneMapping = THREE.NoToneMapping;
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
@@ -125,6 +143,7 @@ export function TubesBackground({
         // 4 coloured point lights at the corners (library `initLights`).
         for (let i = 0; i < 4; i++) {
           const light = new THREE.PointLight(LIGHT_COLORS[i], LIGHT_INTENSITY);
+          light.decay = LIGHT_DECAY;
           light.position.set(i < 2 ? -5 : 5, i % 2 === 0 ? -5 : 5, 5);
           scene.add(light);
         }
@@ -188,6 +207,7 @@ export function TubesBackground({
           const material = new THREE.MeshStandardMaterial({
             metalness: MATERIAL.metalness,
             roughness: MATERIAL.roughness,
+            emissiveIntensity: EMISSIVE_INTENSITY,
           });
           const mesh = new THREE.Mesh(geometry, material);
           const tube: Tube = {
@@ -208,7 +228,9 @@ export function TubesBackground({
 
         function setTubeColors(colors: string[]) {
           tubes.forEach((tube, i) => {
-            tube.material.color.copy(gradientAt(colors, THREE, i / (tubes.length - 1)));
+            const c = gradientAt(colors, THREE, i / (tubes.length - 1));
+            tube.material.color.copy(c);
+            tube.material.emissive.copy(c);
           });
         }
         setTubeColors(TUBE_COLORS);

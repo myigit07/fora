@@ -10,7 +10,7 @@ import { getToken } from "next-auth/jwt";
 // isActive) lives in Server Components / guards (getCurrentUser re-fetches the
 // user on every call — see src/lib/session.ts).
 
-const PUBLIC_PATHS = ["/login", "/setup"];
+const PUBLIC_PATHS = ["/login"];
 const SATIS_HOME = "/musteri-fisi";
 // PART A düzeltmesi: Müşteri Fişi artık SÖZLEŞME-seviyesi route'tan indirilir
 // (/api/sozlesmeler/[id]/musteri-fisi). Eski per-sale route (/api/satislar/.../

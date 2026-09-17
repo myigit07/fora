@@ -5,8 +5,8 @@ import type { PrismaClient } from "@/generated/prisma/client";
 // catalogs; catalogs are now company-scoped, so provisioning happens per
 // company via provisionCompanyCatalogs() below, reused by:
 //   - prisma/seed.ts (per-company seeding)
-//   - src/app/setup/actions.ts (initial company bootstrap)
-//   - src/app/admin/companies/new (admin "Firma Oluştur")
+//   - src/app/admin/companies/new (admin "Firma Oluştur" — the only company-
+//     creation path; the old public /setup bootstrap flow was removed)
 //   - scripts/provision-company-catalogs.ts (idempotent backfill for existing
 //     companies / safety net)
 // The order of each array is the initial sortOrder.

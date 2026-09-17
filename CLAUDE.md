@@ -50,7 +50,7 @@ progress bar), `sonner` (toasts).
 > the codebase; don't reintroduce Pages Router or Next 14-era idioms.
 
 **Mutations are Server Actions, not API routes.** Each feature folder under
-`src/app/(app)/.../actions.ts` (plus `src/app/admin/actions.ts`, `src/app/setup/actions.ts`)
+`src/app/(app)/.../actions.ts` (plus `src/app/admin/actions.ts`)
 exports `"use server"` functions that: call a guard (`requireUser`/`requireFinans` from
 `src/lib/guards.ts`), `safeParse` input with a zod schema, scope every Prisma query by
 `user.companyId`, mutate via `prisma.$transaction` when more than one write must be atomic, then
@@ -420,7 +420,12 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     statement mirroring the Müşteri Fişi document family.
 - `app/(app)/page.tsx` — the dashboard (**Genel Bakış**; the sidebar's top item, renamed from "Kontrol
   Paneli"). Same route/page.
-- `app/login`, `app/setup` — public pages (`setup` bootstraps the first company+admin user).
+- `app/login` — the only public page. **There is no `/setup` first-run flow** (removed): the
+  old public "İlk Kurulum" page let anyone reaching the URL on an empty DB create the first
+  company+admin. Company creation is now owner-only via the ADMIN_SECRET-gated `/admin` panel
+  (`/admin/companies/new` + `/admin/users/new?companyId=…`). On an empty DB the login form just
+  renders (no `companyCount → /setup` redirect); the owner bootstraps the first company + user in
+  `/admin`.
 - `app/hakkinda` — public "About/Hakkında" marketing page with a decorative WebGL
   hero: `TubesBackground` (`src/components/ui/neon-flow.tsx`) lazy-loads the
   `threejs-components` "tubes" cursor effect (glowing neon tubes that follow the
@@ -515,7 +520,7 @@ download, PDF/export download endpoints) — do not add a route.ts for something
 | `auth.ts` / `session.ts` / `guards.ts` | NextAuth config, current-user resolution, action/page guards |
 | `admin-secret.ts` | Constant-time `ADMIN_SECRET` check; now called only inside `admin-session.ts` to validate the secret POSTed at `/admin/login` |
 | `admin-session.ts` | Cookie-based admin session: `startAdminSession` (validate secret → set signed HttpOnly cookie), `hasAdminSession` (cookie check used by every `/admin/*` route/action + logs export), `endAdminSession` (logout). Replaces the old `?secret=` query-param gate |
-| `catalog-provisioning.ts` | The seven default catalog lists + `provisionCompanyCatalogs(client, companyId)` — idempotent per-company provisioning of expense items / apartment types / facades / currencies / apartment features / **site features** / **store features** (`DEFAULT_SITE_FEATURES` and `DEFAULT_STORE_FEATURES` = `{name, nameRu}` pairs, seeded WITH Russian translations; `provisionOne` accepts optional `nameRu`). **Single source** reused by `prisma/seed.ts`, both company-creation paths (`setup/actions.ts`, admin `createCompanyAction`), and the `scripts/provision-company-catalogs.ts` backfill, so new companies never land with empty dropdowns |
+| `catalog-provisioning.ts` | The seven default catalog lists + `provisionCompanyCatalogs(client, companyId)` — idempotent per-company provisioning of expense items / apartment types / facades / currencies / apartment features / **site features** / **store features** (`DEFAULT_SITE_FEATURES` and `DEFAULT_STORE_FEATURES` = `{name, nameRu}` pairs, seeded WITH Russian translations; `provisionOne` accepts optional `nameRu`). **Single source** reused by `prisma/seed.ts`, the admin company-creation path (`createCompanyAction`), and the `scripts/provision-company-catalogs.ts` backfill, so new companies never land with empty dropdowns |
 | `with-current.ts` | `withCurrent(options, current)` — injects a stored/selected value into a catalog dropdown list when it's not in the active set (deactivated item), so controlled `<Select>`s never lose a value. Used by the Daire Kartı Tip/Cephe, currency, and masraf-kalemi dropdowns |
 | `rate-limit.ts` | In-memory sliding-window limiter (login throttle; single-instance only) |
 | `format.ts` | `formatEUR` — Turkish `tr-TR` thousands format, `€ 460.000` style |

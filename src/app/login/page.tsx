@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { VantaNetBackground } from "@/components/ui/vanta-net-background";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -10,10 +9,10 @@ import { LoginForm } from "./login-form";
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
-  const companyCount = await prisma.company.count();
-  if (companyCount === 0) {
-    redirect("/setup");
-  }
+  // No public "first-run setup" flow: company creation is owner-only via the
+  // ADMIN_SECRET-gated /admin panel. On an empty database the login form simply
+  // renders (no one can sign in until the owner bootstraps a company + user in
+  // /admin), so there is intentionally no companyCount → /setup redirect here.
 
   // Bounce an already-authenticated user home. getCurrentUser re-fetches the
   // user from the DB and returns null for a deactivated/removed account, so a

@@ -61,6 +61,9 @@ type ApartmentOption = {
   // Daire Kartı'ndaki Liste Fiyatı (manuel). Daire seçilince Fiyatlandırma
   // adımındaki "Liste Fiyatı" alanına otomatik doldurulur (override edilebilir).
   listPriceEur: number | null;
+  // MUSAIT | REZERVE | (mevcut satışın dairesi SATILDI olabilir). REZERVE seçilince
+  // non-blocking uyarı gösterilir.
+  status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
 type CustomerOption = { id: string; name: string; phone: string | null };
 type AgentOption = {
@@ -490,11 +493,23 @@ export function SaleForm({
                             availableApartments.map((a) => (
                               <SelectItem key={a.id} value={a.id}>
                                 {a.unitNo} · {a.type} · Kat {a.floor}
+                                {a.status === "REZERVE" ? " · Rezerve" : ""}
                               </SelectItem>
                             ))
                           )}
                         </SelectContent>
                       </Select>
+                      {/* Rezerve daire seçilebilir; yalnız non-blocking uyarı. */}
+                      {availableApartments.find((a) => a.id === field.value)
+                        ?.status === "REZERVE" && (
+                        <div className="mt-1.5 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-text">
+                          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Bu daire <strong>rezervedir</strong>. Yine de bu daire
+                            için satışa devam edebilirsiniz — emin misiniz?
+                          </span>
+                        </div>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}

@@ -63,7 +63,9 @@ export default async function SatisDuzenlePage({
     prisma.apartment.findMany({
       where: {
         project: { companyId: user.companyId },
-        OR: [{ status: "MUSAIT" }, { id: sale.apartmentId }],
+        // MUSAIT + REZERVE seçilebilir; ayrıca mevcut satışın dairesi (SATILDI olsa
+        // bile) listede kalmalı ki düzenleme onu gösterebilsin.
+        OR: [{ status: { in: ["MUSAIT", "REZERVE"] } }, { id: sale.apartmentId }],
       },
       select: {
         id: true,
@@ -72,6 +74,7 @@ export default async function SatisDuzenlePage({
         type: true,
         floor: true,
         listPriceEur: true,
+        status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
     }),

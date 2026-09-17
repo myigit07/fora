@@ -80,7 +80,19 @@ type SaleInfo = {
   remainingEur: number;
 };
 
-const STATUS_OPTIONS: ApartmentCard["status"][] = ["MUSAIT", "SATILDI", "REZERVE"];
+// "Satıldı" sistemce (aktif satıştan) türetilir, elle işaretlenemez — düzenleme
+// dropdown'ı yalnız Müsait/Rezerve sunar (rezerve = "hâlâ müsait ama işaretli").
+const EDIT_STATUS_OPTIONS: ApartmentCard["status"][] = ["MUSAIT", "REZERVE"];
+
+// Aktif satış varsa daima SATILDI; yoksa saklanan REZERVE işaretini koru, stale
+// SATILDI'yı Müsait'e indir.
+function deriveEditableStatus(
+  status: ApartmentCard["status"],
+  hasActiveSale: boolean
+): ApartmentCard["status"] {
+  if (hasActiveSale) return "SATILDI";
+  return status === "REZERVE" ? "REZERVE" : "MUSAIT";
+}
 
 // Merges active catalog options with the record's current value so a later
 // deactivation never hides (or drops) the value already stored on this Daire.
@@ -178,7 +190,7 @@ export function DaireKartiClient({
       bathroomCount: apartment.bathroomCount ?? undefined,
       balconyCount: apartment.balconyCount ?? undefined,
       listPriceEur: apartment.listPriceEur ?? undefined,
-      status: apartment.status,
+      status: deriveEditableStatus(apartment.status, !!saleInfo),
     },
   });
 
@@ -404,7 +416,9 @@ export function DaireKartiClient({
                     <Select
                       value={field.value}
                       onValueChange={field.onChange}
-                      disabled={!canEdit}
+                      // Aktif satışa bağlı daire "Satıldı"da kilitli (serbest
+                      // bırakma = sözleşme iptali).
+                      disabled={!canEdit || !!saleInfo}
                     >
                       <FormControl>
                         <SelectTrigger className="w-full">
@@ -416,13 +430,19 @@ export function DaireKartiClient({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {STATUS_OPTIONS.map((status) => (
+                        {EDIT_STATUS_OPTIONS.map((status) => (
                           <SelectItem key={status} value={status}>
                             {APARTMENT_STATUS_LABELS[status]}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    {saleInfo && (
+                      <p className="text-xs text-muted-foreground">
+                        Bu daire aktif bir satışa bağlı olduğu için durumu
+                        &quot;Satıldı&quot;dır ve buradan değiştirilemez.
+                      </p>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}

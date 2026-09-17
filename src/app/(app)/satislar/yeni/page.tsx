@@ -31,8 +31,14 @@ export default async function YeniSatisPage() {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // MUSAIT + REZERVE daireler seçilebilir (SATILDI hariç). Rezerve bir daire
+    // seçilirse sihirbaz non-blocking uyarı gösterir (engellemez); bu yüzden
+    // status'ü de taşıyoruz.
     prisma.apartment.findMany({
-      where: { project: { companyId: user.companyId }, status: "MUSAIT" },
+      where: {
+        project: { companyId: user.companyId },
+        status: { in: ["MUSAIT", "REZERVE"] },
+      },
       select: {
         id: true,
         projectId: true,
@@ -40,6 +46,7 @@ export default async function YeniSatisPage() {
         type: true,
         floor: true,
         listPriceEur: true,
+        status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
     }),

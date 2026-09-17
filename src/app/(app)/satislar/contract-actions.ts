@@ -88,7 +88,9 @@ async function validateContractReferences(
     if (!apt || apt.projectId !== d.projectId || apt.project.companyId !== companyId) {
       return { error: "Daire bulunamadı." } as const;
     }
-    if (apt.status !== "MUSAIT") {
+    // MUSAIT + REZERVE seçilebilir; yalnız SATILDI reddedilir. Rezerve daire
+    // için sözleşme oluşturmak bilinçli bir karardır (istemci non-blocking uyarır).
+    if (apt.status === "SATILDI") {
       return { error: `Daire ${apt.unitNo} artık müsait değil.` } as const;
     }
   }
@@ -301,7 +303,7 @@ export type ContractEditData = {
   }[];
   options: {
     projects: { id: string; name: string }[];
-    apartments: { id: string; projectId: string; unitNo: string; type: string; floor: number; listPriceEur: number | null }[];
+    apartments: { id: string; projectId: string; unitNo: string; type: string; floor: number; listPriceEur: number | null; status: "MUSAIT" | "SATILDI" | "REZERVE" }[];
     customers: { id: string; name: string; phone: string | null }[];
     apartmentFeatureOptions: string[];
   };
@@ -343,8 +345,11 @@ export async function getContractEditData(contractId: string): Promise<ContractE
     const [projects, apartments, customers, featureOptions] = await Promise.all([
       prisma.project.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
       prisma.apartment.findMany({
-        where: { project: { companyId: user.companyId }, status: "MUSAIT" },
-        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPriceEur: true },
+        where: {
+          project: { companyId: user.companyId },
+          status: { in: ["MUSAIT", "REZERVE"] },
+        },
+        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPriceEur: true, status: true },
         orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
       }),
       prisma.customer.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" } }),
@@ -496,7 +501,9 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
     if (!apartment || apartment.projectId !== d.projectId || apartment.project.companyId !== user.companyId) {
       return { error: "Daire bulunamadı." };
     }
-    if (apartment.status !== "MUSAIT") return { error: `Daire ${apartment.unitNo} artık müsait değil.` };
+    // MUSAIT + REZERVE eklenebilir; yalnız SATILDI reddedilir (bkz. createContract).
+    if (apartment.status === "SATILDI")
+      return { error: `Daire ${apartment.unitNo} artık müsait değil.` };
 
     // Single-daire plan → COMPUTED commission + (DAIRE_BAZLI) its own installments.
     const plan = planContract({

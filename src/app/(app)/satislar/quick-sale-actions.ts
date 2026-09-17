@@ -12,6 +12,7 @@ export type QuickSaleFormData = {
     type: string;
     floor: number;
     listPriceEur: number | null;
+    status: "MUSAIT" | "SATILDI" | "REZERVE";
   }[];
   customers: { id: string; name: string; phone: string | null }[];
   agents: { id: string; name: string; firmName: string | null }[];
@@ -40,8 +41,12 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // MUSAIT + REZERVE seçilebilir (SATILDI hariç); REZERVE non-blocking uyarır.
     prisma.apartment.findMany({
-      where: { project: { companyId: user.companyId }, status: "MUSAIT" },
+      where: {
+        project: { companyId: user.companyId },
+        status: { in: ["MUSAIT", "REZERVE"] },
+      },
       select: {
         id: true,
         projectId: true,
@@ -49,6 +54,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
         type: true,
         floor: true,
         listPriceEur: true,
+        status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
     }),

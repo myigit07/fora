@@ -93,7 +93,9 @@ export async function createApartment(projectId: string, formData: FormData) {
           type: parsed.data.type,
           orientation: parsed.data.orientation || null,
           areaM2: parsed.data.areaM2,
-          status: parsed.data.status,
+          // Yeni dairenin aktif satışı olamaz → "Satıldı" seçilemez (elle
+          // işaretlenemez); güvenlik için MUSAIT'e indiriyoruz.
+          status: parsed.data.status === "SATILDI" ? "MUSAIT" : parsed.data.status,
           planKey: uploaded.key,
         },
       });
@@ -151,6 +153,20 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
       }
     }
 
+    // Durum invaryantı: "Satıldı" yalnız gerçek aktif satıştan gelir, elle
+    // işaretlenemez. Aktif satışı olan daire SATILDI'da kilitli kalır (serbest
+    // bırakma = sözleşme iptali); aktif satışı olmayana gelen stray SATILDI
+    // girişi MUSAIT'e indirilir. Böylece stale/yanlış SATILDI verisi oluşamaz.
+    const hasActiveSale =
+      (await prisma.sale.count({
+        where: { apartmentId: id, status: "AKTIF" },
+      })) > 0;
+    const statusToWrite = hasActiveSale
+      ? "SATILDI"
+      : parsed.data.status === "SATILDI"
+        ? "MUSAIT"
+        : parsed.data.status;
+
     const updated = await prisma.apartment.update({
       where: { id },
       data: {
@@ -159,7 +175,7 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
         type: parsed.data.type,
         orientation: parsed.data.orientation || null,
         areaM2: parsed.data.areaM2,
-        status: parsed.data.status,
+        status: statusToWrite,
       },
     });
     revalidatePath("/tanimlar/daireler");
@@ -313,6 +329,19 @@ export async function updateApartmentCard(id: string, input: ApartmentCardFormVa
       }
     }
 
+    // Durum invaryantı (bkz. updateApartment): "Satıldı" yalnız aktif satıştan
+    // gelir; aktif satışlı daire SATILDI'da kilitli, aktif satışsız stray SATILDI
+    // MUSAIT'e indirilir.
+    const hasActiveSale =
+      (await prisma.sale.count({
+        where: { apartmentId: id, status: "AKTIF" },
+      })) > 0;
+    const statusToWrite = hasActiveSale
+      ? "SATILDI"
+      : d.status === "SATILDI"
+        ? "MUSAIT"
+        : d.status;
+
     const updated = await prisma.apartment.update({
       where: { id },
       data: {
@@ -325,7 +354,7 @@ export async function updateApartmentCard(id: string, input: ApartmentCardFormVa
         bathroomCount: d.bathroomCount ?? null,
         balconyCount: d.balconyCount ?? null,
         listPriceEur: d.listPriceEur ?? null,
-        status: d.status,
+        status: statusToWrite,
       },
     });
     revalidatePath("/tanimlar/daireler");

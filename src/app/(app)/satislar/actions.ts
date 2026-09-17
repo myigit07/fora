@@ -114,7 +114,10 @@ async function validateSaleReferences(
   if (!apartment || apartment.projectId !== project.id) {
     return { error: "Daire bulunamadı." } as const;
   }
-  if (apartment.status !== "MUSAIT" && apartment.id !== options.allowApartmentId) {
+  // MUSAIT + REZERVE seçilebilir (SATILDI hariç); ayrıca mevcut satışın kendi
+  // dairesine (allowApartmentId) her durumda izin verilir. Rezerve daire bilinçli
+  // bir karardır (form non-blocking uyarır).
+  if (apartment.status === "SATILDI" && apartment.id !== options.allowApartmentId) {
     return { error: "Bu daire artık müsait değil." } as const;
   }
   if (!customer || customer.companyId !== companyId) {

@@ -74,6 +74,11 @@ export default async function DairelerPage({
       orientation: true,
       areaM2: true,
       status: true,
+      // Gösterilen durum, ham status alanından DEĞİL, gerçek aktif satış
+      // varlığından türetilir (bkz. daireler-client deriveDisplayStatus). Böylece
+      // stale SATILDI verisi bir daha "satıldı" görünmez. Ham status yalnız
+      // MUSAIT/REZERVE ayrımı için (düzenleme + rezerve işareti) taşınır.
+      sales: { where: { status: "AKTIF" }, select: { id: true }, take: 1 },
       project: { select: { name: true } },
     },
     orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -93,6 +98,7 @@ export default async function DairelerPage({
         orientation: a.orientation,
         areaM2: a.areaM2.toString(),
         status: a.status,
+        hasActiveSale: a.sales.length > 0,
         projectName: a.project.name,
       }))}
       canEdit={user.role !== "YONETICI"}

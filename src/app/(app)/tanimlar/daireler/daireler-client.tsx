@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Plus, Layers, Pencil, Trash2, Download, FileText, Home, ChevronRight } from "lucide-react";
+import { Plus, Layers, Pencil, Trash2, Download, Upload, FileText, Home, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -60,6 +60,8 @@ import {
   bulkCreateApartments,
 } from "./actions";
 
+type ApartmentStatus = "MUSAIT" | "SATILDI" | "REZERVE";
+
 type ApartmentRow = {
   id: string;
   unitNo: string;
@@ -67,22 +69,39 @@ type ApartmentRow = {
   type: string;
   orientation: string | null;
   areaM2: string;
-  status: "MUSAIT" | "SATILDI" | "REZERVE";
+  // Ham saklanan durum — yalnız MUSAIT/REZERVE ayrımı (düzenleme + rezerve
+  // işareti) için anlamlı. "Satıldı" ekranda buradan OKUNMAZ.
+  status: ApartmentStatus;
+  // Gerçek aktif (AKTIF) satış var mı — gösterilen "Satıldı" durumunun TEK
+  // kaynağı (stale status alanına güvenilmez).
+  hasActiveSale: boolean;
   projectName: string;
 };
 
 type ProjectOption = { id: string; name: string };
 
-const STATUS_OPTIONS: ApartmentRow["status"][] = [
-  "MUSAIT",
-  "SATILDI",
-  "REZERVE",
-];
+// Gösterilen durum: aktif satış varsa daima "Satıldı"; yoksa saklanan REZERVE
+// işareti "Rezerve", değilse "Müsait". Böylece stale SATILDI verisi asla yanlış
+// "satıldı" göstermez ve rezerve = "hâlâ müsait ama işaretli" anlamı korunur.
+function deriveDisplayStatus(row: {
+  status: ApartmentStatus;
+  hasActiveSale: boolean;
+}): ApartmentStatus {
+  if (row.hasActiveSale) return "SATILDI";
+  return row.status === "REZERVE" ? "REZERVE" : "MUSAIT";
+}
+
+// Filtre tüm durumları listeler (Müsait/Satıldı/Rezerve — gösterilen duruma göre).
+const STATUS_OPTIONS: ApartmentStatus[] = ["MUSAIT", "SATILDI", "REZERVE"];
+
+// Düzenleme/ekleme dropdown'ı yalnız elle set edilebilen durumları sunar:
+// "Satıldı" sistemce (satıştan) türetilir, elle işaretlenemez.
+const EDIT_STATUS_OPTIONS: ApartmentStatus[] = ["MUSAIT", "REZERVE"];
 
 const ALL_PROJECTS = "__all__";
 const ALL_STATUS = "__all__";
 
-function statusBadgeVariant(status: ApartmentRow["status"]) {
+function statusBadgeVariant(status: ApartmentStatus) {
   if (status === "MUSAIT") return "success";
   if (status === "SATILDI") return "neutral";
   return "warning"; // REZERVE
@@ -186,7 +205,9 @@ function ApartmentFormDialog({
           type: editing.type,
           orientation: editing.orientation ?? "",
           areaM2: Number(editing.areaM2),
-          status: editing.status,
+          // Aktif satışı olan daire "Satıldı" (alan devre dışı); aksi hâlde stale
+          // SATILDI'yı Müsait'e indir, REZERVE'i koru.
+          status: deriveDisplayStatus(editing),
         }
       : {
           unitNo: "",
@@ -384,7 +405,13 @@ function ApartmentFormDialog({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Durum</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      // "Satıldı" satıştan türetilir; satılmış dairenin durumu
+                      // buradan değiştirilemez (iptal = sözleşme iptali).
+                      disabled={editing?.hasActiveSale ?? false}
+                    >
                       <FormControl>
                         <SelectTrigger className="w-full">
                           <SelectValue>
@@ -395,13 +422,19 @@ function ApartmentFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {STATUS_OPTIONS.map((status) => (
+                        {EDIT_STATUS_OPTIONS.map((status) => (
                           <SelectItem key={status} value={status}>
                             {APARTMENT_STATUS_LABELS[status]}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    {editing?.hasActiveSale && (
+                      <p className="text-xs text-muted-foreground">
+                        Bu daire aktif bir satışa bağlı olduğu için durumu
+                        &quot;Satıldı&quot;dır ve buradan değiştirilemez.
+                      </p>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
@@ -708,7 +741,8 @@ export function DairelerClient({
   const filteredApartments = useMemo(() => {
     const q = unitNoQuery.trim().toLocaleLowerCase("tr-TR");
     return apartments.filter((a) => {
-      if (statusFilter !== ALL_STATUS && a.status !== statusFilter) return false;
+      if (statusFilter !== ALL_STATUS && deriveDisplayStatus(a) !== statusFilter)
+        return false;
       if (q && !a.unitNo.toLocaleLowerCase("tr-TR").includes(q)) return false;
       return true;
     });
@@ -732,7 +766,7 @@ export function DairelerClient({
             Tip: a.type,
             Cephe: a.orientation ?? "",
             "Brüt m²": a.areaM2,
-            Durum: APARTMENT_STATUS_LABELS[a.status],
+            Durum: APARTMENT_STATUS_LABELS[deriveDisplayStatus(a)],
           })),
         },
       ],
@@ -789,6 +823,12 @@ export function DairelerClient({
             )}
             {canEdit && (
               <>
+                <Link href="/tanimlar/daireler/ice-aktar">
+                  <Button variant="outline">
+                    <Upload className="h-4 w-4" />
+                    Excel&apos;den İçe Aktar
+                  </Button>
+                </Link>
                 <Button variant="outline" onClick={() => setBulkOpen(true)}>
                   <Layers className="h-4 w-4" />
                   Toplu Daire Ekle
@@ -918,8 +958,8 @@ export function DairelerClient({
                 </TableCell>
                 <TableCell>{apartment.areaM2}</TableCell>
                 <TableCell>
-                  <Badge variant={statusBadgeVariant(apartment.status)}>
-                    {APARTMENT_STATUS_LABELS[apartment.status]}
+                  <Badge variant={statusBadgeVariant(deriveDisplayStatus(apartment))}>
+                    {APARTMENT_STATUS_LABELS[deriveDisplayStatus(apartment)]}
                   </Badge>
                 </TableCell>
                 {canEdit && (

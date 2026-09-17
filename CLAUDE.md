@@ -360,8 +360,26 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     Cephe as catalog dropdowns (ApartmentTypeOption / FacadeOption), Brüt/Net m², banyo/balkon adedi,
     liste fiyatı (manual, independent from any sale), a "Daire planı" R2 upload, and a history-tracked
     "Daire notları" (`ApartmentNote`, "Daire Not Tarihçesi" modal). A plan is REQUIRED at create time
-    (single-add dialog) but not on edit and not retroactively (bulk-add is exempt). Same role gating
-    (SATIS blocked; the `daireler` list page also now redirects SATIS). `firma-ayarlari` is the
+    (single-add dialog) but not on edit and not retroactively (bulk-add **and Excel import** are exempt).
+    Same role gating (SATIS blocked; the `daireler` list page also now redirects SATIS). **Status
+    (MUSAIT/SATILDI/REZERVE) is DERIVED for display, not read raw:** the list + card compute the shown
+    status from actual active-sale existence (`deriveDisplayStatus`: an AKTIF sale → "Satıldı"; else the
+    stored REZERVE flag → "Rezerve"; else "Müsait") — so a stale `Apartment.status='SATILDI'` with no
+    active sale never shows as sold. The stored field only carries the MUSAIT↔REZERVE distinction: the
+    edit dropdowns offer **only Müsait/Rezerve** ("Satıldı" is system-derived, never hand-set, and the
+    dropdown is disabled for an apartment with an active sale), and the write paths enforce the invariant
+    (`createApartment`/`updateApartment`/`updateApartmentCard`: an apartment with an AKTIF sale is locked
+    to SATILDI; a stray manual SATILDI with no active sale is coerced to MUSAIT). A one-time repair script
+    `scripts/fix-stale-apartment-status.ts` (default dry-run, `--apply` to write) realigns any legacy
+    stored drift. REZERVE = "still available, just flagged" — a reserved apartment IS selectable in the
+    sale/contract wizard (it stays MUSAIT+REZERVE in the picker query, tagged "· Rezerve") and the wizard
+    only shows a **non-blocking** "Bu daire rezervedir" warning; the server guards reject only SATILDI.
+    **Excel bulk import** (`daireler/ice-aktar` + `api/tanimlar/daireler/sablon`) mirrors the sales
+    importer (`ImportClient`/`validateApartmentRows`/`importApartments`): a downloadable template covering
+    the full field set, name-based Proje / **Tip / Cephe catalog matching** (a value not in the company's
+    `ApartmentTypeOption`/`FacadeOption` catalog rejects the row — catalog is fixed), **create-only** (an
+    existing unitNo in a project rejects the row), plan not required, status Müsait/Rezerve only (SATILDI
+    rejected). Reached via an "Excel'den İçe Aktar" button on the list (FINANS/SATIS write). `firma-ayarlari` is the
     **Firma Kartı** (Company Card) area — a single page that enriches the tenant's own `Company` row
     (NOT a new entity): Unvan (reused `Company.name`), Adres, repeatable İletişim No / E-mail (JSON
     arrays), Firma Yetkilileri (many-to-many to existing users via `CompanySalesContact` — the pool the per-sale "Firma Yetkilisi" dropdown draws from), a
@@ -452,7 +470,8 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   The panel's own auth is still outside the tenant/session model (cookie, not a user session), but the
   data it manages is company-scoped.
 - `app/api/` — the few real HTTP routes: NextAuth (`api/auth/[...nextauth]`), the Twilio WhatsApp
-  webhook (`api/whatsapp`), Excel template + export downloads, the **contract-level unified Müşteri Fişi
+  webhook (`api/whatsapp`), Excel template + export downloads (sales `api/satislar/sablon` **and
+  apartments `api/tanimlar/daireler/sablon`** — the Daireler bulk-import template), the **contract-level unified Müşteri Fişi
   PDF** (`api/sozlesmeler/[id]/musteri-fisi` — all buyers + one row per apartment + contract-level Σ totals +
   shared/per-daire installment plan; `src/lib/pdf/sozlesme-fisi-document.tsx`; company-scoped, never shows
   commission) — this is the **ONLY** Müşteri Fişi now; the legacy per-sale `api/satislar/[id]/musteri-fisi`
@@ -460,7 +479,11 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   groups by contract and downloads the contract-level doc). The
   Daireler/Acenteler (agents) list-PDF endpoints, and the per-agent **Acente Fişi PDF**
   (`api/tanimlar/emlakcilar/[agentId]/acente-fisi` — a commission statement; **FINANS/YONETICI only**,
-  returns 403 for SATIS, company-scoped).
+  returns 403 for SATIS, company-scoped). **ORTAK-aware:** like the reports (R1), it reads each
+  apartment's tahsilat/taksit via `buildOrtakLedgers` for ORTAK-contract sales (whose ledgers live at
+  `Contract` level, `saleId` NULL) so the daire row shows the distributed collected/overdue/remaining
+  instead of €0; DAIRE_BAZLI sales keep the per-Sale relation. (Fixed a bug where ORTAK rows showed 0
+  tahsilat / full remaining.)
 - `lib/` — see the "Key modules" table below.
 - `components/ui/` — shadcn/ui primitives + custom animated components (light-beam-button,
   glowing/light-beam search bars, spotlight, neon-flow, sparkles, animated-counter, vanta-net-

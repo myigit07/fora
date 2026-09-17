@@ -53,6 +53,9 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // MUSAIT | REZERVE (SATILDI seçilebilir listede yer almaz). REZERVE seçilince
+  // non-blocking bir uyarı gösterilir.
+  status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
 type CustomerOption = { id: string; name: string; phone: string | null };
 type AgentOption = { id: string; name: string; firmName: string | null };

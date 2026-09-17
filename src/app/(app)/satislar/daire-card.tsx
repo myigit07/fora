@@ -1,7 +1,7 @@
 "use client";
 
 import { type Control, useWatch } from "react-hook-form";
-import { Trash2 } from "lucide-react";
+import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Money } from "@/components/ui/money";
@@ -31,6 +31,8 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // MUSAIT | REZERVE (SATILDI seçilebilir listede yer almaz); REZERVE non-blocking uyarır.
+  status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
 
 export type DaireComputed = {
@@ -151,17 +153,32 @@ export function DaireCard({
                 <SelectContent>
                   {availableApartments.length === 0 ? (
                     <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                      Müsait daire yok.
+                      Seçilebilir daire yok.
                     </div>
                   ) : (
                     availableApartments.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
                         {a.unitNo} · {a.type} · Kat {a.floor}
+                        {a.status === "REZERVE" ? " · Rezerve" : ""}
                       </SelectItem>
                     ))
                   )}
                 </SelectContent>
               </Select>
+              {/* Rezerve daire seçilebilir; sadece non-blocking uyarı gösterilir. */}
+              {(() => {
+                const picked = apartments.find((a) => a.id === field.value);
+                if (picked?.status !== "REZERVE") return null;
+                return (
+                  <div className="mt-1.5 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-text">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Bu daire <strong>rezervedir</strong>. Yine de bu daire için
+                      sözleşme oluşturabilirsiniz — emin misiniz?
+                    </span>
+                  </div>
+                );
+              })()}
               <FormMessage />
             </FormItem>
           )}

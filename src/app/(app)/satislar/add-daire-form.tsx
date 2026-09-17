@@ -20,6 +20,8 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // MUSAIT | REZERVE (SATILDI listede yer almaz); REZERVE non-blocking uyarır.
+  status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
 
 function n(v: number | undefined | null) {

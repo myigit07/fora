@@ -9,6 +9,7 @@ import {
   isOverdueStatus,
 } from "@/lib/installment-status";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import {
   AcenteFisiDocument,
   type AcenteFisiSale,
@@ -69,8 +70,10 @@ export async function GET(
       project: { select: { name: true } },
       apartment: { select: { unitNo: true, type: true } },
       // v2: buyer name(s) from the contract's uniform buyer list.
+      // paymentEntryMode drives the ORTAK ledger distribution below.
       contract: {
         select: {
+          paymentEntryMode: true,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customer: { select: { name: true } } },
@@ -84,23 +87,39 @@ export async function GET(
     orderBy: { contractDate: "asc" },
   });
 
+  // ORTAK sözleşmelerde taksit/tahsilat Contract seviyesinde (saleId NULL) durur,
+  // bu yüzden sale.installments / sale.collections BOŞ gelir — düzeltilmeden ORTAK
+  // satışlar fişte €0 tahsilat/tam kalan gösterirdi. Rapor/dashboard/WhatsApp ile
+  // aynı paylaşımlı mantığı kullanarak sözleşme-seviyesi figürleri dairelere
+  // satış-fiyatı oranıyla kuruş-tam dağıtıyoruz (yalnız görüntü; hiçbir şey
+  // kalıcı yazılmaz). DAIRE_BAZLI satışlar kendi Sale-bağlı satırlarını kullanır.
+  const ortakLedgers = await buildOrtakLedgers(user.companyId, sales);
+
   const fisiSales: AcenteFisiSale[] = sales.map((s) => {
     const salePriceEur = Number(s.salePriceEur);
-    const collectedEur = s.collections.reduce(
-      (sum, c) => sum + Number(c.amountEur),
-      0
-    );
-    const { byId } = computeInstallmentAllocations(
-      s.installments.map((i) => ({
-        id: i.id,
-        dueDate: i.dueDate,
-        amountEur: Number(i.amountEur),
-        installmentNo: i.installmentNo,
-      })),
-      collectedEur
-    );
+    // ORTAK sözleşme satışı → dağıtılmış sözleşme-seviyesi defter; aksi hâlde
+    // (DAIRE_BAZLI / legacy) Sale'e bağlı kendi satırları.
+    const ortakLedger =
+      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
+    const collectedEur = ortakLedger
+      ? ortakLedger.totalCollected
+      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+    const installmentRows = ortakLedger
+      ? ortakLedger.installments.map((i) => ({
+          id: i.id,
+          dueDate: i.dueDate,
+          amountEur: i.amountEur,
+          installmentNo: 0,
+        }))
+      : s.installments.map((i) => ({
+          id: i.id,
+          dueDate: i.dueDate,
+          amountEur: Number(i.amountEur),
+          installmentNo: i.installmentNo,
+        }));
+    const { byId } = computeInstallmentAllocations(installmentRows, collectedEur);
     // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
-    const overdueEur = s.installments.reduce((sum, i) => {
+    const overdueEur = installmentRows.reduce((sum, i) => {
       const a = byId[i.id];
       return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
     }, 0);

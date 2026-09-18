@@ -7,7 +7,7 @@ import {
   useFieldArray,
   useForm,
   useWatch,
-  type FieldErrors,
+  type FieldPath,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -71,21 +71,37 @@ const STEP_LABELS: Record<StepKey, string> = {
   notlar: "Notlar",
 };
 
-const STEP_FIELDS: Record<StepKey, (keyof ContractFormValues)[]> = {
-  sozlesme: [
-    "salesChannel",
-    "agentId",
-    "agencyRepName",
-    "salesRepId",
-    "salesManagerId",
-    "companyAuthorityId",
-    "contractDate",
-    "buyers",
-  ],
-  daireler: ["daires", "negotiatedCommissionTotalEur"],
-  odeme: ["paymentEntryMode", "sharedInstallments"],
-  notlar: ["notes"],
-};
+// Contract-level (non-daire) fields owned by each wizard step.
+// NOTE (Part E): per-daire `installments` (stored under `daires.*.installments`)
+// are EDITED on the "Ödeme & Taksit" step, NOT the "Daireler" step. They are
+// therefore owned by "odeme" — see `ownedFieldNames` below. The previous coarse
+// mapping listed the whole `daires` array under "daireler", so a bad/incomplete
+// installment entered on the Ödeme step made `getFieldState("daires").error`
+// truthy and FALSELY blocked the Daireler step with "Bu adımdaki eksik/hatalı
+// alanları doldurun." when every Daireler field was actually valid.
+const SOZLESME_FIELDS = [
+  "salesChannel",
+  "agentId",
+  "agencyRepName",
+  "salesRepId",
+  "salesManagerId",
+  "companyAuthorityId",
+  "contractDate",
+  "buyers",
+] as const;
+
+// Per-daire fields OWNED by the "Daireler" step (installments deliberately excluded).
+const DAIRE_OWNED_FIELDS = [
+  "projectId",
+  "apartmentId",
+  "listPriceEur",
+  "companyDiscountEur",
+  "agentCommissionDiscountEur",
+  "extraWorksAmountEur",
+  "deliveryDelayPenaltyEur",
+  "masrafKimOder",
+  "apartmentFeatures",
+] as const;
 
 function n(value: number | undefined | null) {
   return Number.isFinite(value) ? (value as number) : 0;
@@ -269,9 +285,34 @@ export function ContractForm({
     router.push(`/sozlesmeler/${result.contractId}`);
   }
 
-  function onInvalid(errors: FieldErrors<ContractFormValues>) {
-    const errorFields = Object.keys(errors);
-    const step = STEPS.find((s) => STEP_FIELDS[s].some((f) => errorFields.includes(f)));
+  // The concrete field names OWNED by a step, at the current daire count. Used
+  // both to GATE advancement and to CLEAR other steps' errors (Part E). Per-daire
+  // `installments` are attributed to "odeme" (where they're edited), never
+  // "daireler" — that mismatch was the false-error bug.
+  function ownedFieldNames(step: StepKey): FieldPath<ContractFormValues>[] {
+    const daireCount = (form.getValues("daires") ?? []).length;
+    if (step === "sozlesme") return [...SOZLESME_FIELDS] as FieldPath<ContractFormValues>[];
+    if (step === "notlar") return ["notes"] as FieldPath<ContractFormValues>[];
+    if (step === "daireler") {
+      const out: string[] = ["negotiatedCommissionTotalEur"];
+      for (let i = 0; i < daireCount; i++) {
+        for (const df of DAIRE_OWNED_FIELDS) out.push(`daires.${i}.${df}`);
+      }
+      return out as FieldPath<ContractFormValues>[];
+    }
+    // odeme: contract-level payment fields + EACH daire's own installment plan.
+    const out: string[] = ["paymentEntryMode", "sharedInstallments"];
+    for (let i = 0; i < daireCount; i++) out.push(`daires.${i}.installments`);
+    return out as FieldPath<ContractFormValues>[];
+  }
+
+  function stepHasErrors(step: StepKey): boolean {
+    return ownedFieldNames(step).some((name) => !!form.getFieldState(name).error);
+  }
+
+  function onInvalid() {
+    // Final submit: jump to the FIRST step (in wizard order) that owns an error.
+    const step = STEPS.find((s) => stepHasErrors(s));
     if (step) setActiveStep(step);
     toast.error("Lütfen formdaki hataları düzeltin.");
   }
@@ -283,23 +324,22 @@ export function ContractForm({
     // Validate the WHOLE form, not just this step's fields. The schema has a
     // top-level `.superRefine`, and with such a schema react-hook-form's PARTIAL
     // trigger (`form.trigger([...names])`) returns false but does NOT populate
-    // `formState.errors` — so no field message renders and, previously, the
-    // "Devam" button looked completely dead (no toast, no field errors, no
-    // navigation). A full trigger populates every field's error; advancement is
-    // still gated on the current step's fields alone.
+    // `formState.errors` — so no field message renders and the "Devam" button
+    // looked completely dead. A full trigger populates every field's error;
+    // advancement is gated on the CURRENT step's OWN fields alone (Part E: this
+    // ownership is precise — a bad installment, owned by "odeme", no longer
+    // falsely blocks "daireler").
     await form.trigger(undefined, { shouldFocus: true });
-    const stepHasError = STEP_FIELDS[activeStep].some(
-      (f) => !!form.getFieldState(f).error
-    );
+    const stepHasError = stepHasErrors(activeStep);
     // The full trigger also flags fields on steps the user hasn't reached yet,
     // which would make the NEXT step mount already red before it's ever touched
     // (form `mode` is the default "onSubmit", so nothing else would clear them).
-    // Strip every error that doesn't belong to the CURRENT step, so a red/invalid
-    // state only ever appears as the result of a failed validation attempt on the
-    // step the user is actually on — never pre-emptively on step entry. (The final
-    // submit re-validates the whole form via handleSubmit, so nothing is lost.)
+    // Strip every error owned by OTHER steps so a red/invalid state only appears
+    // on the step the user is actually on — never pre-emptively on step entry.
+    // Ownership is precise, so this never wipes the current step's own errors.
+    // (The final submit re-validates the whole form via handleSubmit.)
     const otherStepFields = STEPS.filter((s) => s !== activeStep).flatMap(
-      (s) => STEP_FIELDS[s]
+      (s) => ownedFieldNames(s)
     );
     form.clearErrors(otherStepFields);
     if (stepHasError) {

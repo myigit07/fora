@@ -179,10 +179,27 @@ export async function createUserAction(
   return { success: true };
 }
 
-const updateUserSchema = z.object({
-  userId: z.string().min(1, "Kullanıcı bulunamadı."),
-  role: roleEnum,
-});
+// Admin, uygulama içi (kaldırılan) Kullanıcılar sayfasının TÜM yeteneklerini burada
+// karşılar: ad + e-posta düzenleme (pasif → gerçek hesap dönüştürme dahil), rol/aktiflik
+// ve YENİ ŞİFRE atama (Part D). Şifre alanı boş bırakılırsa mevcut şifre KORUNUR; mevcut
+// şifre asla görüntülenmez/çözülmez — yalnızca üzerine yazılır (hash'lenerek).
+const updateUserSchema = z
+  .object({
+    userId: z.string().min(1, "Kullanıcı bulunamadı."),
+    name: z.string().min(2, "Ad soyad en az 2 karakter olmalıdır."),
+    email: z.string().email("Geçerli bir e-posta adresi girin."),
+    role: roleEnum,
+    password: z.string().optional(),
+    passwordConfirm: z.string().optional(),
+  })
+  .refine((data) => !data.password || data.password.length >= 8, {
+    message: "Şifre en az 8 karakter olmalıdır.",
+    path: ["password"],
+  })
+  .refine((data) => !data.password || data.password === data.passwordConfirm, {
+    message: "Şifreler eşleşmiyor.",
+    path: ["passwordConfirm"],
+  });
 
 export async function updateUserAction(
   _prevState: AdminActionState,
@@ -192,9 +209,15 @@ export async function updateUserAction(
     return { error: "Yetkisiz erişim." };
   }
 
+  const rawPassword = ((formData.get("password") as string) ?? "").trim();
+  const rawPasswordConfirm = ((formData.get("passwordConfirm") as string) ?? "").trim();
   const parsed = updateUserSchema.safeParse({
     userId: formData.get("userId"),
+    name: formData.get("name"),
+    email: formData.get("email"),
     role: formData.get("role"),
+    password: rawPassword || undefined,
+    passwordConfirm: rawPasswordConfirm || undefined,
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -207,23 +230,56 @@ export async function updateUserAction(
     return { error: "Kullanıcı bulunamadı." };
   }
 
+  if (parsed.data.email !== user.email) {
+    const emailTaken = await prisma.user.findUnique({
+      where: { email: parsed.data.email },
+    });
+    if (emailTaken) {
+      return { error: "Bu e-posta adresi zaten kullanılıyor." };
+    }
+  }
+
+  const passwordChanged = !!parsed.data.password;
+  const passwordHash = passwordChanged
+    ? await bcrypt.hash(parsed.data.password!, 10)
+    : undefined;
+
   const updated = await prisma.user.update({
     where: { id: parsed.data.userId },
-    data: { role: parsed.data.role, isActive },
+    data: {
+      name: parsed.data.name,
+      email: parsed.data.email,
+      role: parsed.data.role,
+      isActive,
+      ...(passwordHash ? { passwordHash } : {}),
+    },
   });
 
   const wasDeactivated = user.isActive && !updated.isActive;
+  const entityName = `${updated.name} (${updated.email})`;
 
   await createAuditLog({
     companyId: updated.companyId,
     action: wasDeactivated ? "USER_DEACTIVATED" : "UPDATE",
     entityType: "USER",
     entityId: updated.id,
-    entityName: `${updated.name} (${updated.email})`,
-    oldValues: { role: user.role, isActive: user.isActive },
-    newValues: { role: updated.role, isActive: updated.isActive },
+    entityName,
+    // passwordHash is intentionally never included in audit log values.
+    oldValues: { name: user.name, email: user.email, role: user.role, isActive: user.isActive },
+    newValues: { name: updated.name, email: updated.email, role: updated.role, isActive: updated.isActive },
     metadata: { source: "admin_panel" },
   });
+
+  if (passwordChanged) {
+    await createAuditLog({
+      companyId: updated.companyId,
+      action: "PASSWORD_CHANGED",
+      entityType: "USER",
+      entityId: updated.id,
+      entityName,
+      metadata: { source: "admin_panel" },
+    });
+  }
 
   return { success: true };
 }

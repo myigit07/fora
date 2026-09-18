@@ -333,8 +333,14 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   - `log-kayitlari` — company-scoped audit log viewer (YONETICI/FINANS only) with filters + Excel
     export (`api/log-kayitlari/disa-aktar`). Reached via a link at the bottom of the Firma Bilgileri
     page (`tanimlar/firma-ayarlari`), not the sidebar (removed from `nav-items.ts`).
-  - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `musteriler`, `kullanicilar`,
-    `firma-ayarlari` (the **Firma Kartı** — see below). `musteriler` is the **Müşteri Kartı** (Customer
+  - `tanimlar` — settings: `projeler`, `daireler`, `emlakcilar`, `musteriler`,
+    `firma-ayarlari` (the **Firma Kartı** — see below). **User management is NOT here anymore
+    (Part C):** the in-app `kullanicilar` page (list + add + edit role/active/email/password) was
+    **removed** — the route 404s, the "Kullanıcılar" nav item is gone, and `createUser`/`updateUser`
+    were deleted from `kullanicilar/actions.ts`. **All user add/remove/edit now happens EXCLUSIVELY in
+    the ADMIN_SECRET-gated `/admin` panel.** The `kullanicilar/` folder is kept only for
+    `createQuickSalesManager` (the sale form's "Yeni Satış Temsilcisi Ekle" passive-user quick-add)
+    and its schema. `musteriler` is the **Müşteri Kartı** (Customer
     Card) area: a list plus a per-customer detail page (`musteriler/[id]`) with photo + passport-PDF
     uploads (R2) and a history-tracked customer note (see below). When the customer has one or more
     sales, the card shows a concise **"Satış Bilgileri"** summary table (Proje / Daire No / Satış Fiyatı
@@ -449,7 +455,11 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   - **`/admin/companies/new`** — **create a company** (its own page). On submit it creates the company
     and provisions its default catalogs (see below) in one transaction.
   - **`/admin/companies/[id]`** — the **company detail card**, everything scoped to that one company:
-    Kullanıcılar (list + edit role/active), Telefon Numaraları (WhatsApp authorizations), Bildirim
+    Kullanıcılar (list + edit **name/email/role/active + set a new password** — `updateUserAction`;
+    Part C/D: this is now the ONLY user-management surface, so the edit form covers everything the
+    removed in-app page did, including **passive→real-account conversion** via changing the placeholder
+    `@pasif.fora.local` email + assigning a real password; the current password is never shown/decrypted,
+    only overwritten), Telefon Numaraları (WhatsApp authorizations), Bildirim
     Ayarları (`NotificationSetting` toggles), and the seven managed catalogs. Users, phones and
     notification settings were already company-scoped in the schema — Faz 1b only relocated their UI
     here.
@@ -756,10 +766,11 @@ app-login SATIS user, so it is also **out of scope** for and untouched by the te
 
 **Passive users** (`src/lib/passive-user.ts`): the "Yeni Satış Sorumlusu Ekle" flow on the sale form
 creates real `User` rows by name only, made un-loginable via a placeholder `@pasif.fora.local` email
-and a random unknowable password. An admin can later convert one into a real account from the
-sidebar's Kartlar > Kullanıcılar (the `tanimlar/kullanicilar` route; the sidebar group formerly
-labeled "Tanımlar" is now "Kartlar") by assigning a real email/password. (Per-company seat limits for pricing tiers are
-planned — enforce on all user-creation paths, including this quick-add.)
+and a random unknowable password. An admin can later convert one into a real account **from the
+`/admin` panel's company-detail Kullanıcılar section** (Part C/D: the in-app `tanimlar/kullanicilar`
+page was removed; user management is admin-only) by editing the user's name + real email + a new
+password. (Per-company seat limits for pricing tiers are planned — enforce on all user-creation
+paths, including this quick-add.)
 
 ## Deployment
 

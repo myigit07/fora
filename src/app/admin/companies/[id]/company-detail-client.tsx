@@ -160,7 +160,21 @@ function UserRowItem({ user, onChanged }: { user: UserRowData; onChanged: () => 
         <td className="p-2" colSpan={5}>
           <form action={action} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="userId" value={user.id} />
-            <span className="text-sm font-medium">{user.name}</span>
+            <Input
+              name="name"
+              defaultValue={user.name}
+              placeholder="Ad Soyad"
+              className="h-8 w-40"
+              required
+            />
+            <Input
+              name="email"
+              type="email"
+              defaultValue={user.email}
+              placeholder="E-posta"
+              className="h-8 w-52"
+              required
+            />
             <select name="role" defaultValue={user.role} className={selectClassName}>
               {ROLE_OPTIONS.map((r) => (
                 <option key={r} value={r}>
@@ -172,6 +186,20 @@ function UserRowItem({ user, onChanged }: { user: UserRowData; onChanged: () => 
               <input type="checkbox" name="isActive" defaultChecked={user.isActive} />
               Aktif
             </label>
+            <Input
+              name="password"
+              type="password"
+              placeholder="Yeni şifre (opsiyonel)"
+              className="h-8 w-44"
+              autoComplete="new-password"
+            />
+            <Input
+              name="passwordConfirm"
+              type="password"
+              placeholder="Yeni şifre (tekrar)"
+              className="h-8 w-44"
+              autoComplete="new-password"
+            />
             <SubmitButton label="Kaydet" pendingLabel="Kaydediliyor..." size="sm" />
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>
               İptal

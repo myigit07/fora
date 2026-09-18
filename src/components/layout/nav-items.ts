@@ -59,7 +59,8 @@ export const NAV_ITEMS: NavItem[] = [
       { label: "Daireler", href: "/tanimlar/daireler" },
       { label: "Acenteler", href: "/tanimlar/emlakcilar" },
       { label: "Müşteriler", href: "/tanimlar/musteriler" },
-      { label: "Kullanıcılar", href: "/tanimlar/kullanicilar" },
+      // NOT (Part C): "Kullanıcılar" uygulama içinden kaldırıldı — kullanıcı
+      // yönetimi yalnızca ADMIN_SECRET korumalı /admin panelinde yapılır.
       { label: "Firma Bilgileri", href: "/tanimlar/firma-ayarlari" },
     ],
   },

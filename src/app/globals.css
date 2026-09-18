@@ -478,6 +478,29 @@
   }
 }
 
+/* ============================================================================
+   Part B düzeltmesi — Base UI checkbox'ta sayfa kaydırma sıçraması.
+   @base-ui/react Checkbox.Root, form katılımı için görünmez bir native
+   <input type="checkbox">'ı GÖRÜNÜR kontrolün KARDEŞİ olarak <label> içine
+   render eder ve bu input `position: fixed` kullanır. Sayfa geçiş sarmalayıcısı
+   (`PageTransition` → `.animate-page-in`) bitmiş animasyondan geriye `transform:
+   matrix(1,0,0,1,0,0)` (identity dahi olsa) bıraktığı için `position: fixed`
+   descendant'lar için bir CONTAINING BLOCK oluşturur → gizli input viewport
+   yerine bu sarmalayıcıya göre konumlanıp ekranın çok yukarısına (ör. top:-843)
+   düşer. Label'a (özellikle metnine) tıklayınca tarayıcı native label→kontrol
+   yönlendirmesiyle bu ekran-dışı input'a focus verir ve onu görünüre getirmek
+   için SAYFAYI KAYDIRIR (kullanıcının bildirdiği sıçrama).
+   Çözüm: checkbox içeren label'ı konumlandırılmış kıl ve gizli input'u `absolute`
+   yap → input her zaman checkbox'ın yanında (görünür) kalır; görünür bir öğeye
+   focus asla kaydırma tetiklemez. Yalnızca 1px gizli input'u etkiler; görsel
+   değişiklik yok. (`:has()` modern tüm hedef tarayıcılarda destekli.) */
+label:has(> [data-slot="checkbox"]) {
+  position: relative;
+}
+label:has(> [data-slot="checkbox"]) > input[type="checkbox"] {
+  position: absolute !important;
+}
+
 @layer components {
   /* FORA v2 §2.1 — PARA FONTU. Parasal değerler (tutarlar) IBM Plex Mono ile
      sabit genişlikte render edilir; tabular rakamlar tutar sütunlarını hizalar.

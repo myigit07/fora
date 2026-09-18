@@ -53,6 +53,19 @@ type ProjectOption = { id: string; name: string };
 
 const ALL_PROJECTS = "all";
 
+// Kart anlamsal tonu — ikon/başlık bandı rengi metriğin anlamına göre (renk her
+// zaman etiketle desteklenir): mavi = finansal/nötr, yeşil = tahsilat,
+// kırmızı = gecikme/iptal.
+type CardTone = "brand" | "success" | "danger";
+
+// Başlık bandı: tint arka plan + ton rengi (ikon currentColor ile tonu alır) +
+// alt kenarlık. FORA token'larıyla (light/dark otomatik).
+const CARD_TINT: Record<CardTone, string> = {
+  brand: "bg-accent text-accent-foreground border-primary/20",
+  success: "bg-success-bg text-success-text border-success-border",
+  danger: "bg-danger-bg text-danger-text border-danger-border",
+};
+
 export function DashboardClient({
   sales,
   projects,
@@ -99,30 +112,21 @@ export function DashboardClient({
     label: string;
     value: number;
     eur?: boolean;
-    destructive?: boolean;
+    tone: CardTone;
     icon: LucideIcon;
   }[] = [
-    { label: "Toplam Satış Adedi", value: totals.totalSalesCount, icon: Building2 },
-    {
-      label: "İptal Edilen Satış Adedi",
-      value: cancelledSalesCount,
-      destructive: cancelledSalesCount > 0,
-      icon: XCircle,
-    },
-    { label: "Toplam Gelir", value: totals.totalRevenueEur, eur: true, icon: TrendingUp },
-    { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, icon: Wallet },
-    { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, icon: ReceiptText },
-    {
-      label: "Vadesi Geçmiş Tutar",
-      value: totals.totalOverdueEur,
-      eur: true,
-      destructive: totals.totalOverdueEur > 0,
-      icon: AlertTriangle,
-    },
-    { label: "Toplam Liste Fiyatı", value: totals.totalListPriceEur, eur: true, icon: Tag },
-    { label: "Toplam İndirim Tutarı", value: totals.totalDiscountEur, eur: true, icon: Percent },
-    { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, icon: HandCoins },
-    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, icon: Banknote },
+    // Üst sıra (soldan sağa)
+    { label: "Toplam Liste Fiyatı", value: totals.totalListPriceEur, eur: true, tone: "brand", icon: Tag },
+    { label: "Toplam Satış Fiyatı", value: totals.totalRevenueEur, eur: true, tone: "brand", icon: TrendingUp },
+    { label: "Toplam İndirim Tutarı", value: totals.totalDiscountEur, eur: true, tone: "brand", icon: Percent },
+    { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, tone: "brand", icon: HandCoins },
+    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, tone: "brand", icon: Banknote },
+    // Alt sıra (soldan sağa)
+    { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, tone: "success", icon: Wallet },
+    { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, tone: "brand", icon: ReceiptText },
+    { label: "Vadesi Geçmiş Tutar", value: totals.totalOverdueEur, eur: true, tone: "danger", icon: AlertTriangle },
+    { label: "Toplam Satış Adedi", value: totals.totalSalesCount, tone: "brand", icon: Building2 },
+    { label: "İptal Edilen Satış Adedi", value: cancelledSalesCount, tone: "danger", icon: XCircle },
   ];
 
   const percent = totals.collectedPercent;
@@ -172,35 +176,34 @@ export function DashboardClient({
         >
           {cards.map((c) => (
             <motion.div key={c.label} variants={staggerItem}>
-              <div className="card-surface p-4 transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md">
-                <div className="flex items-center gap-3">
-                  <div
+              {/* Tasarım 3 — İki bölge: anlamsal renkli başlık bandı (ikon beyaz
+                  çipte + etiket) + beyaz gövdede büyük değer. */}
+              <div className="card-surface overflow-hidden p-0 transition-shadow duration-200 ease-out hover:shadow-md">
+                <div
+                  className={cn(
+                    "flex items-center gap-2.5 border-b px-3.5 py-2.5",
+                    CARD_TINT[c.tone]
+                  )}
+                >
+                  <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card">
+                    <c.icon className="h-[15px] w-[15px]" />
+                  </div>
+                  <p className="truncate text-[11px] font-medium uppercase tracking-[0.045em]">
+                    {c.label}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <p
                     className={cn(
-                      "flex size-9 shrink-0 items-center justify-center rounded-lg border",
-                      c.destructive
-                        ? "border-danger-border bg-danger-bg text-danger-text"
-                        : "border-border bg-muted text-muted-foreground"
+                      "text-[22px] font-semibold tabular-nums text-foreground",
+                      c.eur && "font-money"
                     )}
                   >
-                    <c.icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium tracking-[0.03em] text-muted-foreground uppercase">
-                      {c.label}
-                    </p>
-                    <p
-                      className={cn(
-                        "mt-0.5 text-sm font-semibold tabular-nums",
-                        c.eur && "font-money",
-                        c.destructive ? "text-danger-text" : "text-foreground"
-                      )}
-                    >
-                      <AnimatedCounter
-                        value={c.value}
-                        formatter={c.eur ? formatEUR : undefined}
-                      />
-                    </p>
-                  </div>
+                    <AnimatedCounter
+                      value={c.value}
+                      formatter={c.eur ? formatEUR : undefined}
+                    />
+                  </p>
                 </div>
               </div>
             </motion.div>

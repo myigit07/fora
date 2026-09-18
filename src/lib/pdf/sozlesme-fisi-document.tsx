@@ -277,7 +277,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   tahBlock: {
-    flex: 1,
+    // NOT (Part H): `flex: 1` YOK. Bu blok dikey `col` konteynerinin içinde
+    // render edilir (fiyBlock ise yatay satırın DOĞRUDAN çocuğu). Kolon ekseninde
+    // flex:1 → flex-basis:0 yüksekliği sıfıra çökertip satırları (Tahsil Edilen/
+    // Kalan/Gecikmiş/Fazla Ödeme) üst üste bindiriyordu. `col` zaten genişliği
+    // verir; blok içeriğine göre uzasın (align-items:stretch ile tam genişlik).
     backgroundColor: GREEN_BG,
     borderWidth: 1,
     borderColor: GREEN_BORDER,

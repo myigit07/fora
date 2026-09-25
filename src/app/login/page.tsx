@@ -49,7 +49,7 @@ export default async function LoginPage() {
 
         <FadeIn delay={0.1} className="text-center">
           <h2 className="text-gradient-gold font-heading text-2xl font-semibold">
-            Tekrar hoş geldiniz
+            Hoş geldiniz
           </h2>
           <p className="mt-1 text-sm text-muted-foreground sm:mt-2">
             Devam etmek için hesabınızla giriş yapın.

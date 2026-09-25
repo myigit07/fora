@@ -19,8 +19,8 @@ npm run build              # production build
 npm run start              # run production build
 npm run lint               # eslint . (ESLint 9 flat config — eslint.config.mjs)
 
-npm run db:migrate         # prisma migrate dev (creates + applies a migration)
-npm run db:seed            # prisma db seed -> runs prisma/seed.ts (tsx)
+npm run db:migrate         # prisma migrate dev (creates + applies a migration) — see "Shared staging DB — safety rules"
+npm run db:seed            # prisma db seed -> runs prisma/seed.ts (tsx) — FORBIDDEN on the shared staging DB (wipes every table)
 npm run db:studio          # prisma studio
 npm run generate:favicon   # regenerate favicon assets (scripts/generate-favicon.js, uses sharp)
 npm run smoke:docx         # docxtemplater/pizzip smoke test (scripts/docx-smoke-test.ts) — loads a .docx, lists tags
@@ -812,6 +812,31 @@ removed from `railway.json`/`nixpacks.toml`.
 > of freeze is gone — `DATABASE_URL` just points at the shared staging Postgres. (The separate
 > `next dev --webpack` choice for the Turbopack dev-worker fork-bomb, and the Prisma-in-`proxy.ts`
 > edge-bundling crash, are UNRELATED and still stand.)
+
+### Shared staging DB — safety rules (both machines, every session)
+
+Local dev on **both** developer machines points at the **same shared staging Postgres**, so any
+destructive command run from either machine hits the other machine's data too. The machines are used
+alternately (never at the same time), so normal app writes (entering sales, collections, etc. through
+the UI) are fine — the rules below are about schema/bulk operations. Claude memory does NOT sync between
+machines; this section is the single source of truth for these rules.
+
+- **Never run `npm run db:seed` / `prisma db seed`.** `prisma/seed.ts` starts with `deleteMany()` on every
+  table (Company, User, Sale, Collection, …) — it wipes the whole shared staging DB.
+- **Never run `prisma migrate reset`, `prisma db push --force-reset`, or accept a Prisma "reset the
+  database?" prompt.** If `migrate dev` reports drift and wants to reset, STOP and ask the user — drift
+  almost always means the other machine applied a migration whose file hasn't been pulled yet
+  (`git pull` first).
+- **Migration discipline:** only create a migration (`npm run db:migrate`) when it will be committed and
+  pushed to `staging` in the same session. `migrate dev` applies it to the shared DB immediately, so an
+  unpushed migration leaves the other machine's code out of sync with the DB schema. Never edit or delete
+  an already-applied migration folder. (Railway's staging deploy runs `prisma migrate deploy` against the
+  same DB, which is a no-op for already-applied migrations.)
+- **Write-mode scripts** in `scripts/` (e.g. `--apply` repair scripts, `seed-yigit.ts`,
+  `f3-reseed-contracts.ts`) must only be run with the user's explicit go-ahead; prefer their dry-run mode.
+- **Session start: `git pull`** on `staging` before touching code or the DB. **Session end: commit + `git
+  push`** so the other machine starts from the same code. `.env` is gitignored — if it changes, copy it to
+  the other machine by hand.
 
 Security headers + CSP are set in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS, and a
 CSP; `script-src`/`style-src` use `'unsafe-inline'` as a documented tradeoff for next-themes/Framer/

@@ -8,6 +8,7 @@ import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { planContract, type PlanContractInput } from "@/lib/contract/plan";
+import { roundEur } from "@/lib/contract/pricing";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { toStoredApartmentFeatures } from "./apartment-features";
@@ -134,9 +135,11 @@ export async function createContract(input: ContractFormValues) {
       negotiatedCommissionTotalEur: data.negotiatedCommissionTotalEur ?? null,
       daires: data.daires.map((d, i) => ({
         key: String(i),
-        listPriceEur: d.listPriceEur,
-        companyDiscountEur: d.companyDiscountEur,
-        agentCommissionDiscountEur: d.agentCommissionDiscountEur,
+        listPriceGrossEur: d.listPriceGrossEur,
+        listPriceNetEur: d.listPriceNetEur,
+        listPriceNetManual: d.listPriceNetManual,
+        salePriceEur: d.salePriceEur,
+        commissionAmountEur: d.commissionAmountEur,
         installments: d.installments,
       })),
     };
@@ -188,13 +191,12 @@ export async function createContract(input: ContractFormValues) {
             salesChannel: data.salesChannel,
             agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
             contractDate: data.contractDate,
-            listPriceEur: src.listPriceEur,
-            companyDiscountEur: src.companyDiscountEur,
-            agentCommissionDiscountEur: pd.agentCommissionDiscountEur,
+            listPriceGrossEur: roundEur(src.listPriceGrossEur),
+            listPriceGrossManual: src.listPriceGrossManual,
+            listPriceNetEur: pd.listPriceNetEur,
+            listPriceNetManual: src.listPriceNetManual,
             salePriceEur: pd.salePriceEur,
-            commissionRate: pd.commissionRate,
             commissionAmountEur: pd.commissionAmountEur,
-            basePriceEur: pd.basePriceEur,
             commissionSource: pd.commissionSource,
             extraWorksAmountEur: src.extraWorksAmountEur,
             deliveryDelayPenaltyEur: src.deliveryDelayPenaltyEur,
@@ -456,7 +458,7 @@ export async function setContractBuyers(
 }
 
 // Adds one apartment (a new Sale) to an existing contract. The new daire inherits
-// the contract's buyers (uniform) + COMPUTED commission. Installment behaviour by
+// the contract's buyers (uniform) + its own MANUAL commission. Installment behaviour by
 // mode: DAIRE_BAZLI → the new daire gets its OWN schedule (entered in the dialog);
 // ORTAK → the daire joins the shared contract plan (no per-sale rows), and it MUST
 // be in the same project as the existing apartments (blocked otherwise).
@@ -505,7 +507,7 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
     if (apartment.status === "SATILDI")
       return { error: `Daire ${apartment.unitNo} artık müsait değil.` };
 
-    // Single-daire plan → COMPUTED commission + (DAIRE_BAZLI) its own installments.
+    // Single-daire plan → MANUAL commission + (DAIRE_BAZLI) its own installments.
     const plan = planContract({
       salesChannel: (rep.salesChannel ?? "FIRMA_DIREKT") as PlanContractInput["salesChannel"],
       paymentEntryMode: "DAIRE_BAZLI",
@@ -514,9 +516,11 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
       daires: [
         {
           key: "0",
-          listPriceEur: d.listPriceEur,
-          companyDiscountEur: d.companyDiscountEur,
-          agentCommissionDiscountEur: d.agentCommissionDiscountEur,
+          listPriceGrossEur: d.listPriceGrossEur,
+          listPriceNetEur: d.listPriceNetEur,
+          listPriceNetManual: d.listPriceNetManual,
+          salePriceEur: d.salePriceEur,
+          commissionAmountEur: d.commissionAmountEur,
           installments: d.installments,
         },
       ],
@@ -537,13 +541,12 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
           salesChannel: rep.salesChannel,
           agencyRepName: isAgentChannel ? rep.agencyRepName : null,
           contractDate: contract.contractDate,
-          listPriceEur: d.listPriceEur,
-          companyDiscountEur: d.companyDiscountEur,
-          agentCommissionDiscountEur: pd.agentCommissionDiscountEur,
+          listPriceGrossEur: roundEur(d.listPriceGrossEur),
+          listPriceGrossManual: d.listPriceGrossManual,
+          listPriceNetEur: pd.listPriceNetEur,
+          listPriceNetManual: d.listPriceNetManual,
           salePriceEur: pd.salePriceEur,
-          commissionRate: pd.commissionRate,
           commissionAmountEur: pd.commissionAmountEur,
-          basePriceEur: pd.basePriceEur,
           commissionSource: pd.commissionSource,
           extraWorksAmountEur: d.extraWorksAmountEur,
           deliveryDelayPenaltyEur: d.deliveryDelayPenaltyEur,

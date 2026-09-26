@@ -9,11 +9,12 @@ import { yeniSatis } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
+import { planContract, type CommissionSource } from "@/lib/contract/plan";
+import { roundEur } from "@/lib/contract/pricing";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
   customerQuickSchema,
-  COMMISSION_RATE,
   type SaleFormValues,
   type CustomerQuickValues,
 } from "./sale-schema";
@@ -57,24 +58,24 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
   }
 }
 
-// Commission is driven by the SALES CHANNEL — only "Acente İle Satış" carries a
-// commission; the two direct-sale channels have commission 0 (and no acente).
+// Kaydedilecek fiyat KAYNAK alanları — tek-daireli bir planContract ile çözülür
+// (aynı yuvarlama + "komisyon yalnız ACENTE_ILE" + Liste Net otomatik/manuel
+// kuralı; formül tekrarı yok). Baz fiyat / indirimler saklanmaz.
 function computeSalePricing(data: SaleFormValues) {
-  const isAgentChannel = data.salesChannel === "ACENTE_ILE";
-  const commissionDiscount = isAgentChannel ? data.agentCommissionDiscountEur : 0;
-  const discountTotal = data.companyDiscountEur + commissionDiscount;
-  const salePriceEur = data.listPriceEur - discountTotal;
-  const commissionAmountEur = isAgentChannel
-    ? data.listPriceEur * COMMISSION_RATE - commissionDiscount
-    : 0;
-  const basePriceEur = salePriceEur - commissionAmountEur;
-  const commissionRate = salePriceEur > 0 ? commissionAmountEur / salePriceEur : 0;
+  const [planned] = planContract({
+    salesChannel: data.salesChannel ?? "FIRMA_DIREKT",
+    paymentEntryMode: "DAIRE_BAZLI",
+    sharedInstallments: [],
+    negotiatedCommissionTotalEur: null,
+    daires: [{ key: "0", ...data, installments: [] }],
+  }).daires;
   return {
-    salePriceEur,
-    commissionRate,
-    commissionAmountEur,
-    basePriceEur,
-    agentCommissionDiscountEur: commissionDiscount,
+    listPriceGrossEur: roundEur(data.listPriceGrossEur),
+    listPriceGrossManual: data.listPriceGrossManual,
+    listPriceNetEur: planned.listPriceNetEur,
+    listPriceNetManual: data.listPriceNetManual,
+    salePriceEur: planned.salePriceEur,
+    commissionAmountEur: planned.commissionAmountEur,
   };
 }
 
@@ -166,13 +167,8 @@ export async function createSale(input: SaleFormValues) {
     if ("error" in refs) return refs;
     const { apartment } = refs;
 
-    const {
-      salePriceEur,
-      commissionRate,
-      commissionAmountEur,
-      basePriceEur,
-      agentCommissionDiscountEur,
-    } = computeSalePricing(data);
+    const pricing = computeSalePricing(data);
+    const { salePriceEur } = pricing;
     // Direct-sale channels carry no acente — null both agent fields server-side
     // (defense in depth; the form also clears them).
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
@@ -214,13 +210,8 @@ export async function createSale(input: SaleFormValues) {
           salesChannel: data.salesChannel,
           agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
           contractDate: data.contractDate,
-          listPriceEur: data.listPriceEur,
-          companyDiscountEur: data.companyDiscountEur,
-          agentCommissionDiscountEur,
-          salePriceEur,
-          commissionRate,
-          commissionAmountEur,
-          basePriceEur,
+          ...pricing,
+          commissionSource: "MANUAL",
           extraWorksAmountEur: data.extraWorksAmountEur,
           deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
           masrafKimOder: data.masrafKimOder ?? null,
@@ -311,13 +302,14 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     });
     if ("error" in refs) return refs;
 
-    const {
-      salePriceEur,
-      commissionRate,
-      commissionAmountEur,
-      basePriceEur,
-      agentCommissionDiscountEur,
-    } = computeSalePricing(data);
+    const pricing = computeSalePricing(data);
+    // A negotiated-total (CONTRACT_DISTRIBUTED) commission stays so only while the
+    // user leaves it untouched; editing it here makes it a MANUAL figure.
+    const commissionSource: CommissionSource =
+      existingSale.commissionSource === "CONTRACT_DISTRIBUTED" &&
+      roundEur(Number(existingSale.commissionAmountEur)) === pricing.commissionAmountEur
+        ? "CONTRACT_DISTRIBUTED"
+        : "MANUAL";
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -346,13 +338,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           salesChannel: data.salesChannel,
           agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
           contractDate: data.contractDate,
-          listPriceEur: data.listPriceEur,
-          companyDiscountEur: data.companyDiscountEur,
-          agentCommissionDiscountEur,
-          salePriceEur,
-          commissionRate,
-          commissionAmountEur,
-          basePriceEur,
+          ...pricing,
+          commissionSource,
           extraWorksAmountEur: data.extraWorksAmountEur,
           deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
           masrafKimOder: data.masrafKimOder ?? null,

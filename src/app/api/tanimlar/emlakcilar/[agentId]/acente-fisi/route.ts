@@ -9,6 +9,7 @@ import {
   isOverdueStatus,
 } from "@/lib/installment-status";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { calcCommissionRate } from "@/lib/contract/pricing";
 import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import {
   AcenteFisiDocument,
@@ -139,7 +140,8 @@ export async function GET(
       overdueEur,
       remainingCollectionEur: Math.max(0, salePriceEur - collectedEur),
       commissionAmountEur,
-      commissionRate: Number(s.commissionRate),
+      // Oran saklanmaz — girilen komisyon / satış fiyatından türetilir (bilgi amaçlı).
+      commissionRate: calcCommissionRate(commissionAmountEur, salePriceEur),
       commissionPaidEur,
       commissionRemainingEur: commissionAmountEur - commissionPaidEur,
     };

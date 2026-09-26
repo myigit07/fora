@@ -10,7 +10,8 @@ import {
   type InstallmentStatus,
 } from "@/lib/installment-status";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
-import { formatMarketRate } from "@/lib/format";
+import { formatMarketRate, formatPercent } from "@/lib/format";
+import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -57,6 +58,16 @@ type InstallmentRow = {
   amountEur: number;
 };
 
+// A money value with a small muted suffix — a ratio "(%12,5)" or a "manuel" tag.
+function MoneyWithNote({ value, note }: { value: number; note?: string }) {
+  return (
+    <>
+      <Money value={value} />
+      {note && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({note})</span>}
+    </>
+  );
+}
+
 export function SaleFinancials({
   saleId,
   canEdit,
@@ -64,12 +75,11 @@ export function SaleFinancials({
   isAgentSale,
   showPriceSummary = true,
   showInstallmentsAndCollections = true,
-  listPriceEur,
-  companyDiscountEur,
-  agentCommissionDiscountEur,
+  listPriceGrossEur,
+  listPriceGrossManual,
+  listPriceNetEur,
+  listPriceNetManual,
   salePriceEur,
-  basePriceEur,
-  commissionRate,
   commissionAmountEur,
   installments,
   initialCollections,
@@ -85,17 +95,26 @@ export function SaleFinancials({
   // ORTAK contracts keep taksit/tahsilat at the contract level → hide the per-sale
   // "Taksit Planı" + "Tahsilatlar" sections here. Fiyat Özeti stays. Default true.
   showInstallmentsAndCollections?: boolean;
-  listPriceEur: number;
-  companyDiscountEur: number;
-  agentCommissionDiscountEur: number;
+  // Fiyat KAYNAK alanları; Baz Fiyat / Brüt-Net İndirim / komisyon oranı burada
+  // pricing.ts ile türetilir (saklanmaz).
+  listPriceGrossEur: number;
+  listPriceGrossManual: boolean;
+  listPriceNetEur: number;
+  listPriceNetManual: boolean;
   salePriceEur: number;
-  basePriceEur: number;
-  commissionRate: number;
   commissionAmountEur: number;
   installments: InstallmentRow[];
   initialCollections: SerializedCollection[];
 }) {
   const [collections, setCollections] = useState(initialCollections);
+  const pricingSource = toPricingSource({
+    listPriceGrossEur,
+    listPriceNetEur,
+    salePriceEur,
+    commissionAmountEur,
+    salesChannel: isAgentSale ? "ACENTE_ILE" : null,
+  });
+  const derived = derivePricing(pricingSource);
 
   const sortedCollections = useMemo(
     () =>
@@ -144,35 +163,49 @@ export function SaleFinancials({
       <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-foreground">Fiyat Özeti</h2>
         <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
-          <Field label="Liste Fiyatı" value={<Money value={listPriceEur} />} />
-          <Field label="Firma İndirimi" value={<Money value={companyDiscountEur} />} />
-          {isAgentSale && (
-            <Field
-              label="Komisyon İndirimi"
-              value={<Money value={agentCommissionDiscountEur} />}
-            />
-          )}
           <Field
-            label="İndirim Tutarı"
-            value={<Money value={companyDiscountEur + agentCommissionDiscountEur} />}
+            label="Liste Fiyatı (Brüt)"
+            value={<MoneyWithNote value={listPriceGrossEur} note={listPriceGrossManual ? "manuel" : undefined} />}
+          />
+          <Field
+            label="Liste Fiyatı (Net)"
+            value={<MoneyWithNote value={listPriceNetEur} note={listPriceNetManual ? "manuel" : undefined} />}
           />
           <Field label="Satış Fiyatı" value={<Money value={salePriceEur} />} strong />
+          {isAgentSale ? (
+            <Field
+              label="Komisyon Tutarı"
+              value={
+                <MoneyWithNote
+                  value={pricingSource.commissionAmountEur}
+                  note={formatPercent(derived.commissionRate)}
+                />
+              }
+            />
+          ) : (
+            <Field label="Komisyon Tutarı" value="Direkt Satış — yok" />
+          )}
         </dl>
         <dl className="mt-3 grid grid-cols-1 gap-x-10 border-t pt-3 text-sm sm:grid-cols-2">
-          {isAgentSale ? (
-            <>
-              <Field
-                label="Komisyon Oranı"
-                value={`%${(commissionRate * 100).toLocaleString("tr-TR", {
-                  maximumFractionDigits: 1,
-                })}`}
+          <Field label="Baz Fiyat" value={<Money value={derived.basePriceEur} />} strong />
+          <Field
+            label="Brüt İndirim"
+            value={
+              <MoneyWithNote
+                value={derived.grossDiscount.tutar}
+                note={formatPercent(derived.grossDiscount.oran)}
               />
-              <Field label="Komisyon Tutarı" value={<Money value={commissionAmountEur} />} />
-            </>
-          ) : (
-            <Field label="Satış Tipi" value="Direkt Satış" />
-          )}
-          <Field label="Baz Fiyat" value={<Money value={basePriceEur} />} strong />
+            }
+          />
+          <Field
+            label="Net İndirim"
+            value={
+              <MoneyWithNote
+                value={derived.netDiscount.tutar}
+                note={formatPercent(derived.netDiscount.oran)}
+              />
+            }
+          />
         </dl>
         {/* Tahsilat durumu ilerleme çubuğu — per-sale tahsilata dayanır; ORTAK'ta
             (showInstallmentsAndCollections=false) per-sale tahsilat boş olduğu için

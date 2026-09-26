@@ -205,11 +205,15 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
       negotiatedCommissionTotalEur: null,
       daires: daireApts.map((a, i) => {
         const listPrice = a.listPriceEur != null ? Number(a.listPriceEur) : 90000 + a.floor * 5000 + i * 2500;
+        // Fiyat modeli: satış = liste (indirimsiz), acenteli satışta komisyon
+        // eski varsayılan %15 — artık manuel girdi olarak plana verilir.
         return {
           key: String(i),
-          listPriceEur: listPrice,
-          companyDiscountEur: 0,
-          agentCommissionDiscountEur: 0,
+          listPriceGrossEur: listPrice,
+          listPriceNetEur: 0,
+          listPriceNetManual: false,
+          salePriceEur: listPrice,
+          commissionAmountEur: isAgency ? listPrice * 0.15 : 0,
           installments: buildInstallments(listPrice, contractDate),
         };
       }),
@@ -250,13 +254,10 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
             companyAuthorityId: pickAuthority(ci),
             salesChannel: channel,
             contractDate,
-            listPriceEur: planInput.daires[i].listPriceEur,
-            companyDiscountEur: 0,
-            agentCommissionDiscountEur: pd.agentCommissionDiscountEur,
+            listPriceGrossEur: planInput.daires[i].listPriceGrossEur,
+            listPriceNetEur: pd.listPriceNetEur,
             salePriceEur: pd.salePriceEur,
-            commissionRate: pd.commissionRate,
             commissionAmountEur: pd.commissionAmountEur,
-            basePriceEur: pd.basePriceEur,
             commissionSource: pd.commissionSource,
             extraWorksAmountEur: 0,
             apartmentFeatures: [],

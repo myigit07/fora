@@ -6,10 +6,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Form, FormLabel } from "@/components/ui/form";
-import { planContract, type PlanContractInput } from "@/lib/contract/plan";
 import { contractFormSchema, type ContractFormValues } from "./contract-schema";
 import { addApartmentToContract } from "./contract-actions";
-import { DaireCard } from "./daire-card";
+import { DaireCard, emptyDaire } from "./daire-card";
 import { InstallmentEditor } from "./installment-editor";
 
 type ProjectOption = { id: string; name: string };
@@ -28,24 +27,9 @@ function n(v: number | undefined | null) {
   return Number.isFinite(v) ? (v as number) : 0;
 }
 
-function emptyDaire() {
-  return {
-    projectId: "",
-    apartmentId: "",
-    listPriceEur: 0,
-    companyDiscountEur: 0,
-    agentCommissionDiscountEur: 0,
-    extraWorksAmountEur: 0,
-    deliveryDelayPenaltyEur: 0,
-    masrafKimOder: undefined,
-    apartmentFeatures: [] as string[],
-    installments: [] as { dueDate: Date; amountEur: number }[],
-  };
-}
-
 // Compact "Daire Ekle" form used inside the contract-edit dialog. v2: buyers are
 // contract-level (the new daire inherits them), so no buyer input here. Commission
-// is COMPUTED for the new daire. Installments are only collected for DAIRE_BAZLI
+// is the new daire's own MANUAL figure. Installments are only collected for DAIRE_BAZLI
 // contracts; in ORTAK mode the new daire joins the shared contract plan.
 export function AddDaireForm({
   contractId,
@@ -91,29 +75,8 @@ export function AddDaireForm({
     },
   });
 
-  const daire = useWatch({ control: form.control, name: "daires.0" });
-  const livePlan = planContract({
-    salesChannel: (salesChannel ?? "FIRMA_DIREKT") as PlanContractInput["salesChannel"],
-    paymentEntryMode: "DAIRE_BAZLI",
-    sharedInstallments: [],
-    negotiatedCommissionTotalEur: null,
-    daires: [
-      {
-        key: "0",
-        listPriceEur: n(daire?.listPriceEur),
-        companyDiscountEur: n(daire?.companyDiscountEur),
-        agentCommissionDiscountEur: n(daire?.agentCommissionDiscountEur),
-        installments: [],
-      },
-    ],
-  });
-  const computed = livePlan.daires[0] ?? { salePriceEur: 0, commissionAmountEur: 0, basePriceEur: 0 };
-
-  function handleApartmentPicked(_i: number, listPriceEur: number | null) {
-    if (listPriceEur != null) {
-      form.setValue("daires.0.listPriceEur", listPriceEur, { shouldDirty: true, shouldValidate: true });
-    }
-  }
+  // Installment total is matched against the (manually entered) sale price.
+  const salePriceEur = useWatch({ control: form.control, name: "daires.0.salePriceEur" });
 
   async function onSubmit() {
     const ok = await form.trigger("daires", { shouldFocus: true });
@@ -144,12 +107,10 @@ export function AddDaireForm({
           apartments={apartments}
           apartmentFeatureOptions={apartmentFeatureOptions}
           isAgentChannel={isAgentChannel}
-          negotiated={false}
           excludeApartmentIds={[]}
-          computed={computed}
+          distributedCommissionEur={null}
           canRemove={false}
           onRemove={() => {}}
-          onApartmentPicked={handleApartmentPicked}
         />
 
         {isOrtak ? (
@@ -167,7 +128,7 @@ export function AddDaireForm({
                 <InstallmentEditor
                   value={field.value ?? []}
                   onChange={field.onChange}
-                  matchTarget={computed.salePriceEur}
+                  matchTarget={n(salePriceEur)}
                 />
               )}
             />

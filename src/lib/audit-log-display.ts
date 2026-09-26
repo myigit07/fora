@@ -20,13 +20,12 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   salesRepId: "Satış Sorumlusu",
   salesManagerId: "Satış Temsilcisi",
   contractDate: "Sözleşme Tarihi",
-  listPriceEur: "Liste Fiyatı",
-  companyDiscountEur: "Firma İndirimi",
-  agentCommissionDiscountEur: "Komisyon İndirimi",
+  listPriceGrossEur: "Liste Fiyatı (Brüt)",
+  listPriceGrossManual: "Liste Fiyatı (Brüt) Girişi",
+  listPriceNetEur: "Liste Fiyatı (Net)",
+  listPriceNetManual: "Liste Fiyatı (Net) Girişi",
   salePriceEur: "Satış Fiyatı",
-  commissionRate: "Komisyon Oranı",
   commissionAmountEur: "Komisyon Tutarı",
-  basePriceEur: "Baz Fiyat",
   extraWorksAmountEur: "Ek İşler Tutarı",
   status: "Durum",
   notes: "Not",
@@ -107,6 +106,8 @@ const BOOLEAN_LABELS: Record<string, [string, string]> = {
   isActive: ["Aktif", "Pasif"],
   enabled: ["Açık", "Kapalı"],
   success: ["Başarılı", "Başarısız"],
+  listPriceGrossManual: ["Manuel", "Daire Kartından"],
+  listPriceNetManual: ["Manuel", "Otomatik (Brüt × %85)"],
 };
 
 const MAX_VALUE_LENGTH = 60;
@@ -132,9 +133,6 @@ export function formatAuditValue(field: string, value: unknown): string {
       // Stored foreign→EUR; shown in market convention (1 EUR = X foreign).
       // The currency code appears on its own "Para Birimi" line in the same entry.
       return `1 EUR = ${formatMarketRate(value)}`;
-    }
-    if (field === "commissionRate") {
-      return `%${(value * 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
     }
     if (field === "areaM2") return `${value.toLocaleString("tr-TR")} m²`;
     if (field === "fileSizeBytes") {

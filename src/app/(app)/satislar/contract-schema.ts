@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { SALES_CHANNELS, EXPENSE_PAYERS } from "@/lib/labels";
-import { installmentSchema, COMMISSION_RATE } from "./sale-schema";
+import {
+  installmentSchema,
+  salePricingFields,
+  refineListPriceNet,
+  refineCommissionChannel,
+} from "./sale-schema";
+import { isNegotiatedCommission } from "@/lib/contract/plan";
 
 // Sözleşme (Contract) creation/edit form schema (v2). One Contract wraps 1..N
 // daire line items (each its own Sale). Buyers are entered ONCE at the contract
@@ -20,23 +26,25 @@ export const contractBuyerSchema = z.object({
 });
 
 // A daire (apartment) line item. Buyers are NOT here anymore (contract-level).
-export const daireLineSchema = z.object({
-  projectId: z.string().min(1, "Proje seçiniz."),
-  apartmentId: z.string().min(1, "Daire seçiniz."),
-  listPriceEur: z.number().positive("Liste fiyatı pozitif olmalıdır."),
-  companyDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
-  agentCommissionDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
-  extraWorksAmountEur: z.number().min(0, "Tutar negatif olamaz."),
-  deliveryDelayPenaltyEur: z.number().min(0, "Tutar negatif olamaz."),
-  masrafKimOder: z.enum(EXPENSE_PAYERS).optional(),
-  apartmentFeatures: z
-    .array(z.string())
-    .min(1, "Daire özelliği seçiniz (özellik yoksa 'Yok' seçin)."),
-  // DAIRE_BAZLI mode: this daire's own schedule. Empty/ignored in ORTAK.
-  installments: z
-    .array(installmentSchema)
-    .max(200, "Tek seferde en fazla 200 taksit eklenebilir."),
-});
+// The net-list-price rule lives here (channel-independent) so the standalone
+// "add daire" path (addApartmentToContract) enforces it too.
+export const daireLineSchema = z
+  .object({
+    projectId: z.string().min(1, "Proje seçiniz."),
+    apartmentId: z.string().min(1, "Daire seçiniz."),
+    ...salePricingFields,
+    extraWorksAmountEur: z.number().min(0, "Tutar negatif olamaz."),
+    deliveryDelayPenaltyEur: z.number().min(0, "Tutar negatif olamaz."),
+    masrafKimOder: z.enum(EXPENSE_PAYERS).optional(),
+    apartmentFeatures: z
+      .array(z.string())
+      .min(1, "Daire özelliği seçiniz (özellik yoksa 'Yok' seçin)."),
+    // DAIRE_BAZLI mode: this daire's own schedule. Empty/ignored in ORTAK.
+    installments: z
+      .array(installmentSchema)
+      .max(200, "Tek seferde en fazla 200 taksit eklenebilir."),
+  })
+  .superRefine((d, ctx) => refineListPriceNet(d, ctx, []));
 
 export const contractFormSchema = z
   .object({
@@ -70,10 +78,11 @@ export const contractFormSchema = z
     if (isAgentChannel && !data.agentId) {
       ctx.addIssue({ code: "custom", message: "Acente seçiniz.", path: ["agentId"] });
     }
-    const negotiated =
-      isAgentChannel &&
-      data.daires.length >= 2 &&
-      (data.negotiatedCommissionTotalEur ?? 0) > 0;
+    const negotiated = isNegotiatedCommission(
+      data.salesChannel,
+      data.daires.length,
+      data.negotiatedCommissionTotalEur,
+    );
 
     // Duplicate buyer at the contract level.
     const seenBuyer = new Set<string>();
@@ -116,26 +125,9 @@ export const contractFormSchema = z
         }
         seenApt.add(d.apartmentId);
       }
-      // Per-daire discount validity (price stays positive). In negotiated mode the
-      // commission discount is ignored for price, so exclude it there.
-      const commissionDiscount = negotiated ? 0 : isAgentChannel ? d.agentCommissionDiscountEur : 0;
-      if (d.listPriceEur - d.companyDiscountEur - commissionDiscount <= 0) {
-        ctx.addIssue({
-          code: "custom",
-          message: "İndirimler liste fiyatından büyük olamaz.",
-          path: ["daires", i, "companyDiscountEur"],
-        });
-      }
-      if (isAgentChannel && !negotiated) {
-        const maxCommissionDiscount = d.listPriceEur * COMMISSION_RATE;
-        if (d.agentCommissionDiscountEur > maxCommissionDiscount) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Komisyon indirimi, komisyon tutarından büyük olamaz.",
-            path: ["daires", i, "agentCommissionDiscountEur"],
-          });
-        }
-      }
+      // In negotiated mode the per-daire commission is ignored (the negotiated
+      // total is distributed), so it isn't checked.
+      if (!negotiated) refineCommissionChannel(d, ctx, ["daires", i], isAgentChannel);
     });
   });
 

@@ -100,8 +100,12 @@ export type FilteredSaleRow = {
   floor: number;
   areaM2: number;
   contractDate: Date;
-  listPriceEur: number;
+  // Fiyat KAYNAK alanları (türetilenler pricing.ts'ten — örn. Excel dışa aktarma).
+  listPriceGrossEur: number;
+  listPriceNetEur: number;
   salePriceEur: number;
+  commissionAmountEur: number;
+  salesChannel: "FIRMA_DIREKT" | "FIRMA_TEMSILCISI_DIREKT" | "ACENTE_ILE" | null;
   collectedEur: number;
   collectedPercent: number;
   salesManagerName: string | null;
@@ -125,8 +129,11 @@ export async function fetchFilteredSales(
       id: true,
       contractId: true,
       contractDate: true,
-      listPriceEur: true,
+      listPriceGrossEur: true,
+      listPriceNetEur: true,
       salePriceEur: true,
+      commissionAmountEur: true,
+      salesChannel: true,
       status: true,
       project: { select: { name: true } },
       apartment: { select: { id: true, unitNo: true, type: true, floor: true, areaM2: true } },
@@ -170,8 +177,11 @@ export async function fetchFilteredSales(
       floor: s.apartment.floor,
       areaM2: Number(s.apartment.areaM2),
       contractDate: s.contractDate,
-      listPriceEur: Number(s.listPriceEur),
+      listPriceGrossEur: Number(s.listPriceGrossEur),
+      listPriceNetEur: Number(s.listPriceNetEur),
       salePriceEur,
+      commissionAmountEur: Number(s.commissionAmountEur),
+      salesChannel: s.salesChannel,
       collectedEur,
       collectedPercent,
       salesManagerName: s.salesManager?.name ?? null,

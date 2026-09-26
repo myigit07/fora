@@ -13,12 +13,15 @@
 //    more per-installment price-ratio split and no ContractPaymentEntry.
 //  • distributeByPriceRatio is still used — but ONLY to distribute a negotiated
 //    TOTAL commission across daires (cent-exact). Never for installments.
+//  • Fiyat modeli: Satış Fiyatı ve Komisyon MANUEL girdidir. Plan yalnız bunları
+//    kuruşa yuvarlar, doğrudan kanalda komisyonu 0'a zorlar ve kaydedilecek
+//    Liste Fiyatı (Net)'i çözer. Baz fiyat / indirimler / komisyon oranı
+//    saklanmaz — okunurken pricing.ts'ten türetilir.
 
 import { distributeByPriceRatio } from "./distribute";
+import { roundEur, resolveListPriceNet } from "./pricing";
 
-export const COMMISSION_RATE = 0.15;
-
-export type CommissionSource = "COMPUTED" | "CONTRACT_DISTRIBUTED";
+export type CommissionSource = "MANUAL" | "CONTRACT_DISTRIBUTED";
 export type PaymentEntryMode = "DAIRE_BAZLI" | "ORTAK";
 
 export interface PlanInstallmentInput {
@@ -29,9 +32,14 @@ export interface PlanInstallmentInput {
 export interface PlanDaireInput {
   /** Stable key echoed back on the matching output daire (e.g. array index as string). */
   key: string;
-  listPriceEur: number;
-  companyDiscountEur: number;
-  agentCommissionDiscountEur: number;
+  listPriceGrossEur: number;
+  /** Submitted net list price — only used when listPriceNetManual is true. */
+  listPriceNetEur: number;
+  listPriceNetManual: boolean;
+  /** Manually entered sale price. */
+  salePriceEur: number;
+  /** Manually entered commission (used only for ACENTE_ILE without a negotiated total). */
+  commissionAmountEur: number;
   /** DAIRE_BAZLI mode: this daire's own installment schedule. Ignored for ORTAK. */
   installments: PlanInstallmentInput[];
 }
@@ -46,8 +54,8 @@ export interface PlanContractInput {
    * Optional negotiated TOTAL commission for a multi-daire ACENTE_ILE contract.
    * When set (> 0), it is distributed by sale-price ratio into each daire's
    * commission and those sales are marked CONTRACT_DISTRIBUTED; the per-daire
-   * commission discount is then ignored (this mode has one agreed commission).
-   * Null/blank/0 → every daire keeps its own COMPUTED rate × price commission.
+   * manual commission is then ignored (this mode has one agreed commission).
+   * Null/blank/0 → every daire keeps its own MANUAL commission.
    */
   negotiatedCommissionTotalEur: number | null;
   daires: PlanDaireInput[];
@@ -62,11 +70,9 @@ export interface PlannedInstallment {
 export interface PlannedDaire {
   key: string;
   salePriceEur: number;
-  commissionRate: number;
   commissionAmountEur: number;
-  basePriceEur: number;
-  /** Effective commission discount actually applied (0 in negotiated-total mode). */
-  agentCommissionDiscountEur: number;
+  /** Net list price to persist (auto mode: gross × LISTE_NET_ORANI). */
+  listPriceNetEur: number;
   commissionSource: CommissionSource;
   /** DAIRE_BAZLI: this daire's own installment rows. ORTAK: [] (plan is contract-level). */
   installments: PlannedInstallment[];
@@ -78,15 +84,18 @@ export interface ContractPlan {
   sharedInstallments: PlannedInstallment[];
 }
 
-/** Sale price used everywhere as the distribution weight. */
-function computeSalePrice(
-  d: PlanDaireInput,
-  isAgentChannel: boolean,
-  negotiated: boolean,
-): number {
-  // Negotiated-total mode ignores the per-daire commission discount entirely.
-  const commissionDiscount = negotiated ? 0 : isAgentChannel ? d.agentCommissionDiscountEur : 0;
-  return d.listPriceEur - d.companyDiscountEur - commissionDiscount;
+/** True when a negotiated TOTAL commission replaces the per-daire manual ones. */
+export function isNegotiatedCommission(
+  salesChannel: PlanContractInput["salesChannel"] | undefined,
+  daireCount: number,
+  negotiatedCommissionTotalEur: number | null | undefined,
+): boolean {
+  return (
+    salesChannel === "ACENTE_ILE" &&
+    daireCount >= 2 &&
+    negotiatedCommissionTotalEur != null &&
+    negotiatedCommissionTotalEur > 0
+  );
 }
 
 /**
@@ -96,14 +105,14 @@ function computeSalePrice(
  */
 export function planContract(input: PlanContractInput): ContractPlan {
   const isAgentChannel = input.salesChannel === "ACENTE_ILE";
-  const negotiated =
-    isAgentChannel &&
-    input.daires.length >= 2 &&
-    input.negotiatedCommissionTotalEur != null &&
-    input.negotiatedCommissionTotalEur > 0;
+  const negotiated = isNegotiatedCommission(
+    input.salesChannel,
+    input.daires.length,
+    input.negotiatedCommissionTotalEur,
+  );
 
-  // 1) Sale prices (the weight for the commission split).
-  const salePrices = input.daires.map((d) => computeSalePrice(d, isAgentChannel, negotiated));
+  // 1) Manual sale prices (also the weight for the negotiated commission split).
+  const salePrices = input.daires.map((d) => roundEur(d.salePriceEur));
 
   // 2) Commission per daire.
   const commissions: number[] = (() => {
@@ -115,8 +124,7 @@ export function planContract(input: PlanContractInput): ContractPlan {
       );
       return shares.map((s) => s.amountEur);
     }
-    // COMPUTED: list * rate - discount, per daire.
-    return input.daires.map((d) => d.listPriceEur * COMMISSION_RATE - d.agentCommissionDiscountEur);
+    return input.daires.map((d) => roundEur(d.commissionAmountEur));
   })();
 
   // 3) ORTAK shared schedule (attaches to the Contract, NOT split across daires).
@@ -131,11 +139,6 @@ export function planContract(input: PlanContractInput): ContractPlan {
 
   // 4) Assemble each daire.
   const daires: PlannedDaire[] = input.daires.map((d, i) => {
-    const salePriceEur = salePrices[i];
-    const commissionAmountEur = commissions[i];
-    const basePriceEur = salePriceEur - commissionAmountEur;
-    const commissionRate = salePriceEur > 0 ? commissionAmountEur / salePriceEur : 0;
-
     const installments: PlannedInstallment[] =
       input.paymentEntryMode === "ORTAK"
         ? [] // ORTAK: the plan lives on the Contract (sharedInstallments).
@@ -147,12 +150,14 @@ export function planContract(input: PlanContractInput): ContractPlan {
 
     return {
       key: d.key,
-      salePriceEur,
-      commissionRate,
-      commissionAmountEur,
-      basePriceEur,
-      agentCommissionDiscountEur: negotiated ? 0 : isAgentChannel ? d.agentCommissionDiscountEur : 0,
-      commissionSource: negotiated ? "CONTRACT_DISTRIBUTED" : "COMPUTED",
+      salePriceEur: salePrices[i],
+      commissionAmountEur: commissions[i],
+      listPriceNetEur: resolveListPriceNet(
+        d.listPriceGrossEur,
+        d.listPriceNetEur,
+        d.listPriceNetManual,
+      ),
+      commissionSource: negotiated ? "CONTRACT_DISTRIBUTED" : "MANUAL",
       installments,
     };
   });

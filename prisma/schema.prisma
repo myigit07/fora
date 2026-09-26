@@ -126,19 +126,15 @@ enum ContractPaymentEntryMode {
 
 // Provenance of a Sale.commissionAmountEur value — resolves the "dual writer"
 // risk so the two write paths never silently overwrite each other:
-//   • COMPUTED             — the existing rate × price formula (computeSalePricing).
-//                            The default; single-Sale contracts and every sale
-//                            with no contract-level override stay here.
+//   • MANUAL               — the commission the user typed in (ACENTE_ILE) or 0
+//                            for a direct sale. The default.
 //   • CONTRACT_DISTRIBUTED — set when a multi-Sale contract's single negotiated
 //                            total commission was distributed by price ratio into
 //                            this Sale. While a Sale is CONTRACT_DISTRIBUTED, the
-//                            rate × price path must NOT overwrite its commission
-//                            (the distribution is authoritative until explicitly
-//                            reset back to COMPUTED). Nothing writes this value in
-//                            F0 — the entry UI is F2 — so current behavior is
-//                            unchanged.
+//                            distribution is authoritative until explicitly
+//                            reset back to MANUAL.
 enum CommissionSource {
-  COMPUTED
+  MANUAL
   CONTRACT_DISTRIBUTED
 }
 
@@ -523,18 +519,25 @@ model Sale {
 
   contractDate DateTime @map("contract_date")
 
-  listPriceEur               Decimal          @map("list_price_eur")
-  companyDiscountEur         Decimal          @default(0) @map("company_discount_eur")
-  agentCommissionDiscountEur Decimal          @default(0) @map("agent_commission_discount_eur")
-  salePriceEur               Decimal          @map("sale_price_eur")
-  commissionRate             Decimal          @default(0.15) @map("commission_rate")
-  commissionAmountEur        Decimal          @map("commission_amount_eur")
-  basePriceEur               Decimal          @map("base_price_eur")
-  extraWorksAmountEur        Decimal          @default(0) @map("extra_works_amount_eur")
-  // Which write path owns commissionAmountEur (see CommissionSource). Defaults to
-  // COMPUTED so every existing/new single-Sale sale keeps the rate × price value;
-  // the contract-distribution path (F2) flips it to CONTRACT_DISTRIBUTED.
-  commissionSource           CommissionSource @default(COMPUTED) @map("commission_source")
+  // Fiyat modeli — yalnız KAYNAK alanlar saklanır. Baz Fiyat (satış − komisyon),
+  // Brüt/Net İndirim (tutar + oran) ve komisyon oranı ASLA kolon değildir; her
+  // okuma-sitesi src/lib/contract/pricing.ts'ten türetir.
+  // Liste Fiyatı (Brüt): Daire Kartı'ndan gelir; elle değiştirilirse
+  // listPriceGrossManual = true (sihirbazda sarı uyarı).
+  listPriceGrossEur    Decimal          @map("list_price_gross_eur")
+  listPriceGrossManual Boolean          @default(false) @map("list_price_gross_manual")
+  // Liste Fiyatı (Net): varsayılan Brüt × LISTE_NET_ORANI (0,85). Elle girilirse
+  // listPriceNetManual = true ve Brüt değişse de artık otomatik hesaplanmaz.
+  listPriceNetEur      Decimal          @map("list_price_net_eur")
+  listPriceNetManual   Boolean          @default(false) @map("list_price_net_manual")
+  // Satış Fiyatı ve Komisyon Tutarı MANUEL girilir (komisyon yalnız ACENTE_ILE'de > 0).
+  salePriceEur         Decimal          @map("sale_price_eur")
+  commissionAmountEur  Decimal          @map("commission_amount_eur")
+  extraWorksAmountEur  Decimal          @default(0) @map("extra_works_amount_eur")
+  // Which write path owns commissionAmountEur (see CommissionSource). MANUAL for
+  // every typed-in commission; the negotiated-total distribution path flips it
+  // to CONTRACT_DISTRIBUTED.
+  commissionSource     CommissionSource @default(MANUAL) @map("commission_source")
 
   // Satış Kartı (Sale Card) fields (Step 7). All optional/nullable so existing
   // historical sales are untouched.
@@ -1020,8 +1023,8 @@ model Contract {
   // The single negotiated TOTAL commission for a multi-Sale ACENTE_ILE contract,
   // entered once at the contract level (F2). When set, it is distributed by price
   // ratio into each Sale's commissionAmountEur and those Sales are marked
-  // CONTRACT_DISTRIBUTED. Null = no override; every Sale keeps its own COMPUTED
-  // rate × price commission (the single-Sale default). Nothing writes it in F0.
+  // CONTRACT_DISTRIBUTED. Null = no override; every Sale keeps its own MANUAL
+  // (typed-in) commission.
   negotiatedCommissionTotalEur Decimal?                 @map("negotiated_commission_total_eur")
   // Sözleşme iptali (Faz 5c). cancelledAt DOLU = sözleşme iptal edilmiş → tüm
   // satışları İPTAL, daireleri MUSAIT, sözleşme salt-okunur (arşiv). Tek gösterge

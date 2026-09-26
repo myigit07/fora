@@ -35,10 +35,14 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { SALES_CHANNEL_LABELS, SALES_CHANNELS } from "@/lib/labels";
-import { planContract, type PlanContractInput } from "@/lib/contract/plan";
+import {
+  planContract,
+  isNegotiatedCommission,
+  type PlanContractInput,
+} from "@/lib/contract/plan";
 import { contractFormSchema, type ContractFormValues } from "./contract-schema";
 import { createContract } from "./contract-actions";
-import { DaireCard } from "./daire-card";
+import { DaireCard, emptyDaire } from "./daire-card";
 import { BuyersField } from "./buyers-field";
 import { InstallmentEditor } from "./installment-editor";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
@@ -94,9 +98,10 @@ const SOZLESME_FIELDS = [
 const DAIRE_OWNED_FIELDS = [
   "projectId",
   "apartmentId",
-  "listPriceEur",
-  "companyDiscountEur",
-  "agentCommissionDiscountEur",
+  "listPriceGrossEur",
+  "listPriceNetEur",
+  "salePriceEur",
+  "commissionAmountEur",
   "extraWorksAmountEur",
   "deliveryDelayPenaltyEur",
   "masrafKimOder",
@@ -105,21 +110,6 @@ const DAIRE_OWNED_FIELDS = [
 
 function n(value: number | undefined | null) {
   return Number.isFinite(value) ? (value as number) : 0;
-}
-
-function emptyDaire() {
-  return {
-    projectId: "",
-    apartmentId: "",
-    listPriceEur: 0,
-    companyDiscountEur: 0,
-    agentCommissionDiscountEur: 0,
-    extraWorksAmountEur: 0,
-    deliveryDelayPenaltyEur: 0,
-    masrafKimOder: undefined,
-    apartmentFeatures: [] as string[],
-    installments: [] as { dueDate: Date; amountEur: number }[],
-  };
 }
 
 export function ContractForm({
@@ -198,7 +188,7 @@ export function ContractForm({
   const effectiveMode =
     isMulti && ortakAllowed ? paymentEntryMode : "DAIRE_BAZLI";
   const showNegotiated = isAgentChannel && isMulti;
-  const negotiated = showNegotiated && n(negotiatedTotal) > 0;
+  const negotiated = isNegotiatedCommission(salesChannel, daireCount, negotiatedTotal);
 
   // Clear agent-only data when leaving the ACENTE_ILE channel.
   useEffect(() => {
@@ -207,7 +197,7 @@ export function ContractForm({
       form.setValue("agencyRepName", "");
       form.setValue("negotiatedCommissionTotalEur", undefined);
       (form.getValues("daires") ?? []).forEach((_, i) => {
-        form.setValue(`daires.${i}.agentCommissionDiscountEur`, 0);
+        form.setValue(`daires.${i}.commissionAmountEur`, 0);
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,9 +235,11 @@ export function ContractForm({
     negotiatedCommissionTotalEur: negotiated ? n(negotiatedTotal) : null,
     daires: (daires ?? []).map((d, i) => ({
       key: String(i),
-      listPriceEur: n(d?.listPriceEur),
-      companyDiscountEur: n(d?.companyDiscountEur),
-      agentCommissionDiscountEur: n(d?.agentCommissionDiscountEur),
+      listPriceGrossEur: n(d?.listPriceGrossEur),
+      listPriceNetEur: n(d?.listPriceNetEur),
+      listPriceNetManual: Boolean(d?.listPriceNetManual),
+      salePriceEur: n(d?.salePriceEur),
+      commissionAmountEur: n(d?.commissionAmountEur),
       installments: (d?.installments ?? []).map((x) => ({
         dueDate: x?.dueDate ?? new Date(),
         amountEur: n(x?.amountEur),
@@ -257,15 +249,6 @@ export function ContractForm({
 
   const contractSalePriceTotal = livePlan.daires.reduce((s, d) => s + d.salePriceEur, 0);
   const usedApartmentIds = (daires ?? []).map((d) => d?.apartmentId).filter(Boolean) as string[];
-
-  function handleApartmentPicked(daireIndex: number, listPriceEur: number | null) {
-    if (listPriceEur != null) {
-      form.setValue(`daires.${daireIndex}.listPriceEur`, listPriceEur, {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
-    }
-  }
 
   async function onSubmit(values: ContractFormValues) {
     setIsSubmitting(true);
@@ -610,20 +593,14 @@ export function ContractForm({
                       apartments={apartments}
                       apartmentFeatureOptions={apartmentFeatureOptions}
                       isAgentChannel={isAgentChannel}
-                      negotiated={negotiated}
                       excludeApartmentIds={usedApartmentIds.filter(
                         (id) => id !== daires?.[index]?.apartmentId
                       )}
-                      computed={
-                        livePlan.daires[index] ?? {
-                          salePriceEur: 0,
-                          commissionAmountEur: 0,
-                          basePriceEur: 0,
-                        }
+                      distributedCommissionEur={
+                        negotiated ? livePlan.daires[index]?.commissionAmountEur ?? 0 : null
                       }
                       canRemove={daireFields.length > 1}
                       onRemove={() => removeDaire(index)}
-                      onApartmentPicked={handleApartmentPicked}
                     />
                   ))}
 
@@ -666,7 +643,7 @@ export function ContractForm({
                           <p className="text-xs text-muted-foreground">
                             Girilirse, bu toplam dairelere satış fiyatı oranında dağıtılır ve
                             yukarıdaki her dairenin komisyonu buna göre güncellenir (boş bırakılırsa
-                            her daire kendi komisyonunu hesaplar).
+                            her dairenin kendi girilen komisyonu kullanılır).
                           </p>
                           <FormMessage />
                         </FormItem>

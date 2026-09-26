@@ -21,3 +21,13 @@ export function formatMarketRate(exchangeRate: number | null | undefined): strin
     maximumFractionDigits: 4,
   });
 }
+
+// Oran (0,105) → "%10,5" (Türkçe yüzde gösterimi). Negatif oran "-%10,5" olur —
+// indirim oranları satış liste fiyatını aştığında normal olarak negatiftir.
+export function formatPercent(ratio: number, maxFractionDigits = 1): string {
+  if (!Number.isFinite(ratio)) return "—";
+  const pct = Math.abs(ratio * 100).toLocaleString("tr-TR", {
+    maximumFractionDigits: maxFractionDigits,
+  });
+  return `${ratio < 0 && pct !== "0" ? "-" : ""}%${pct}`;
+}

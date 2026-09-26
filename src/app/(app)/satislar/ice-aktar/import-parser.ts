@@ -1,10 +1,16 @@
-import { SALE_COLUMNS, INSTALLMENT_COLUMNS } from "@/lib/excel/sale-import-columns";
-import { COMMISSION_RATE } from "../sale-schema";
+import {
+  SALE_COLUMNS,
+  INSTALLMENT_COLUMNS,
+  LEGACY_LIST_PRICE_HEADER,
+} from "@/lib/excel/sale-import-columns";
+import { roundEur, resolveListPriceNet } from "@/lib/contract/pricing";
 
 export type ReferenceApartment = {
   id: string;
   unitNo: string;
   status: "MUSAIT" | "SATILDI" | "REZERVE";
+  /** Daire Kartı list price — a differing Excel Brüt marks the row as manual. */
+  listPriceEur: number | null;
 };
 export type ReferenceProject = {
   id: string;
@@ -34,16 +40,15 @@ export type ValidatedSaleRow = {
   agentId?: string | null;
   agentName?: string | null;
   contractDate?: Date;
-  listPriceEur?: number;
-  companyDiscountEur?: number;
-  agentCommissionDiscountEur?: number;
-  commissionRatePercent?: number;
+  listPriceGrossEur?: number;
+  listPriceGrossManual?: boolean;
+  listPriceNetEur?: number;
+  listPriceNetManual?: boolean;
+  salePriceEur?: number;
+  commissionAmountEur?: number;
   extraWorksAmountEur?: number;
   notes?: string;
   installments?: ParsedInstallment[];
-  salePriceEur?: number;
-  commissionAmountEur?: number;
-  basePriceEur?: number;
 };
 
 export function parseExcelDate(value: unknown): Date | null {
@@ -149,36 +154,34 @@ export function validateImportRows(
     const contractDate = parseExcelDate(raw[SALE_COLUMNS.contractDate]);
     if (!contractDate) errors.push("Sözleşme Tarihi geçersiz veya eksik.");
 
-    const listPriceEur = parseNumber(raw[SALE_COLUMNS.listPriceEur]);
-    if (listPriceEur === null || listPriceEur <= 0) {
-      errors.push("Liste Fiyatı pozitif bir sayı olmalıdır.");
+    // Fiyat modeli: Satış Fiyatı + Komisyon doğrudan girilir; Net boşsa Brüt × 0,85.
+    // İndirim/baz fiyat saklanmaz (pricing.ts'ten türetilir), negatif indirim serbest.
+    const listPriceGrossEur = parseNumber(
+      raw[SALE_COLUMNS.listPriceGrossEur] ?? raw[LEGACY_LIST_PRICE_HEADER],
+    );
+    if (listPriceGrossEur === null || listPriceGrossEur <= 0) {
+      errors.push("Liste Fiyatı (Brüt) pozitif bir sayı olmalıdır.");
     }
 
-    const companyDiscountEur = parseNumber(raw[SALE_COLUMNS.companyDiscountEur]) ?? 0;
-    if (companyDiscountEur < 0) errors.push("Firma İndirimi negatif olamaz.");
+    const listPriceNetRaw = parseNumber(raw[SALE_COLUMNS.listPriceNetEur]);
+    const listPriceNetManual = listPriceNetRaw !== null;
+    if (listPriceNetRaw !== null && listPriceNetRaw <= 0) {
+      errors.push("Liste Fiyatı (Net) pozitif bir sayı olmalıdır.");
+    }
 
-    let agentCommissionDiscountEur =
-      parseNumber(raw[SALE_COLUMNS.agentCommissionDiscountEur]) ?? 0;
-    if (agentCommissionDiscountEur < 0) errors.push("Komisyon İndirimi negatif olamaz.");
-    if (!agent) {
-      agentCommissionDiscountEur = 0;
-    } else if (
-      listPriceEur !== null &&
-      agentCommissionDiscountEur > listPriceEur * COMMISSION_RATE
-    ) {
-      errors.push("Komisyon İndirimi, komisyon tutarından büyük olamaz.");
+    const salePriceEur = parseNumber(raw[SALE_COLUMNS.salePriceEur]);
+    if (salePriceEur === null || salePriceEur <= 0) {
+      errors.push("Satış Fiyatı pozitif bir sayı olmalıdır.");
+    }
+
+    const commissionAmountEur = parseNumber(raw[SALE_COLUMNS.commissionAmountEur]) ?? 0;
+    if (commissionAmountEur < 0) errors.push("Komisyon Tutarı negatif olamaz.");
+    if (!agent && commissionAmountEur > 0) {
+      errors.push("Komisyon Tutarı yalnız acenteli satışta girilebilir.");
     }
 
     const extraWorksAmountEur = parseNumber(raw[SALE_COLUMNS.extraWorksAmountEur]) ?? 0;
     if (extraWorksAmountEur < 0) errors.push("Ek İşler Tutarı negatif olamaz.");
-
-    let salePriceEur: number | undefined;
-    if (listPriceEur !== null) {
-      salePriceEur = listPriceEur - companyDiscountEur - agentCommissionDiscountEur;
-      if (salePriceEur <= 0) {
-        errors.push("İndirimler liste fiyatından büyük olamaz.");
-      }
-    }
 
     const relatedInstallmentRaws = installmentRawRows.filter(
       (r) => parseNumber(r[INSTALLMENT_COLUMNS.saleSiraNo]) === rowIndex
@@ -212,23 +215,20 @@ export function validateImportRows(
       agentId: agent?.id ?? null,
       agentName: agent?.name ?? null,
       contractDate: contractDate ?? undefined,
-      listPriceEur: listPriceEur ?? undefined,
-      companyDiscountEur,
-      agentCommissionDiscountEur,
       extraWorksAmountEur,
       notes: notes || undefined,
       installments,
     };
 
-    if (errors.length === 0 && salePriceEur !== undefined) {
-      const commissionAmountEur = agent
-        ? listPriceEur! * COMMISSION_RATE - agentCommissionDiscountEur
-        : 0;
-      result.salePriceEur = salePriceEur;
-      result.commissionAmountEur = commissionAmountEur;
-      result.basePriceEur = salePriceEur - commissionAmountEur;
-      result.commissionRatePercent =
-        salePriceEur > 0 ? (commissionAmountEur / salePriceEur) * 100 : 0;
+    if (errors.length === 0 && listPriceGrossEur !== null && salePriceEur !== null) {
+      const gross = roundEur(listPriceGrossEur);
+      result.listPriceGrossEur = gross;
+      result.listPriceGrossManual =
+        apartment?.listPriceEur == null || roundEur(apartment.listPriceEur) !== gross;
+      result.listPriceNetEur = resolveListPriceNet(gross, listPriceNetRaw ?? 0, listPriceNetManual);
+      result.listPriceNetManual = listPriceNetManual;
+      result.salePriceEur = roundEur(salePriceEur);
+      result.commissionAmountEur = roundEur(commissionAmountEur);
       if (apartment) claimedApartmentIds.add(apartment.id);
       if (siraNoRaw !== null) claimedSiraNos.add(siraNoRaw);
     }

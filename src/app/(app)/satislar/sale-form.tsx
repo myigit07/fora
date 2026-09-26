@@ -45,7 +45,9 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/combobox";
 import { Money } from "@/components/ui/money";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
-import { saleFormSchema, COMMISSION_RATE, type SaleFormValues } from "./sale-schema";
+import { nextListPrices } from "@/lib/contract/pricing";
+import { saleFormSchema, type SaleFormValues } from "./sale-schema";
+import { SalePricingFields } from "./sale-pricing-fields";
 import { createSale, updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
@@ -58,8 +60,8 @@ type ApartmentOption = {
   unitNo: string;
   type: string;
   floor: number;
-  // Daire Kartı'ndaki Liste Fiyatı (manuel). Daire seçilince Fiyatlandırma
-  // adımındaki "Liste Fiyatı" alanına otomatik doldurulur (override edilebilir).
+  // Daire Kartı'ndaki Liste Fiyatı. Daire seçilince Fiyatlandırma adımındaki
+  // "Liste Fiyatı (Brüt)" alanına otomatik doldurulur (manuel override edilebilir).
   listPriceEur: number | null;
   // MUSAIT | REZERVE | (mevcut satışın dairesi SATILDI olabilir). REZERVE seçilince
   // non-blocking uyarı gösterilir.
@@ -98,9 +100,10 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "apartmentFeatures",
   ],
   fiyat: [
-    "listPriceEur",
-    "companyDiscountEur",
-    "agentCommissionDiscountEur",
+    "listPriceGrossEur",
+    "listPriceNetEur",
+    "salePriceEur",
+    "commissionAmountEur",
     "extraWorksAmountEur",
     "deliveryDelayPenaltyEur",
     "masrafKimOder",
@@ -181,9 +184,12 @@ export function SaleForm({
       salesManagerId: "",
       companyAuthorityId: "",
       contractDate: new Date(),
-      listPriceEur: 0,
-      companyDiscountEur: 0,
-      agentCommissionDiscountEur: 0,
+      listPriceGrossEur: 0,
+      listPriceGrossManual: false,
+      listPriceNetEur: 0,
+      listPriceNetManual: false,
+      salePriceEur: 0,
+      commissionAmountEur: 0,
       extraWorksAmountEur: 0,
       deliveryDelayPenaltyEur: 0,
       masrafKimOder: undefined,
@@ -200,18 +206,12 @@ export function SaleForm({
 
   const projectId = useWatch({ control: form.control, name: "projectId" });
   const salesChannel = useWatch({ control: form.control, name: "salesChannel" });
-  const listPriceEur = useWatch({ control: form.control, name: "listPriceEur" });
-  const companyDiscountEur = useWatch({
-    control: form.control,
-    name: "companyDiscountEur",
-  });
-  const agentCommissionDiscountEur = useWatch({
-    control: form.control,
-    name: "agentCommissionDiscountEur",
-  });
+  const apartmentId = useWatch({ control: form.control, name: "apartmentId" });
+  const salePriceEur = useWatch({ control: form.control, name: "salePriceEur" });
   const installments = useWatch({ control: form.control, name: "installments" });
 
   const availableApartments = apartments.filter((a) => a.projectId === projectId);
+  const pickedApartment = apartments.find((a) => a.id === apartmentId);
 
   // Commission + acente visibility are driven by the sales channel. Only
   // "Acente İle Satış" shows the Acente / Acente Temsilcisi fields and applies a
@@ -222,7 +222,7 @@ export function SaleForm({
     if (!isAgentChannel) {
       form.setValue("agentId", "");
       form.setValue("agencyRepName", "");
-      form.setValue("agentCommissionDiscountEur", 0);
+      form.setValue("commissionAmountEur", 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAgentChannel]);
@@ -234,17 +234,18 @@ export function SaleForm({
     onChange(value);
   }
 
-  // Item 8 — Daire seçilince Liste Fiyatı'nı Daire Kartı'ndaki değerden otomatik
-  // doldur. Kullanıcı adım 2'de yine elle değiştirebilir; fiyatı olmayan dairede
-  // mevcut değer korunur (üzerine yazma).
+  // Daire seçilince Liste Fiyatı (Brüt) Daire Kartı'ndaki değerden (manuel değil)
+  // doldurulur; kartta fiyat yoksa temizlenir ve kullanıcı yazar (o zaman manuel).
+  // Net, manuel override edilmediyse Brüt'ü izler (nextListPrices).
   function handleApartmentChange(value: string, onChange: (value: string) => void) {
     onChange(value);
-    const apt = apartments.find((a) => a.id === value);
-    if (apt?.listPriceEur != null) {
-      form.setValue("listPriceEur", apt.listPriceEur, {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
+    const aptPrice = apartments.find((a) => a.id === value)?.listPriceEur ?? null;
+    const updates = nextListPrices(aptPrice ?? 0, false, form.getValues("listPriceNetManual"));
+    const opts = { shouldDirty: true, shouldValidate: aptPrice != null } as const;
+    form.setValue("listPriceGrossEur", updates.listPriceGrossEur, opts);
+    form.setValue("listPriceGrossManual", updates.listPriceGrossManual, opts);
+    if (updates.listPriceNetEur !== undefined) {
+      form.setValue("listPriceNetEur", updates.listPriceNetEur, opts);
     }
   }
 
@@ -271,21 +272,12 @@ export function SaleForm({
     setBulkCount(12);
   }
 
-  const effectiveCommissionDiscount = isAgentChannel ? n(agentCommissionDiscountEur) : 0;
-  const discountTotal = n(companyDiscountEur) + effectiveCommissionDiscount;
-  const salePriceEur = n(listPriceEur) - discountTotal;
-  const commissionAmountEur = isAgentChannel
-    ? n(listPriceEur) * COMMISSION_RATE - effectiveCommissionDiscount
-    : 0;
-  const basePriceEur = salePriceEur - commissionAmountEur;
-  const commissionRatePercentDisplay =
-    salePriceEur > 0 ? (commissionAmountEur / salePriceEur) * 100 : 0;
   const installmentsTotal = (installments ?? []).reduce(
     (sum, inst) => sum + n(inst?.amountEur),
     0
   );
   const installmentsMismatch =
-    fields.length > 0 && Math.round(installmentsTotal) !== Math.round(salePriceEur);
+    fields.length > 0 && Math.round(installmentsTotal) !== Math.round(n(salePriceEur));
 
   async function onSubmit(values: SaleFormValues) {
     setIsSubmitting(true);
@@ -723,108 +715,12 @@ export function SaleForm({
 
             {activeStep === "fiyat" && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="listPriceEur"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Liste Fiyatı (€)</FormLabel>
-                      <FormControl>
-                        <NumberInput
-                          decimals={2}
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                <SalePricingFields
+                  prefix=""
+                  isAgentChannel={isAgentChannel}
+                  distributedCommissionEur={null}
+                  apartmentListPriceEur={pickedApartment?.listPriceEur ?? null}
                 />
-                <FormField
-                  control={form.control}
-                  name="companyDiscountEur"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Firma İndirimi (€)</FormLabel>
-                      <FormControl>
-                        <NumberInput
-                          decimals={2}
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                {isAgentChannel && (
-                  <FormField
-                    control={form.control}
-                    name="agentCommissionDiscountEur"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Komisyon İndirimi (€)</FormLabel>
-                        <FormControl>
-                          <NumberInput
-                            decimals={2}
-                            value={field.value}
-                            onChange={field.onChange}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
-
-                <FormItem>
-                  <FormLabel>İndirim Tutarı (otomatik)</FormLabel>
-                  <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm">
-                    <Money value={discountTotal} />
-                  </div>
-                </FormItem>
-
-                <FormItem>
-                  <FormLabel>Satış Fiyatı (otomatik)</FormLabel>
-                  <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold tabular-nums text-foreground">
-                    <Money value={salePriceEur} />
-                  </div>
-                </FormItem>
-
-                {isAgentChannel ? (
-                  <>
-                    <FormItem>
-                      <FormLabel>Komisyon Tutarı (otomatik)</FormLabel>
-                      <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm">
-                        <Money value={commissionAmountEur} />
-                      </div>
-                    </FormItem>
-
-                    <FormItem>
-                      <FormLabel>Komisyon Oranı (bilgi amaçlı)</FormLabel>
-                      <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm text-muted-foreground">
-                        %
-                        {commissionRatePercentDisplay.toLocaleString("tr-TR", {
-                          maximumFractionDigits: 1,
-                        })}
-                      </div>
-                    </FormItem>
-                  </>
-                ) : (
-                  <FormItem>
-                    <FormLabel>Komisyon</FormLabel>
-                    <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm text-muted-foreground">
-                      Direkt Satış — komisyon uygulanmaz
-                    </div>
-                  </FormItem>
-                )}
-
-                <FormItem>
-                  <FormLabel>Baz Fiyat (otomatik)</FormLabel>
-                  <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold">
-                    <Money value={basePriceEur} />
-                  </div>
-                </FormItem>
 
                 <FormField
                   control={form.control}
@@ -1070,7 +966,7 @@ export function SaleForm({
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription className="text-warning-text/90">
                       Taksit toplamı (<Money value={installmentsTotal} />) satış
-                      fiyatına (<Money value={salePriceEur} />) eşit değil.
+                      fiyatına (<Money value={n(salePriceEur)} />) eşit değil.
                     </AlertDescription>
                   </Alert>
                 )}

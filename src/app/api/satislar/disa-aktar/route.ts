@@ -3,6 +3,12 @@ import * as XLSX from "xlsx";
 import { getCurrentUser } from "@/lib/session";
 import { fetchFilteredSales } from "@/lib/sale-filters";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
+import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
+
+// Oranlar Excel'de yüzde olarak (ör. 12,5) — 2 ondalığa yuvarlı.
+function toPercent(ratio: number): number {
+  return Math.round(ratio * 10000) / 100;
+}
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -27,8 +33,11 @@ export async function GET(req: NextRequest) {
     maxTutar: sp.get("maxTutar") ?? undefined,
   });
 
-  const rows = sales.map((s) =>
-    sanitizeRow({
+  const rows = sales.map((s) => {
+    // Komisyon (ve ondan türeyen Baz/Net İndirim) yalnız ACENTE_ILE satışında sayılır.
+    const source = toPricingSource(s);
+    const derived = derivePricing(source);
+    return sanitizeRow({
       Proje: s.projectName,
       Müşteri: s.customerName,
       "Satış Temsilcisi": s.salesManagerName ?? "-",
@@ -36,13 +45,20 @@ export async function GET(req: NextRequest) {
       Tip: s.type,
       Kat: s.floor,
       "Sözleşme Tarihi": s.contractDate.toLocaleDateString("tr-TR"),
-      "Liste Fiyatı": s.listPriceEur,
+      "Liste Fiyatı (Brüt)": s.listPriceGrossEur,
+      "Liste Fiyatı (Net)": s.listPriceNetEur,
       "Satış Fiyatı": s.salePriceEur,
+      "Komisyon Tutarı": source.commissionAmountEur,
+      "Baz Fiyat": derived.basePriceEur,
+      "Brüt İndirim Tutarı": derived.grossDiscount.tutar,
+      "Brüt İndirim Oranı (%)": toPercent(derived.grossDiscount.oran),
+      "Net İndirim Tutarı": derived.netDiscount.tutar,
+      "Net İndirim Oranı (%)": toPercent(derived.netDiscount.oran),
       "Tahsilat %": s.collectedPercent,
       "Kalan Borç": s.salePriceEur - s.collectedEur,
       Durum: s.status === "AKTIF" ? "Aktif" : "İptal",
-    })
-  );
+    });
+  });
 
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();

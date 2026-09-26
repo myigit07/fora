@@ -40,7 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatEUR } from "@/lib/format";
+import { formatEUR, formatPercent } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import {
   computeDashboardTotals,
@@ -112,16 +112,20 @@ export function DashboardClient({
     label: string;
     value: number;
     eur?: boolean;
+    /** Small caption under the value (e.g. the weighted discount ratio). */
+    hint?: string;
     tone: CardTone;
     icon: LucideIcon;
   }[] = [
-    // Üst sıra (soldan sağa)
-    { label: "Toplam Liste Fiyatı", value: totals.totalListPriceEur, eur: true, tone: "brand", icon: Tag },
+    // Üst sıra (soldan sağa). İndirim oranları toplamlardan (ağırlıklı) gelir.
+    { label: "Toplam Liste Fiyatı (Brüt)", value: totals.totalListPriceGrossEur, eur: true, tone: "brand", icon: Tag },
+    { label: "Toplam Liste Fiyatı (Net)", value: totals.totalListPriceNetEur, eur: true, tone: "brand", icon: Tag },
     { label: "Toplam Satış Fiyatı", value: totals.totalRevenueEur, eur: true, tone: "brand", icon: TrendingUp },
-    { label: "Toplam İndirim Tutarı", value: totals.totalDiscountEur, eur: true, tone: "brand", icon: Percent },
+    { label: "Toplam Brüt İndirim Tutarı", value: totals.totalGrossDiscountEur, eur: true, hint: `Oran: ${formatPercent(totals.grossDiscountRate)}`, tone: "brand", icon: Percent },
+    { label: "Toplam Net İndirim Tutarı", value: totals.totalNetDiscountEur, eur: true, hint: `Oran: ${formatPercent(totals.netDiscountRate)}`, tone: "brand", icon: Percent },
     { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, tone: "brand", icon: HandCoins },
-    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, tone: "brand", icon: Banknote },
     // Alt sıra (soldan sağa)
+    { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, tone: "brand", icon: Banknote },
     { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, tone: "success", icon: Wallet },
     { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, tone: "brand", icon: ReceiptText },
     { label: "Vadesi Geçmiş Tutar", value: totals.totalOverdueEur, eur: true, tone: "danger", icon: AlertTriangle },
@@ -172,7 +176,7 @@ export function DashboardClient({
           variants={staggerContainer}
           initial="hidden"
           animate="show"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6"
         >
           {cards.map((c) => (
             <motion.div key={c.label} variants={staggerItem}>
@@ -188,7 +192,7 @@ export function DashboardClient({
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card">
                     <c.icon className="h-[15px] w-[15px]" />
                   </div>
-                  <p className="truncate text-[11px] font-medium uppercase tracking-[0.045em]">
+                  <p className="line-clamp-2 text-[11px] font-medium uppercase leading-tight tracking-[0.045em]">
                     {c.label}
                   </p>
                 </div>
@@ -204,6 +208,9 @@ export function DashboardClient({
                       formatter={c.eur ? formatEUR : undefined}
                     />
                   </p>
+                  {c.hint && (
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{c.hint}</p>
+                  )}
                 </div>
               </div>
             </motion.div>

@@ -6,7 +6,54 @@ export const installmentSchema = z.object({
   amountEur: z.number().positive("Tutar pozitif olmalıdır."),
 });
 
-export const COMMISSION_RATE = 0.15;
+// Fiyat alanları (fiyat/indirim/komisyon modeli) — Sözleşme sihirbazının daire
+// satırı ve tek-satış düzenleme formu ortak kullanır. Satış Fiyatı ve Komisyon
+// MANUEL girilir; Liste Fiyatı (Brüt) Daire Kartı'ndan gelir, Liste Fiyatı (Net)
+// varsayılan olarak Brüt × 0,85'tir. *Manual bayrakları sarı uyarıyı ve Net'in
+// otomatik yeniden hesaplanıp hesaplanmayacağını belirler. Baz Fiyat ve
+// indirimler burada YOK — pricing.ts'ten türetilir. İndirim negatif olabilir
+// (satış > liste) — bu yüzden liste-vs-satış kısıtı bilerek konmadı.
+export const salePricingFields = {
+  listPriceGrossEur: z.number().positive("Liste fiyatı (brüt) pozitif olmalıdır."),
+  listPriceGrossManual: z.boolean(),
+  listPriceNetEur: z.number(),
+  listPriceNetManual: z.boolean(),
+  salePriceEur: z.number().positive("Satış fiyatı pozitif olmalıdır."),
+  commissionAmountEur: z.number().min(0, "Komisyon negatif olamaz."),
+};
+
+type RefinePath = (string | number)[];
+
+/** Elle girilen Liste Fiyatı (Net) pozitif olmalı (otomatik modda sunucu yeniden hesaplar). */
+export function refineListPriceNet(
+  data: { listPriceNetEur: number; listPriceNetManual: boolean },
+  ctx: z.RefinementCtx,
+  path: RefinePath,
+): void {
+  if (data.listPriceNetManual && data.listPriceNetEur <= 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Liste fiyatı (net) pozitif olmalıdır.",
+      path: [...path, "listPriceNetEur"],
+    });
+  }
+}
+
+/** Komisyon yalnız Acente İle Satış kanalında pozitif olabilir. */
+export function refineCommissionChannel(
+  data: { commissionAmountEur: number },
+  ctx: z.RefinementCtx,
+  path: RefinePath,
+  isAgentChannel: boolean,
+): void {
+  if (!isAgentChannel && data.commissionAmountEur > 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Komisyon yalnız Acente İle Satış kanalında girilebilir.",
+      path: [...path, "commissionAmountEur"],
+    });
+  }
+}
 
 export const saleFormSchema = z
   .object({
@@ -34,9 +81,7 @@ export const saleFormSchema = z
     agencyRepName: z.string().optional(),
     contractDate: z.date({ message: "Sözleşme tarihi gereklidir." }),
 
-    listPriceEur: z.number().positive("Liste fiyatı pozitif olmalıdır."),
-    companyDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
-    agentCommissionDiscountEur: z.number().min(0, "İndirim negatif olamaz."),
+    ...salePricingFields,
     extraWorksAmountEur: z.number().min(0, "Tutar negatif olamaz."),
     deliveryDelayPenaltyEur: z.number().min(0, "Tutar negatif olamaz."),
     // Masrafları kim öder (Alıcı/Satıcı) — tek genel atama, opsiyonel. Sözleşme
@@ -75,25 +120,8 @@ export const saleFormSchema = z
         path: ["agentId"],
       });
     }
-    const commissionDiscount = isAgentChannel ? data.agentCommissionDiscountEur : 0;
-    const discountTotal = data.companyDiscountEur + commissionDiscount;
-    if (data.listPriceEur - discountTotal <= 0) {
-      ctx.addIssue({
-        code: "custom",
-        message: "İndirimler liste fiyatından büyük olamaz.",
-        path: ["companyDiscountEur"],
-      });
-    }
-    if (isAgentChannel) {
-      const maxCommissionDiscount = data.listPriceEur * COMMISSION_RATE;
-      if (data.agentCommissionDiscountEur > maxCommissionDiscount) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Komisyon indirimi, komisyon tutarından büyük olamaz.",
-          path: ["agentCommissionDiscountEur"],
-        });
-      }
-    }
+    refineListPriceNet(data, ctx, []);
+    refineCommissionChannel(data, ctx, [], isAgentChannel);
   });
 
 export type SaleFormValues = z.infer<typeof saleFormSchema>;

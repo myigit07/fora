@@ -98,7 +98,7 @@ export async function importSales(formData: FormData) {
         select: {
           id: true,
           name: true,
-          apartments: { select: { id: true, unitNo: true, status: true } },
+          apartments: { select: { id: true, unitNo: true, status: true, listPriceEur: true } },
         },
       }),
       prisma.agent.findMany({
@@ -111,7 +111,10 @@ export async function importSales(formData: FormData) {
       projects: projects.map((p) => ({
         id: p.id,
         name: p.name,
-        apartments: p.apartments,
+        apartments: p.apartments.map((a) => ({
+          ...a,
+          listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+        })),
       })),
       agents,
     });
@@ -167,13 +170,13 @@ export async function importSales(formData: FormData) {
               apartmentId: row.apartmentId!,
               agentId: row.agentId || null,
               contractDate: row.contractDate!,
-              listPriceEur: row.listPriceEur!,
-              companyDiscountEur: row.companyDiscountEur!,
-              agentCommissionDiscountEur: row.agentCommissionDiscountEur!,
+              listPriceGrossEur: row.listPriceGrossEur!,
+              listPriceGrossManual: row.listPriceGrossManual!,
+              listPriceNetEur: row.listPriceNetEur!,
+              listPriceNetManual: row.listPriceNetManual!,
               salePriceEur: row.salePriceEur!,
-              commissionRate: row.agentId ? (row.commissionRatePercent ?? 0) / 100 : 0,
               commissionAmountEur: row.commissionAmountEur!,
-              basePriceEur: row.basePriceEur!,
+              commissionSource: "MANUAL",
               extraWorksAmountEur: row.extraWorksAmountEur!,
               notes: row.notes || null,
               createdById: user.id,

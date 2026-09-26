@@ -12,9 +12,12 @@ export const SALE_COLUMNS = {
   customerNationality: "Müşteri Uyruğu",
   agentName: "Acente Adı",
   contractDate: "Sözleşme Tarihi",
-  listPriceEur: "Liste Fiyatı (EUR)",
-  companyDiscountEur: "Firma İndirimi (EUR)",
-  agentCommissionDiscountEur: "Komisyon İndirimi (EUR)",
+  listPriceGrossEur: "Liste Fiyatı (Brüt) (EUR)",
+  // Opsiyonel — boş bırakılırsa Brüt × 0,85 (otomatik); doluysa manuel sayılır.
+  listPriceNetEur: "Liste Fiyatı (Net) (EUR)",
+  salePriceEur: "Satış Fiyatı (EUR)",
+  // Opsiyonel (boş = 0) — yalnız acenteli satışta pozitif olabilir.
+  commissionAmountEur: "Komisyon Tutarı (EUR)",
   extraWorksAmountEur: "Ek İşler Tutarı (EUR)",
   notes: "Notlar",
 } as const;
@@ -25,6 +28,10 @@ export const INSTALLMENT_COLUMNS = {
   dueDate: "Vade Tarihi",
   amountEur: "Tutar (EUR)",
 } as const;
+
+// Pre-rename header, still accepted for Liste Fiyatı (Brüt) so older filled-in
+// templates keep importing.
+export const LEGACY_LIST_PRICE_HEADER = "Liste Fiyatı (EUR)";
 
 export const SALE_HEADER_ROW = Object.values(SALE_COLUMNS);
 export const INSTALLMENT_HEADER_ROW = Object.values(INSTALLMENT_COLUMNS);

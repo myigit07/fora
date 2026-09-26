@@ -1,10 +1,9 @@
 "use client";
 
-import { type Control, useWatch } from "react-hook-form";
+import { type Control, useFormContext, useWatch } from "react-hook-form";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
-import { Money } from "@/components/ui/money";
 import {
   Select,
   SelectContent,
@@ -20,8 +19,10 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { EXPENSE_PAYERS, EXPENSE_PAYER_LABELS } from "@/lib/labels";
+import { nextListPrices } from "@/lib/contract/pricing";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { type ContractFormValues } from "./contract-schema";
+import { SalePricingFields } from "./sale-pricing-fields";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -35,11 +36,25 @@ type ApartmentOption = {
   status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
 
-export type DaireComputed = {
-  salePriceEur: number;
-  commissionAmountEur: number;
-  basePriceEur: number;
-};
+/** A blank daire line (wizard + "Daire Ekle"). Prices start empty — Liste (Brüt)
+ * is filled from the Daire Kartı on apartment pick; Satış/Komisyon are typed. */
+export function emptyDaire() {
+  return {
+    projectId: "",
+    apartmentId: "",
+    listPriceGrossEur: 0,
+    listPriceGrossManual: false,
+    listPriceNetEur: 0,
+    listPriceNetManual: false,
+    salePriceEur: 0,
+    commissionAmountEur: 0,
+    extraWorksAmountEur: 0,
+    deliveryDelayPenaltyEur: 0,
+    masrafKimOder: undefined,
+    apartmentFeatures: [] as string[],
+    installments: [] as { dueDate: Date; amountEur: number }[],
+  };
+}
 
 export function DaireCard({
   index,
@@ -48,12 +63,10 @@ export function DaireCard({
   apartments,
   apartmentFeatureOptions,
   isAgentChannel,
-  negotiated,
   excludeApartmentIds,
-  computed,
+  distributedCommissionEur,
   canRemove,
   onRemove,
-  onApartmentPicked,
 }: {
   index: number;
   control: Control<ContractFormValues>;
@@ -61,15 +74,33 @@ export function DaireCard({
   apartments: ApartmentOption[];
   apartmentFeatureOptions: string[];
   isAgentChannel: boolean;
-  negotiated: boolean;
   excludeApartmentIds: string[];
-  computed: DaireComputed;
+  /** Negotiated-total mode: this daire's distributed commission; null otherwise. */
+  distributedCommissionEur: number | null;
   canRemove: boolean;
   onRemove: () => void;
-  // Auto-fill list price from the Daire Kartı value when an apartment is picked.
-  onApartmentPicked: (daireIndex: number, listPriceEur: number | null) => void;
 }) {
+  const { setValue, getValues } = useFormContext<ContractFormValues>();
   const projectId = useWatch({ control, name: `daires.${index}.projectId` });
+  const apartmentId = useWatch({ control, name: `daires.${index}.apartmentId` });
+  const pickedApartment = apartments.find((a) => a.id === apartmentId);
+
+  // Picking an apartment fills Liste Fiyatı (Brüt) from its Daire Kartı value
+  // (not manual) — or clears it when the card has no price, so the user types
+  // one (then it is manual). Net follows unless it was manually overridden.
+  function handleApartmentPicked(listPriceEur: number | null) {
+    const updates = nextListPrices(
+      listPriceEur ?? 0,
+      false,
+      getValues(`daires.${index}.listPriceNetManual`),
+    );
+    const opts = { shouldDirty: true, shouldValidate: listPriceEur != null } as const;
+    setValue(`daires.${index}.listPriceGrossEur`, updates.listPriceGrossEur, opts);
+    setValue(`daires.${index}.listPriceGrossManual`, updates.listPriceGrossManual, opts);
+    if (updates.listPriceNetEur !== undefined) {
+      setValue(`daires.${index}.listPriceNetEur`, updates.listPriceNetEur, opts);
+    }
+  }
 
   const availableApartments = apartments.filter(
     (a) => a.projectId === projectId && !excludeApartmentIds.includes(a.id)
@@ -131,7 +162,7 @@ export function DaireCard({
                 onValueChange={(v) => {
                   field.onChange(v ?? "");
                   const apt = apartments.find((a) => a.id === v);
-                  onApartmentPicked(index, apt?.listPriceEur ?? null);
+                  handleApartmentPicked(apt?.listPriceEur ?? null);
                 }}
                 disabled={!projectId}
               >
@@ -201,81 +232,12 @@ export function DaireCard({
           )}
         />
 
-        <FormField
-          control={control}
-          name={`daires.${index}.listPriceEur`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Liste Fiyatı (€)</FormLabel>
-              <FormControl>
-                <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
+        <SalePricingFields
+          prefix={`daires.${index}.`}
+          isAgentChannel={isAgentChannel}
+          distributedCommissionEur={distributedCommissionEur}
+          apartmentListPriceEur={pickedApartment?.listPriceEur ?? null}
         />
-
-        <FormField
-          control={control}
-          name={`daires.${index}.companyDiscountEur`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Firma İndirimi (€)</FormLabel>
-              <FormControl>
-                <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        {isAgentChannel && !negotiated && (
-          <FormField
-            control={control}
-            name={`daires.${index}.agentCommissionDiscountEur`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Komisyon İndirimi (€)</FormLabel>
-                <FormControl>
-                  <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        )}
-
-        <FormItem>
-          <FormLabel>Satış Fiyatı (otomatik)</FormLabel>
-          <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold tabular-nums">
-            <Money value={computed.salePriceEur} />
-          </div>
-        </FormItem>
-
-        {isAgentChannel ? (
-          <FormItem>
-            <FormLabel>
-              Komisyon Tutarı {negotiated ? "(dağıtılan)" : "(otomatik)"}
-            </FormLabel>
-            <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm">
-              <Money value={computed.commissionAmountEur} />
-            </div>
-          </FormItem>
-        ) : (
-          <FormItem>
-            <FormLabel>Komisyon</FormLabel>
-            <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm text-muted-foreground">
-              Direkt Satış — komisyon uygulanmaz
-            </div>
-          </FormItem>
-        )}
-
-        <FormItem>
-          <FormLabel>Baz Fiyat (otomatik)</FormLabel>
-          <div className="flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm font-semibold">
-            <Money value={computed.basePriceEur} />
-          </div>
-        </FormItem>
 
         <FormField
           control={control}

@@ -161,9 +161,14 @@ export default async function SatisDuzenlePage({
           salesManagerId: sale.salesManagerId ?? "",
           companyAuthorityId: sale.companyAuthorityId ?? "",
           contractDate: sale.contractDate,
-          listPriceEur: Number(sale.listPriceEur),
-          companyDiscountEur: Number(sale.companyDiscountEur),
-          agentCommissionDiscountEur: Number(sale.agentCommissionDiscountEur),
+          // Stored override flags drive the form's yellow warnings and whether Net
+          // keeps following Brüt (a manual Net stays put).
+          listPriceGrossEur: Number(sale.listPriceGrossEur),
+          listPriceGrossManual: sale.listPriceGrossManual,
+          listPriceNetEur: Number(sale.listPriceNetEur),
+          listPriceNetManual: sale.listPriceNetManual,
+          salePriceEur: Number(sale.salePriceEur),
+          commissionAmountEur: Number(sale.commissionAmountEur),
           extraWorksAmountEur: Number(sale.extraWorksAmountEur),
           deliveryDelayPenaltyEur:
             sale.deliveryDelayPenaltyEur !== null

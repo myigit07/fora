@@ -19,7 +19,8 @@
     "generate:favicon": "node scripts/generate-favicon.js",
     "hooks:install": "bash scripts/hooks/install.sh",
     "smoke:docx": "tsx scripts/docx-smoke-test.ts",
-    "test:contract": "tsx scripts/test-contract.ts"
+    "test:contract": "tsx scripts/test-contract.ts",
+    "test:pricing": "tsx scripts/test-pricing.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

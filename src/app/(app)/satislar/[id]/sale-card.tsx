@@ -139,7 +139,7 @@ export async function SaleCard({
   const deliveryDelayPenalty =
     sale.deliveryDelayPenaltyEur !== null ? Number(sale.deliveryDelayPenaltyEur) : 0;
   const salePriceEur = Number(sale.salePriceEur);
-  const listPriceEur = Number(sale.listPriceEur);
+  const listPriceGrossEur = Number(sale.listPriceGrossEur);
 
   const extraWorksAmount = Number(sale.extraWorksAmountEur);
   const extraWorksCollected = sale.extraWorksCollections.reduce(
@@ -208,9 +208,9 @@ export async function SaleCard({
           value={salePriceEur}
           className="text-2xl font-semibold tracking-tight sm:text-3xl"
         />
-        {listPriceEur > salePriceEur && (
+        {listPriceGrossEur > salePriceEur && (
           <span className="text-base text-muted-foreground line-through">
-            <Money value={listPriceEur} /> liste
+            <Money value={listPriceGrossEur} /> liste (brüt)
           </span>
         )}
       </div>
@@ -275,12 +275,11 @@ export async function SaleCard({
         showPriceSummary={showPriceSummary}
         showInstallmentsAndCollections={!isOrtakContract}
         isAgentSale={isAgentSale}
-        listPriceEur={Number(sale.listPriceEur)}
-        companyDiscountEur={Number(sale.companyDiscountEur)}
-        agentCommissionDiscountEur={Number(sale.agentCommissionDiscountEur)}
+        listPriceGrossEur={listPriceGrossEur}
+        listPriceGrossManual={sale.listPriceGrossManual}
+        listPriceNetEur={Number(sale.listPriceNetEur)}
+        listPriceNetManual={sale.listPriceNetManual}
         salePriceEur={salePriceEur}
-        basePriceEur={Number(sale.basePriceEur)}
-        commissionRate={Number(sale.commissionRate)}
         commissionAmountEur={Number(sale.commissionAmountEur)}
         installments={sale.installments.map((i) => ({
           id: i.id,

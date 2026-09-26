@@ -3,6 +3,7 @@ import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { DaireKartiClient } from "./daire-karti-client";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +78,15 @@ export default async function DaireKartiPage({
   const saleInfo = activeSale
     ? (() => {
         const salePriceEur = Number(activeSale.salePriceEur);
+        // Komisyon görünürlüğü + Baz Fiyat türetimi: tek kaynak (pricing.ts), aynı
+        // ACENTE_ILE kapısı — gizli komisyon Baz üzerinden sızmaz.
+        const pricingSource = toPricingSource({
+          listPriceGrossEur: Number(activeSale.listPriceGrossEur),
+          listPriceNetEur: Number(activeSale.listPriceNetEur),
+          salePriceEur,
+          commissionAmountEur: Number(activeSale.commissionAmountEur),
+          salesChannel: activeSale.salesChannel,
+        });
         const collectedEur = activeSale.collections.reduce(
           (sum, c) => sum + Number(c.amountEur),
           0
@@ -88,8 +98,8 @@ export default async function DaireKartiPage({
           agentName: activeSale.agent?.name ?? null,
           contractDate: activeSale.contractDate.toISOString(),
           salePriceEur,
-          commissionAmountEur: Number(activeSale.commissionAmountEur),
-          basePriceEur: Number(activeSale.basePriceEur),
+          commissionAmountEur: pricingSource.commissionAmountEur,
+          basePriceEur: derivePricing(pricingSource).basePriceEur,
           installmentCount: activeSale.installments.length,
           collectedEur,
           remainingEur: Math.max(0, salePriceEur - collectedEur),

@@ -75,10 +75,8 @@ export type ContractFisiData = {
     areaM2: string;
     orientation: string | null;
     status: "AKTIF" | "IPTAL";
-    // Price breakdown (per apartment) — matches the legacy per-sale document's
-    // level of detail. Commission is deliberately NOT included.
-    listPriceEur: number;
-    discountTotal: number;
+    // Müşteri Fişi shows ONLY the sale price — no Liste (Brüt/Net), Baz Fiyat,
+    // Brüt/Net İndirim or commission (a customer-facing document).
     salePriceEur: number;
     penaltyEur: number;
     extraWorksAmountEur: number;
@@ -94,8 +92,6 @@ export type ContractFisiData = {
     collections: CollectionLine[];
   }[];
   totals: {
-    list: number;
-    discount: number;
     sale: number;
     penalty: number;
     extraWorks: number;
@@ -390,19 +386,12 @@ function statusLabel(s: InstallmentStatus): string {
   }
 }
 
-// ALT 7 — Fiyat Bilgileri bloğu (yalnız Liste / İndirim / Satış). Komisyon asla yok.
+// ALT 7 — Fiyat Bilgileri bloğu: YALNIZ Satış Fiyatı. Liste fiyatları, Baz Fiyat,
+// indirimler ve komisyon müşteri belgesinde asla gösterilmez.
 function PriceBlock({ a }: { a: ContractFisiData["apartments"][number] }) {
   return (
     <View style={styles.fiyBlock}>
       <Text style={styles.subLabel}>Fiyat Bilgileri</Text>
-      <View style={styles.kv}>
-        <Text style={styles.kvLabel}>Liste Fiyatı</Text>
-        <Text style={styles.kvValue}>{formatEUR(a.listPriceEur)}</Text>
-      </View>
-      <View style={styles.kv}>
-        <Text style={styles.kvLabel}>İndirim Tutarı</Text>
-        <Text style={[styles.kvValue, { color: ROSE_600 }]}>- {formatEUR(a.discountTotal)}</Text>
-      </View>
       <View style={[styles.kv, { borderBottomWidth: 0 }]}>
         <Text style={styles.kvLabel}>Satış Fiyatı</Text>
         <Text style={styles.kvStrong}>{formatEUR(a.salePriceEur)}</Text>
@@ -557,7 +546,7 @@ function ApartmentBlock({
       </View>
       <View style={styles.aptBody}>
         <View style={styles.twoCol}>
-          {/* Sol: Fiyat Bilgileri (Liste/İndirim/Satış). */}
+          {/* Sol: Fiyat Bilgileri (yalnız Satış Fiyatı). */}
           <PriceBlock a={a} />
           {/* Sağ: DAIRE_BAZLI'de yeşil Tahsilat bloğu + altında Ek İşler kartı.
               ORTAK'ta tahsilat sözleşme seviyesindedir → yalnız Ek İşler gösterilir. */}

@@ -1,32 +1,28 @@
 import { Money } from "@/components/ui/money";
+import { formatPercent } from "@/lib/format";
+import type { AggregatedPricing } from "@/lib/contract/pricing";
 
 // Halkanın yarıçapı (r=55) — SVG dash geometrisi bundan türer.
 const RING_RADIUS = 55;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 // D2 fiyat özeti tasarımı — üç sütun: dikey şelale (fiyat oluşumu) · tam tahsilat
-// halkası · yeşil tahsilat paneli. Şelale tutarlıdır (Liste − İndirim = Satış −
-// Komisyon = Net; Ek İşler ayrı kalem). Sözleşme Kartı'nda hem çok-daireli
+// halkası · yeşil tahsilat paneli. Şelale tutarlıdır (Liste (Brüt) − Brüt İndirim
+// = Satış − Komisyon = Baz; Liste (Net) − Baz = Net İndirim; Ek İşler ayrı kalem).
+// Tüm fiyat rakamları pricing.ts aggregatePricing'ten gelir — oranlar toplamlardan
+// (ağırlıklı), satış başına oran ortalaması değil. Sözleşme Kartı'nda hem çok-daireli
 // "Genel Toplam" (Σ) hem tek-daireli "Fiyat Özeti" (o tek satışın rakamları)
 // için AYNI bileşen kullanılır — yalnızca başlık ve beslenen sayılar değişir.
 export function PriceSummaryD2({
   title,
-  list,
-  discount,
-  sale,
-  commission,
-  base,
+  pricing,
   extraWorks,
   collected,
   remaining,
   collectedPercent,
 }: {
   title: string;
-  list: number;
-  discount: number;
-  sale: number;
-  commission: number;
-  base: number;
+  pricing: AggregatedPricing;
   extraWorks: number;
   collected: number;
   remaining: number;
@@ -42,24 +38,32 @@ export function PriceSummaryD2({
         {/* Sol: dikey şelale akışı */}
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-sm">
-            <span className="text-muted-foreground">Liste Fiyatı</span>
-            <Money value={list} />
+            <span className="text-muted-foreground">Liste Fiyatı (Brüt)</span>
+            <Money value={pricing.listPriceGrossEur} />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
-            <span>− İndirim</span>
-            <Money value={discount} className="text-warning-text" />
+            <span>− Brüt İndirim ({formatPercent(pricing.grossDiscount.oran)})</span>
+            <Money value={pricing.grossDiscount.tutar} className="text-warning-text" />
           </div>
           <div className="flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold">
             <span>Satış Fiyatı</span>
-            <Money value={sale} className="text-primary" />
+            <Money value={pricing.salePriceEur} className="text-primary" />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
-            <span>− Komisyon</span>
-            <Money value={commission} className="text-warning-text" />
+            <span>− Komisyon ({formatPercent(pricing.commissionRate)})</span>
+            <Money value={pricing.commissionAmountEur} className="text-warning-text" />
           </div>
           <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-3 py-2 text-sm font-semibold">
-            <span>Net Fiyat</span>
-            <Money value={base} />
+            <span>Baz Fiyat</span>
+            <Money value={pricing.basePriceEur} />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between border-t px-3 pt-2 text-xs text-muted-foreground">
+            <span>Liste Fiyatı (Net)</span>
+            <Money value={pricing.listPriceNetEur} />
+          </div>
+          <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
+            <span>Net İndirim — Liste (Net) − Baz ({formatPercent(pricing.netDiscount.oran)})</span>
+            <Money value={pricing.netDiscount.tutar} className="font-medium text-foreground" />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
             <span>+ Ek İşler (ayrı)</span>

@@ -2,6 +2,7 @@ import {
   computeInstallmentAllocations,
   isOverdueStatus,
 } from "@/lib/installment-status";
+import { aggregatePricing, derivePricing, toPricingSource } from "@/lib/contract/pricing";
 
 export const MONTH_LABELS = [
   "Ocak",
@@ -26,11 +27,11 @@ export type SaleForReports = {
   // matching getAgentSalesWithCommission. Optional because not every producer
   // fetches it; a missing value is treated as "not ACENTE_ILE" for commission.
   salesChannel?: "FIRMA_DIREKT" | "FIRMA_TEMSILCISI_DIREKT" | "ACENTE_ILE" | null;
-  listPriceEur: number;
-  companyDiscountEur: number;
-  agentCommissionDiscountEur: number;
+  // Fiyat KAYNAK alanları — Baz Fiyat / Brüt-Net İndirim bunlardan pricing.ts ile
+  // türetilir (saklanmaz; burada da taşınmaz).
+  listPriceGrossEur: number;
+  listPriceNetEur: number;
   salePriceEur: number;
-  basePriceEur: number;
   projectId: string;
   projectName: string;
   apartmentType: string;
@@ -523,11 +524,9 @@ export function computeDashboardTotals(sales: SaleForReports[]) {
   const totalCollectedEur = sales.reduce((sum, s) => sum + s.totalCollected, 0);
   const totalRemainingEur = totalRevenueEur - totalCollectedEur;
   const totalOverdueEur = sales.reduce((sum, s) => sum + saleOverdueAmount(s), 0);
-  const totalListPriceEur = sales.reduce((sum, s) => sum + s.listPriceEur, 0);
-  const totalDiscountEur = sales.reduce(
-    (sum, s) => sum + s.companyDiscountEur + s.agentCommissionDiscountEur,
-    0
-  );
+  // Liste/Baz/İndirim toplamları TEK kaynaktan: oranlar toplam tutar / toplam
+  // ilgili liste fiyatıdır (satış başına oran ortalaması DEĞİL).
+  const pricing = aggregatePricing(sales.map(toPricingSource));
   // Same commission gate as computePerAgentSummary / getAgentSalesWithCommission:
   // only ACENTE_ILE sales carry real commission, so a stray-agentId direct/legacy
   // sale never inflates the "Toplam Komisyon" card.
@@ -535,7 +534,6 @@ export function computeDashboardTotals(sales: SaleForReports[]) {
     (sum, s) => (s.salesChannel === "ACENTE_ILE" ? sum + s.commissionAmountEur : sum),
     0
   );
-  const totalBasePriceEur = sales.reduce((sum, s) => sum + s.basePriceEur, 0);
   const collectedPercent =
     totalRevenueEur > 0
       ? Math.min(100, Math.round((totalCollectedEur / totalRevenueEur) * 100))
@@ -547,10 +545,14 @@ export function computeDashboardTotals(sales: SaleForReports[]) {
     totalCollectedEur,
     totalRemainingEur,
     totalOverdueEur,
-    totalListPriceEur,
-    totalDiscountEur,
+    totalListPriceGrossEur: pricing.listPriceGrossEur,
+    totalListPriceNetEur: pricing.listPriceNetEur,
+    totalGrossDiscountEur: pricing.grossDiscount.tutar,
+    grossDiscountRate: pricing.grossDiscount.oran,
+    totalNetDiscountEur: pricing.netDiscount.tutar,
+    netDiscountRate: pricing.netDiscount.oran,
     totalCommissionEur,
-    totalBasePriceEur,
+    totalBasePriceEur: pricing.basePriceEur,
     collectedPercent,
   };
 }
@@ -788,7 +790,7 @@ export function computePerPersonSummary(
     };
     existing.salesCount += 1;
     existing.totalRevenueEur += sale.salePriceEur;
-    existing.totalBasePriceEur += sale.basePriceEur;
+    existing.totalBasePriceEur += derivePricing(toPricingSource(sale)).basePriceEur;
     byPerson.set(person.id, existing);
   }
 

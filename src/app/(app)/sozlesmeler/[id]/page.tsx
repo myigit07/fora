@@ -33,6 +33,7 @@ import { ContractCollectionButton } from "./contract-collection-button";
 import { ApartmentAccordion } from "./apartment-accordion";
 import { CancelContractButton } from "./cancel-contract-button";
 import { PriceSummaryD2 } from "./price-summary-d2";
+import { aggregatePricing, toPricingSource } from "@/lib/contract/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -187,12 +188,15 @@ export default async function SozlesmeKartiPage({
   // Buyers/ownership are contract-level (shown once in Alıcılar), NOT per apartment.
   const saleViews = sales.map((s) => {
     const isAgent = s.salesChannel === "ACENTE_ILE";
-    const listPrice = Number(s.listPriceEur);
-    const discountTotal =
-      Number(s.companyDiscountEur) + Number(s.agentCommissionDiscountEur);
     const salePrice = Number(s.salePriceEur);
-    const commission = isAgent ? Number(s.commissionAmountEur) : 0;
-    const basePrice = Number(s.basePriceEur);
+    // Fiyat KAYNAK alanları — Baz / Brüt-Net İndirim D2'de pricing.ts ile türetilir.
+    const pricingSource = toPricingSource({
+      listPriceGrossEur: Number(s.listPriceGrossEur),
+      listPriceNetEur: Number(s.listPriceNetEur),
+      salePriceEur: salePrice,
+      commissionAmountEur: Number(s.commissionAmountEur),
+      salesChannel: s.salesChannel,
+    });
     const extraWorks = Number(s.extraWorksAmountEur);
     const penalty =
       s.deliveryDelayPenaltyEur != null ? Number(s.deliveryDelayPenaltyEur) : 0;
@@ -210,11 +214,8 @@ export default async function SozlesmeKartiPage({
       balconyCount: s.apartment.balconyCount,
       status: s.status,
       isAgent,
-      listPrice,
-      discountTotal,
+      pricingSource,
       salePrice,
-      commission,
-      basePrice,
       extraWorks,
       penalty,
       collected,
@@ -222,21 +223,19 @@ export default async function SozlesmeKartiPage({
       collectedPercent: salePrice > 0 ? Math.round((collected / salePrice) * 100) : 0,
     };
   });
-  // Genel Toplam — Σ across every apartment for each financial field.
+  // Genel Toplam — Σ across every apartment. Price figures come from ONE source
+  // (aggregatePricing: sums the stored source fields, derives Baz/İndirim and the
+  // ratios from those totals — never an average of per-daire ratios).
+  const pricingTotals = aggregatePricing(saleViews.map((v) => v.pricingSource));
   const totals = saleViews.reduce(
     (acc, v) => ({
-      list: acc.list + v.listPrice,
-      discount: acc.discount + v.discountTotal,
-      sale: acc.sale + v.salePrice,
-      commission: acc.commission + v.commission,
-      base: acc.base + v.basePrice,
       extraWorks: acc.extraWorks + v.extraWorks,
       penalty: acc.penalty + v.penalty,
       collected: acc.collected + v.collected,
     }),
-    { list: 0, discount: 0, sale: 0, commission: 0, base: 0, extraWorks: 0, penalty: 0, collected: 0 }
+    { extraWorks: 0, penalty: 0, collected: 0 }
   );
-  const totalSale = totals.sale;
+  const totalSale = pricingTotals.salePriceEur;
   // Contract-level collected is mode-aware: DAIRE_BAZLI sums each daire's own
   // collections; ORTAK reads the single shared list on the Contract (per-daire
   // collections are empty there). This keeps Toplam Tahsilat/Kalan correct for
@@ -534,11 +533,7 @@ export default async function SozlesmeKartiPage({
           bloğu gizlenir (showPriceSummary={false}), böylece tekrar oluşmaz. */}
       <PriceSummaryD2
         title={isSingle ? "Fiyat Özeti" : "Genel Toplam"}
-        list={totals.list}
-        discount={totals.discount}
-        sale={totals.sale}
-        commission={totals.commission}
-        base={totals.base}
+        pricing={pricingTotals}
         extraWorks={totals.extraWorks}
         collected={contractCollected}
         remaining={contractRemaining}

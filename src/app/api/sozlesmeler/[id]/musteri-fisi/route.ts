@@ -95,9 +95,6 @@ export async function GET(
   );
 
   const apartments = contract.sales.map((s) => {
-    const listPriceEur = Number(s.listPriceEur);
-    const discountTotal =
-      Number(s.companyDiscountEur) + Number(s.agentCommissionDiscountEur);
     const salePriceEur = Number(s.salePriceEur);
     const penaltyEur =
       s.deliveryDelayPenaltyEur != null ? Number(s.deliveryDelayPenaltyEur) : 0;
@@ -126,8 +123,6 @@ export async function GET(
       areaM2: s.apartment.areaM2.toString(),
       orientation: s.apartment.orientation,
       status: s.status,
-      listPriceEur,
-      discountTotal,
       salePriceEur,
       penaltyEur,
       extraWorksAmountEur,
@@ -161,8 +156,6 @@ export async function GET(
     ? sharedCollected
     : apartments.reduce((sum, a) => sum + a.collected, 0);
   const totals = {
-    list: apartments.reduce((sum, a) => sum + a.listPriceEur, 0),
-    discount: apartments.reduce((sum, a) => sum + a.discountTotal, 0),
     sale: saleTotal,
     penalty: apartments.reduce((sum, a) => sum + a.penaltyEur, 0),
     extraWorks: apartments.reduce((sum, a) => sum + a.extraWorksAmountEur, 0),

@@ -431,7 +431,10 @@ download, PDF/export download endpoints) — do not add a route.ts for something
   company+admin. Company creation is now owner-only via the ADMIN_SECRET-gated `/admin` panel
   (`/admin/companies/new` + `/admin/users/new?companyId=…`). On an empty DB the login form just
   renders (no `companyCount → /setup` redirect); the owner bootstraps the first company + user in
-  `/admin`.
+  `/admin`. **`/login` and `/hakkinda` are exempt from the design-v2 (light-first) visual system:**
+  their wrappers carry the `.legacy-theme` class (scope at the end of `src/app/globals.css` — old dark
+  tokens + Plus Jakarta font), so they stay pixel-identical to the old dark look. Don't apply the new
+  design tokens/styles to these two pages unless a redesign of them is explicitly requested.
 - `app/hakkinda` — public "About/Hakkında" marketing page with a decorative WebGL
   hero: `TubesBackground` (`src/components/ui/neon-flow.tsx`) lazy-loads the
   `threejs-components` "tubes" cursor effect (glowing neon tubes that follow the
@@ -838,6 +841,24 @@ machines; this section is the single source of truth for these rules.
   push`** so the other machine starts from the same code. `.env` is gitignored — if it changes, copy it to
   the other machine by hand.
 
+**Connecting a machine to the shared staging DB.** Railway project `gentle-generosity`; the staging DB
+service is named **`Postgres`** (environment `staging`). **`Postgres-2YWH` is the PRODUCTION database —
+never read its URL into a local `.env` and never touch it from a dev machine.** The staging DB is
+reachable from outside Railway only through its **TCP proxy** (enabled 2026-09-25; host
+`*.proxy.rlwy.net:<port>`), whose full URL is the `Postgres` service's **`DATABASE_PUBLIC_URL`**
+variable (the plain `DATABASE_URL` there is the internal `postgres.railway.internal` host, unreachable
+locally). To (re)set a machine's `.env`:
+1. `railway status` first — the CLI remembers its last link and may be pointing at **production**.
+   Link with `railway link --project <gentle-generosity id> --environment staging --service fora`.
+2. `railway variables --service Postgres --environment staging --json` → before using the value, check
+   `RAILWAY_ENVIRONMENT_NAME=staging` and `RAILWAY_SERVICE_NAME=Postgres`; write only the
+   `DATABASE_URL="…"` line (never echo the URL/password to the terminal; save UTF-8 without BOM).
+3. Verify read-only: the newest `_prisma_migrations` row must equal the newest `prisma/migrations`
+   folder. If the proxy is disabled/re-enabled in Railway, host/port change → repeat step 2.
+A leftover `DATABASE_URL=file:…` (SQLite era) makes every DB page 500 (pg adapter → `ECONNREFUSED`).
+Also check for a **stale `next dev` from an earlier session** holding port 3000 with the old `.env` —
+a new `npm run dev` then silently moves to 3001 and exits, and requests to 3000 hit the stale server.
+
 Security headers + CSP are set in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS, and a
 CSP; `script-src`/`style-src` use `'unsafe-inline'` as a documented tradeoff for next-themes/Framer/
 Vanta/tsParticles, and `'unsafe-eval'` is dev-only for HMR). Server Actions body limit is raised to
@@ -848,6 +869,13 @@ action POST with "Body exceeded Nmb limit" as an **uncaught 500 BEFORE the actio
 runs**, so this limit must exceed the largest allowed upload + multipart overhead. (Was 3 MB, which
 500'd any 3–10 MB upload — e.g. a 7 MB Daire planı; fixed 2026-09-12. Client dialogs also guard the
 size for a friendly toast instead of the 500.)
+
+**Production domain:** production is served ONLY at **`https://forapp.online`** (Cloudflare DNS, proxied;
+since 2026-09-17 the generated `fora-production.up.railway.app` domain was deleted and returns a Railway
+404). **`NEXTAUTH_URL` must be a plain URL** (`https://forapp.online`): a markdown-link paste
+(`[https://…](https://…)`) once made NextAuth v4's `assertConfig` throw `Invalid URL` on every
+`getServerSession`/`getToken` call → a full outage (login included). The project is NextAuth **v4** —
+there is no `trustHost` option (that's Auth.js v5). Staging: `https://fora-staging.up.railway.app`.
 
 Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`,
 `ADMIN_SECRET`, and — for the WhatsApp integration — `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
@@ -885,6 +913,25 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
   logo upload in `firma-ayarlari/actions.ts` and the `.xlsx` check in `ice-aktar/actions.ts`); Excel
   cell values are sanitized against formula injection (`src/lib/excel/sanitize-cell.ts`).
 - Path aliases: `@/*` maps to `src/*` (see `tsconfig.json`).
+- **Porting a visual component from a reference example:** use the reference's exact hardcoded colors
+  (e.g. `#FF057A` / `#0883FF`), NOT the app's theme tokens (`--primary`, `--chart-*`, …) — unless the
+  user asks for theme colors or the reference itself uses semantic/theme colors. (Standing user rule.)
+
+## Pending / backlog (agreed with the user, not started)
+
+- **"Toplam Gelir" → "Toplam Satış Fiyatı" rename, remaining places.** The Genel Bakış summary CARD was
+  renamed (2026-09-18); still pending: the "Proje Bazlı Özet" table column header in
+  `app/(app)/dashboard-client.tsx` and any report-page labels (`grep -rn "Toplam Gelir" src`). Label
+  only — `totalRevenueEur` and its calculation stay the same. Confirm scope with the user first.
+- **Remove Claude tooling files from the repo (deferred 2026-09-25).** Goal: no Claude-related files in
+  the deployed repo; skills live globally in `~/.claude/skills`. Today `.claude/skills/**` (~165 ECC
+  skill files) and `.claude/settings.local.json` are TRACKED and ship to production. Untracked but at
+  risk of leaking via `git add .`/`git add -A`: `.agents/`, `skills-lock.json`, and
+  `.claude/skills/brag-slim` (a symlink with an ABSOLUTE local path — broken on the other machine and on
+  Railway). **Until the cleanup: stage files explicitly by path, never `git add .`/`-A`.** `CLAUDE.md`
+  itself stays tracked (separate decision — the post-commit hook and this file's workflow depend on it).
+  False positive when grepping: `src/app/(app)/raporlar/agents-report-tab.tsx` is real app code.
+- **Per-company user (seat) limits** tied to pricing tiers — see Passive users under Roles.
 
 ## Keeping this file current
 
@@ -909,15 +956,23 @@ the `USERPROFILE`/`HOME` override in `.mcp.json`. Output goes to `.git/codebase-
 **This is now a standing part of the commit workflow — it happens automatically, no need to ask about
 or run a manual re-index each time.**
 
-**When to actually query the codebase-memory graph (scope discipline).** The graph earns its token
-cost on **relationship / impact questions** — "who calls this function", "what breaks if I change
-this", "the dependency path between these two modules", "the call/usage neighbourhood of a symbol".
-For those, prefer `search_graph` / `search_code` / `trace_path` (deferred tools — load via
-`ToolSearch` first): one graph query replaces a dozen greps. For **plain find-and-read** ("where is
-X defined", "show me this file"), keep using the always-loaded `Grep`/`Glob`/`Read` — they return
-lean output, whereas graph nodes carry verbose `fp`/`sp`/`bt` payloads that make blanket graph use a
-net token *increase*, not a saving. Rule of thumb: **Grep by default; reach for the graph when the
-question is about relationships, not locations.**
+**Code search — graph or grep? (agreed with the user 2026-09-26; replaces the old "Grep by default"
+rule).** Pick the tool by the KIND of question:
+- **Discovery & relationship questions → codebase-memory graph FIRST** (`search_graph` / `search_code`
+  / `trace_path` / `get_code_snippet` — deferred tools, load via `ToolSearch`). This covers: finding the
+  full set of files that make up an existing pattern you're about to mirror (e.g. "add a catalog like
+  `SiteFeatureOption`"), "who calls this / what breaks if I change it", dependency paths between
+  modules. One graph query replaces a grep→read chain here — the user's stated preference.
+- **Exact location / literal-text lookups → `Grep`/`Glob`.** A known symbol's definition, a UI label or
+  string (e.g. "Toplam Gelir"), a file name. Graph nodes carry verbose `fp`/`sp`/`bt` payloads, so for
+  these grep is cheaper.
+- **Never trust the graph blindly.** If it doesn't return a symbol you expect, `Grep` for it: if grep
+  finds it, the index is stale (a long-running MCP process can stop persisting writes) — re-index with
+  `index_repository(mode="full")`; if the symbol is still missing, `delete_project` + full re-index.
+  Graph results LOCATE files; always `Read` the full files you will copy or edit (snippets aren't
+  enough for byte-accurate mirroring).
+- **No graph on this machine → Grep/Glob/Read only.** If codebase-memory isn't installed or the `MFP`
+  project isn't indexed (`list_projects`), don't block on it — use the built-in tools.
 
 ## ECC reference rules
 

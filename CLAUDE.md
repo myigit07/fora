@@ -19,8 +19,8 @@ npm run build              # production build
 npm run start              # run production build
 npm run lint               # eslint . (ESLint 9 flat config — eslint.config.mjs)
 
-npm run db:migrate         # prisma migrate dev (creates + applies a migration) — see "Shared staging DB — safety rules"
-npm run db:seed            # prisma db seed -> runs prisma/seed.ts (tsx) — FORBIDDEN on the shared staging DB (wipes every table)
+npm run db:migrate         # prisma migrate dev (creates + applies a migration) — see "Staging DB — safety rules"
+npm run db:seed            # prisma db seed -> runs prisma/seed.ts (tsx) — FORBIDDEN on the staging DB (wipes every table)
 npm run db:studio          # prisma studio
 npm run generate:favicon   # regenerate favicon assets (scripts/generate-favicon.js, uses sharp)
 npm run smoke:docx         # docxtemplater/pizzip smoke test (scripts/docx-smoke-test.ts) — loads a .docx, lists tags
@@ -820,54 +820,62 @@ removed from `railway.json`/`nixpacks.toml`.
 >   `DATABASE_URL`.
 >
 > **Daily development happens on the `staging` branch** and is pushed there → Railway deploys it to the
-> staging environment. Both developer machines work off the **same `staging` branch + the same shared
-> staging Postgres**, so code and data stay in sync across machines (the shared staging DB is NOT a
-> personal/local DB — its URL goes in each machine's gitignored `.env`; see `.env.example`). When work
+> staging environment. Local dev points at the **staging Postgres** (NOT a personal/local DB — its URL
+> lives in the gitignored `.env`; see `.env.example`), so local work and the deployed staging site
+> share one database. When work
 > is finished and tested on staging, **`staging` is merged into `master` and pushed → THAT is what
 > deploys to production.** **Never push day-to-day work directly to `master`.** Before relying on this,
 > confirm in the Railway dashboard that the production service watches ONLY `master` (a
 > misconfiguration where production also builds `staging` would ship untested code to production).
 
+> **Development machine model (since 2026-09-26): ONE machine + remote desktop.** All development
+> happens on a **single main development machine** (the one holding `C:MFP`). When the user works from
+> another computer, they connect to THIS machine with **Chrome Remote Desktop** — a remote screen
+> session, NOT a second git clone. There is no second working copy and nothing to "sync" between
+> machines. The former second computer's project folder was renamed to `C:MFP-ESKI` and is **not used
+> for development** — never treat it as a live checkout. The earlier two-machine workflow (independent
+> clones kept in sync via `git pull`/`git push`, copying `.env` by hand between machines, "the other
+> machine applied a migration" drift) is **OBSOLETE** — ignore any older note, memory or commit message
+> that assumes it. Normal git discipline applies: meaningful commits, and commit/push only with the
+> user's approval.
+
 > **Local dev — no SQLite/Turbopack caveat anymore.** The old rule ("keep the SQLite `dev.db` outside
 > the repo root or `next dev` Turbopack loops into a CPU-pegging recompile storm") is **OBSOLETE**: it
 > existed only because `better-sqlite3` churned a `dev.db` file that Turbopack watched. With Postgres
 > (a network service, not a watched file in the tree) there is no DB file to churn, so that whole class
-> of freeze is gone — `DATABASE_URL` just points at the shared staging Postgres. (The separate
+> of freeze is gone — `DATABASE_URL` just points at the staging Postgres. (The separate
 > `next dev --webpack` choice for the Turbopack dev-worker fork-bomb, and the Prisma-in-`proxy.ts`
 > edge-bundling crash, are UNRELATED and still stand.)
 
-### Shared staging DB — safety rules (both machines, every session)
+### Staging DB — safety rules (every session)
 
-Local dev on **both** developer machines points at the **same shared staging Postgres**, so any
-destructive command run from either machine hits the other machine's data too. The machines are used
-alternately (never at the same time), so normal app writes (entering sales, collections, etc. through
-the UI) are fine — the rules below are about schema/bulk operations. Claude memory does NOT sync between
-machines; this section is the single source of truth for these rules.
+Local dev points at the **same staging Postgres that the deployed staging site uses**, so any destructive
+command run locally hits the staging site's data and can break its deploy. Normal app writes (entering
+sales, collections, etc. through the UI) are fine — the rules below are about schema/bulk operations and
+exist to avoid **accidentally corrupting staging data or breaking the staging deploy** (they are general
+good practice; they are not about syncing machines — there is only one, see "Development machine model").
 
 - **Never run `npm run db:seed` / `prisma db seed`.** `prisma/seed.ts` starts with `deleteMany()` on every
-  table (Company, User, Sale, Collection, …) — it wipes the whole shared staging DB.
+  table (Company, User, Sale, Collection, …) — it wipes the whole staging DB.
 - **Never run `prisma migrate reset`, `prisma db push --force-reset`, or accept a Prisma "reset the
-  database?" prompt.** If `migrate dev` reports drift and wants to reset, STOP and ask the user — drift
-  almost always means the other machine applied a migration whose file hasn't been pulled yet
-  (`git pull` first).
-- **Migration discipline:** only create a migration (`npm run db:migrate`) when it will be committed and
-  pushed to `staging` in the same session. `migrate dev` applies it to the shared DB immediately, so an
-  unpushed migration leaves the other machine's code out of sync with the DB schema. Never edit or delete
-  an already-applied migration folder. (Railway's staging deploy runs `prisma migrate deploy` against the
+  database?" prompt.** If `migrate dev` reports drift and wants to reset, STOP and ask the user — a reset
+  would wipe the staging data; find out where the drift came from instead.
+- **Migration discipline:** only create/apply a migration (`npm run db:migrate`, `prisma migrate deploy`)
+  when it will be committed and pushed to `staging` in the same session. It is applied to the staging DB
+  immediately, while the deployed staging site still runs the OLD code — a migration that drops/renames
+  columns breaks the staging site until the matching code is pushed and deployed. Never edit or delete an
+  already-applied migration folder. (Railway's staging deploy runs `prisma migrate deploy` against the
   same DB, which is a no-op for already-applied migrations.)
 - **Write-mode scripts** in `scripts/` (e.g. `--apply` repair scripts, `seed-yigit.ts`,
   `f3-reseed-contracts.ts`) must only be run with the user's explicit go-ahead; prefer their dry-run mode.
-- **Session start: `git pull`** on `staging` before touching code or the DB. **Session end: commit + `git
-  push`** so the other machine starts from the same code. `.env` is gitignored — if it changes, copy it to
-  the other machine by hand.
 
-**Connecting a machine to the shared staging DB.** Railway project `gentle-generosity`; the staging DB
+**Connecting the dev machine to the staging DB** (e.g. after the TCP proxy host/port changes). Railway project `gentle-generosity`; the staging DB
 service is named **`Postgres`** (environment `staging`). **`Postgres-2YWH` is the PRODUCTION database —
-never read its URL into a local `.env` and never touch it from a dev machine.** The staging DB is
+never read its URL into a local `.env` and never touch it from the dev machine.** The staging DB is
 reachable from outside Railway only through its **TCP proxy** (enabled 2026-09-25; host
 `*.proxy.rlwy.net:<port>`), whose full URL is the `Postgres` service's **`DATABASE_PUBLIC_URL`**
 variable (the plain `DATABASE_URL` there is the internal `postgres.railway.internal` host, unreachable
-locally). To (re)set a machine's `.env`:
+locally). To (re)set the `.env`:
 1. `railway status` first — the CLI remembers its last link and may be pointing at **production**.
    Link with `railway link --project <gentle-generosity id> --environment staging --service fora`.
 2. `railway variables --service Postgres --environment staging --json` → before using the value, check
@@ -947,7 +955,7 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
   the deployed repo; skills live globally in `~/.claude/skills`. Today `.claude/skills/**` (~165 ECC
   skill files) and `.claude/settings.local.json` are TRACKED and ship to production. Untracked but at
   risk of leaking via `git add .`/`git add -A`: `.agents/`, `skills-lock.json`, and
-  `.claude/skills/brag-slim` (a symlink with an ABSOLUTE local path — broken on the other machine and on
+  `.claude/skills/brag-slim` (a symlink with an ABSOLUTE local path — broken in any other checkout and on
   Railway). **Until the cleanup: stage files explicitly by path, never `git add .`/`-A`.** `CLAUDE.md`
   itself stays tracked (separate decision — the post-commit hook and this file's workflow depend on it).
   False positive when grepping: `src/app/(app)/raporlar/agents-report-tab.tsx` is real app code.

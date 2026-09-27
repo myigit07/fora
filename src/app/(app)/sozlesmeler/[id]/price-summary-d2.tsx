@@ -62,7 +62,7 @@ export function PriceSummaryD2({
             <Money value={pricing.listPriceNetEur} />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
-            <span>Net İndirim — Liste (Net) − Baz ({formatPercent(pricing.netDiscount.oran)})</span>
+            <span>Net İndirim ({formatPercent(pricing.netDiscount.oran)})</span>
             <Money value={pricing.netDiscount.tutar} className="font-medium text-foreground" />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">

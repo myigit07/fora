@@ -68,7 +68,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
       select: { id: true, name: true, firmName: true },
       orderBy: { name: "asc" },
     }),
-    // Satış Temsilcisi ve Satış Sorumlusu: firmadaki tüm aktif kullanıcılar.
+    // İlk Satış Temsilcisi seçenekleri: firmadaki tüm AKTİF kullanıcılar.
     prisma.user.findMany({
       where: { companyId: user.companyId, isActive: true },
       select: { id: true, name: true },

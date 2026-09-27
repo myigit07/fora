@@ -26,7 +26,7 @@ import {
   computePerPersonSummary,
   computePersonMonthComparison,
   computePersonMonthlySeries,
-  getSalesManager,
+  getCurrentSalesReps,
   type SaleForReports,
 } from "./aggregations";
 
@@ -54,7 +54,11 @@ function ChangeBadge({ percent }: { percent: number }) {
 }
 
 // One full breakdown (summary + month comparison + monthly chart) for the
-// Satış Temsilcisi (salesManager) person dimension.
+// Güncel Satış Temsilcisi person dimension (contract-level, çoklu — tam sayım).
+
+// Tam sayım dipnotu — rows are per-person portfolios, not additive.
+const SHARED_SALES_NOTE =
+  "Birden fazla Güncel Satış Temsilcisi olan sözleşmelerin satışları her temsilcinin satırında tam sayılır; bu yüzden satırlar toplanmamalıdır.";
 function PersonBreakdown({
   heading,
   personLabel,
@@ -74,14 +78,16 @@ function PersonBreakdown({
   return (
     <>
       <div className="card-surface p-5">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">
+        <h2 className="mb-1 text-sm font-semibold text-foreground">
           {heading} Bazlı Özet
         </h2>
+        <p className="mb-3 text-xs text-muted-foreground">{SHARED_SALES_NOTE}</p>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>{personLabel}</TableHead>
               <TableHead>Toplam Satış Adedi</TableHead>
+              <TableHead>Paylaşılan</TableHead>
               <TableHead>Toplam Ciro</TableHead>
               <TableHead>Baz Fiyat Toplamı</TableHead>
             </TableRow>
@@ -89,7 +95,7 @@ function PersonBreakdown({
           <TableBody>
             {summary.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="text-center text-muted-foreground">
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
                   Veri yok.
                 </TableCell>
               </TableRow>
@@ -98,6 +104,7 @@ function PersonBreakdown({
               <TableRow key={r.personId}>
                 <TableCell className="font-medium">{r.personName}</TableCell>
                 <TableCell>{r.salesCount}</TableCell>
+                <TableCell>{r.sharedCount}</TableCell>
                 <TableCell><Money value={r.totalRevenueEur} /></TableCell>
                 <TableCell><Money value={r.totalBasePriceEur} /></TableCell>
               </TableRow>
@@ -190,15 +197,15 @@ function PersonBreakdown({
 
 export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
   const managerSummary = useMemo(
-    () => computePerPersonSummary(sales, getSalesManager),
+    () => computePerPersonSummary(sales, getCurrentSalesReps),
     [sales]
   );
   const managerComparison = useMemo(
-    () => computePersonMonthComparison(sales, getSalesManager),
+    () => computePersonMonthComparison(sales, getCurrentSalesReps),
     [sales]
   );
   const managerSeries = useMemo(
-    () => computePersonMonthlySeries(sales, getSalesManager, 6),
+    () => computePersonMonthlySeries(sales, getCurrentSalesReps, 6),
     [sales]
   );
 
@@ -208,24 +215,27 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
   async function buildPdfModel(): Promise<ReportPdfModel> {
     const sections: ReportPdfSection[] = [
       {
-        heading: "Satış Temsilcisi Bazlı Özet",
+        heading: "Güncel Satış Temsilcisi Bazlı Özet",
+        description: SHARED_SALES_NOTE,
         table: {
           columns: [
             { header: "Temsilci", width: 1.3 },
             { header: "Toplam Satış Adedi", align: "right" },
+            { header: "Paylaşılan", align: "right" },
             { header: "Toplam Ciro", align: "right" },
             { header: "Baz Fiyat Toplamı", align: "right" },
           ],
           rows: managerSummary.map((r) => [
             r.personName,
             r.salesCount,
+            r.sharedCount,
             formatEUR(r.totalRevenueEur),
             formatEUR(r.totalBasePriceEur),
           ]),
         },
       },
       {
-        heading: "Satış Temsilcisi — Geçen Ay / Bu Ay Karşılaştırması",
+        heading: "Güncel Satış Temsilcisi — Geçen Ay / Bu Ay Karşılaştırması",
         description: "Sözleşme tarihine göre kişi başına aylık değişim.",
         table: {
           columns: [
@@ -250,7 +260,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         },
       },
       {
-        heading: "Satış Temsilcisi Bazlı Aylık Performans",
+        heading: "Güncel Satış Temsilcisi Bazlı Aylık Performans",
         description: "Son 6 ayda kişi başına sözleşme cirosu (€).",
         chart: await captureChart(perfChartRef.current),
         table:
@@ -286,6 +296,7 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
           rows: managerSummary.map((r) => ({
             Temsilci: r.personName,
             "Satış Adedi": r.salesCount,
+            "Paylaşılan": r.sharedCount,
             "Toplam Ciro": r.totalRevenueEur,
             "Baz Fiyat Toplamı": r.totalBasePriceEur,
           })),
@@ -334,11 +345,10 @@ export function SalesTeamReportTab({ sales }: { sales: SaleForReports[] }) {
         />
       </div>
 
-      {/* salesManager (managerSummary) is displayed as "Satış Temsilcisi" —
-          the real salesperson. The salesRep ("Satış Sorumlusu") field is
-          purely informational and no longer gets its own report (Faz R2). */}
+      {/* Güncel Satış Temsilcisi (contract-level, çoklu). Tam sayım: a shared
+          sale counts fully in every current rep's row — rows are not additive. */}
       <PersonBreakdown
-        heading="Satış Temsilcisi"
+        heading="Güncel Satış Temsilcisi"
         personLabel="Temsilci"
         summary={managerSummary}
         monthComparison={managerComparison}

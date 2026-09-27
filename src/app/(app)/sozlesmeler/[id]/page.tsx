@@ -34,6 +34,12 @@ import { ApartmentAccordion } from "./apartment-accordion";
 import { CancelContractButton } from "./cancel-contract-button";
 import { PriceSummaryD2 } from "./price-summary-d2";
 import { SignedContractUploadButton } from "./signed-contract-upload";
+import { ContractSalesReps } from "./contract-sales-reps";
+import {
+  CURRENT_SALES_REPS_SELECT,
+  INITIAL_SALES_REPS_SELECT,
+  toSalesRepPeople,
+} from "@/lib/contract/sales-reps";
 import { aggregatePricing, toPricingSource } from "@/lib/contract/pricing";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +70,6 @@ const CONTRACT_SALE_INCLUDE = {
   project: true,
   apartment: true,
   agent: true,
-  salesManager: { select: { name: true } },
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
   collections: { select: { amountEur: true } },
@@ -133,6 +138,13 @@ export default async function SozlesmeKartiPage({
     include: {
       // Faz 5c: cancelledAt/By drive the read-only (archived) state.
       cancelledBy: { select: { name: true } },
+      // Satış temsilcileri (Madde 3): İlk (değişmez) + Güncel + Güncel'in tarihçesi.
+      initialSalesReps: INITIAL_SALES_REPS_SELECT,
+      currentSalesReps: CURRENT_SALES_REPS_SELECT,
+      salesRepHistory: {
+        orderBy: { changedAt: "desc" },
+        select: { id: true, userName: true, action: true, changedByName: true, changedAt: true },
+      },
       customers: {
         orderBy: { sortOrder: "asc" },
         select: {
@@ -342,6 +354,15 @@ export default async function SozlesmeKartiPage({
   // Yetki: şimdilik tüm roller yükleyebilir (rol-yetki işi ayrı); iptalli sözleşme salt-okunur.
   const canUploadSigned = !isCancelled;
 
+  // Güncel Satış Temsilcisi "Ekle" listesi — yalnız aktif kullanıcılar (rol kısıtı yok).
+  const activeUsers = canWrite
+    ? await prisma.user.findMany({
+        where: { companyId: user.companyId, isActive: true },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
+
   // Generation button data. Single-apartment → TEKLI (generateContract); multi → TOPLU (bundled).
   const templateType = isSingle ? "TEKLI" : "TOPLU";
   const activeTemplateCount = await prisma.contractTemplate.count({
@@ -504,6 +525,21 @@ export default async function SozlesmeKartiPage({
           </p>
         )}
       </section>
+
+      <ContractSalesReps
+        contractId={contract.id}
+        initial={toSalesRepPeople(contract.initialSalesReps)}
+        current={toSalesRepPeople(contract.currentSalesReps)}
+        history={contract.salesRepHistory.map((h) => ({
+          id: h.id,
+          userName: h.userName,
+          action: h.action,
+          changedByName: h.changedByName,
+          changedAt: h.changedAt.toISOString(),
+        }))}
+        activeUsers={activeUsers}
+        canWrite={canWrite}
+      />
 
       {/* Daireler — UNIFORM full-width accordion list for every contract (1 or
           many daireler look structurally identical: same card, same collapse/

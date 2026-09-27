@@ -3,6 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import type { SaleForReports } from "./aggregations";
+import {
+  CURRENT_SALES_REPS_SELECT,
+  formatSalesRepNames,
+  toSalesRepPeople,
+} from "@/lib/contract/sales-reps";
 
 /**
  * Shared loader for the per-report routes (satis / tahsilat-alacak /
@@ -37,6 +42,8 @@ export async function getReportSales(): Promise<SaleForReports[]> {
         select: {
           contractNumber: true,
           paymentEntryMode: true,
+          // Güncel Satış Temsilcisi(leri) — the Satış Ekibi report's person dimension.
+          currentSalesReps: CURRENT_SALES_REPS_SELECT,
           // v2: buyer name(s) come from the contract's uniform buyer list.
           customers: {
             orderBy: { sortOrder: "asc" },
@@ -47,7 +54,6 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       project: { select: { id: true, name: true } },
       apartment: { select: { type: true, unitNo: true } },
       agent: { select: { id: true, name: true, firmName: true } },
-      salesManager: { select: { id: true, name: true } },
       installments: { select: { id: true, dueDate: true, amountEur: true } },
       collections: {
         select: {
@@ -108,8 +114,8 @@ export async function getReportSales(): Promise<SaleForReports[]> {
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,
-      salesManagerId: s.salesManager?.id ?? null,
-      salesManagerName: s.salesManager?.name ?? null,
+      currentSalesReps: toSalesRepPeople(s.contract?.currentSalesReps),
+      currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
       commissionAmountEur: Number(s.commissionAmountEur),
       installments,
       collections,

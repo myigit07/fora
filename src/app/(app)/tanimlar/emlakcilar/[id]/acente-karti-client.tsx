@@ -98,7 +98,7 @@ type SaleCommissionRow = {
   projectName: string;
   unitNo: string;
   contractDate: string;
-  salesManagerName: string | null;
+  currentSalesRepNames: string | null;
   salePriceEur: number;
   commissionAmountEur: number;
   commissionPaidEur: number;
@@ -445,7 +445,7 @@ export function AcenteKartiClient({
                 <TableHead>Proje</TableHead>
                 <TableHead>Daire</TableHead>
                 <TableHead>Satış Tarihi</TableHead>
-                <TableHead>Firma Satış Temsilcisi</TableHead>
+                <TableHead>Güncel Satış Temsilcisi</TableHead>
                 <TableHead>Satış Fiyatı</TableHead>
                 <TableHead>Toplam Komisyon</TableHead>
                 <TableHead>Ödenen Komisyon</TableHead>
@@ -479,7 +479,7 @@ export function AcenteKartiClient({
                       <TableCell>
                         {new Date(s.contractDate).toLocaleDateString("tr-TR")}
                       </TableCell>
-                      <TableCell>{s.salesManagerName ?? "—"}</TableCell>
+                      <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
                       <TableCell><Money value={s.salePriceEur} /></TableCell>
                       <TableCell><Money value={s.commissionAmountEur} /></TableCell>
                       <TableCell><Money value={s.commissionPaidEur} /></TableCell>

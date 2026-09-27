@@ -3,6 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import {
+  CURRENT_SALES_REPS_SELECT,
+  formatSalesRepNames,
+  toSalesRepPeople,
+} from "@/lib/contract/sales-reps";
 
 export type SalesFilterParams = {
   projectId?: string;
@@ -16,7 +21,7 @@ export type SalesFilterParams = {
   percentRange?: string;
   // Sözleşme (Contract) filters.
   sozlesmeNo?: string; // free-text on Contract.contractNumber
-  salesRep?: string; // Sale.salesManagerId ("Satış Temsilcisi")
+  salesRep?: string; // User id — Güncel Satış Temsilcisi (Contract.currentSalesReps)
   minTutar?: string; // Sözleşme Tutarı (contract total) alt sınır
   maxTutar?: string; // Sözleşme Tutarı üst sınır
 };
@@ -42,13 +47,21 @@ export function buildSalesWhere(
     status: showCancelled ? ("IPTAL" as const) : ("AKTIF" as const),
     ...(params.projectId ? { projectId: params.projectId } : {}),
     ...(params.agentId ? { agentId: params.agentId } : {}),
-    // Satış Temsilcisi (salesManagerId) — per-sale.
-    ...(params.salesRep ? { salesManagerId: params.salesRep } : {}),
-    // Sözleşme No — a relation filter on the parent Contract's number. A required
-    // relation filter, so null-contract sales never match (correct: they have no
-    // contract number yet).
-    ...(params.sozlesmeNo
-      ? { contract: { contractNumber: { contains: params.sozlesmeNo, mode: "insensitive" } } }
+    // Sözleşme No + Güncel Satış Temsilcisi — relation filters on the parent
+    // Contract (merged into ONE `contract` key). Required relation filters, so
+    // null-contract sales never match. The rep filter keeps a sale if the chosen
+    // person is ANY of the contract's current reps; each sale still appears once.
+    ...(params.sozlesmeNo || params.salesRep
+      ? {
+          contract: {
+            ...(params.sozlesmeNo
+              ? { contractNumber: { contains: params.sozlesmeNo, mode: "insensitive" as const } }
+              : {}),
+            ...(params.salesRep
+              ? { currentSalesReps: { some: { userId: params.salesRep } } }
+              : {}),
+          },
+        }
       : {}),
     ...(params.type || params.unitNo
       ? {
@@ -108,7 +121,8 @@ export type FilteredSaleRow = {
   salesChannel: "FIRMA_DIREKT" | "FIRMA_TEMSILCISI_DIREKT" | "ACENTE_ILE" | null;
   collectedEur: number;
   collectedPercent: number;
-  salesManagerName: string | null;
+  // Güncel Satış Temsilcisi(leri), "Ahmet, Mehmet" — null if none.
+  currentSalesRepNames: string | null;
   agentName: string | null;
   status: "AKTIF" | "IPTAL";
 };
@@ -140,13 +154,13 @@ export async function fetchFilteredSales(
       // v2: buyer(s) + link targets from the contract's uniform buyer list.
       contract: {
         select: {
+          currentSalesReps: CURRENT_SALES_REPS_SELECT,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customerId: true, customer: { select: { name: true } } },
           },
         },
       },
-      salesManager: { select: { name: true } },
       agent: { select: { name: true } },
       collections: { select: { amountEur: true } },
     },
@@ -184,7 +198,7 @@ export async function fetchFilteredSales(
       salesChannel: s.salesChannel,
       collectedEur,
       collectedPercent,
-      salesManagerName: s.salesManager?.name ?? null,
+      currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
       agentName: s.agent?.name ?? null,
       status: s.status,
     };

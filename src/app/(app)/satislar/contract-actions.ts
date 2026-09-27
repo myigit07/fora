@@ -11,6 +11,7 @@ import { planContract, type PlanContractInput } from "@/lib/contract/plan";
 import { roundEur } from "@/lib/contract/pricing";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
+import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   contractFormSchema,
@@ -46,7 +47,7 @@ async function validateContractReferences(
   const apartmentIds = [...new Set(data.daires.map((d) => d.apartmentId))];
   const customerIds = [...new Set(data.buyers.map((b) => b.customerId))];
 
-  const [projects, apartments, customers, agent, salesRep, salesManager, companyAuthority] =
+  const [projects, apartments, customers, agent, initialSalesReps, companyAuthority] =
     await Promise.all([
       prisma.project.findMany({ where: { id: { in: projectIds }, companyId } }),
       prisma.apartment.findMany({
@@ -57,8 +58,11 @@ async function validateContractReferences(
       isAgentChannel && data.agentId
         ? prisma.agent.findFirst({ where: { id: data.agentId, companyId } })
         : Promise.resolve(null),
-      prisma.user.findFirst({ where: { id: data.salesRepId, companyId }, select: { id: true, name: true } }),
-      prisma.user.findFirst({ where: { id: data.salesManagerId, companyId }, select: { id: true, name: true } }),
+      // Yeni atama → yalnız firmanın AKTİF kullanıcıları (rol kısıtı yok).
+      prisma.user.findMany({
+        where: { id: { in: data.initialSalesRepIds }, companyId, isActive: true },
+        select: { id: true, name: true },
+      }),
       data.companyAuthorityId
         ? prisma.companySalesContact.findUnique({
             where: { companyId_userId: { companyId, userId: data.companyAuthorityId } },
@@ -70,8 +74,12 @@ async function validateContractReferences(
   const apartmentMap = new Map(apartments.map((a) => [a.id, a]));
   const customerMap = new Map(customers.map((c) => [c.id, c]));
 
-  if (!salesRep) return { error: "Satış sorumlusu bulunamadı." } as const;
-  if (!salesManager) return { error: "Satış temsilcisi bulunamadı." } as const;
+  if (initialSalesReps.length !== new Set(data.initialSalesRepIds).size) {
+    return { error: "Satış temsilcisi bulunamadı veya aktif değil." } as const;
+  }
+  // Keep the form's pick order (sortOrder) for the İlk list.
+  const repById = new Map(initialSalesReps.map((u) => [u.id, u]));
+  const orderedSalesReps = data.initialSalesRepIds.map((id) => repById.get(id)!);
   if (isAgentChannel && data.agentId && !agent) return { error: "Acente bulunamadı." } as const;
   if (data.companyAuthorityId && !companyAuthority) {
     return {
@@ -96,7 +104,7 @@ async function validateContractReferences(
     }
   }
 
-  return { projectMap, apartmentMap, customerMap, agent, salesRep, salesManager, companyAuthority } as const;
+  return { projectMap, apartmentMap, customerMap, agent, salesReps: orderedSalesReps, companyAuthority } as const;
 }
 
 export async function createContract(input: ContractFormValues) {
@@ -185,8 +193,6 @@ export async function createContract(input: ContractFormValues) {
             projectId: src.projectId,
             apartmentId: src.apartmentId,
             agentId: isAgentChannel ? data.agentId || null : null,
-            salesRepId: data.salesRepId || null,
-            salesManagerId: data.salesManagerId || null,
             companyAuthorityId: data.companyAuthorityId || null,
             salesChannel: data.salesChannel,
             agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
@@ -225,6 +231,9 @@ export async function createContract(input: ContractFormValues) {
         });
       }
 
+      // İlk + Güncel (İlk'in kopyası) + Güncel tarihçesinin ilk ADDED satırları.
+      await createContractSalesReps(tx, contract.id, refs.salesReps, user);
+
       return { contract, createdSales };
     });
 
@@ -258,7 +267,7 @@ export async function createContract(input: ContractFormValues) {
           floor: apt.floor,
           customer: primary?.name ?? "?",
           priceEur: plan.daires[cs.daireIndex].salePriceEur,
-          rep: refs.salesRep?.name ?? null,
+          rep: refs.salesReps.map((r) => r.name).join(", "),
           date: data.contractDate,
         })
       );
@@ -535,8 +544,6 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
           projectId: d.projectId,
           apartmentId: d.apartmentId,
           agentId: isAgentChannel ? rep.agentId : null,
-          salesRepId: rep.salesRepId,
-          salesManagerId: rep.salesManagerId,
           companyAuthorityId: rep.companyAuthorityId,
           salesChannel: rep.salesChannel,
           agencyRepName: isAgentChannel ? rep.agencyRepName : null,
@@ -653,6 +660,8 @@ export async function removeApartmentFromContract(saleId: string) {
           },
         },
       });
+      // Same people on the split-off contract (İlk + Güncel, with ADDED history).
+      await copyContractSalesReps(tx, oldContractId, newContract.id, user);
       // Move the sale (its saleId-attached installments/collections travel with it).
       await tx.sale.update({ where: { id: saleId }, data: { contractId: newContract.id } });
       return newContract;

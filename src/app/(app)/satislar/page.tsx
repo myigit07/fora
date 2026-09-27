@@ -23,7 +23,7 @@ function toLine(s: FilteredSaleRow): SaleLine {
     contractDate: s.contractDate.toISOString(),
     salePriceEur: s.salePriceEur.toString(),
     collectedEur: s.collectedEur,
-    salesManagerName: s.salesManagerName,
+    currentSalesRepNames: s.currentSalesRepNames,
     agentName: s.agentName,
     status: s.status,
   };
@@ -54,7 +54,7 @@ export default async function SatislarPage({
   const page = Math.max(1, Number(resolvedSearchParams.page) || 1);
   const showCancelled = resolvedSearchParams.showCancelled === "1";
 
-  const [allSales, projects, agents, apartmentTypes, salesReps] = await Promise.all([
+  const [allSales, projects, agents, apartmentTypes, salesRepUsers] = await Promise.all([
     fetchFilteredSales(user.companyId, resolvedSearchParams),
     prisma.project.findMany({
       where: { companyId: user.companyId },
@@ -72,14 +72,22 @@ export default async function SatislarPage({
       distinct: ["type"],
       orderBy: { type: "asc" },
     }),
-    // "Satış Temsilcisi" dropdown — same source as the sale form's rep selector:
-    // all active company users (no role restriction).
+    // "Güncel Satış Temsilcisi" filter — every active company user (no role
+    // restriction) PLUS any deactivated user still assigned as a current rep, so
+    // their contracts stay filterable (shown with "(pasif)").
     prisma.user.findMany({
-      where: { companyId: user.companyId, isActive: true },
-      select: { id: true, name: true },
+      where: {
+        companyId: user.companyId,
+        OR: [{ isActive: true }, { currentSalesRepFor: { some: {} } }],
+      },
+      select: { id: true, name: true, isActive: true },
       orderBy: { name: "asc" },
     }),
   ]);
+  const salesReps = salesRepUsers.map((u) => ({
+    id: u.id,
+    name: u.isActive ? u.name : `${u.name} (pasif)`,
+  }));
 
   // Fetch the contract meta (number + authoritative contract date) for every
   // distinct contractId present in the filtered sales. Company-scoped as always.

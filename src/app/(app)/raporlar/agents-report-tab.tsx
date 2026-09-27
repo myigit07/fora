@@ -276,7 +276,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             { header: "Daire" },
             { header: "Alıcı(lar)", width: 1.4 },
             { header: "Acente", width: 1.1 },
-            { header: "Satış Temsilcisi", width: 1.1 },
+            { header: "Güncel Satış Temsilcisi", width: 1.1 },
             { header: "Toplam Komisyon", align: "right" },
             { header: "Ödenen", align: "right" },
             { header: "Kalan Komisyon", align: "right" },
@@ -290,7 +290,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               s.unitNo,
               s.customerName,
               isAcente ? s.agentName ?? "—" : "—",
-              s.salesManagerName ?? "—",
+              s.currentSalesRepNames ?? "—",
               isAcente ? formatEUR(c.total) : "—",
               isAcente ? formatEUR(c.paid) : "—",
               isAcente ? formatEUR(c.remaining) : "—",
@@ -372,7 +372,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             Daire: s.unitNo,
             "Alıcı(lar)": s.customerName,
             Acente: isAcente ? s.agentName ?? "" : "",
-            "Satış Temsilcisi": s.salesManagerName ?? "",
+            "Güncel Satış Temsilcisi": s.currentSalesRepNames ?? "",
             "Toplam Komisyon": c.total,
             Ödenen: c.paid,
             "Kalan Komisyon": c.remaining,
@@ -673,7 +673,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                   <TableHead>Daire</TableHead>
                   <TableHead>Alıcı(lar)</TableHead>
                   <TableHead>Acente</TableHead>
-                  <TableHead>Satış Temsilcisi</TableHead>
+                  <TableHead>Güncel Satış Temsilcisi</TableHead>
                   <TableHead>Toplam Komisyon</TableHead>
                   <TableHead>Ödenen</TableHead>
                   <TableHead>Kalan Komisyon</TableHead>
@@ -693,7 +693,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                         {isAcente ? s.agentName ?? "—" : "—"}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {s.salesManagerName ?? "—"}
+                        {s.currentSalesRepNames ?? "—"}
                       </TableCell>
                       <TableCell>{isAcente ? <Money value={c.total} /> : "—"}</TableCell>
                       <TableCell>{isAcente ? <Money value={c.paid} /> : "—"}</TableCell>

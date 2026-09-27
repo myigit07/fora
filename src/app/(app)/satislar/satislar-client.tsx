@@ -63,7 +63,7 @@ export type SaleLine = {
   contractDate: string;
   salePriceEur: string;
   collectedEur: number;
-  salesManagerName: string | null;
+  currentSalesRepNames: string | null;
   agentName: string | null;
   status: "AKTIF" | "IPTAL";
 };
@@ -164,7 +164,7 @@ function LineCells({ line }: { line: SaleLine }) {
 }
 
 // The merged, vertically-centered "Sözleşme" cell (icon-accented): contract no,
-// Satış Temsilcisi, Sözleşme Tarihi, and the bold total. rowSpan-s the group.
+// Güncel Satış Temsilcisi, Sözleşme Tarihi, and the bold total. rowSpan-s the group.
 function ContractCell({
   no,
   rep,
@@ -199,7 +199,7 @@ function ContractCell({
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <User className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{rep ?? "—"}</span>
+          <span className="truncate" title={rep ?? undefined}>{rep ?? "—"}</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <CalendarDays className="h-3.5 w-3.5 shrink-0" />
@@ -367,7 +367,7 @@ export function SatislarClient({
     const no = group.kind === "single" ? null : group.contractNumber;
     const date =
       group.kind === "single" ? group.line.contractDate : group.contractDate;
-    const rep = lines[0].salesManagerName;
+    const rep = lines[0].currentSalesRepNames;
     const cancelled = group.kind === "contract" && group.cancelled;
     const groupTotal = lines.reduce((sum, l) => sum + Number(l.salePriceEur), 0);
     // Row-click always goes to the Sözleşme Kartı for a real contract. A legacy
@@ -491,7 +491,7 @@ export function SatislarClient({
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Satış Temsilcisi</span>
+            <span className="text-xs text-muted-foreground">Güncel Satış Temsilcisi</span>
             <Select
               value={salesRep || ALL}
               onValueChange={(v) => setSalesRep(v && v !== ALL ? v : "")}

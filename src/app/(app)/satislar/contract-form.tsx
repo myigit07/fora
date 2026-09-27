@@ -48,6 +48,7 @@ import { InstallmentEditor } from "./installment-editor";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
 import { SalesManagerQuickDialog } from "./sales-manager-quick-dialog";
+import { SalesRepMultiSelect } from "./sales-rep-multi-select";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -87,8 +88,7 @@ const SOZLESME_FIELDS = [
   "salesChannel",
   "agentId",
   "agencyRepName",
-  "salesRepId",
-  "salesManagerId",
+  "initialSalesRepIds",
   "companyAuthorityId",
   "contractDate",
   "buyers",
@@ -117,8 +117,7 @@ export function ContractForm({
   apartments,
   customers: initialCustomers,
   agents: initialAgents,
-  salesReps,
-  salesManagers: initialSalesManagers,
+  salesReps: initialSalesReps,
   companyAuthorities,
   apartmentFeatureOptions,
   onCancel,
@@ -128,8 +127,8 @@ export function ContractForm({
   apartments: ApartmentOption[];
   customers: CustomerOption[];
   agents: AgentOption[];
+  // Aktif firma kullanıcıları (rol kısıtı yok) — İlk Satış Temsilcisi seçenekleri.
   salesReps: UserOption[];
-  salesManagers: UserOption[];
   companyAuthorities: UserOption[];
   apartmentFeatureOptions: string[];
   onCancel?: () => void;
@@ -142,7 +141,7 @@ export function ContractForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customers, setCustomers] = useState(initialCustomers);
   const [agents, setAgents] = useState(initialAgents);
-  const [salesManagers, setSalesManagers] = useState(initialSalesManagers);
+  const [salesReps, setSalesReps] = useState(initialSalesReps);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [agentDialogOpen, setAgentDialogOpen] = useState(false);
   const [salesManagerDialogOpen, setSalesManagerDialogOpen] = useState(false);
@@ -154,8 +153,7 @@ export function ContractForm({
       salesChannel: undefined,
       agentId: "",
       agencyRepName: "",
-      salesRepId: "",
-      salesManagerId: "",
+      initialSalesRepIds: [],
       companyAuthorityId: "",
       buyers: [],
       paymentEntryMode: "DAIRE_BAZLI",
@@ -489,39 +487,26 @@ export function ContractForm({
 
                   <FormField
                     control={form.control}
-                    name="salesRepId"
+                    name="initialSalesRepIds"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Satış Sorumlusu</FormLabel>
-                        <Combobox
-                          options={salesReps.map((r) => ({ value: r.id, label: r.name }))}
-                          value={field.value}
+                        <FormLabel>
+                          İlk Satış Temsilcisi{" "}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            (Sözleşmeyi yapan temsilci)
+                          </span>
+                        </FormLabel>
+                        <SalesRepMultiSelect
+                          options={salesReps}
+                          value={field.value ?? []}
                           onChange={field.onChange}
-                          placeholder="Satış sorumlusu seçin"
-                          searchPlaceholder="Kullanıcı ara..."
-                          emptyText="Firmada aktif kullanıcı yok."
-                        />
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="salesManagerId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Satış Temsilcisi</FormLabel>
-                        <Combobox
-                          options={salesManagers.map((u) => ({ value: u.id, label: u.name }))}
-                          value={field.value}
-                          onChange={field.onChange}
-                          placeholder="Satış temsilcisi seçin"
-                          searchPlaceholder="Kullanıcı ara..."
-                          emptyText="Aktif kullanıcı yok."
                           createNewLabel="Yeni Satış Temsilcisi Ekle"
                           onCreateNew={() => setSalesManagerDialogOpen(true)}
                         />
+                        <p className="text-xs text-muted-foreground">
+                          Güncel Satış Temsilcisi bununla aynı başlar; sonradan Sözleşme
+                          Kartı&apos;ndan değiştirilebilir.
+                        </p>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -820,8 +805,12 @@ export function ContractForm({
         open={salesManagerDialogOpen}
         onOpenChange={setSalesManagerDialogOpen}
         onCreated={(created) => {
-          setSalesManagers((prev) => [...prev, created]);
-          form.setValue("salesManagerId", created.id, { shouldValidate: true });
+          setSalesReps((prev) => [...prev, created]);
+          form.setValue(
+            "initialSalesRepIds",
+            [...(form.getValues("initialSalesRepIds") ?? []), created.id],
+            { shouldValidate: true },
+          );
         }}
       />
     </>

@@ -128,10 +128,6 @@ export interface ContractSaleInput {
     phone: string | null;
     legalAddress: string | null;
   } | null;
-  // salesManager ("Satış Temsilcisi") is intentionally NOT wired to any tag now
-  // (it used to feed firma_yetkili). Kept on the shape so existing selects/callers
-  // still satisfy it; a future template tag may use it.
-  salesManager: { name: string } | null;
   // Firma Yetkilisi — the company authority for this sale. Source of {firma_yetkili}.
   companyAuthority: { name: string } | null;
   installments: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
@@ -367,7 +363,7 @@ export function buildContractTemplateData(
 
     // Satıcı (Firma). firma_yetkili = the sale's "Firma Yetkilisi"
     // (companyAuthority), chosen from the company's Firma Yetkilileri pool — NOT
-    // salesManager ("Satış Temsilcisi"), which is a distinct role.
+    // the Satış Temsilcisi (contract-level İlk/Güncel), which is a distinct role.
     firma_adi: sale.company.name,
     firma_yetkili: sale.companyAuthority?.name ?? "",
     firma_adres: sale.company.address ?? "",

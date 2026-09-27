@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import {
+  CURRENT_SALES_REPS_SELECT,
+  formatSalesRepNames,
+  toSalesRepPeople,
+} from "@/lib/contract/sales-reps";
 
 // One AKTIF sale made through an agent, with its running commission totals
 // (paid = sum of that sale's CommissionPayment rows). Shared by the agent
@@ -15,7 +20,7 @@ export type AgentSaleCommission = {
   apartmentType: string;
   customerName: string;
   contractDate: Date;
-  salesManagerName: string | null;
+  currentSalesRepNames: string | null;
   salePriceEur: number;
   commissionAmountEur: number;
   commissionPaidEur: number;
@@ -46,13 +51,13 @@ export async function getAgentSalesWithCommission(
       // v2: buyer name(s) from the contract's uniform buyer list.
       contract: {
         select: {
+          currentSalesReps: CURRENT_SALES_REPS_SELECT,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customer: { select: { name: true } } },
           },
         },
       },
-      salesManager: { select: { name: true } },
       commissionPayments: { select: { amountEur: true } },
     },
     orderBy: { contractDate: "desc" },
@@ -72,7 +77,7 @@ export async function getAgentSalesWithCommission(
       apartmentType: s.apartment.type,
       customerName: saleBuyerDisplayName(s),
       contractDate: s.contractDate,
-      salesManagerName: s.salesManager?.name ?? null,
+      currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
       salePriceEur: Number(s.salePriceEur),
       commissionAmountEur,
       commissionPaidEur,

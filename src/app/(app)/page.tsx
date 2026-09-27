@@ -1,6 +1,11 @@
 import { requireNonSatisPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import {
+  CURRENT_SALES_REPS_SELECT,
+  formatSalesRepNames,
+  toSalesRepPeople,
+} from "@/lib/contract/sales-reps";
 import { DashboardClient } from "./dashboard-client";
 import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import type { SaleForReports } from "./raporlar/aggregations";
@@ -33,6 +38,8 @@ export default async function DashboardPage() {
         contract: {
           select: {
             paymentEntryMode: true,
+            // Güncel Satış Temsilcisi(leri) — "Satış Temsilcisi" columns.
+            currentSalesReps: CURRENT_SALES_REPS_SELECT,
             customers: {
               orderBy: { sortOrder: "asc" },
               select: { customer: { select: { name: true } } },
@@ -104,6 +111,7 @@ export default async function DashboardPage() {
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,
+      currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
       commissionAmountEur: Number(s.commissionAmountEur),
       installments,
       collections,

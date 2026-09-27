@@ -26,6 +26,7 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { reserveContractNumber } from "../src/lib/contract/contract-number";
 import { planContract, type PlanContractInput } from "../src/lib/contract/plan";
+import { createContractSalesReps } from "../src/lib/contract/sales-reps";
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL ?? "postgresql://localhost:5432/mfp",
@@ -148,7 +149,7 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
     prisma.agent.findMany({ where: { companyId }, select: { id: true }, orderBy: { name: "asc" } }),
     prisma.user.findMany({
       where: { companyId, isActive: true },
-      select: { id: true },
+      select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     prisma.companySalesContact.findMany({ where: { companyId }, select: { userId: true } }),
@@ -239,6 +240,10 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
         },
       });
 
+      // Satış temsilcileri Sözleşme seviyesinde (İlk + Güncel kopyası + ADDED tarihçe).
+      const rep = users.find((u) => u.id === pickUser(ci + 1))!;
+      await createContractSalesReps(tx, contract.id, [rep], { id: rep.id, name: rep.name });
+
       for (let i = 0; i < plan.daires.length; i++) {
         const pd = plan.daires[i];
         const src = daireApts[i];
@@ -249,8 +254,6 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
             projectId: src.projectId,
             apartmentId: src.id,
             agentId: isAgency ? pickAgent(ci) : null,
-            salesRepId: pickUser(ci),
-            salesManagerId: pickUser(ci + 1),
             companyAuthorityId: pickAuthority(ci),
             salesChannel: channel,
             contractDate,

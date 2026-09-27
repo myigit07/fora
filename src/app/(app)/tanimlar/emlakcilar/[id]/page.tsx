@@ -75,7 +75,7 @@ export default async function AcenteKartiPage({
         projectName: s.projectName,
         unitNo: s.unitNo,
         contractDate: s.contractDate.toISOString(),
-        salesManagerName: s.salesManagerName,
+        currentSalesRepNames: s.currentSalesRepNames,
         salePriceEur: s.salePriceEur,
         commissionAmountEur: s.commissionAmountEur,
         commissionPaidEur: s.commissionPaidEur,

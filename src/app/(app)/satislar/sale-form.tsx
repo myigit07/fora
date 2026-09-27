@@ -48,10 +48,9 @@ import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { nextListPrices } from "@/lib/contract/pricing";
 import { saleFormSchema, type SaleFormValues } from "./sale-schema";
 import { SalePricingFields } from "./sale-pricing-fields";
-import { createSale, updateSale } from "./actions";
+import { updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
-import { SalesManagerQuickDialog } from "./sales-manager-quick-dialog";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -93,8 +92,6 @@ const STEP_FIELDS: Record<StepKey, (keyof SaleFormValues)[]> = {
     "agentId",
     "agencyRepName",
     "salesChannel",
-    "salesRepId",
-    "salesManagerId",
     "companyAuthorityId",
     "contractDate",
     "apartmentFeatures",
@@ -127,8 +124,6 @@ export function SaleForm({
   apartments,
   customers: initialCustomers,
   agents: initialAgents,
-  salesReps,
-  salesManagers: initialSalesManagers,
   companyAuthorities,
   apartmentFeatureOptions,
   onCancel,
@@ -143,8 +138,6 @@ export function SaleForm({
   apartments: ApartmentOption[];
   customers: CustomerOption[];
   agents: AgentOption[];
-  salesReps: SalesRepOption[];
-  salesManagers: SalesRepOption[];
   // Firma Yetkilisi seçenekleri — yalnızca firmanın "Firma Yetkilileri" havuzu
   // (CompanySalesContact), tüm kullanıcılar değil.
   companyAuthorities: SalesRepOption[];
@@ -161,10 +154,8 @@ export function SaleForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customers, setCustomers] = useState(initialCustomers);
   const [agents, setAgents] = useState(initialAgents);
-  const [salesManagers, setSalesManagers] = useState(initialSalesManagers);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [agentDialogOpen, setAgentDialogOpen] = useState(false);
-  const [salesManagerDialogOpen, setSalesManagerDialogOpen] = useState(false);
   // Toplu Taksit Ekle (aylık üretici) paneli.
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkStart, setBulkStart] = useState<Date | undefined>(undefined);
@@ -180,8 +171,6 @@ export function SaleForm({
       agentId: "",
       agencyRepName: "",
       salesChannel: undefined,
-      salesRepId: "",
-      salesManagerId: "",
       companyAuthorityId: "",
       contractDate: new Date(),
       listPriceGrossEur: 0,
@@ -281,9 +270,8 @@ export function SaleForm({
 
   async function onSubmit(values: SaleFormValues) {
     setIsSubmitting(true);
-    const result = isEditing
-      ? await updateSale(saleId!, values)
-      : await createSale(values);
+    // Edit-only: new sales are created by the Sözleşme wizard (ContractForm).
+    const result = await updateSale(saleId!, values);
     setIsSubmitting(false);
 
     if (!("saleId" in result) || !result.saleId) {
@@ -613,52 +601,6 @@ export function SaleForm({
                     />
                   </>
                 )}
-
-                <FormField
-                  control={form.control}
-                  name="salesRepId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Satış Sorumlusu</FormLabel>
-                      <Combobox
-                        options={salesReps.map((rep) => ({
-                          value: rep.id,
-                          label: rep.name,
-                        }))}
-                        value={field.value}
-                        onChange={field.onChange}
-                        placeholder="Satış sorumlusu seçin"
-                        searchPlaceholder="Kullanıcı ara..."
-                        emptyText="Firmada aktif kullanıcı yok."
-                      />
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="salesManagerId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Satış Temsilcisi</FormLabel>
-                      <Combobox
-                        options={salesManagers.map((u) => ({
-                          value: u.id,
-                          label: u.name,
-                        }))}
-                        value={field.value}
-                        onChange={field.onChange}
-                        placeholder="Satış temsilcisi seçin"
-                        searchPlaceholder="Kullanıcı ara..."
-                        emptyText="Aktif kullanıcı yok."
-                        createNewLabel="Yeni Satış Temsilcisi Ekle"
-                        onCreateNew={() => setSalesManagerDialogOpen(true)}
-                      />
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
 
                 <FormField
                   control={form.control}
@@ -1039,14 +981,6 @@ export function SaleForm({
         onCreated={(agent) => {
           setAgents((prev) => [...prev, agent]);
           form.setValue("agentId", agent.id, { shouldValidate: true });
-        }}
-      />
-      <SalesManagerQuickDialog
-        open={salesManagerDialogOpen}
-        onOpenChange={setSalesManagerDialogOpen}
-        onCreated={(created) => {
-          setSalesManagers((prev) => [...prev, created]);
-          form.setValue("salesManagerId", created.id, { shouldValidate: true });
         }}
       />
     </>

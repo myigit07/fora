@@ -52,8 +52,11 @@ export const contractFormSchema = z
     salesChannel: z.enum(SALES_CHANNELS).optional(),
     agentId: z.string().optional(),
     agencyRepName: z.string().optional(),
-    salesRepId: z.string().min(1, "Satış sorumlusu seçiniz."),
-    salesManagerId: z.string().min(1, "Satış temsilcisi seçiniz."),
+    // İlk Satış Temsilcisi(leri) — sözleşmeyi yapan temsilci(ler), 1+ kişi. Güncel
+    // Satış Temsilcisi formda YOK: oluşturulurken bunun kopyası olarak başlar.
+    initialSalesRepIds: z
+      .array(z.string().min(1))
+      .min(1, "En az bir İlk Satış Temsilcisi seçiniz."),
     companyAuthorityId: z.string().optional(),
     // Contract-level buyer list (applies to every daire). At least one buyer.
     buyers: z.array(contractBuyerSchema).min(1, "En az bir alıcı seçiniz."),
@@ -83,6 +86,14 @@ export const contractFormSchema = z
       data.daires.length,
       data.negotiatedCommissionTotalEur,
     );
+
+    if (new Set(data.initialSalesRepIds).size !== data.initialSalesRepIds.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Aynı temsilci iki kez seçilemez.",
+        path: ["initialSalesRepIds"],
+      });
+    }
 
     // Duplicate buyer at the contract level.
     const seenBuyer = new Set<string>();

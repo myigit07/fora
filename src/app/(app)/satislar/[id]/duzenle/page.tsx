@@ -50,8 +50,6 @@ export default async function SatisDuzenlePage({
     apartments,
     customers,
     agents,
-    salesReps,
-    salesManagers,
     companyAuthorities,
     featureOptions,
   ] = await Promise.all([
@@ -90,26 +88,6 @@ export default async function SatisDuzenlePage({
         name: true,
         firmName: true,
       },
-      orderBy: { name: "asc" },
-    }),
-    // Aktif tüm kullanıcılar (rol kısıtı yok) + pasifleşmiş olsa bile satışın
-    // mevcut temsilcisi, ki düzenlemede seçili değer kaybolmasın.
-    prisma.user.findMany({
-      where: {
-        companyId: user.companyId,
-        OR: [{ isActive: true }, ...(sale.salesRepId ? [{ id: sale.salesRepId }] : [])],
-      },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    // Aktif tüm kullanıcılar (rol kısıtı yok) + pasifleşmiş olsa bile satışın
-    // mevcut sorumlusu, ki düzenlemede seçili değer kaybolmasın.
-    prisma.user.findMany({
-      where: {
-        companyId: user.companyId,
-        OR: [{ isActive: true }, ...(sale.salesManagerId ? [{ id: sale.salesManagerId }] : [])],
-      },
-      select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     // Firma Yetkilisi havuzu: aktif "Firma Yetkilileri" (CompanySalesContact) +
@@ -157,8 +135,6 @@ export default async function SatisDuzenlePage({
           agentId: sale.agentId ?? "",
           agencyRepName: sale.agencyRepName ?? "",
           salesChannel: sale.salesChannel ?? undefined,
-          salesRepId: sale.salesRepId ?? "",
-          salesManagerId: sale.salesManagerId ?? "",
           companyAuthorityId: sale.companyAuthorityId ?? "",
           contractDate: sale.contractDate,
           // Stored override flags drive the form's yellow warnings and whether Net
@@ -189,8 +165,6 @@ export default async function SatisDuzenlePage({
         }))}
         customers={customers}
         agents={agents}
-        salesReps={salesReps}
-        salesManagers={salesManagers}
         companyAuthorities={companyAuthorities}
         apartmentFeatureOptions={featureOptions.map((o) => o.name)}
       />

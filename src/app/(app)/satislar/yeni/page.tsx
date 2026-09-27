@@ -64,8 +64,7 @@ export default async function YeniSatisPage() {
       },
       orderBy: { name: "asc" },
     }),
-    // Satış Temsilcisi ve Satış Sorumlusu: firmadaki tüm aktif kullanıcılar
-    // (rol kısıtı yok), her iki alan da aynı listeyi kullanır.
+    // İlk Satış Temsilcisi seçenekleri: firmadaki tüm AKTİF kullanıcılar (rol kısıtı yok).
     prisma.user.findMany({
       where: { companyId: user.companyId, isActive: true },
       select: { id: true, name: true },
@@ -106,7 +105,6 @@ export default async function YeniSatisPage() {
           customers={customers}
           agents={agents}
           salesReps={companyUsers}
-          salesManagers={companyUsers}
           companyAuthorities={companyAuthorities}
           apartmentFeatureOptions={featureOptions.map((o) => o.name)}
         />

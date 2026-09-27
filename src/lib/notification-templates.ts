@@ -27,7 +27,7 @@ export function yeniSatis(data: {
     `Daire: ${data.unit} (${data.type}, Kat ${data.floor})\n` +
     `Müşteri: ${data.customer}\n` +
     `Fiyat: ${formatEUR(data.priceEur)}\n` +
-    `Satış Sorumlusu: ${data.rep ?? "-"}\n` +
+    `Satış Temsilcisi: ${data.rep || "-"}\n` +
     `Tarih: ${formatDate(data.date)}`
   );
 }

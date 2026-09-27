@@ -23,6 +23,12 @@ import {
   PAYMENT_METHOD_LABELS,
 } from "@/lib/labels";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import {
+  CURRENT_SALES_REPS_SELECT,
+  INITIAL_SALES_REPS_SELECT,
+  formatSalesRepNames,
+  toSalesRepPeople,
+} from "@/lib/contract/sales-reps";
 import { parseSiteFeatures } from "../../tanimlar/projeler/site-features";
 import { parseApartmentFeatures } from "../apartment-features";
 import { SaleExpenseItems } from "./sale-expense-items";
@@ -37,7 +43,7 @@ function Field({
   strong,
   href,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   strong?: boolean;
   href?: string;
@@ -93,6 +99,9 @@ export async function SaleCard({
       contract: {
         select: {
           paymentEntryMode: true,
+          // Satış temsilcileri Sözleşme seviyesinde (İlk + Güncel, çoklu).
+          initialSalesReps: INITIAL_SALES_REPS_SELECT,
+          currentSalesReps: CURRENT_SALES_REPS_SELECT,
           customers: {
             orderBy: { sortOrder: "asc" },
             select: { customerId: true, customer: { select: { name: true } } },
@@ -100,8 +109,6 @@ export async function SaleCard({
         },
       },
       agent: true,
-      salesRep: true,
-      salesManager: true,
       companyAuthority: true,
       installments: { orderBy: { installmentNo: "asc" } },
       collections: { orderBy: { collectionDate: "desc" } },
@@ -238,8 +245,19 @@ export async function SaleCard({
             label="Satış Kanalı"
             value={sale.salesChannel ? SALES_CHANNEL_LABELS[sale.salesChannel] ?? sale.salesChannel : "—"}
           />
-          <Field label="Satış Temsilcisi" value={sale.salesManager?.name ?? "—"} />
-          <Field label="Satış Sorumlusu" value={sale.salesRep?.name ?? "—"} />
+          <Field
+            label={
+              <>
+                İlk Satış Temsilcisi{" "}
+                <span className="text-xs">(Sözleşmeyi yapan temsilci)</span>
+              </>
+            }
+            value={formatSalesRepNames(toSalesRepPeople(sale.contract?.initialSalesReps)) ?? "—"}
+          />
+          <Field
+            label="Güncel Satış Temsilcisi"
+            value={formatSalesRepNames(toSalesRepPeople(sale.contract?.currentSalesReps)) ?? "—"}
+          />
           <Field label="Firma Yetkilisi" value={sale.companyAuthority?.name ?? "—"} />
           <Field
             label="Sözleşme Tarihi"

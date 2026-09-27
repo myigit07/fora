@@ -64,10 +64,8 @@ export const saleFormSchema = z
     // superRefine below); for the two direct-sale channels it is hidden/cleared.
     // The DB column stays nullable so pre-existing sales are untouched.
     agentId: z.string().optional(),
-    // Relabeled in the UI: salesRepId = "Satış Sorumlusu",
-    // salesManagerId = "Satış Temsilcisi". No functional change (column names stay).
-    salesRepId: z.string().min(1, "Satış sorumlusu seçiniz."),
-    salesManagerId: z.string().min(1, "Satış temsilcisi seçiniz."),
+    // Satış temsilcileri burada YOK — Sözleşme seviyesindedir (İlk/Güncel,
+    // Sözleşme Kartı'ndan yönetilir); bu form yalnız tek satışı düzenler.
     // Firma Yetkilisi — bu satışa özel firma yetkilisi; firmanın "Firma
     // Yetkilileri" havuzundan (CompanySalesContact) seçilir. OPSİYONEL: hiç
     // "Firma Yetkilisi" tanımlamamış bir firma yeni satış oluşturmaktan

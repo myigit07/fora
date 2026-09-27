@@ -703,7 +703,6 @@ export async function generateContract(saleId: string) {
         project: true,
         apartment: true,
         agent: true,
-        salesManager: { select: { name: true } },
         companyAuthority: { select: { name: true } },
         installments: { orderBy: { installmentNo: "asc" } },
         expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },

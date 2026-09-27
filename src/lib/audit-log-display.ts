@@ -17,6 +17,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   apartmentId: "Daire",
   customerId: "Müşteri",
   agentId: "Acente",
+  // Eski (Madde 3 öncesi) satış kayıtlarının alanları — temsilciler artık Sözleşme
+  // seviyesinde (İlk/Güncel); bu etiketler yalnız geçmiş log kayıtları içindir.
   salesRepId: "Satış Sorumlusu",
   salesManagerId: "Satış Temsilcisi",
   contractDate: "Sözleşme Tarihi",

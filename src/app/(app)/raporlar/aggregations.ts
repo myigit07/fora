@@ -3,6 +3,7 @@ import {
   isOverdueStatus,
 } from "@/lib/installment-status";
 import { aggregatePricing, derivePricing, toPricingSource } from "@/lib/contract/pricing";
+import type { SalesRepPerson } from "@/lib/contract/sales-reps";
 
 export const MONTH_LABELS = [
   "Ocak",
@@ -50,8 +51,10 @@ export type SaleForReports = {
   agentFirmName: string | null;
   // Optional because only the Satış Ekibi tab needs them — other
   // SaleForReports producers (dashboard, WhatsApp bot) don't fetch them.
-  salesManagerId?: string | null;
-  salesManagerName?: string | null;
+  // Güncel Satış Temsilcisi(leri) — contract-level, 0..N people (Madde 3).
+  currentSalesReps?: SalesRepPerson[];
+  // Pre-joined "Ahmet, Mehmet (pasif)" for single-cell displays.
+  currentSalesRepNames?: string | null;
   commissionAmountEur: number;
   installments: { id: string; dueDate: Date; amountEur: number }[];
   totalCollected: number;
@@ -455,7 +458,7 @@ export type RealizedCollectionRow = {
   projectName: string;
   unitNo: string;
   customerName: string;
-  salesManagerName: string | null;
+  currentSalesRepNames: string | null;
   saleId: string;
   // Parent Sözleşme of this collection's sale → dashboard row links open the
   // Sözleşme Kartı. Null only for legacy null-contract sales (none post-reseed).
@@ -502,7 +505,7 @@ export function computeRealizedCollections(
         // ORTAK: the whole contract's apartment list; else the single apartment.
         unitNo: c.ortak ? c.ortak.unitNosLabel : sale.unitNo,
         customerName: sale.customerName,
-        salesManagerName: sale.salesManagerName ?? null,
+        currentSalesRepNames: sale.currentSalesRepNames ?? null,
         saleId: sale.id,
         contractId: sale.contractId ?? null,
         contractNumber: c.ortak ? c.ortak.contractNumber : sale.contractNumber ?? null,
@@ -750,17 +753,20 @@ export function computePerProjectCommission(
     .sort((a, b) => b.totalCommission - a.totalCommission);
 }
 
-// The Satış Ekibi report breaks sales down by the Satış Temsilcisi
-// (salesManager) person field, so the aggregations are keyed on a selector
-// instead of hardcoding salesManagerId/Name. (The Satış Sorumlusu / salesRep
-// field is informational only and no longer has its own report — Faz R2.)
+// The Satış Ekibi report breaks sales down by the Güncel Satış Temsilcisi
+// (contract-level, 0..N people). The selector returns EVERY person a sale is
+// credited to. TAM SAYIM (agreed with the user): a sale with several current reps
+// counts FULLY in each rep's row — a row is that person's portfolio, so the rows
+// are NOT additive (their sum can exceed the company total; no grand-total row is
+// derived from them). `sharedCount` tells how many of a person's sales are shared.
 export type PersonRef = { id: string; name: string };
-export type PersonSelector = (sale: SaleForReports) => PersonRef | null;
+export type PersonSelector = (sale: SaleForReports) => PersonRef[];
 
-export function getSalesManager(sale: SaleForReports): PersonRef | null {
-  return sale.salesManagerId && sale.salesManagerName
-    ? { id: sale.salesManagerId, name: sale.salesManagerName }
-    : null;
+export function getCurrentSalesReps(sale: SaleForReports): PersonRef[] {
+  return (sale.currentSalesReps ?? []).map((p) => ({
+    id: p.id,
+    name: p.isActive ? p.name : `${p.name} (pasif)`,
+  }));
 }
 
 export function computePerPersonSummary(
@@ -773,25 +779,32 @@ export function computePerPersonSummary(
       personId: string;
       personName: string;
       salesCount: number;
+      // How many of salesCount are shared with other current reps (tam sayım).
+      sharedCount: number;
       totalRevenueEur: number;
       totalBasePriceEur: number;
     }
   >();
 
   for (const sale of sales) {
-    const person = getPerson(sale);
-    if (!person) continue;
-    const existing = byPerson.get(person.id) ?? {
-      personId: person.id,
-      personName: person.name,
-      salesCount: 0,
-      totalRevenueEur: 0,
-      totalBasePriceEur: 0,
-    };
-    existing.salesCount += 1;
-    existing.totalRevenueEur += sale.salePriceEur;
-    existing.totalBasePriceEur += derivePricing(toPricingSource(sale)).basePriceEur;
-    byPerson.set(person.id, existing);
+    const people = getPerson(sale);
+    if (people.length === 0) continue;
+    const basePriceEur = derivePricing(toPricingSource(sale)).basePriceEur;
+    for (const person of people) {
+      const existing = byPerson.get(person.id) ?? {
+        personId: person.id,
+        personName: person.name,
+        salesCount: 0,
+        sharedCount: 0,
+        totalRevenueEur: 0,
+        totalBasePriceEur: 0,
+      };
+      existing.salesCount += 1;
+      if (people.length > 1) existing.sharedCount += 1;
+      existing.totalRevenueEur += sale.salePriceEur;
+      existing.totalBasePriceEur += basePriceEur;
+      byPerson.set(person.id, existing);
+    }
   }
 
   return Array.from(byPerson.values()).sort(
@@ -826,27 +839,27 @@ export function computePersonMonthComparison(
   >();
 
   for (const sale of sales) {
-    const person = getPerson(sale);
-    if (!person) continue;
-    const existing = byPerson.get(person.id) ?? {
-      personId: person.id,
-      personName: person.name,
-      thisMonthCount: 0,
-      thisMonthRevenue: 0,
-      lastMonthCount: 0,
-      lastMonthRevenue: 0,
-    };
-    if (sale.contractDate >= thisMonth.start && sale.contractDate < thisMonth.end) {
-      existing.thisMonthCount += 1;
-      existing.thisMonthRevenue += sale.salePriceEur;
-    } else if (
-      sale.contractDate >= lastMonth.start &&
-      sale.contractDate < lastMonth.end
-    ) {
-      existing.lastMonthCount += 1;
-      existing.lastMonthRevenue += sale.salePriceEur;
+    for (const person of getPerson(sale)) {
+      const existing = byPerson.get(person.id) ?? {
+        personId: person.id,
+        personName: person.name,
+        thisMonthCount: 0,
+        thisMonthRevenue: 0,
+        lastMonthCount: 0,
+        lastMonthRevenue: 0,
+      };
+      if (sale.contractDate >= thisMonth.start && sale.contractDate < thisMonth.end) {
+        existing.thisMonthCount += 1;
+        existing.thisMonthRevenue += sale.salePriceEur;
+      } else if (
+        sale.contractDate >= lastMonth.start &&
+        sale.contractDate < lastMonth.end
+      ) {
+        existing.lastMonthCount += 1;
+        existing.lastMonthRevenue += sale.salePriceEur;
+      }
+      byPerson.set(person.id, existing);
     }
-    byPerson.set(person.id, existing);
   }
 
   return Array.from(byPerson.values())
@@ -883,8 +896,7 @@ export function computePersonMonthlySeries(
 
   const personNames = new Map<string, string>();
   for (const sale of sales) {
-    const person = getPerson(sale);
-    if (person) personNames.set(person.id, person.name);
+    for (const person of getPerson(sale)) personNames.set(person.id, person.name);
   }
 
   const data: Record<string, string | number>[] = months.map((m) => ({
@@ -896,12 +908,13 @@ export function computePersonMonthlySeries(
   }
 
   for (const sale of sales) {
-    const person = getPerson(sale);
-    if (!person) continue;
     const key = `${sale.contractDate.getFullYear()}-${sale.contractDate.getMonth()}`;
     const idx = monthIndex.get(key);
     if (idx === undefined) continue;
-    data[idx][person.id] = (Number(data[idx][person.id]) || 0) + sale.salePriceEur;
+    // Tam sayım — each current rep's series gets the full sale (not additive).
+    for (const person of getPerson(sale)) {
+      data[idx][person.id] = (Number(data[idx][person.id]) || 0) + sale.salePriceEur;
+    }
   }
 
   const people = Array.from(personNames.entries()).map(([id, name]) => ({ id, name }));

@@ -288,7 +288,7 @@ export function DashboardClient({
                 <TableHead>Sözleşme Tarihi</TableHead>
                 <TableHead>Proje ve Daire No</TableHead>
                 <TableHead>Müşteri</TableHead>
-                <TableHead>Satış Temsilcisi</TableHead>
+                <TableHead>Güncel Satış Temsilcisi</TableHead>
                 <TableHead>Satış Fiyatı</TableHead>
               </TableRow>
             </TableHeader>
@@ -317,7 +317,7 @@ export function DashboardClient({
                     {s.projectName} — {s.unitNo}
                   </TableCell>
                   <TableCell className="font-medium">{s.customerName}</TableCell>
-                  <TableCell>{s.salesManagerName ?? "—"}</TableCell>
+                  <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
                   <TableCell><Money value={s.salePriceEur} /></TableCell>
                 </TableRow>
               ))}
@@ -335,7 +335,7 @@ export function DashboardClient({
                 <TableHead>Tarih</TableHead>
                 <TableHead>Proje ve Daire No</TableHead>
                 <TableHead>Müşteri</TableHead>
-                <TableHead>Satış Temsilcisi</TableHead>
+                <TableHead>Güncel Satış Temsilcisi</TableHead>
                 <TableHead>Tutar</TableHead>
                 <TableHead>Ödeme Yöntemi</TableHead>
               </TableRow>
@@ -368,7 +368,7 @@ export function DashboardClient({
                     )}
                   </TableCell>
                   <TableCell className="font-medium">{c.customerName}</TableCell>
-                  <TableCell>{c.salesManagerName ?? "—"}</TableCell>
+                  <TableCell>{c.currentSalesRepNames ?? "—"}</TableCell>
                   <TableCell><Money value={c.amountEur} /></TableCell>
                   <TableCell>
                     {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}

@@ -61,6 +61,12 @@ enum NotificationEventType {
   KOMISYON_ODENDI
 }
 
+// Güncel Satış Temsilcisi tarihçesindeki olay türü (ContractSalesRepHistory).
+enum SalesRepChangeAction {
+  ADDED
+  REMOVED
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -239,8 +245,6 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
 
   createdSales          Sale[]                @relation("SaleCreatedBy")
-  salesRepSales         Sale[]                @relation("SaleSalesRep")
-  salesManagerSales     Sale[]                @relation("SaleSalesManager")
   companyAuthoritySales Sale[]                @relation("SaleCompanyAuthority")
   auditLogs             AuditLog[]
   customerNotes         CustomerNote[]
@@ -249,6 +253,10 @@ model User {
   salesContactFor       CompanySalesContact[]
   cancelledContracts    Contract[]            @relation("ContractCancelledBy")
   signedContractUploads SignedContractUpload[]
+  initialSalesRepFor    ContractInitialSalesRep[]
+  currentSalesRepFor    ContractCurrentSalesRep[]
+  salesRepHistoryAbout  ContractSalesRepHistory[] @relation("SalesRepHistoryUser")
+  salesRepHistoryBy     ContractSalesRepHistory[] @relation("SalesRepHistoryChangedBy")
 
   @@map("users")
 }
@@ -494,13 +502,8 @@ model Sale {
   // uniformly to every Sale in the contract; there is no per-Sale buyer column.
   agentId            String?   @map("agent_id")
   agent              Agent?    @relation(fields: [agentId], references: [id])
-  // Satış Temsilcisi & Satış Sorumlusu — any user of the company (no role
-  // restriction). Required on new/edited sales at the form/action layer;
-  // columns stay nullable for pre-existing rows.
-  salesRepId         String?   @map("sales_rep_id")
-  salesRep           User?     @relation("SaleSalesRep", fields: [salesRepId], references: [id])
-  salesManagerId     String?   @map("sales_manager_id")
-  salesManager       User?     @relation("SaleSalesManager", fields: [salesManagerId], references: [id])
+  // Satış temsilcileri Sale'de DEĞİL, Sözleşme seviyesinde tutulur:
+  // ContractInitialSalesRep (İlk) + ContractCurrentSalesRep (Güncel).
   // Firma Yetkilisi — the company authority signing off on THIS sale (owner /
   // general manager). Chosen from the company's designated "Firma Yetkilileri"
   // pool (CompanySalesContact), NOT all users, and distinct from salesManager
@@ -1042,6 +1045,9 @@ model Contract {
   expenseItems       SaleExpenseItem[]
   generatedContracts GeneratedContract[]
   signedUploads      SignedContractUpload[]
+  initialSalesReps   ContractInitialSalesRep[]
+  currentSalesReps   ContractCurrentSalesRep[]
+  salesRepHistory    ContractSalesRepHistory[]
   // ORTAK-mode (contract-level) installment plan + collections. Empty for
   // DAIRE_BAZLI contracts, whose rows hang off each Sale instead.
   installments       Installment[]
@@ -1050,6 +1056,62 @@ model Contract {
   @@unique([companyId, contractNumber])
   @@index([companyId])
   @@map("contracts")
+}
+
+// İlk Satış Temsilcisi(leri) — "sözleşmeyi yapan temsilci". Sözleşme oluşturulurken
+// yazılır ve bir daha DEĞİŞMEZ (ekleme/çıkarma yok), bu yüzden tarihçesi yoktur.
+// 1+ kişi; ContractCustomer deseniyle aynı join-table yapısı. userId FK'si
+// Restrict: kullanıcılar silinmez, yalnız pasife alınır (geçmiş atama bozulmaz).
+model ContractInitialSalesRep {
+  id         String   @id @default(cuid())
+  contractId String   @map("contract_id")
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id])
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([contractId, userId])
+  @@index([userId])
+  @@map("contract_initial_sales_reps")
+}
+
+// Güncel Satış Temsilcisi(leri) — sözleşmeden şu an sorumlu kişi(ler). Oluşturulurken
+// İlk'in kopyası olarak başlar; sonra Sözleşme Kartı'ndan eklenir/çıkarılır (yalnız
+// aktif kullanıcı eklenebilir, en az bir kişi kalmalı). Raporlar bunu kullanır.
+// Her ekleme/çıkarma ContractSalesRepHistory'ye bir satır yazar.
+model ContractCurrentSalesRep {
+  id         String   @id @default(cuid())
+  contractId String   @map("contract_id")
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id])
+  addedAt    DateTime @default(now()) @map("added_at")
+
+  @@unique([contractId, userId])
+  @@index([userId])
+  @@map("contract_current_sales_reps")
+}
+
+// Güncel Satış Temsilcisi tarihçesi — APPEND-ONLY (CustomerNote deseni): her
+// ekleme/çıkarma ayrı bir satır (kim, ne zaman, kimi). Oluşturma anındaki kopya da
+// ADDED satırları olarak yazılır, böylece tarihçe tek başına bugünkü listeyi verir.
+// userName/changedByName o anki ad (snapshot) — kullanıcı pasife alınsa da görünür.
+model ContractSalesRepHistory {
+  id            String               @id @default(cuid())
+  contractId    String               @map("contract_id")
+  contract      Contract             @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  userId        String?              @map("user_id")
+  user          User?                @relation("SalesRepHistoryUser", fields: [userId], references: [id], onDelete: SetNull)
+  userName      String               @map("user_name")
+  action        SalesRepChangeAction
+  changedById   String?              @map("changed_by_id")
+  changedBy     User?                @relation("SalesRepHistoryChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  changedByName String               @map("changed_by_name")
+  changedAt     DateTime             @default(now()) @map("changed_at")
+
+  @@index([contractId, changedAt])
+  @@map("contract_sales_rep_history")
 }
 
 // İmzalı Sözleşme — the wet-signed contract, scanned/photographed by the user and

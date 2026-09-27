@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/guards";
+import { requireFinans, requireUser } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import { uploadFile, MAX_FILE_SIZE_BYTES, PDF_ONLY_TYPES } from "@/lib/storage";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -76,6 +76,140 @@ export async function uploadSignedContract(formData: FormData) {
         originalFileName,
         fileSizeBytes: bytes.length,
       },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Güncel Satış Temsilcisi — ekle / çıkar (Madde 3). Çoklu (1+ kişi), Sözleşme
+// seviyesinde. Her değişiklik ContractSalesRepHistory'ye append-only bir satır yazar.
+// Kurallar: yalnız AKTİF kullanıcı eklenebilir; en az bir kişi kalmalı; iptal
+// edilmiş sözleşmede kapalı. Yetki: diğer sözleşme düzenlemeleriyle aynı
+// (requireFinans — GEÇİCİ olarak FINANS+SATIS; YONETICI salt-okunur).
+// ---------------------------------------------------------------------------
+
+const MIN_CURRENT_REPS_ERROR = "En az bir Güncel Satış Temsilcisi kalmalıdır.";
+
+async function getWritableContract(contractId: string, companyId: string) {
+  const contract = await prisma.contract.findUnique({
+    where: { id: contractId },
+    select: { id: true, companyId: true, contractNumber: true, cancelledAt: true },
+  });
+  if (!contract || contract.companyId !== companyId) {
+    return { error: "Sözleşme bulunamadı." } as const;
+  }
+  if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR } as const;
+  return { contract } as const;
+}
+
+export async function addCurrentSalesRep(contractId: string, userId: string) {
+  try {
+    const user = await requireFinans();
+    const found = await getWritableContract(contractId, user.companyId);
+    if ("error" in found) return { error: found.error };
+    const { contract } = found;
+
+    // Yeni atama → yalnız firmanın aktif kullanıcıları.
+    const rep = await prisma.user.findFirst({
+      where: { id: userId, companyId: user.companyId, isActive: true },
+      select: { id: true, name: true },
+    });
+    if (!rep) return { error: "Kullanıcı bulunamadı veya aktif değil." };
+
+    const added = await prisma.$transaction(async (tx) => {
+      // Serialize concurrent rep changes on this contract (row lock).
+      await tx.$queryRaw`SELECT id FROM contracts WHERE id = ${contract.id} FOR UPDATE`;
+      const exists = await tx.contractCurrentSalesRep.findUnique({
+        where: { contractId_userId: { contractId: contract.id, userId: rep.id } },
+        select: { id: true },
+      });
+      if (exists) return false;
+      await tx.contractCurrentSalesRep.create({ data: { contractId: contract.id, userId: rep.id } });
+      await tx.contractSalesRepHistory.create({
+        data: {
+          contractId: contract.id,
+          userId: rep.id,
+          userName: rep.name,
+          action: "ADDED",
+          changedById: user.id,
+          changedByName: user.name,
+        },
+      });
+      return true;
+    });
+    if (!added) return { error: `${rep.name} zaten Güncel Satış Temsilcisi.` };
+
+    revalidatePath(`/sozlesmeler/${contract.id}`);
+    revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "CONTRACT",
+      entityId: contract.id,
+      entityName: `${contract.contractNumber} · Güncel Satış Temsilcisi eklendi: ${rep.name}`,
+      newValues: { currentSalesRepAdded: { userId: rep.id, name: rep.name } },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function removeCurrentSalesRep(contractId: string, userId: string) {
+  try {
+    const user = await requireFinans();
+    const found = await getWritableContract(contractId, user.companyId);
+    if ("error" in found) return { error: found.error };
+    const { contract } = found;
+
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM contracts WHERE id = ${contract.id} FOR UPDATE`;
+      const current = await tx.contractCurrentSalesRep.findMany({
+        where: { contractId: contract.id },
+        select: { userId: true, user: { select: { name: true } } },
+      });
+      const target = current.find((r) => r.userId === userId);
+      if (!target) return { error: "Bu kişi Güncel Satış Temsilcisi değil." } as const;
+      if (current.length <= 1) return { error: MIN_CURRENT_REPS_ERROR } as const;
+      await tx.contractCurrentSalesRep.delete({
+        where: { contractId_userId: { contractId: contract.id, userId } },
+      });
+      await tx.contractSalesRepHistory.create({
+        data: {
+          contractId: contract.id,
+          userId,
+          userName: target.user.name,
+          action: "REMOVED",
+          changedById: user.id,
+          changedByName: user.name,
+        },
+      });
+      return { name: target.user.name } as const;
+    });
+    if ("error" in result) return { error: result.error };
+
+    revalidatePath(`/sozlesmeler/${contract.id}`);
+    revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "CONTRACT",
+      entityId: contract.id,
+      entityName: `${contract.contractNumber} · Güncel Satış Temsilcisi çıkarıldı: ${result.name}`,
+      oldValues: { currentSalesRepRemoved: { userId, name: result.name } },
     });
 
     return { success: true as const };

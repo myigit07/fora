@@ -4,9 +4,6 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
-import { yeniSatis } from "@/lib/notification-templates";
-import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { planContract, type CommissionSource } from "@/lib/contract/plan";
@@ -84,19 +81,13 @@ async function validateSaleReferences(
   companyId: string,
   options: { allowApartmentId?: string } = {}
 ) {
-  const [project, apartment, customer, agent, salesRep, salesManager, companyAuthority] =
+  const [project, apartment, customer, agent, companyAuthority] =
     await Promise.all([
     prisma.project.findUnique({ where: { id: data.projectId } }),
     prisma.apartment.findUnique({ where: { id: data.apartmentId } }),
     prisma.customer.findUnique({ where: { id: data.customerId } }),
     data.agentId
       ? prisma.agent.findUnique({ where: { id: data.agentId } })
-      : Promise.resolve(null),
-    data.salesRepId
-      ? prisma.user.findUnique({ where: { id: data.salesRepId } })
-      : Promise.resolve(null),
-    data.salesManagerId
-      ? prisma.user.findUnique({ where: { id: data.salesManagerId } })
       : Promise.resolve(null),
     // Firma Yetkilisi: yalnızca firmanın "Firma Yetkilileri" havuzundan
     // (CompanySalesContact) seçilebilir — herhangi bir kullanıcı değil.
@@ -127,15 +118,6 @@ async function validateSaleReferences(
   if (data.agentId && (!agent || agent.companyId !== companyId)) {
     return { error: "Acente bulunamadı." } as const;
   }
-  // Satış sorumlusu (salesRepId) ve satış temsilcisi (salesManagerId) her rolden
-  // olabilir — yalnızca varlık + şirket doğrulanır. İkisi de zorunludur (zod
-  // min(1) garanti eder), tenant kontrolü burada yapılır.
-  if (!salesRep || salesRep.companyId !== companyId) {
-    return { error: "Satış sorumlusu bulunamadı." } as const;
-  }
-  if (!salesManager || salesManager.companyId !== companyId) {
-    return { error: "Satış temsilcisi bulunamadı." } as const;
-  }
   // companyAuthority OPSİYONEL — ama seçildiyse Firma Kartındaki havuzda olmalı.
   if (data.companyAuthorityId && !companyAuthority) {
     return {
@@ -148,130 +130,13 @@ async function validateSaleReferences(
     apartment,
     customer,
     agent,
-    salesRep,
-    salesManager,
     companyAuthority,
   } as const;
 }
 
-export async function createSale(input: SaleFormValues) {
-  try {
-    const user = await requireFinans();
-    const parsed = saleFormSchema.safeParse(input);
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
-    }
-    const data = parsed.data;
-
-    const refs = await validateSaleReferences(data, user.companyId);
-    if ("error" in refs) return refs;
-    const { apartment } = refs;
-
-    const pricing = computeSalePricing(data);
-    const { salePriceEur } = pricing;
-    // Direct-sale channels carry no acente — null both agent fields server-side
-    // (defense in depth; the form also clears them).
-    const isAgentChannel = data.salesChannel === "ACENTE_ILE";
-
-    const sale = await prisma.$transaction(async (tx) => {
-      // Sözleşme sarmalama (F2 Part A): HER yeni satış — tek daireli olsa bile —
-      // gerçek bir Contract altında oluşturulur. Numara aynı transaction içinde
-      // gap-free rezerve edilir (reserveContractNumber). Basit tek-daire durumu
-      // için kullanıcıya görünmez: tek satır kalemli bir sözleşme + tek alıcı
-      // (ContractCustomer, sortOrder 0 = birincil alıcı). Sözleşme yılı, satışın
-      // sözleşme tarihine göre belirlenir.
-      const { contractNumber } = await reserveContractNumber(
-        tx,
-        user.companyId,
-        data.contractDate
-      );
-      const contract = await tx.contract.create({
-        data: {
-          companyId: user.companyId,
-          contractNumber,
-          contractDate: data.contractDate,
-          paymentEntryMode: "DAIRE_BAZLI",
-          customers: {
-            create: { customerId: data.customerId, sortOrder: 0 },
-          },
-        },
-      });
-
-      const created = await tx.sale.create({
-        data: {
-          companyId: user.companyId,
-          contractId: contract.id,
-          projectId: data.projectId,
-          apartmentId: data.apartmentId,
-          agentId: isAgentChannel ? data.agentId || null : null,
-          salesRepId: data.salesRepId || null,
-          salesManagerId: data.salesManagerId || null,
-          companyAuthorityId: data.companyAuthorityId || null,
-          salesChannel: data.salesChannel,
-          agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
-          contractDate: data.contractDate,
-          ...pricing,
-          commissionSource: "MANUAL",
-          extraWorksAmountEur: data.extraWorksAmountEur,
-          deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
-          masrafKimOder: data.masrafKimOder ?? null,
-          // "Yok" -> [] ; otherwise the selected catalog option names.
-          apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
-          notes: data.notes || null,
-          createdById: user.id,
-          installments: {
-            create: data.installments.map((inst, index) => ({
-              installmentNo: index + 1,
-              dueDate: inst.dueDate,
-              amountEur: inst.amountEur,
-            })),
-          },
-        },
-      });
-
-      await tx.apartment.update({
-        where: { id: apartment.id },
-        data: { status: "SATILDI" },
-      });
-
-      return created;
-    });
-
-    revalidatePath("/satislar");
-    revalidatePath("/tanimlar/daireler");
-
-    await createAuditLog({
-      companyId: user.companyId,
-      userId: user.id,
-      userEmail: user.email,
-      userRole: user.role,
-      action: "CREATE",
-      entityType: "SALE",
-      entityId: sale.id,
-      entityName: `${refs.customer.name} - ${refs.apartment.unitNo}`,
-      newValues: toAuditJson(sale),
-    });
-
-    await sendWhatsAppNotification(
-      user.companyId,
-      "YENI_SATIS",
-      yeniSatis({
-        project: refs.project.name,
-        unit: refs.apartment.unitNo,
-        type: refs.apartment.type,
-        floor: refs.apartment.floor,
-        customer: refs.customer.name,
-        priceEur: salePriceEur,
-        rep: refs.salesRep?.name ?? null,
-        date: data.contractDate,
-      })
-    );
-
-    return { success: true as const, saleId: sale.id };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
-  }
-}
+// NOTE (Madde 3): `createSale` was REMOVED — every new sale is created through
+// the Sözleşme wizard (`createContract` in contract-actions.ts), which also writes
+// the contract-level İlk/Güncel Satış Temsilcisi. SaleForm is edit-only.
 
 export async function updateSale(saleId: string, input: SaleFormValues) {
   try {
@@ -332,8 +197,6 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           projectId: data.projectId,
           apartmentId: data.apartmentId,
           agentId: isAgentChannel ? data.agentId || null : null,
-          salesRepId: data.salesRepId || null,
-          salesManagerId: data.salesManagerId || null,
           companyAuthorityId: data.companyAuthorityId || null,
           salesChannel: data.salesChannel,
           agencyRepName: isAgentChannel ? data.agencyRepName || null : null,

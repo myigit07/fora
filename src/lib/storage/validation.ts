@@ -40,6 +40,10 @@ export const DEFAULT_ALLOWED_TYPES: readonly AllowedMimeType[] = [
 
 export const DOCX_ONLY_TYPES = [DOCX_MIME] as const;
 
+// PDF-only opt-in (Sözleşme Kartı "İmzalı Sözleşme" upload — scans must be PDF,
+// photos/images are rejected). Uses the default 10 MB limit.
+export const PDF_ONLY_TYPES = ["application/pdf"] as const;
+
 // Optional per-call overrides. Defaults preserve the original behaviour
 // (10 MB, pdf/png/jpg) so existing callers are unaffected.
 export type UploadConstraints = {

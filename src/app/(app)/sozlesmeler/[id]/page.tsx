@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
-import { Ban, Building2, Download, FileText, Layers, Users, Wallet } from "lucide-react";
+import { Ban, Building2, Download, FileCheck, FileText, Layers, Users, Wallet } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -33,6 +33,7 @@ import { ContractCollectionButton } from "./contract-collection-button";
 import { ApartmentAccordion } from "./apartment-accordion";
 import { CancelContractButton } from "./cancel-contract-button";
 import { PriceSummaryD2 } from "./price-summary-d2";
+import { SignedContractUploadButton } from "./signed-contract-upload";
 import { aggregatePricing, toPricingSource } from "@/lib/contract/pricing";
 
 export const dynamic = "force-dynamic";
@@ -315,6 +316,31 @@ export default async function SozlesmeKartiPage({
       downloadUrl: await safePresign(g.fileKey),
     }))
   );
+
+  // İmzalı Sözleşme — append-only uploads of the wet-signed scan (PDF), newest first.
+  const signedUploadRows = await prisma.signedContractUpload.findMany({
+    where: { contractId: id },
+    orderBy: { uploadedAt: "desc" },
+    select: {
+      id: true,
+      fileKey: true,
+      originalFileName: true,
+      uploadedAt: true,
+      uploadedByName: true,
+      uploadedBy: { select: { name: true } },
+    },
+  });
+  const signedUploads = await Promise.all(
+    signedUploadRows.map(async (u) => ({
+      id: u.id,
+      fileName: u.originalFileName,
+      uploadedAt: u.uploadedAt,
+      uploadedByName: u.uploadedBy?.name ?? u.uploadedByName,
+      downloadUrl: await safePresign(u.fileKey),
+    }))
+  );
+  // Yetki: şimdilik tüm roller yükleyebilir (rol-yetki işi ayrı); iptalli sözleşme salt-okunur.
+  const canUploadSigned = !isCancelled;
 
   // Generation button data. Single-apartment → TEKLI (generateContract); multi → TOPLU (bundled).
   const templateType = isSingle ? "TEKLI" : "TOPLU";
@@ -723,6 +749,60 @@ export default async function SozlesmeKartiPage({
                     <Button variant="outline" size="sm">
                       <Download className="h-4 w-4" />
                       İndir
+                    </Button>
+                  </a>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    Dosya görüntülenemedi (depolama yapılandırması).
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* İmzalı Sözleşme — ıslak imzalı sözleşmenin taranmış PDF'i. Her yükleme ayrı
+          bir kayıt (üzerine yazma yok); Sözleşme Geçmişi ile aynı liste deseni. */}
+      <section className="card-surface p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <FileCheck className="h-4 w-4" />
+            İmzalı Sözleşme
+          </h2>
+          {canUploadSigned && <SignedContractUploadButton contractId={contract.id} />}
+        </div>
+        {signedUploads.length === 0 ? (
+          <EmptyState
+            icon={FileCheck}
+            title="Henüz imzalı sözleşme yüklenmedi"
+            description={
+              canUploadSigned
+                ? "Islak imzalı sözleşmeyi tarayıp PDF olarak yükleyebilirsiniz (maksimum 10 MB)."
+                : "Bu sözleşme için yüklenmiş bir imzalı sözleşme yok."
+            }
+          />
+        ) : (
+          <ul className="space-y-2">
+            {signedUploads.map((u) => (
+              <li
+                key={u.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <FileCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate text-sm font-medium">{u.fileName}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {u.uploadedAt.toLocaleString("tr-TR")} • {u.uploadedByName}
+                  </p>
+                </div>
+                {u.downloadUrl ? (
+                  <a href={u.downloadUrl} target="_blank" rel="noopener noreferrer">
+                    <Button variant="outline" size="sm">
+                      <Download className="h-4 w-4" />
+                      Görüntüle / İndir
                     </Button>
                   </a>
                 ) : (

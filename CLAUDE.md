@@ -963,6 +963,69 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
   (e.g. `#FF057A` / `#0883FF`), NOT the app's theme tokens (`--primary`, `--chart-*`, …) — unless the
   user asks for theme colors or the reference itself uses semantic/theme colors. (Standing user rule.)
 
+## Çoklu para birimi kuralları
+
+> **ONAYLI TASARIM, HENÜZ UYGULANMADI (Faz 1 inceleme aşamasında). Kodda çoklu para birimi henüz yok;
+> bu kurallar hedef davranıştır.** (Approved design, not implemented yet — these are the TARGET rules,
+> not current behavior. Update this status line when the implementation lands.)
+>
+> Current behavior (unchanged): contract/sale amounts are EUR; only collection entry accepts another
+> currency and converts it to a EUR equivalent (see Architecture › "Exchange-rate convention" —
+> `Collection.exchangeRate` is stored foreign→EUR).
+
+**Currency and scope**
+- Currency is **one per contract**; every daire in a contract uses the same currency. It is chosen when
+  the contract is created.
+- Liste Fiyatı (Brüt/Net), Satış Fiyatı, Komisyon, Baz Fiyat, discounts (indirimler), ek işler, masraf
+  kalemleri and the taksit plan are held **in the contract currency**. Komisyon payments are also in the
+  contract currency.
+- The Daire Kartı list price carries a currency (default EUR). On a sold daire the Daire Kartı shows the
+  **sale's** currency.
+- The list price is never converted automatically; it is entered by hand. When the currency or the price
+  is changed by hand, the existing yellow warning appears unchanged — no new warning text.
+- Fields with "Eur" in their name will hold the **contract currency**, not EUR; the renaming decision is
+  made from the Faz 1 report.
+- Existing test data migrates as EUR with rate 1.
+
+**Exchange rate (kur)**
+- Rate entry has two modes: **automatic (TCMB)** or **manual** (for sale negotiation).
+- In manual mode on a contract the user does not enter a rate but the **EUR equivalent of the Satış
+  Fiyatı** (e.g. 100.000 EUR for 5.000.000 TRY); the rate is derived from it.
+- The contract rate is stored **locked to the contract**. EUR equivalents are computed from the stored
+  rate through **one shared function**; never re-implemented anywhere.
+
+**Collections (tahsilat) and komisyon payments**
+- Default unit is the contract currency; another currency may also be entered. An amount entered in
+  another currency is applied **at its contract-currency equivalent** (TRY collection on a USD contract →
+  the USD equivalent of the TRY is booked).
+- In manual mode with another currency the user enters the contract-currency equivalent; the EUR
+  equivalent is computed from that day's TCMB cross rate.
+- **Realized** amounts (tahsilat, komisyon payment) convert to EUR at **that day's rate**. **Unrealized**
+  amounts (sale, remaining debt, overdue taksit) convert to EUR at the **contract rate**.
+- Tahsilat yüzdesi, kalan borç and taksit status are **always computed in the contract currency**.
+- Kur farkı = the collection's EUR at the daily rate − the same collection's EUR at the contract rate;
+  shown with a small green (gain) / red (loss) marker.
+
+**Changing the contract currency**
+- Free when there are no collections and no komisyon payments. Otherwise a red, prominent warning:
+  "Sözleşme para birimini değiştirirseniz, kayıtlı tüm tahsilatlar silinecektir." The warning states how
+  many records will be deleted.
+- Collections and komisyon payments are deleted; a summary of the deleted records is written to the
+  **audit log**. Price amounts keep the same numbers; the rate is re-entered. Disabled on a cancelled
+  contract.
+- To be revisited once real data entry starts.
+
+**Display**
+- Cards, fişler, the contract list: in the contract's own currency, with the EUR equivalent small and
+  muted in parentheses: "125.000 USD (135.000 €)".
+- Raporlar and Genel Bakış: always EUR; for non-EUR contracts the contract amount small and muted in
+  parentheses: "135.000 € (125.000 USD)".
+- The parentheses appear only for non-EUR contracts and only in row-level tables — never on totals or
+  summary cards. Rows with parentheses must not shift/misalign. Excel gets a separate
+  "Sözleşme Para Birimi Tutarı" column.
+- **MOST CRITICAL RULE:** in Raporlar and Genel Bakış **raw amounts are never summed**; every total is
+  computed from EUR equivalents.
+
 ## Pending / backlog (agreed with the user, not started)
 
 - **"Toplam Gelir" → "Toplam Satış Fiyatı" rename, remaining places.** The Genel Bakış summary CARD was

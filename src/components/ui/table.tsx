@@ -85,7 +85,9 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "px-[0.5714rem] py-[0.4286rem] align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        // Buton içeren hücre (düzenle/sil ikonları vb.) dikey dolgusuz: buton 28px'te
+        // kalır, satır yüksekliğini metin hücreleri belirler — ikonlu satırlar diğerleriyle eşit.
+        "px-[0.5714rem] py-[0.4286rem] align-middle whitespace-nowrap has-[[data-slot=button]]:py-0 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

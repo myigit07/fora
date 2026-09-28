@@ -37,7 +37,9 @@ export default async function AppLayout({
           userRole={user.role}
           companyLogoUrl={company?.logoUrl ?? null}
         />
-        <main className="flex-1 overflow-y-auto bg-muted/20 p-6 lg:p-8">
+        {/* İçerik dolgusu masaüstü kök 14px'te 16px / lg 20px (Genel Bakış
+            sarmalayıcısı aynı değerleri negatif margin ile kullanır). */}
+        <main className="flex-1 overflow-y-auto bg-muted/20 p-[1.1429rem] lg:p-[1.4286rem]">
           <PageTransition>{children}</PageTransition>
         </main>
       </div>

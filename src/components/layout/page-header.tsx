@@ -23,23 +23,25 @@ export function PageHeader({
         className
       )}
     >
-      <div className="flex items-center gap-3">
+      {/* Genel Bakış yoğunluğu (masaüstü kök 14px'te): başlık 18px, açıklama 12px,
+          ikon kutusu 28px. */}
+      <div className="flex items-center gap-2.5">
         {Icon && (
-          <div className="icon-chip">
-            <Icon className="h-4.5 w-4.5 text-muted-foreground" />
+          <div className="icon-chip size-8">
+            <Icon className="size-4 text-muted-foreground" />
           </div>
         )}
         <div>
           <h1
             className={cn(
-              "font-heading text-xl leading-tight font-semibold tracking-[-0.017em] text-foreground sm:text-2xl",
+              "font-heading text-[1.2857rem] leading-tight font-semibold tracking-[-0.017em] text-foreground",
               titleClassName
             )}
           >
             {title}
           </h1>
           {description && (
-            <p className="mt-0.5 text-sm text-muted-foreground">
+            <p className="mt-0.5 text-[0.8571rem] text-muted-foreground">
               {description}
             </p>
           )}

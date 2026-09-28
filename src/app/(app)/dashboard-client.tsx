@@ -139,7 +139,7 @@ export function DashboardClient({
     // Negatif margin + min-h (viewport − h-14 başlık): layout'un <main> alanını
     // baştan sona sıcak zeminle kaplar; sıcak tokenlar (.dashboard-warm) yalnızca
     // bu sayfaya uygulanır.
-    <div className="dashboard-warm -m-6 min-h-[calc(100dvh-3.5rem)] bg-background p-6 text-foreground lg:-m-8 lg:p-8">
+    <div className="dashboard-warm -m-[1.1429rem] min-h-[calc(100dvh-3.5rem)] bg-background p-[1.1429rem] text-foreground lg:-m-[1.4286rem] lg:p-[1.4286rem]">
       <div className="space-y-[12px]">
         <div className="flex flex-col gap-[8px] sm:flex-row sm:items-center sm:justify-between">
           <div>

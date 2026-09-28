@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { getTcmbEurRate } from "@/lib/tcmb";
+import { keyToDbDate } from "@/lib/tcmb-core";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { tahsilatEklendi, komisyonOdendi } from "@/lib/notification-templates";
@@ -115,11 +116,31 @@ async function getOwnedCollection(saleId: string, collectionId: string, companyI
 
 export async function previewTcmbRate(date: Date, currencyCode: string) {
   try {
-    const rate = await getTcmbEurRate(date, currencyCode);
+    const { rate } = await getTcmbEurRate(date, currencyCode);
     return { success: true as const, rate };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Kur alınamadı." };
   }
+}
+
+// Tahsilat kuru — createCollection / updateCollection / createContractCollection
+// için TEK kaynak (önceden üç birebir kopyaydı). Anlam değişmedi: EUR → 1;
+// MERKEZ_BANKASI → TCMB (orijinal→EUR); MANUEL → kullanıcı piyasa kurunu
+// (1 EUR = X) girer, saklama yönüne (orijinal→EUR) çevrilir. rateDate =
+// kullanılan TCMB bülteninin tarihi (EUR / MANUEL'de null).
+async function resolveCollectionRate(data: CollectionFormValues) {
+  let exchangeRate: number;
+  let rateDate: Date | null = null;
+  if (data.originalCurrency === "EUR") {
+    exchangeRate = 1;
+  } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
+    const tcmb = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
+    exchangeRate = tcmb.rate;
+    rateDate = tcmb.bulletinDate ? keyToDbDate(tcmb.bulletinDate) : null;
+  } else {
+    exchangeRate = 1 / data.exchangeRate!;
+  }
+  return { exchangeRate, rateDate, amountEur: data.originalAmount * exchangeRate };
 }
 
 export async function createCollection(
@@ -149,18 +170,7 @@ export async function createCollection(
     }
     const data = parsed.data;
 
-    let exchangeRate: number;
-    if (data.originalCurrency === "EUR") {
-      exchangeRate = 1;
-    } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
-      exchangeRate = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
-    } else {
-      // MANUEL: the user types the market rate (1 EUR = X foreign, e.g. 35,20).
-      // Invert to keep the stored `exchangeRate` in the foreign→EUR direction —
-      // schema, storage, and the amountEur formula below are all unchanged.
-      exchangeRate = 1 / data.exchangeRate!;
-    }
-    const amountEur = data.originalAmount * exchangeRate;
+    const { exchangeRate, rateDate, amountEur } = await resolveCollectionRate(data);
 
     const created = await prisma.collection.create({
       data: {
@@ -170,6 +180,7 @@ export async function createCollection(
         // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
         contractAmount: amountEur,
         contractRate: exchangeRate,
+        rateDate,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         exchangeRateType: data.exchangeRateType,
@@ -230,18 +241,7 @@ export async function updateCollection(
     }
     const data = parsed.data;
 
-    let exchangeRate: number;
-    if (data.originalCurrency === "EUR") {
-      exchangeRate = 1;
-    } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
-      exchangeRate = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
-    } else {
-      // MANUEL: the user types the market rate (1 EUR = X foreign, e.g. 35,20).
-      // Invert to keep the stored `exchangeRate` in the foreign→EUR direction —
-      // schema, storage, and the amountEur formula below are all unchanged.
-      exchangeRate = 1 / data.exchangeRate!;
-    }
-    const amountEur = data.originalAmount * exchangeRate;
+    const { exchangeRate, rateDate, amountEur } = await resolveCollectionRate(data);
 
     const updated = await prisma.collection.update({
       where: { id: collectionId },
@@ -251,6 +251,7 @@ export async function updateCollection(
         // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
         contractAmount: amountEur,
         contractRate: exchangeRate,
+        rateDate,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         exchangeRateType: data.exchangeRateType,
@@ -346,16 +347,7 @@ export async function createContractCollection(
     }
     const data = parsed.data;
 
-    let exchangeRate: number;
-    if (data.originalCurrency === "EUR") {
-      exchangeRate = 1;
-    } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
-      exchangeRate = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
-    } else {
-      // MANUEL: kullanıcı piyasa kurunu (1 EUR = X) girer; foreign→EUR yönüne çevrilir.
-      exchangeRate = 1 / data.exchangeRate!;
-    }
-    const amountEur = data.originalAmount * exchangeRate;
+    const { exchangeRate, rateDate, amountEur } = await resolveCollectionRate(data);
 
     const created = await prisma.collection.create({
       data: {
@@ -365,6 +357,7 @@ export async function createContractCollection(
         // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
         contractAmount: amountEur,
         contractRate: exchangeRate,
+        rateDate,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         exchangeRateType: data.exchangeRateType,

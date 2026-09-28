@@ -21,7 +21,8 @@
     "smoke:docx": "tsx scripts/docx-smoke-test.ts",
     "test:contract": "tsx scripts/test-contract.ts",
     "test:money": "tsx scripts/test-money.ts",
-    "test:pricing": "tsx scripts/test-pricing.ts"
+    "test:pricing": "tsx scripts/test-pricing.ts",
+    "test:tcmb": "tsx scripts/test-tcmb.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

@@ -675,6 +675,18 @@ round-trip without changing the stored value. Extra-works collections have no ma
 user types the EUR amount directly), so they're unaffected. No historical migration needed — the fix is
 render/input-time only.
 
+**TCMB rate layer (`tcmb.ts` + pure `tcmb-core.ts`, test: `npm run test:tcmb`).** ForexBuying cross rates
+(X→EUR = (X_TRY/X_unit) ÷ (EUR_TRY/EUR_unit)); **`<Unit>` is honored** (JPY is quoted per 100 — the
+old code was 100× off). The calendar day is ALWAYS the **Europe/Istanbul** day (`istanbulDateKey`):
+the DatePicker emits Turkish local midnight (= previous day 21:00 UTC), so `Date#getDate()` on a UTC
+server picked the PREVIOUS day's bulletin — never use `getDate()`/`getFullYear()` for rate dates. Walks
+back up to 7 days (weekend/holiday → TCMB 404), today → `today.xml` (before 15:30 it returns the
+previous business day's bulletin; the bulletin date is read from the XML itself). Every fetched bulletin
+is cached whole in `TcmbRate`; each fetch has a 5 s timeout, and a network error/timeout stops the walk
+with `TcmbUnavailableError` (the caller then offers manual entry). `getTcmbEurRate` returns
+`{ rate, bulletinDate }`; the bulletin date is stored as `rateDate`. The three collection write paths
+share one resolver (`resolveCollectionRate` in `satislar/[id]/actions.ts`).
+
 ## Database (Prisma / PostgreSQL)
 
 Enums: `Role` (YONETICI/FINANS/SATIS), `ApartmentStatus` (MUSAIT/SATILDI/REZERVE), `SaleStatus`
@@ -921,6 +933,13 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
 `TWILIO_WHATSAPP_NUMBER`, `WHATSAPP_AUTHORIZED_NUMBERS` (legacy single-tenant fallback only),
 `ANTHROPIC_API_KEY` (Claude, used by `whatsapp-ai.ts`), and — for R2 file storage (`src/lib/storage/`) —
 `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`.
+
+**`TZ=Europe/Istanbul` (Railway service variable).** Railway containers run in UTC by default. Dates are
+stored as the instant of Turkish local midnight (DatePicker → `2026-09-27 21:00 UTC` for 28.09), so on a
+UTC server every server-side `toLocaleDateString`, PDF/Word date and `getMonth()` grouping showed the
+PREVIOUS day (verified 2026-09-28 on staging: server HTML rendered a 28.09 collection as "27.09.2026").
+Set on **staging** 2026-09-28; **production still needs it** (user decides). The TCMB layer does not rely
+on it (`istanbulDateKey`).
 
 ## Conventions
 

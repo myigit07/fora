@@ -1,89 +1,131 @@
-function isSameDay(a: Date, b: Date) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
+// TCMB kurları — ağ + önbellek katmanı (yalnız sunucu). Saf yardımcılar
+// src/lib/tcmb-core.ts'te (Europe/Istanbul takvim günü, <Unit>, çapraz kur).
+//
+// Akış (getTcmbBulletin): istenen tarihin Europe/Istanbul takvim gününden
+// başlayarak en fazla 7 gün geri gidilir (hafta sonu / tatil → TCMB 404 döner).
+// Her gün için önce TcmbRate önbelleğine bakılır; yoksa TCMB'den çekilir ve
+// bültenin TAMAMI önbelleğe yazılır (geçmiş kurlar tekrar üretilebilir).
+// İstek zaman aşımına uğrar ya da ağ hatası olursa geri yürüme durur ve
+// TcmbUnavailableError fırlatılır — çağıran kullanıcıya elle giriş yolunu açar.
+import { prisma } from "@/lib/prisma";
+import {
+  TCMB_BASE_URL,
+  addDaysKey,
+  dbDateToKey,
+  eurRateFromBulletin,
+  istanbulDateKey,
+  keyToDbDate,
+  parseTcmbBulletin,
+  tcmbUrl,
+  type TcmbBulletin,
+  type TcmbRateRow,
+} from "@/lib/tcmb-core";
 
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
+export { TcmbCurrencyNotFoundError } from "@/lib/tcmb-core";
 
-function tcmbUrlFor(date: Date) {
-  const isToday = isSameDay(date, new Date());
-  if (isToday) {
-    return "https://www.tcmb.gov.tr/kurlar/today.xml";
+export const TCMB_TIMEOUT_MS = 5000;
+/** İstenen günden geriye en fazla kaç gün bakılır (uzun bayram tatilleri dahil). */
+export const TCMB_MAX_DAYS_BACK = 7;
+
+export class TcmbUnavailableError extends Error {
+  constructor(message = "Merkez Bankası kuru alınamadı. Lütfen manuel kur girin.") {
+    super(message);
+    this.name = "TcmbUnavailableError";
   }
-  const yyyymm = `${date.getFullYear()}${pad(date.getMonth() + 1)}`;
-  const ddmmyyyy = `${pad(date.getDate())}${pad(date.getMonth() + 1)}${date.getFullYear()}`;
-  return `https://www.tcmb.gov.tr/kurlar/${yyyymm}/${ddmmyyyy}.xml`;
 }
 
-async function fetchTcmbXml(date: Date): Promise<string | null> {
+export type FetchResult = { status: "ok"; xml: string } | { status: "missing" };
+
+export interface TcmbCache {
+  get(key: string): Promise<TcmbBulletin | null>;
+  put(bulletin: TcmbBulletin): Promise<void>;
+}
+
+export interface TcmbDeps {
+  baseUrl?: string;
+  timeoutMs?: number;
+  cache?: TcmbCache;
+  now?: () => Date;
+  fetchXml?: (url: string, timeoutMs: number) => Promise<FetchResult>;
+}
+
+/** TCMB isteği: 404 (bülten yok) → missing; ağ hatası/zaman aşımı/5xx → TcmbUnavailableError. */
+async function defaultFetchXml(url: string, timeoutMs: number): Promise<FetchResult> {
+  let res: Response;
   try {
-    const res = await fetch(tcmbUrlFor(date), { cache: "no-store" });
-    if (!res.ok) return null;
-    return await res.text();
+    res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch {
-    return null;
+    throw new TcmbUnavailableError();
   }
+  if (res.status === 404) return { status: "missing" };
+  if (!res.ok) throw new TcmbUnavailableError();
+  return { status: "ok", xml: await res.text() };
 }
 
-function parseTcmbRates(xml: string): Record<string, number> {
-  const rates: Record<string, number> = {};
-  const currencyBlocks = xml.match(/<Currency\b[^>]*>[\s\S]*?<\/Currency>/g) ?? [];
-  for (const block of currencyBlocks) {
-    const kodMatch = block.match(/Kod="([A-Z]+)"/);
-    const rateMatch = block.match(/<ForexBuying>\s*([\d.]+)\s*<\/ForexBuying>/);
-    if (kodMatch && rateMatch) {
-      const rate = parseFloat(rateMatch[1]);
-      if (Number.isFinite(rate) && rate > 0) {
-        rates[kodMatch[1]] = rate;
-      }
-    }
-  }
-  return rates;
+/** TcmbRate tablosu üzerinde önbellek (bülten başına tüm para birimleri). */
+export const prismaTcmbCache: TcmbCache = {
+  async get(key) {
+    const rows = await prisma.tcmbRate.findMany({ where: { bulletinDate: keyToDbDate(key) } });
+    if (!rows.some((r) => r.code === "EUR")) return null;
+    const rates: Record<string, TcmbRateRow> = {};
+    for (const r of rows) rates[r.code] = { forexBuying: Number(r.forexBuying), unit: r.unit };
+    return { bulletinDate: dbDateToKey(rows[0].bulletinDate), rates };
+  },
+  async put(bulletin) {
+    await prisma.tcmbRate.createMany({
+      data: Object.entries(bulletin.rates).map(([code, r]) => ({
+        bulletinDate: keyToDbDate(bulletin.bulletinDate),
+        code,
+        forexBuying: r.forexBuying,
+        unit: r.unit,
+      })),
+      skipDuplicates: true,
+    });
+  },
+};
+
+export interface ResolvedBulletin extends TcmbBulletin {
+  source: "cache" | "network";
 }
 
 /**
- * Returns how many EUR one unit of `currencyCode` is worth, using TCMB's published
- * forex-buying rate for the given date. Walks backward up to 7 days to find the
- * nearest published rate when the date falls on a weekend/holiday.
+ * Verilen tarih için geçerli TCMB bülteni: o günün bülteni ya da (hafta sonu /
+ * tatil ise) en yakın önceki bülten. Gelecek tarih → bugünden başlanır.
+ */
+export async function getTcmbBulletin(date: Date, deps: TcmbDeps = {}): Promise<ResolvedBulletin> {
+  const cache = deps.cache ?? prismaTcmbCache;
+  const fetchXml = deps.fetchXml ?? defaultFetchXml;
+  const timeoutMs = deps.timeoutMs ?? TCMB_TIMEOUT_MS;
+  const baseUrl = deps.baseUrl ?? TCMB_BASE_URL;
+  const todayKey = istanbulDateKey(deps.now ? deps.now() : new Date());
+  const requestedKey = istanbulDateKey(date);
+  const startKey = requestedKey > todayKey ? todayKey : requestedKey;
+
+  for (let back = 0; back <= TCMB_MAX_DAYS_BACK; back++) {
+    const key = addDaysKey(startKey, -back);
+    const cached = await cache.get(key);
+    if (cached) return { ...cached, source: "cache" };
+
+    const res = await fetchXml(tcmbUrl(key, todayKey, baseUrl), timeoutMs);
+    if (res.status === "missing") continue;
+    const bulletin = parseTcmbBulletin(res.xml);
+    if (!bulletin) continue;
+    await cache.put(bulletin);
+    return { ...bulletin, source: "network" };
+  }
+  throw new TcmbUnavailableError();
+}
+
+/**
+ * 1 birim `currencyCode` kaç EUR eder (X→EUR, saklama yönü) + kullanılan bülten
+ * tarihi. EUR → 1 (bülten gerekmez).
  */
 export async function getTcmbEurRate(
   date: Date,
-  currencyCode: string
-): Promise<number> {
-  if (currencyCode === "EUR") {
-    return 1;
-  }
-
-  for (let daysBack = 0; daysBack < 8; daysBack++) {
-    const tryDate = new Date(date);
-    tryDate.setDate(tryDate.getDate() - daysBack);
-    if (tryDate > new Date()) continue;
-
-    const xml = await fetchTcmbXml(tryDate);
-    if (!xml) continue;
-
-    const rates = parseTcmbRates(xml);
-    const eurTry = rates.EUR;
-    if (!eurTry) continue;
-
-    if (currencyCode === "TRY") {
-      return 1 / eurTry;
-    }
-    const currencyTry = rates[currencyCode];
-    if (currencyTry) {
-      return currencyTry / eurTry;
-    }
-    throw new Error(
-      "Bu para birimi için Merkez Bankası kuru bulunamadı. Lütfen manuel kur girin."
-    );
-  }
-
-  throw new Error(
-    "Merkez Bankası kuru alınamadı. Lütfen manuel kur girin."
-  );
+  currencyCode: string,
+  deps?: TcmbDeps
+): Promise<{ rate: number; bulletinDate: string | null }> {
+  if (currencyCode === "EUR") return { rate: 1, bulletinDate: null };
+  const bulletin = await getTcmbBulletin(date, deps);
+  return { rate: eurRateFromBulletin(bulletin, currencyCode), bulletinDate: bulletin.bulletinDate };
 }

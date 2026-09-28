@@ -9,6 +9,7 @@ import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { planContract, type CommissionSource } from "@/lib/contract/plan";
 import { roundEur } from "@/lib/contract/pricing";
+import { EUR, isListPriceManual } from "@/lib/money";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
@@ -154,14 +155,17 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       return { error: "Satış bulunamadı." };
     }
     // Faz 5c: an İPTAL contract is read-only — reject edits to its sales.
+    // Sözleşme para birimi de okunur (sarı uyarı kuralı, aşağıda).
+    let contractCurrency = EUR;
     if (existingSale.contractId) {
       const parentContract = await prisma.contract.findUnique({
         where: { id: existingSale.contractId },
-        select: { cancelledAt: true },
+        select: { cancelledAt: true, currency: true },
       });
       if (isContractCancelled(parentContract)) {
         return { error: CONTRACT_CANCELLED_ERROR };
       }
+      contractCurrency = parentContract?.currency ?? EUR;
     }
 
     const parsed = saleFormSchema.safeParse(input);
@@ -176,6 +180,12 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     if ("error" in refs) return refs;
 
     const pricing = computeSalePricing(data);
+    // Sarı uyarı: elle değişti YA DA sözleşme birimi ≠ dairenin liste fiyatı birimi.
+    pricing.listPriceGrossManual = isListPriceManual(
+      data.listPriceGrossManual,
+      contractCurrency,
+      refs.apartment.listPriceCurrency
+    );
     // A negotiated-total (CONTRACT_DISTRIBUTED) commission stays so only while the
     // user leaves it untouched; editing it here makes it a MANUAL figure.
     const commissionSource: CommissionSource =

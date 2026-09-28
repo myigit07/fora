@@ -51,6 +51,7 @@ import { SalePricingFields } from "./sale-pricing-fields";
 import { updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
+import { EUR, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -62,6 +63,8 @@ type ApartmentOption = {
   // Daire Kartı'ndaki Liste Fiyatı. Daire seçilince Fiyatlandırma adımındaki
   // "Liste Fiyatı (Brüt)" alanına otomatik doldurulur (manuel override edilebilir).
   listPriceEur: number | null;
+  // Daire Kartı liste fiyatının para birimi (sarı uyarı kuralı).
+  listPriceCurrency: string;
   // MUSAIT | REZERVE | (mevcut satışın dairesi SATILDI olabilir). REZERVE seçilince
   // non-blocking uyarı gösterilir.
   status: "MUSAIT" | "SATILDI" | "REZERVE";
@@ -119,6 +122,7 @@ const MAX_INSTALLMENTS = 200;
 export function SaleForm({
   saleId,
   contractId,
+  contractCurrency = EUR,
   initialValues,
   projects,
   apartments,
@@ -133,6 +137,8 @@ export function SaleForm({
   // Parent Sözleşme of the sale being edited — after save/cancel the form
   // returns to the Sözleşme Kartı (the per-sale Satış Kartı route was removed).
   contractId?: string | null;
+  /** Sözleşme para birimi (sarı uyarı kuralı: dairenin liste fiyatı birimi farklıysa manuel). */
+  contractCurrency?: string;
   initialValues?: SaleFormValues;
   projects: ProjectOption[];
   apartments: ApartmentOption[];
@@ -228,8 +234,13 @@ export function SaleForm({
   // Net, manuel override edilmediyse Brüt'ü izler (nextListPrices).
   function handleApartmentChange(value: string, onChange: (value: string) => void) {
     onChange(value);
-    const aptPrice = apartments.find((a) => a.id === value)?.listPriceEur ?? null;
-    const updates = nextListPrices(aptPrice ?? 0, false, form.getValues("listPriceNetManual"));
+    const apt = apartments.find((a) => a.id === value);
+    const aptPrice = apt?.listPriceEur ?? null;
+    const updates = nextListPrices(
+      aptPrice ?? 0,
+      isListPriceManual(false, contractCurrency, apt?.listPriceCurrency),
+      form.getValues("listPriceNetManual"),
+    );
     const opts = { shouldDirty: true, shouldValidate: aptPrice != null } as const;
     form.setValue("listPriceGrossEur", updates.listPriceGrossEur, opts);
     form.setValue("listPriceGrossManual", updates.listPriceGrossManual, opts);
@@ -662,6 +673,8 @@ export function SaleForm({
                   isAgentChannel={isAgentChannel}
                   distributedCommissionEur={null}
                   apartmentListPriceEur={pickedApartment?.listPriceEur ?? null}
+                  apartmentListPriceCurrency={pickedApartment?.listPriceCurrency}
+                  contractCurrency={contractCurrency}
                 />
 
                 <FormField

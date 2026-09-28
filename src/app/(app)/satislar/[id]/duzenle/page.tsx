@@ -26,7 +26,7 @@ export default async function SatisDuzenlePage({
     include: {
       installments: { orderBy: { installmentNo: "asc" } },
       // v2: the edit form's "Müşteri" initial value = the contract's first buyer.
-      contract: { select: { customers: { orderBy: { sortOrder: "asc" }, select: { customerId: true } } } },
+      contract: { select: { currency: true, customers: { orderBy: { sortOrder: "asc" }, select: { customerId: true } } } },
     },
   });
 
@@ -72,6 +72,7 @@ export default async function SatisDuzenlePage({
         type: true,
         floor: true,
         listPrice: true,
+        listPriceCurrency: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -128,6 +129,7 @@ export default async function SatisDuzenlePage({
       <SaleForm
         saleId={sale.id}
         contractId={sale.contractId}
+        contractCurrency={sale.contract?.currency ?? "EUR"}
         initialValues={{
           projectId: sale.projectId,
           apartmentId: sale.apartmentId,
@@ -162,6 +164,7 @@ export default async function SatisDuzenlePage({
         apartments={apartments.map((a) => ({
           ...a,
           listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
+          listPriceCurrency: a.listPriceCurrency,
         }))}
         customers={customers}
         agents={agents}

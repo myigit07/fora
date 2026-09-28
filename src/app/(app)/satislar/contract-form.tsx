@@ -43,6 +43,7 @@ import {
 import { contractFormSchema, type ContractFormValues } from "./contract-schema";
 import { createContract } from "./contract-actions";
 import { DaireCard, emptyDaire } from "./daire-card";
+import { ContractRateFields } from "./contract-rate-fields";
 import { BuyersField } from "./buyers-field";
 import { InstallmentEditor } from "./installment-editor";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
@@ -58,6 +59,8 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // Daire Kartı liste fiyatının para birimi (sarı uyarı kuralı).
+  listPriceCurrency: string;
   // MUSAIT | REZERVE (SATILDI seçilebilir listede yer almaz). REZERVE seçilince
   // non-blocking bir uyarı gösterilir.
   status: "MUSAIT" | "SATILDI" | "REZERVE";
@@ -150,6 +153,10 @@ export function ContractForm({
     resolver: zodResolver(contractFormSchema),
     defaultValues: {
       contractDate: new Date(),
+      // Çoklu para birimi: seçici commit 10'a kadar kapalı → her sözleşme EUR.
+      currency: "EUR",
+      rateMode: "MERKEZ_BANKASI",
+      manualEurTotal: undefined,
       salesChannel: undefined,
       agentId: "",
       agencyRepName: "",
@@ -174,6 +181,11 @@ export function ContractForm({
   const paymentEntryMode = useWatch({ control: form.control, name: "paymentEntryMode" });
   const negotiatedTotal = useWatch({ control: form.control, name: "negotiatedCommissionTotalEur" });
   const sharedInstallments = useWatch({ control: form.control, name: "sharedInstallments" });
+  // Çoklu para birimi: sözleşme para birimi + kilitli kurun kaynağı (EUR'da kur yok).
+  const currency = useWatch({ control: form.control, name: "currency" });
+  const rateMode = useWatch({ control: form.control, name: "rateMode" });
+  const manualEurTotal = useWatch({ control: form.control, name: "manualEurTotal" });
+  const contractDate = useWatch({ control: form.control, name: "contractDate" });
 
   const isAgentChannel = salesChannel === "ACENTE_ILE";
   const daireCount = daireFields.length;
@@ -275,7 +287,7 @@ export function ContractForm({
     if (step === "sozlesme") return [...SOZLESME_FIELDS] as FieldPath<ContractFormValues>[];
     if (step === "notlar") return ["notes"] as FieldPath<ContractFormValues>[];
     if (step === "daireler") {
-      const out: string[] = ["negotiatedCommissionTotalEur"];
+      const out: string[] = ["negotiatedCommissionTotalEur", "manualEurTotal"];
       for (let i = 0; i < daireCount; i++) {
         for (const df of DAIRE_OWNED_FIELDS) out.push(`daires.${i}.${df}`);
       }
@@ -634,6 +646,26 @@ export function ContractForm({
                         </FormItem>
                       )}
                     />
+                  )}
+
+                  {/* Sözleşme kuru — yalnız EUR dışı sözleşmede (kur sözleşmeye
+                      kilitlenir; daire payları kurdan largest-remainder ile). */}
+                  {currency && currency !== "EUR" && (
+                    <section className="rounded-lg border p-4">
+                      <h3 className="mb-3 text-sm font-semibold">Sözleşme Kuru ({currency})</h3>
+                      <ContractRateFields
+                        currency={currency}
+                        contractDate={contractDate}
+                        saleTotal={contractSalePriceTotal}
+                        mode={rateMode}
+                        manualEurTotal={manualEurTotal}
+                        onModeChange={(m) => form.setValue("rateMode", m, { shouldDirty: true })}
+                        onManualEurTotalChange={(v) =>
+                          form.setValue("manualEurTotal", v, { shouldDirty: true, shouldValidate: true })
+                        }
+                        manualError={form.formState.errors.manualEurTotal?.message}
+                      />
+                    </section>
                   )}
                 </div>
               )}

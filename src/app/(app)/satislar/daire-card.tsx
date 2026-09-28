@@ -23,6 +23,7 @@ import { nextListPrices } from "@/lib/contract/pricing";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { type ContractFormValues } from "./contract-schema";
 import { SalePricingFields } from "./sale-pricing-fields";
+import { EUR, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -32,6 +33,8 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // Daire Kartı liste fiyatının para birimi (sarı uyarı kuralı).
+  listPriceCurrency: string;
   // MUSAIT | REZERVE (SATILDI seçilebilir listede yer almaz); REZERVE non-blocking uyarır.
   status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
@@ -84,14 +87,18 @@ export function DaireCard({
   const projectId = useWatch({ control, name: `daires.${index}.projectId` });
   const apartmentId = useWatch({ control, name: `daires.${index}.apartmentId` });
   const pickedApartment = apartments.find((a) => a.id === apartmentId);
+  // Sözleşme para birimi (formun contract-level alanı; commit 10'a kadar EUR).
+  const contractCurrency = useWatch({ control, name: "currency" }) ?? EUR;
 
   // Picking an apartment fills Liste Fiyatı (Brüt) from its Daire Kartı value
   // (not manual) — or clears it when the card has no price, so the user types
   // one (then it is manual). Net follows unless it was manually overridden.
-  function handleApartmentPicked(listPriceEur: number | null) {
+  function handleApartmentPicked(listPriceEur: number | null, listPriceCurrency: string | undefined) {
+    // Fiyat sayı olarak aynen taşınır (otomatik çevrilmez); para birimi farklıysa
+    // mevcut sarı uyarı açılır (isListPriceManual).
     const updates = nextListPrices(
       listPriceEur ?? 0,
-      false,
+      isListPriceManual(false, contractCurrency, listPriceCurrency),
       getValues(`daires.${index}.listPriceNetManual`),
     );
     const opts = { shouldDirty: true, shouldValidate: listPriceEur != null } as const;
@@ -162,7 +169,7 @@ export function DaireCard({
                 onValueChange={(v) => {
                   field.onChange(v ?? "");
                   const apt = apartments.find((a) => a.id === v);
-                  handleApartmentPicked(apt?.listPriceEur ?? null);
+                  handleApartmentPicked(apt?.listPriceEur ?? null, apt?.listPriceCurrency);
                 }}
                 disabled={!projectId}
               >
@@ -237,6 +244,8 @@ export function DaireCard({
           isAgentChannel={isAgentChannel}
           distributedCommissionEur={distributedCommissionEur}
           apartmentListPriceEur={pickedApartment?.listPriceEur ?? null}
+          apartmentListPriceCurrency={pickedApartment?.listPriceCurrency}
+          contractCurrency={contractCurrency}
         />
 
         <FormField

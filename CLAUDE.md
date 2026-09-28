@@ -684,6 +684,22 @@ is saved as MANUEL (for an EUR contract one field covers both). Currency options
 edited record's own currency are always kept); the old hard-coded `CURRENCY_OPTIONS` and the free-text
 "Diğer" were removed and the server rejects other codes. Test: `npm run test:payments`.
 
+**Contract currency + locked rate (`src/lib/contract-rate.ts`, test: `npm run test:contract-rate`).**
+`createContract` writes `currency` + `eurRate` / `rateSource` / `rateDate` / `manualEurTotal` via
+`resolveContractRate`: EUR → rate 1; MERKEZ_BANKASI → the TCMB bulletin of the contract date; MANUEL → the
+user enters the EUR equivalent of the TOTAL Satış Fiyatı and the rate is derived (`deriveManualRate`, weight
+= all daires). The rate is LOCKED: price edits / added daires keep it; only **"Kuru düzenle"**
+(`updateContractRate`, Sözleşme Kartı, non-EUR + not cancelled, audit-logged) changes it — it affects only
+unrealized amounts (payments keep their own rates). Shared UI: `satislar/contract-rate-fields.tsx` (wizard
+"Sözleşme Kuru" section + `sozlesmeler/[id]/contract-rate-dialog.tsx`), preview = `previewContractRate`
+(same resolver). `removeApartmentFromContract` copies currency + locked rate onto the split-off contract
+(`copyContractRateFields`; without it the prices would silently become EUR). **Yellow warning rule**
+(`isListPriceManual`, enforced client AND server in createContract / addApartmentToContract / updateSale):
+`listPriceGrossManual` = edited by hand OR contract currency ≠ `Apartment.listPriceCurrency` — the number is
+carried over unconverted and the EXISTING text "Liste Fiyatı'nı (Brüt) manuel değiştiriyorsunuz." shows.
+**`CONTRACT_CURRENCY_SELECTION_ENABLED = false`** (`src/lib/money`) until Faz 2 commit 10: the currency
+picker is not rendered and `assertContractCurrencyAllowed` rejects non-EUR contracts server-side.
+
 **TCMB rate layer (`tcmb.ts` + pure `tcmb-core.ts`, test: `npm run test:tcmb`).** ForexBuying cross rates
 (X→EUR = (X_TRY/X_unit) ÷ (EUR_TRY/EUR_unit)); **`<Unit>` is honored** (JPY is quoted per 100 — the
 old code was 100× off). The calendar day is ALWAYS the **Europe/Istanbul** day (`istanbulDateKey`):

@@ -13,6 +13,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { formatPercent } from "@/lib/format";
+import { EUR, isListPriceManual } from "@/lib/money";
 import {
   LISTE_NET_ORANI,
   calcListPriceNet,
@@ -52,6 +53,10 @@ type Props = {
   distributedCommissionEur: number | null;
   /** The picked apartment's Daire Kartı list price (enables "Daire Kartı fiyatına dön"). */
   apartmentListPriceEur: number | null;
+  /** Daire Kartı liste fiyatının para birimi ve sözleşme para birimi — farklıysa
+   * fiyata dönülse de manuel (sarı uyarı) kalır; fiyat asla otomatik çevrilmez. */
+  apartmentListPriceCurrency?: string;
+  contractCurrency?: string;
 };
 
 export function SalePricingFields({
@@ -59,6 +64,8 @@ export function SalePricingFields({
   isAgentChannel,
   distributedCommissionEur,
   apartmentListPriceEur,
+  apartmentListPriceCurrency,
+  contractCurrency = EUR,
 }: Props) {
   const { control, setValue, getValues } = useFormContext();
   const name = (f: PricingField) => `${prefix}${f}`;
@@ -97,7 +104,13 @@ export function SalePricingFields({
 
   function resetGrossToApartment() {
     if (apartmentListPriceEur == null) return;
-    applyListPrices(nextListPrices(apartmentListPriceEur, false, Boolean(isNetManual)));
+    applyListPrices(
+      nextListPrices(
+        apartmentListPriceEur,
+        isListPriceManual(false, contractCurrency, apartmentListPriceCurrency),
+        Boolean(isNetManual),
+      ),
+    );
   }
 
   function handleNetChange(value: number) {

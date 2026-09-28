@@ -28,6 +28,8 @@ import {
 import { SaleCard } from "../../satislar/[id]/sale-card";
 import { GenerateContractButton } from "../../satislar/[id]/generate-contract-button";
 import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
+import { ContractRateDialog } from "./contract-rate-dialog";
+import { formatRate } from "@/lib/money";
 import { BundledContractButton } from "../../tanimlar/musteriler/[id]/bundled-contract-button";
 import { ContractCollectionButton } from "./contract-collection-button";
 import { ApartmentAccordion } from "./apartment-accordion";
@@ -487,6 +489,17 @@ export default async function SozlesmeKartiPage({
           )}
           {canWrite && (
             <ContractEditDialog contractId={contract.id} saleId={singleSale?.id} />
+          )}
+          {/* Çoklu para birimi: "Kuru düzenle" — yalnız EUR dışı sözleşmede. */}
+          {canWrite && contract.currency !== "EUR" && (
+            <ContractRateDialog
+              contractId={contract.id}
+              currency={contract.currency}
+              contractDate={contract.contractDate}
+              saleTotal={sales.reduce((sum, s) => sum + Number(s.salePrice), 0)}
+              currentRateLabel={formatRate(Number(contract.eurRate), contract.currency)}
+              currentSource={contract.rateSource}
+            />
           )}
           {canWrite && (
             <CancelContractButton

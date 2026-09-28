@@ -12,6 +12,7 @@ export type QuickSaleFormData = {
     type: string;
     floor: number;
     listPriceEur: number | null;
+    listPriceCurrency: string;
     status: "MUSAIT" | "SATILDI" | "REZERVE";
   }[];
   customers: { id: string; name: string; phone: string | null }[];
@@ -54,6 +55,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
         type: true,
         floor: true,
         listPrice: true,
+        listPriceCurrency: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -98,6 +100,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
     apartments: apartments.map((a) => ({
       ...a,
       listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
+      listPriceCurrency: a.listPriceCurrency,
     })),
     customers,
     agents,

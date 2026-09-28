@@ -49,6 +49,13 @@ export const daireLineSchema = z
 export const contractFormSchema = z
   .object({
     contractDate: z.date({ message: "Sözleşme tarihi gereklidir." }),
+    // Çoklu para birimi: sözleşmenin TEK para birimi (tüm daire fiyatları, taksit,
+    // masraf, komisyon bu birimde) + kilitli kurun kaynağı. EUR'da kur yoktur.
+    // MANUEL: kullanıcı toplam Satış Fiyatı'nın EUR karşılığını girer, kur
+    // sunucuda türetilir (src/lib/contract-rate.ts). Form "EUR" + "MERKEZ_BANKASI" ile başlar.
+    currency: z.string().min(3, "Para birimi seçiniz."),
+    rateMode: z.enum(["MERKEZ_BANKASI", "MANUEL"]),
+    manualEurTotal: z.number().positive("EUR karşılığı pozitif olmalıdır.").optional(),
     salesChannel: z.enum(SALES_CHANNELS).optional(),
     agentId: z.string().optional(),
     agencyRepName: z.string().optional(),
@@ -76,6 +83,13 @@ export const contractFormSchema = z
   .superRefine((data, ctx) => {
     if (!data.salesChannel) {
       ctx.addIssue({ code: "custom", message: "Satış kanalı seçiniz.", path: ["salesChannel"] });
+    }
+    if (data.currency !== "EUR" && data.rateMode === "MANUEL" && !(data.manualEurTotal! > 0)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Satış Fiyatı'nın EUR karşılığını girin.",
+        path: ["manualEurTotal"],
+      });
     }
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
     if (isAgentChannel && !data.agentId) {

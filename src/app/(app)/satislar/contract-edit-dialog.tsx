@@ -306,6 +306,7 @@ export function ContractEditDialog({
                 <div className="rounded-lg border bg-muted/20 p-4">
                   <AddDaireForm
                     contractId={contractId}
+                    contractCurrency={data.contract.currency}
                     salesChannel={data.contract.salesChannel}
                     mode={data.contract.paymentEntryMode}
                     projects={data.options.projects}

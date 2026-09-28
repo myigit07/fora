@@ -12,6 +12,13 @@ import { roundEur } from "@/lib/contract/pricing";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
+import { isListPriceManual, formatRate } from "@/lib/money";
+import {
+  assertContractCurrencyAllowed,
+  copyContractRateFields,
+  resolveContractRate,
+  type ContractRateMode,
+} from "@/lib/contract-rate";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   contractFormSchema,
@@ -52,7 +59,7 @@ async function validateContractReferences(
       prisma.project.findMany({ where: { id: { in: projectIds }, companyId } }),
       prisma.apartment.findMany({
         where: { id: { in: apartmentIds } },
-        select: { id: true, projectId: true, status: true, unitNo: true, type: true, floor: true, project: { select: { companyId: true, name: true } } },
+        select: { id: true, projectId: true, status: true, unitNo: true, type: true, floor: true, listPriceCurrency: true, project: { select: { companyId: true, name: true } } },
       }),
       prisma.customer.findMany({ where: { id: { in: customerIds }, companyId }, select: { id: true, name: true } }),
       isAgentChannel && data.agentId
@@ -155,6 +162,18 @@ export async function createContract(input: ContractFormValues) {
 
     const negotiatedUsed = plan.daires.some((d) => d.commissionSource === "CONTRACT_DISTRIBUTED");
 
+    // Çoklu para birimi: sözleşmenin tek para birimi + kilitli kuru. Kur, TÜM
+    // dairelerin Satış Fiyatı toplamına göre türetilir (MANUEL) ya da sözleşme
+    // tarihinin TCMB bülteninden alınır; transaction'dan ÖNCE (ağ çağrısı).
+    await assertContractCurrencyAllowed(user.companyId, data.currency);
+    const rate = await resolveContractRate({
+      currency: data.currency,
+      rateMode: data.rateMode,
+      contractDate: data.contractDate,
+      saleTotal: plan.daires.reduce((sum, d) => sum + d.salePriceEur, 0),
+      manualEurTotal: data.manualEurTotal ?? null,
+    });
+
     const result = await prisma.$transaction(async (tx) => {
       const { contractNumber } = await reserveContractNumber(tx, user.companyId, data.contractDate);
 
@@ -164,6 +183,7 @@ export async function createContract(input: ContractFormValues) {
           contractNumber,
           contractDate: data.contractDate,
           paymentEntryMode: data.paymentEntryMode,
+          ...rate,
           negotiatedCommissionTotal: negotiatedUsed
             ? data.negotiatedCommissionTotalEur ?? null
             : null,
@@ -198,7 +218,12 @@ export async function createContract(input: ContractFormValues) {
             agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
             contractDate: data.contractDate,
             listPriceGross: roundEur(src.listPriceGrossEur),
-            listPriceGrossManual: src.listPriceGrossManual,
+            // Sarı uyarı: elle değişti YA DA sözleşme birimi ≠ dairenin liste fiyatı birimi.
+            listPriceGrossManual: isListPriceManual(
+              src.listPriceGrossManual,
+              data.currency,
+              apartmentMap.get(src.apartmentId)?.listPriceCurrency
+            ),
             listPriceNet: pd.listPriceNetEur,
             listPriceNetManual: src.listPriceNetManual,
             salePrice: pd.salePriceEur,
@@ -294,6 +319,7 @@ export type ContractEditData = {
     contractNumber: string;
     contractDate: string;
     paymentEntryMode: "DAIRE_BAZLI" | "ORTAK";
+    currency: string;
     salesChannel: string | null;
     negotiated: boolean;
     // v2: the mode is permanently locked once any installment exists.
@@ -314,7 +340,7 @@ export type ContractEditData = {
   }[];
   options: {
     projects: { id: string; name: string }[];
-    apartments: { id: string; projectId: string; unitNo: string; type: string; floor: number; listPriceEur: number | null; status: "MUSAIT" | "SATILDI" | "REZERVE" }[];
+    apartments: { id: string; projectId: string; unitNo: string; type: string; floor: number; listPriceEur: number | null; listPriceCurrency: string; status: "MUSAIT" | "SATILDI" | "REZERVE" }[];
     customers: { id: string; name: string; phone: string | null }[];
     apartmentFeatureOptions: string[];
   };
@@ -331,6 +357,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
         contractNumber: true,
         contractDate: true,
         paymentEntryMode: true,
+        currency: true,
         negotiatedCommissionTotal: true,
         _count: { select: { installments: true } },
         customers: {
@@ -360,7 +387,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
           project: { companyId: user.companyId },
           status: { in: ["MUSAIT", "REZERVE"] },
         },
-        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPrice: true, status: true },
+        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPrice: true, listPriceCurrency: true, status: true },
         orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
       }),
       prisma.customer.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" } }),
@@ -377,6 +404,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
         contractNumber: contract.contractNumber,
         contractDate: contract.contractDate.toISOString(),
         paymentEntryMode: contract.paymentEntryMode,
+        currency: contract.currency,
         salesChannel: contract.sales[0]?.salesChannel ?? null,
         negotiated: contract.negotiatedCommissionTotal != null,
         modeLocked: contract._count.installments > 0,
@@ -399,7 +427,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
       })),
       options: {
         projects,
-        apartments: apartments.map((a) => ({ ...a, listPriceEur: a.listPrice == null ? null : Number(a.listPrice) })),
+        apartments: apartments.map(({ listPrice, ...a }) => ({ ...a, listPriceEur: listPrice == null ? null : Number(listPrice) })),
         customers,
         apartmentFeatureOptions: featureOptions.map((o) => o.name),
       },
@@ -505,7 +533,7 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
       prisma.project.findFirst({ where: { id: d.projectId, companyId: user.companyId } }),
       prisma.apartment.findFirst({
         where: { id: d.apartmentId },
-        select: { id: true, projectId: true, status: true, unitNo: true, project: { select: { companyId: true } } },
+        select: { id: true, projectId: true, status: true, unitNo: true, listPriceCurrency: true, project: { select: { companyId: true } } },
       }),
     ]);
     if (!project) return { error: "Proje bulunamadı." };
@@ -549,7 +577,12 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
           agencyRepName: isAgentChannel ? rep.agencyRepName : null,
           contractDate: contract.contractDate,
           listPriceGross: roundEur(d.listPriceGrossEur),
-          listPriceGrossManual: d.listPriceGrossManual,
+          // Sarı uyarı: elle değişti YA DA sözleşme birimi ≠ dairenin liste fiyatı birimi.
+          listPriceGrossManual: isListPriceManual(
+            d.listPriceGrossManual,
+            contract.currency,
+            apartment.listPriceCurrency
+          ),
           listPriceNet: pd.listPriceNetEur,
           listPriceNetManual: d.listPriceNetManual,
           salePrice: pd.salePriceEur,
@@ -621,6 +654,10 @@ export async function removeApartmentFromContract(saleId: string) {
             id: true,
             contractDate: true,
             paymentEntryMode: true,
+            currency: true,
+            eurRate: true,
+            rateSource: true,
+            rateDate: true,
             cancelledAt: true,
             _count: { select: { sales: true } },
             customers: { orderBy: { sortOrder: "asc" }, select: { customerId: true, sortOrder: true, ownershipPercent: true } },
@@ -650,6 +687,8 @@ export async function removeApartmentFromContract(saleId: string) {
           contractNumber,
           contractDate: sale.contract!.contractDate,
           paymentEntryMode: "DAIRE_BAZLI",
+          // Para birimi + KİLİTLİ kur aynen taşınır (fiyatlar sözleşme birimindedir).
+          ...copyContractRateFields(sale.contract!),
           // Copy the contract's buyer list onto the new standalone contract.
           customers: {
             create: buyers.map((b) => ({
@@ -683,6 +722,127 @@ export async function removeApartmentFromContract(saleId: string) {
     });
 
     return { success: true as const, newContractNumber: result.contractNumber };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Çoklu para birimi — sözleşme kuru önizlemesi + "Kuru düzenle".
+// ---------------------------------------------------------------------------
+
+/**
+ * Sihirbaz / "Kuru düzenle" önizlemesi: kaydedilecek kurun aynısını çözer
+ * (resolveContractRate). saleTotal = tüm dairelerin Satış Fiyatı toplamı.
+ */
+export async function previewContractRate(input: {
+  currency: string;
+  rateMode: ContractRateMode;
+  contractDate: Date;
+  saleTotal: number;
+  manualEurTotal?: number | null;
+}) {
+  try {
+    const user = await requireFinans();
+    await assertContractCurrencyAllowed(user.companyId, input.currency);
+    const r = await resolveContractRate(input);
+    return {
+      success: true as const,
+      eurRate: r.eurRate,
+      rateLabel: formatRate(r.eurRate, r.currency),
+      rateDate: r.rateDate ? r.rateDate.toISOString().slice(0, 10) : null,
+      rateSource: r.rateSource,
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Kur alınamadı." };
+  }
+}
+
+const updateContractRateSchema = z.object({
+  rateMode: z.enum(["MERKEZ_BANKASI", "MANUEL"]),
+  manualEurTotal: z.number().positive("EUR karşılığı pozitif olmalıdır.").optional(),
+});
+
+/**
+ * "Kuru düzenle" (Karar 8): kilitli sözleşme kurunu yeniden belirler — TCMB
+ * (sözleşme tarihinin bülteni) ya da manuel EUR toplamı. Yalnız gerçekleşmemiş
+ * tutarların (satış, kalan, vadesi geçmiş) EUR'sunu etkiler; ödemelerin kendi
+ * kurları vardır ve değişmez. EUR sözleşmede kur yoktur; iptal edilmiş sözleşmede
+ * kapalıdır. Eski/yeni değerler audit log'a yazılır.
+ */
+export async function updateContractRate(
+  contractId: string,
+  input: { rateMode: ContractRateMode; manualEurTotal?: number | null }
+) {
+  try {
+    const user = await requireFinans();
+    const parsed = updateContractRateSchema.safeParse({
+      rateMode: input.rateMode,
+      manualEurTotal: input.manualEurTotal ?? undefined,
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+
+    const contract = await prisma.contract.findFirst({
+      where: { id: contractId, companyId: user.companyId },
+      select: {
+        id: true,
+        contractNumber: true,
+        contractDate: true,
+        currency: true,
+        eurRate: true,
+        rateSource: true,
+        rateDate: true,
+        manualEurTotal: true,
+        cancelledAt: true,
+        // Kur türetme ağırlığı: iptaller dahil TÜM daireler.
+        sales: { select: { salePrice: true } },
+      },
+    });
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
+    if (contract.currency === "EUR") return { error: "EUR sözleşmede kur yoktur." };
+
+    const rate = await resolveContractRate({
+      currency: contract.currency,
+      rateMode: parsed.data.rateMode,
+      contractDate: contract.contractDate,
+      saleTotal: contract.sales.reduce((sum, s) => sum + Number(s.salePrice), 0),
+      manualEurTotal: parsed.data.manualEurTotal ?? null,
+    });
+
+    await prisma.contract.update({
+      where: { id: contractId },
+      data: {
+        eurRate: rate.eurRate,
+        rateSource: rate.rateSource,
+        rateDate: rate.rateDate,
+        manualEurTotal: rate.manualEurTotal,
+      },
+    });
+
+    revalidatePath(`/sozlesmeler/${contractId}`);
+    revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "CONTRACT",
+      entityId: contractId,
+      entityName: `${contract.contractNumber} · kur güncellendi`,
+      oldValues: toAuditJson({
+        currency: contract.currency,
+        eurRate: contract.eurRate,
+        rateSource: contract.rateSource,
+        rateDate: contract.rateDate,
+        manualEurTotal: contract.manualEurTotal,
+      }),
+      newValues: toAuditJson(rate),
+    });
+
+    return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

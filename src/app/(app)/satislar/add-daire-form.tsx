@@ -19,6 +19,8 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // Daire Kartı liste fiyatının para birimi (sarı uyarı kuralı).
+  listPriceCurrency: string;
   // MUSAIT | REZERVE (SATILDI listede yer almaz); REZERVE non-blocking uyarır.
   status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
@@ -33,6 +35,7 @@ function n(v: number | undefined | null) {
 // contracts; in ORTAK mode the new daire joins the shared contract plan.
 export function AddDaireForm({
   contractId,
+  contractCurrency,
   salesChannel,
   mode,
   projects,
@@ -42,6 +45,7 @@ export function AddDaireForm({
   onAdded,
 }: {
   contractId: string;
+  contractCurrency: string;
   salesChannel: string | null;
   mode: "DAIRE_BAZLI" | "ORTAK";
   projects: ProjectOption[];
@@ -60,6 +64,9 @@ export function AddDaireForm({
     resolver: zodResolver(contractFormSchema),
     defaultValues: {
       contractDate: new Date(),
+      // DaireCard sarı uyarı kuralı için sözleşmenin gerçek para birimi.
+      currency: contractCurrency,
+      rateMode: "MERKEZ_BANKASI",
       salesChannel: (salesChannel ?? "FIRMA_DIREKT") as ContractFormValues["salesChannel"],
       agentId: "",
       agencyRepName: "",

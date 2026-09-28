@@ -24,6 +24,27 @@ import { distributeByPriceRatio } from "@/lib/contract/distribute";
 
 export const EUR = "EUR";
 
+/**
+ * Sözleşme para birimi seçimi (EUR dışı sözleşme) açık mı? Faz 2 commit 10'da
+ * true yapılır; o zamana kadar seçici arayüzde görünmez ve sunucu EUR dışı
+ * sözleşmeyi reddeder (yazma yolları hazır ama kapalı).
+ */
+export const CONTRACT_CURRENCY_SELECTION_ENABLED = false;
+
+/**
+ * Liste Fiyatı (Brüt) "manuel" mi (sarı uyarı: "Liste Fiyatı'nı (Brüt) manuel
+ * değiştiriyorsunuz.")? Fiyat elle değiştiyse YA DA sözleşme para birimi dairenin
+ * liste fiyatı para biriminden farklıysa — fiyat asla otomatik çevrilmez, sayı
+ * aynen taşınır ve kullanıcı uyarılır (CLAUDE.md "Çoklu para birimi kuralları").
+ */
+export function isListPriceManual(
+  editedByHand: boolean,
+  contractCurrency: string,
+  apartmentListPriceCurrency: string | null | undefined
+): boolean {
+  return editedByHand || (apartmentListPriceCurrency ?? EUR) !== contractCurrency;
+}
+
 /** Kuruşa yuvarla — tüm para birimleri için aynı kural (pricing.ts roundEur). */
 export const roundMoney = roundEur;
 

@@ -248,7 +248,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           Fiilen gerçekleşen tahsilatların proje ve tarih bazlı dökümü.
         </p>

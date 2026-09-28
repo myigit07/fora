@@ -353,7 +353,7 @@ export async function updateApartmentCard(id: string, input: ApartmentCardFormVa
         netAreaM2: d.netAreaM2 ?? null,
         bathroomCount: d.bathroomCount ?? null,
         balconyCount: d.balconyCount ?? null,
-        listPriceEur: d.listPriceEur ?? null,
+        listPrice: d.listPriceEur ?? null,
         status: statusToWrite,
       },
     });

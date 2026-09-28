@@ -101,10 +101,10 @@ async function fetchSalesForReports(
       contractDate: true,
       status: true,
       salesChannel: true,
-      listPriceGrossEur: true,
-      listPriceNetEur: true,
-      salePriceEur: true,
-      commissionAmountEur: true,
+      listPriceGross: true,
+      listPriceNet: true,
+      salePrice: true,
+      commissionAmount: true,
       project: { select: { id: true, name: true } },
       apartment: { select: { type: true, unitNo: true } },
       // v2: buyer name(s) from the contract's uniform buyer list.
@@ -118,12 +118,12 @@ async function fetchSalesForReports(
         },
       },
       agent: { select: { id: true, name: true, firmName: true } },
-      installments: { select: { id: true, dueDate: true, amountEur: true } },
+      installments: { select: { id: true, dueDate: true, amount: true } },
       collections: {
         select: { id: true, collectionDate: true, amountEur: true, paymentMethod: true },
         orderBy: { collectionDate: "desc" },
       },
-      commissionPayments: { select: { amountEur: true } },
+      commissionPayments: { select: { contractAmount: true } },
     },
   });
 
@@ -140,7 +140,7 @@ async function fetchSalesForReports(
       : s.installments.map((i) => ({
           id: i.id,
           dueDate: i.dueDate,
-          amountEur: Number(i.amountEur),
+          amountEur: Number(i.amount),
         }));
     const collections = ledger
       ? ledger.collections
@@ -159,9 +159,9 @@ async function fetchSalesForReports(
       contractDate: s.contractDate,
       status: s.status,
       salesChannel: s.salesChannel,
-      listPriceGrossEur: Number(s.listPriceGrossEur),
-      listPriceNetEur: Number(s.listPriceNetEur),
-      salePriceEur: Number(s.salePriceEur),
+      listPriceGrossEur: Number(s.listPriceGross),
+      listPriceNetEur: Number(s.listPriceNet),
+      salePriceEur: Number(s.salePrice),
       projectId: s.project.id,
       projectName: s.project.name,
       apartmentType: s.apartment.type,
@@ -170,12 +170,12 @@ async function fetchSalesForReports(
       agentId: s.agent?.id ?? null,
       agentName: s.agent?.name ?? null,
       agentFirmName: s.agent?.firmName ?? null,
-      commissionAmountEur: Number(s.commissionAmountEur),
+      commissionAmountEur: Number(s.commissionAmount),
       installments,
       collections,
       totalCollected,
       totalCommissionPaid: s.commissionPayments.reduce(
-        (sum, c) => sum + Number(c.amountEur),
+        (sum, c) => sum + Number(c.contractAmount),
         0
       ),
     };

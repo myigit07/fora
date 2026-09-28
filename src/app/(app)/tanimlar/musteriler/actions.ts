@@ -75,7 +75,7 @@ const CONTRACT_SALE_INCLUDE = {
       paymentEntryMode: true,
       installments: {
         orderBy: { installmentNo: "asc" },
-        select: { installmentNo: true, dueDate: true, amountEur: true },
+        select: { installmentNo: true, dueDate: true, amount: true },
       },
       customers: {
         orderBy: { sortOrder: "asc" },

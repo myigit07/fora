@@ -138,7 +138,7 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
   const [apartments, customers, agents, users, salesContacts] = await Promise.all([
     prisma.apartment.findMany({
       where: { project: { companyId }, status: "MUSAIT" },
-      select: { id: true, projectId: true, floor: true, listPriceEur: true },
+      select: { id: true, projectId: true, floor: true, listPrice: true },
       orderBy: [{ projectId: "asc" }, { unitNo: "asc" }],
     }),
     prisma.customer.findMany({
@@ -205,7 +205,7 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
       sharedInstallments: [],
       negotiatedCommissionTotalEur: null,
       daires: daireApts.map((a, i) => {
-        const listPrice = a.listPriceEur != null ? Number(a.listPriceEur) : 90000 + a.floor * 5000 + i * 2500;
+        const listPrice = a.listPrice != null ? Number(a.listPrice) : 90000 + a.floor * 5000 + i * 2500;
         // Fiyat modeli: satış = liste (indirimsiz), acenteli satışta komisyon
         // eski varsayılan %15 — artık manuel girdi olarak plana verilir.
         return {
@@ -257,19 +257,19 @@ async function reseedCompany(companyId: string, companyName: string): Promise<Co
             companyAuthorityId: pickAuthority(ci),
             salesChannel: channel,
             contractDate,
-            listPriceGrossEur: planInput.daires[i].listPriceGrossEur,
-            listPriceNetEur: pd.listPriceNetEur,
-            salePriceEur: pd.salePriceEur,
-            commissionAmountEur: pd.commissionAmountEur,
+            listPriceGross: planInput.daires[i].listPriceGrossEur,
+            listPriceNet: pd.listPriceNetEur,
+            salePrice: pd.salePriceEur,
+            commissionAmount: pd.commissionAmountEur,
             commissionSource: pd.commissionSource,
-            extraWorksAmountEur: 0,
+            extraWorksAmount: 0,
             apartmentFeatures: [],
             createdById: pickUser(ci),
             installments: {
               create: pd.installments.map((inst) => ({
                 installmentNo: inst.installmentNo,
                 dueDate: inst.dueDate,
-                amountEur: inst.amountEur,
+                amount: inst.amountEur,
               })),
             },
           },

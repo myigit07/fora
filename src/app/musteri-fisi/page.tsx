@@ -23,7 +23,7 @@ export default async function MusteriFisiPage() {
       select: {
         id: true,
         contractId: true,
-        salePriceEur: true,
+        salePrice: true,
         status: true,
         project: { select: { name: true } },
         apartment: { select: { unitNo: true } },
@@ -60,7 +60,7 @@ export default async function MusteriFisiPage() {
   const contractRows = new Map<string, FisiRow>();
   const rows: FisiRow[] = [];
   for (const s of sales) {
-    const price = Number(s.salePriceEur);
+    const price = Number(s.salePrice);
     if (s.contractId && s.contract) {
       const existing = contractRows.get(s.contractId);
       if (existing) {

@@ -63,7 +63,7 @@ export default async function DaireKartiPage({
           },
         },
         agent: { select: { name: true } },
-        installments: { select: { amountEur: true } },
+        installments: { select: { amount: true } },
         collections: { select: { amountEur: true } },
       },
     }),
@@ -77,14 +77,14 @@ export default async function DaireKartiPage({
 
   const saleInfo = activeSale
     ? (() => {
-        const salePriceEur = Number(activeSale.salePriceEur);
+        const salePriceEur = Number(activeSale.salePrice);
         // Komisyon görünürlüğü + Baz Fiyat türetimi: tek kaynak (pricing.ts), aynı
         // ACENTE_ILE kapısı — gizli komisyon Baz üzerinden sızmaz.
         const pricingSource = toPricingSource({
-          listPriceGrossEur: Number(activeSale.listPriceGrossEur),
-          listPriceNetEur: Number(activeSale.listPriceNetEur),
+          listPriceGrossEur: Number(activeSale.listPriceGross),
+          listPriceNetEur: Number(activeSale.listPriceNet),
           salePriceEur,
-          commissionAmountEur: Number(activeSale.commissionAmountEur),
+          commissionAmountEur: Number(activeSale.commissionAmount),
           salesChannel: activeSale.salesChannel,
         });
         const collectedEur = activeSale.collections.reduce(
@@ -130,7 +130,7 @@ export default async function DaireKartiPage({
         bathroomCount: apartment.bathroomCount,
         balconyCount: apartment.balconyCount,
         listPriceEur:
-          apartment.listPriceEur !== null ? Number(apartment.listPriceEur) : null,
+          apartment.listPrice !== null ? Number(apartment.listPrice) : null,
         status: apartment.status,
         hasPlan: !!apartment.planKey,
       }}

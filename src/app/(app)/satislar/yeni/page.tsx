@@ -45,7 +45,7 @@ export default async function YeniSatisPage() {
         unitNo: true,
         type: true,
         floor: true,
-        listPriceEur: true,
+        listPrice: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -100,7 +100,7 @@ export default async function YeniSatisPage() {
           projects={projects}
           apartments={apartments.map((a) => ({
             ...a,
-            listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+            listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
           }))}
           customers={customers}
           agents={agents}

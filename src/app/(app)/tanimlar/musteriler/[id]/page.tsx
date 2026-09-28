@@ -144,7 +144,7 @@ export default async function MusteriKartiPage({
       apartmentId: s.apartment.id,
       unitNo: s.apartment.unitNo,
       projectName: s.project.name,
-      salePriceEur: Number(s.salePriceEur),
+      salePriceEur: Number(s.salePrice),
       status: s.status,
       // v2: co-owned when the contract has 2+ buyers (no user-facing "primary").
       isCoOwned: buyerCount > 1,

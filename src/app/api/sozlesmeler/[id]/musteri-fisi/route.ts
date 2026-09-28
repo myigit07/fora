@@ -69,7 +69,7 @@ export async function GET(
           },
           installments: { orderBy: { installmentNo: "asc" } },
           collections: { orderBy: { collectionDate: "asc" } },
-          extraWorksCollections: { select: { amountEur: true } },
+          extraWorksCollections: { select: { contractAmount: true } },
         },
       },
     },
@@ -88,29 +88,29 @@ export async function GET(
     contract.installments.map((i) => ({
       id: i.id,
       dueDate: i.dueDate,
-      amountEur: Number(i.amountEur),
+      amountEur: Number(i.amount),
       installmentNo: i.installmentNo,
     })),
     sharedCollected
   );
 
   const apartments = contract.sales.map((s) => {
-    const salePriceEur = Number(s.salePriceEur);
+    const salePriceEur = Number(s.salePrice);
     const penaltyEur =
-      s.deliveryDelayPenaltyEur != null ? Number(s.deliveryDelayPenaltyEur) : 0;
-    const extraWorksAmountEur = Number(s.extraWorksAmountEur);
+      s.deliveryDelayPenalty != null ? Number(s.deliveryDelayPenalty) : 0;
+    const extraWorksAmountEur = Number(s.extraWorksAmount);
     // Per-daire collected only meaningful for DAIRE_BAZLI (ORTAK collections are
     // shared on the Contract, not attributable to one daire).
     const collected = s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
     const extraWorksCollected = s.extraWorksCollections.reduce(
-      (sum, c) => sum + Number(c.amountEur),
+      (sum, c) => sum + Number(c.contractAmount),
       0
     );
     const alloc = computeInstallmentAllocations(
       s.installments.map((i) => ({
         id: i.id,
         dueDate: i.dueDate,
-        amountEur: Number(i.amountEur),
+        amountEur: Number(i.amount),
         installmentNo: i.installmentNo,
       })),
       collected
@@ -134,8 +134,8 @@ export async function GET(
       installments: s.installments.map((i) => ({
         installmentNo: i.installmentNo,
         dueDate: i.dueDate,
-        amountEur: Number(i.amountEur),
-        remaining: alloc.byId[i.id]?.remaining ?? Number(i.amountEur),
+        amountEur: Number(i.amount),
+        remaining: alloc.byId[i.id]?.remaining ?? Number(i.amount),
         status: alloc.byId[i.id]?.status ?? "BEKLIYOR",
       })),
       collections: s.collections.map((c) => ({
@@ -181,8 +181,8 @@ export async function GET(
         sharedInstallments: contract.installments.map((inst) => ({
           no: inst.installmentNo,
           dueDate: inst.dueDate,
-          amountEur: Number(inst.amountEur),
-          remaining: sharedAlloc.byId[inst.id]?.remaining ?? Number(inst.amountEur),
+          amountEur: Number(inst.amount),
+          remaining: sharedAlloc.byId[inst.id]?.remaining ?? Number(inst.amount),
           status: sharedAlloc.byId[inst.id]?.status ?? "BEKLIYOR",
         })),
         sharedOverpayment: isOrtak ? sharedAlloc.totalOverpayment : 0,

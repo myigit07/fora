@@ -172,7 +172,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     // user leaves it untouched; editing it here makes it a MANUAL figure.
     const commissionSource: CommissionSource =
       existingSale.commissionSource === "CONTRACT_DISTRIBUTED" &&
-      roundEur(Number(existingSale.commissionAmountEur)) === pricing.commissionAmountEur
+      roundEur(Number(existingSale.commissionAmount)) === pricing.commissionAmountEur
         ? "CONTRACT_DISTRIBUTED"
         : "MANUAL";
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
@@ -203,8 +203,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           contractDate: data.contractDate,
           ...pricing,
           commissionSource,
-          extraWorksAmountEur: data.extraWorksAmountEur,
-          deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
+          extraWorksAmount: data.extraWorksAmountEur,
+          deliveryDelayPenalty: data.deliveryDelayPenaltyEur,
           masrafKimOder: data.masrafKimOder ?? null,
           // "Yok" -> [] ; otherwise the selected catalog option names.
           apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
@@ -213,7 +213,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
             create: data.installments.map((inst, index) => ({
               installmentNo: index + 1,
               dueDate: inst.dueDate,
-              amountEur: inst.amountEur,
+              amount: inst.amountEur,
             })),
           },
         },

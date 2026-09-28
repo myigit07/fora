@@ -29,6 +29,19 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   salePriceEur: "Satış Fiyatı",
   commissionAmountEur: "Komisyon Tutarı",
   extraWorksAmountEur: "Ek İşler Tutarı",
+  // Para-birimi-nötr adlar (çoklu para birimi, 2026-09-28 yeniden adlandırması).
+  // Eski "...Eur" anahtarları yukarıda KALIR: eski log kayıtları onları taşır.
+  listPriceGross: "Liste Fiyatı (Brüt)",
+  listPriceNet: "Liste Fiyatı (Net)",
+  salePrice: "Satış Fiyatı",
+  commissionAmount: "Komisyon Tutarı",
+  extraWorksAmount: "Ek İşler Tutarı",
+  deliveryDelayPenalty: "Gecikme Cezası",
+  deliveryDelayPenaltyEur: "Gecikme Cezası",
+  negotiatedCommissionTotal: "Toplam Komisyon (Pazarlıklı)",
+  negotiatedCommissionTotalEur: "Toplam Komisyon (Pazarlıklı)",
+  listPrice: "Liste Fiyatı",
+  listPriceEur: "Liste Fiyatı",
   status: "Durum",
   notes: "Not",
   // Daire
@@ -53,6 +66,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   dueDate: "Vade Tarihi",
   installmentNo: "Taksit No",
   amountEur: "Tutar",
+  amount: "Tutar",
+  contractAmount: "Tutar",
   originalAmount: "Orijinal Tutar",
   originalCurrency: "Para Birimi",
   exchangeRateType: "Kur Türü",
@@ -80,6 +95,21 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
 const HIDDEN_FIELDS = new Set(["id", "companyId", "saleId", "createdById", "createdAt"]);
 
 const DATE_FIELDS = new Set(["contractDate", "collectionDate", "paymentDate", "dueDate"]);
+
+// Para alanları. Eski kayıtlar "...Eur" anahtarlarını taşır (endsWith("Eur")
+// yakalar); yeniden adlandırılmış para-birimi-nötr anahtarlar burada listelenir.
+const MONEY_FIELDS = new Set([
+  "listPriceGross",
+  "listPriceNet",
+  "salePrice",
+  "commissionAmount",
+  "extraWorksAmount",
+  "deliveryDelayPenalty",
+  "negotiatedCommissionTotal",
+  "listPrice",
+  "amount",
+  "contractAmount",
+]);
 
 // Enum değerlerinin Türkçe karşılıkları, alan bazında.
 const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = {
@@ -130,7 +160,7 @@ export function formatAuditValue(field: string, value: unknown): string {
   }
 
   if (typeof value === "number") {
-    if (field.endsWith("Eur")) return formatEUR(value);
+    if (field.endsWith("Eur") || MONEY_FIELDS.has(field)) return formatEUR(value);
     if (field === "exchangeRate") {
       // Stored foreign→EUR; shown in market convention (1 EUR = X foreign).
       // The currency code appears on its own "Para Birimi" line in the same entry.

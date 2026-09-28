@@ -40,8 +40,8 @@ export type ContractBuyerDetail = {
 // Prisma sale results from the page and the action both pass without remapping.
 export interface ContractSaleInput {
   salesChannel: string | null;
-  salePriceEur: Decimalish;
-  deliveryDelayPenaltyEur: Decimalish | null;
+  salePrice: Decimalish;
+  deliveryDelayPenalty: Decimalish | null;
   // Single "kim öder" designation (Alıcı/Satıcı) → top-level {masraf_kim_oder}.
   masrafKimOder: string | null;
   apartmentFeatures: unknown;
@@ -110,7 +110,7 @@ export interface ContractSaleInput {
     // The ORTAK shared plan: contract-level installments (contractId set, saleId
     // null). Empty/absent for a DAIRE_BAZLI contract. Only the bundled generate
     // path selects it; the top-level {#taksitler} inside {#ortak_mi} reads it.
-    installments?: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
+    installments?: { installmentNo: number; dueDate: Date; amount: Decimalish }[];
     customers: {
       customerId: string;
       sortOrder: number;
@@ -130,8 +130,8 @@ export interface ContractSaleInput {
   } | null;
   // Firma Yetkilisi — the company authority for this sale. Source of {firma_yetkili}.
   companyAuthority: { name: string } | null;
-  installments: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
-  expenseItems: { expenseItem: string; payer: string; amountEur: Decimalish }[];
+  installments: { installmentNo: number; dueDate: Date; amount: Decimalish }[];
+  expenseItems: { expenseItem: string; payer: string; amount: Decimalish }[];
 }
 
 function formatDateTr(date: Date | null): string {
@@ -315,8 +315,8 @@ export function buildContractTemplateData(
   // Singular detail tags come from the contract's first buyer (v2 — no Sale.customer).
   const buyer = primaryBuyerDetail(sale);
   const penalty =
-    sale.deliveryDelayPenaltyEur != null && Number(sale.deliveryDelayPenaltyEur) > 0
-      ? money(sale.deliveryDelayPenaltyEur)
+    sale.deliveryDelayPenalty != null && Number(sale.deliveryDelayPenalty) > 0
+      ? money(sale.deliveryDelayPenalty)
       : "";
 
   return {
@@ -371,7 +371,7 @@ export function buildContractTemplateData(
     firma_email: firstString(sale.company.contactEmails),
 
     // Fiyat / teslim (Step 7 fields).
-    satis_fiyati: money(sale.salePriceEur),
+    satis_fiyati: money(sale.salePrice),
     teslim_tarihi: formatDateTr(sale.project.plannedCompletionDate),
     gecikme_ceza_tutari: penalty,
     // Sale-level general-expense payer designation (Alıcı/Satıcı). Used OUTSIDE
@@ -391,7 +391,7 @@ export function buildContractTemplateData(
       .sort((a, b) => a.installmentNo - b.installmentNo)
       .map((i) => ({
         taksit_tarihi: formatDateTr(i.dueDate),
-        taksit_tutari: money(i.amountEur),
+        taksit_tutari: money(i.amount),
       })),
     masraflar: sale.expenseItems.map((e) => ({
       masraf_adi: e.expenseItem,
@@ -400,7 +400,7 @@ export function buildContractTemplateData(
       // inside {#masraflar}). Additive — blank/unused when the template's masraf
       // table has no Russian payer column.
       masraf_kim_oder_ru: EXPENSE_PAYER_RU_LABELS[e.payer] ?? "",
-      masraf_tutari: money(e.amountEur),
+      masraf_tutari: money(e.amount),
     })),
     // Only "Var" items — the stored array already holds only the included ones.
     // esya_adi_ru = the option's Russian name (blank when unmapped/not set).
@@ -520,7 +520,7 @@ export function buildBundledContractTemplateData(
   const pick = (key: string): string =>
     typeof shared[key] === "string" ? (shared[key] as string) : "";
 
-  const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
+  const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePrice), 0);
 
   // Top-level {#alicilar} = the buyer UNION across all bundled daireler, distinct by
   // customerId in first-seen order. v2: within one contract the buyer list is
@@ -558,7 +558,7 @@ export function buildBundledContractTemplateData(
   // edilir; harmlessly populated her zaman). {fiyat} satis_fiyati ile aynı biçim.
   const daireFiyatlari = sales.map((s) => ({
     daire_no: s.apartment.unitNo,
-    fiyat: money(s.salePriceEur),
+    fiyat: money(s.salePrice),
   }));
   // ORTAK paylaşımlı taksit planı = sözleşme-seviyesi taksitler (contractId dolu,
   // saleId null). Yalnız ortak_mi iken doldurulur; DAIRE_BAZLI'da üst-seviye
@@ -568,7 +568,7 @@ export function buildBundledContractTemplateData(
         .sort((a, b) => a.installmentNo - b.installmentNo)
         .map((i) => ({
           taksit_tarihi: formatDateTr(i.dueDate),
-          taksit_tutari: money(i.amountEur),
+          taksit_tutari: money(i.amount),
         }))
     : [];
 

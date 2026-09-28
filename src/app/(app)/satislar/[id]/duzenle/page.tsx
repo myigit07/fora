@@ -71,7 +71,7 @@ export default async function SatisDuzenlePage({
         unitNo: true,
         type: true,
         floor: true,
-        listPriceEur: true,
+        listPrice: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -139,21 +139,21 @@ export default async function SatisDuzenlePage({
           contractDate: sale.contractDate,
           // Stored override flags drive the form's yellow warnings and whether Net
           // keeps following Brüt (a manual Net stays put).
-          listPriceGrossEur: Number(sale.listPriceGrossEur),
+          listPriceGrossEur: Number(sale.listPriceGross),
           listPriceGrossManual: sale.listPriceGrossManual,
-          listPriceNetEur: Number(sale.listPriceNetEur),
+          listPriceNetEur: Number(sale.listPriceNet),
           listPriceNetManual: sale.listPriceNetManual,
-          salePriceEur: Number(sale.salePriceEur),
-          commissionAmountEur: Number(sale.commissionAmountEur),
-          extraWorksAmountEur: Number(sale.extraWorksAmountEur),
+          salePriceEur: Number(sale.salePrice),
+          commissionAmountEur: Number(sale.commissionAmount),
+          extraWorksAmountEur: Number(sale.extraWorksAmount),
           deliveryDelayPenaltyEur:
-            sale.deliveryDelayPenaltyEur !== null
-              ? Number(sale.deliveryDelayPenaltyEur)
+            sale.deliveryDelayPenalty !== null
+              ? Number(sale.deliveryDelayPenalty)
               : 0,
           masrafKimOder: sale.masrafKimOder ?? undefined,
           installments: sale.installments.map((inst) => ({
             dueDate: inst.dueDate,
-            amountEur: Number(inst.amountEur),
+            amountEur: Number(inst.amount),
           })),
           apartmentFeatures: initialFeatures,
           notes: sale.notes ?? "",
@@ -161,7 +161,7 @@ export default async function SatisDuzenlePage({
         projects={projects}
         apartments={apartments.map((a) => ({
           ...a,
-          listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+          listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
         }))}
         customers={customers}
         agents={agents}

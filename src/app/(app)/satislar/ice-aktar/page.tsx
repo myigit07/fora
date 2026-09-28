@@ -24,7 +24,7 @@ export default async function IceAktarPage() {
         id: true,
         name: true,
         apartments: {
-          select: { id: true, unitNo: true, status: true, listPriceEur: true },
+          select: { id: true, unitNo: true, status: true, listPrice: true },
         },
       },
       orderBy: { name: "asc" },
@@ -54,7 +54,7 @@ export default async function IceAktarPage() {
             id: a.id,
             unitNo: a.unitNo,
             status: a.status,
-            listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+            listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
           })),
         }))}
         agents={agents}

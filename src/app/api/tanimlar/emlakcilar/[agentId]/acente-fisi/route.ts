@@ -83,7 +83,7 @@ export async function GET(
       },
       installments: { orderBy: { installmentNo: "asc" } },
       collections: { select: { amountEur: true } },
-      commissionPayments: { select: { amountEur: true } },
+      commissionPayments: { select: { contractAmount: true } },
     },
     orderBy: { contractDate: "asc" },
   });
@@ -97,7 +97,7 @@ export async function GET(
   const ortakLedgers = await buildOrtakLedgers(user.companyId, sales);
 
   const fisiSales: AcenteFisiSale[] = sales.map((s) => {
-    const salePriceEur = Number(s.salePriceEur);
+    const salePriceEur = Number(s.salePrice);
     // ORTAK sözleşme satışı → dağıtılmış sözleşme-seviyesi defter; aksi hâlde
     // (DAIRE_BAZLI / legacy) Sale'e bağlı kendi satırları.
     const ortakLedger =
@@ -115,7 +115,7 @@ export async function GET(
       : s.installments.map((i) => ({
           id: i.id,
           dueDate: i.dueDate,
-          amountEur: Number(i.amountEur),
+          amountEur: Number(i.amount),
           installmentNo: i.installmentNo,
         }));
     const { byId } = computeInstallmentAllocations(installmentRows, collectedEur);
@@ -124,9 +124,9 @@ export async function GET(
       const a = byId[i.id];
       return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
     }, 0);
-    const commissionAmountEur = Number(s.commissionAmountEur);
+    const commissionAmountEur = Number(s.commissionAmount);
     const commissionPaidEur = s.commissionPayments.reduce(
-      (sum, p) => sum + Number(p.amountEur),
+      (sum, p) => sum + Number(p.contractAmount),
       0
     );
     return {

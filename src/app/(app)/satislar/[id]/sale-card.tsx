@@ -144,13 +144,13 @@ export async function SaleCard({
   const projectSiteFeatures = parseSiteFeatures(sale.project.siteFeatures);
   const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
   const deliveryDelayPenalty =
-    sale.deliveryDelayPenaltyEur !== null ? Number(sale.deliveryDelayPenaltyEur) : 0;
-  const salePriceEur = Number(sale.salePriceEur);
-  const listPriceGrossEur = Number(sale.listPriceGrossEur);
+    sale.deliveryDelayPenalty !== null ? Number(sale.deliveryDelayPenalty) : 0;
+  const salePriceEur = Number(sale.salePrice);
+  const listPriceGrossEur = Number(sale.listPriceGross);
 
-  const extraWorksAmount = Number(sale.extraWorksAmountEur);
+  const extraWorksAmount = Number(sale.extraWorksAmount);
   const extraWorksCollected = sale.extraWorksCollections.reduce(
-    (sum, c) => sum + Number(c.amountEur),
+    (sum, c) => sum + Number(c.contractAmount),
     0
   );
   const extraWorksRemaining = extraWorksAmount - extraWorksCollected;
@@ -161,9 +161,9 @@ export async function SaleCard({
   // ORTAK). DAIRE_BAZLI keeps them per apartment as before.
   const isOrtakContract = sale.contract?.paymentEntryMode === "ORTAK";
   const isAgentSale = sale.salesChannel === "ACENTE_ILE";
-  const commissionAmount = Number(sale.commissionAmountEur);
+  const commissionAmount = Number(sale.commissionAmount);
   const commissionPaid = sale.commissionPayments.reduce(
-    (sum, c) => sum + Number(c.amountEur),
+    (sum, c) => sum + Number(c.contractAmount),
     0
   );
   const commissionRemaining = commissionAmount - commissionPaid;
@@ -295,15 +295,15 @@ export async function SaleCard({
         isAgentSale={isAgentSale}
         listPriceGrossEur={listPriceGrossEur}
         listPriceGrossManual={sale.listPriceGrossManual}
-        listPriceNetEur={Number(sale.listPriceNetEur)}
+        listPriceNetEur={Number(sale.listPriceNet)}
         listPriceNetManual={sale.listPriceNetManual}
         salePriceEur={salePriceEur}
-        commissionAmountEur={Number(sale.commissionAmountEur)}
+        commissionAmountEur={Number(sale.commissionAmount)}
         installments={sale.installments.map((i) => ({
           id: i.id,
           installmentNo: i.installmentNo,
           dueDate: i.dueDate,
-          amountEur: Number(i.amountEur),
+          amountEur: Number(i.amount),
         }))}
         initialCollections={sale.collections.map((c) => ({
           id: c.id,
@@ -369,7 +369,7 @@ export async function SaleCard({
                 <TableRow key={p.id}>
                   <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell>
-                    <Money value={p.amountEur.toString()} />
+                    <Money value={p.contractAmount.toString()} />
                   </TableCell>
                   <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
                   <TableCell className="text-muted-foreground">{p.notes ?? "—"}</TableCell>
@@ -413,7 +413,7 @@ export async function SaleCard({
           id: e.id,
           expenseItem: e.expenseItem,
           payer: e.payer,
-          amountEur: Number(e.amountEur),
+          amountEur: Number(e.amount),
         }))}
         expenseOptions={expenseOptions.map((o) => o.name)}
         canEdit={canEdit && sale.status === "AKTIF"}

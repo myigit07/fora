@@ -129,7 +129,7 @@ export async function importApartments(formData: FormData) {
             netAreaM2: row.netAreaM2 ?? null,
             bathroomCount: row.bathroomCount ?? null,
             balconyCount: row.balconyCount ?? null,
-            listPriceEur: row.listPriceEur ?? null,
+            listPrice: row.listPriceEur ?? null,
             status: row.status ?? "MUSAIT",
           },
         });

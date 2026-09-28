@@ -421,7 +421,7 @@ export async function createExtraWorksCollection(
       data: {
         saleId,
         collectionDate: data.collectionDate,
-        amountEur: data.amountEur,
+        contractAmount: data.amountEur,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         paymentMethod: data.paymentMethod,
@@ -472,7 +472,7 @@ export async function createCommissionPayment(
         agentId: sale.agentId,
         companyId: user.companyId,
         paymentDate: data.paymentDate,
-        amountEur: data.amountEur,
+        contractAmount: data.amountEur,
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },
@@ -547,7 +547,7 @@ export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemV
         saleId,
         expenseItem: d.expenseItem,
         payer: d.payer,
-        amountEur: d.amountEur,
+        amount: d.amountEur,
         sortOrder: (last?.sortOrder ?? -1) + 1,
       },
     });

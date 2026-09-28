@@ -164,7 +164,7 @@ export async function createContract(input: ContractFormValues) {
           contractNumber,
           contractDate: data.contractDate,
           paymentEntryMode: data.paymentEntryMode,
-          negotiatedCommissionTotalEur: negotiatedUsed
+          negotiatedCommissionTotal: negotiatedUsed
             ? data.negotiatedCommissionTotalEur ?? null
             : null,
           // Contract-level buyer list (applies uniformly to every daire).
@@ -175,7 +175,7 @@ export async function createContract(input: ContractFormValues) {
                 create: plan.sharedInstallments.map((inst) => ({
                   installmentNo: inst.installmentNo,
                   dueDate: inst.dueDate,
-                  amountEur: inst.amountEur,
+                  amount: inst.amountEur,
                 })),
               }
             : undefined,
@@ -197,15 +197,15 @@ export async function createContract(input: ContractFormValues) {
             salesChannel: data.salesChannel,
             agencyRepName: isAgentChannel ? data.agencyRepName || null : null,
             contractDate: data.contractDate,
-            listPriceGrossEur: roundEur(src.listPriceGrossEur),
+            listPriceGross: roundEur(src.listPriceGrossEur),
             listPriceGrossManual: src.listPriceGrossManual,
-            listPriceNetEur: pd.listPriceNetEur,
+            listPriceNet: pd.listPriceNetEur,
             listPriceNetManual: src.listPriceNetManual,
-            salePriceEur: pd.salePriceEur,
-            commissionAmountEur: pd.commissionAmountEur,
+            salePrice: pd.salePriceEur,
+            commissionAmount: pd.commissionAmountEur,
             commissionSource: pd.commissionSource,
-            extraWorksAmountEur: src.extraWorksAmountEur,
-            deliveryDelayPenaltyEur: src.deliveryDelayPenaltyEur,
+            extraWorksAmount: src.extraWorksAmountEur,
+            deliveryDelayPenalty: src.deliveryDelayPenaltyEur,
             masrafKimOder: src.masrafKimOder ?? null,
             apartmentFeatures: toStoredApartmentFeatures(src.apartmentFeatures),
             notes: data.notes || null,
@@ -218,7 +218,7 @@ export async function createContract(input: ContractFormValues) {
                   create: pd.installments.map((inst) => ({
                     installmentNo: inst.installmentNo,
                     dueDate: inst.dueDate,
-                    amountEur: inst.amountEur,
+                    amount: inst.amountEur,
                   })),
                 },
           },
@@ -331,7 +331,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
         contractNumber: true,
         contractDate: true,
         paymentEntryMode: true,
-        negotiatedCommissionTotalEur: true,
+        negotiatedCommissionTotal: true,
         _count: { select: { installments: true } },
         customers: {
           orderBy: { sortOrder: "asc" },
@@ -360,7 +360,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
           project: { companyId: user.companyId },
           status: { in: ["MUSAIT", "REZERVE"] },
         },
-        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPriceEur: true, status: true },
+        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPrice: true, status: true },
         orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
       }),
       prisma.customer.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" } }),
@@ -378,7 +378,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
         contractDate: contract.contractDate.toISOString(),
         paymentEntryMode: contract.paymentEntryMode,
         salesChannel: contract.sales[0]?.salesChannel ?? null,
-        negotiated: contract.negotiatedCommissionTotalEur != null,
+        negotiated: contract.negotiatedCommissionTotal != null,
         modeLocked: contract._count.installments > 0,
         projectId: singleProjectId,
       },
@@ -399,7 +399,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
       })),
       options: {
         projects,
-        apartments: apartments.map((a) => ({ ...a, listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur) })),
+        apartments: apartments.map((a) => ({ ...a, listPriceEur: a.listPrice == null ? null : Number(a.listPrice) })),
         customers,
         apartmentFeatureOptions: featureOptions.map((o) => o.name),
       },
@@ -548,15 +548,15 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
           salesChannel: rep.salesChannel,
           agencyRepName: isAgentChannel ? rep.agencyRepName : null,
           contractDate: contract.contractDate,
-          listPriceGrossEur: roundEur(d.listPriceGrossEur),
+          listPriceGross: roundEur(d.listPriceGrossEur),
           listPriceGrossManual: d.listPriceGrossManual,
-          listPriceNetEur: pd.listPriceNetEur,
+          listPriceNet: pd.listPriceNetEur,
           listPriceNetManual: d.listPriceNetManual,
-          salePriceEur: pd.salePriceEur,
-          commissionAmountEur: pd.commissionAmountEur,
+          salePrice: pd.salePriceEur,
+          commissionAmount: pd.commissionAmountEur,
           commissionSource: pd.commissionSource,
-          extraWorksAmountEur: d.extraWorksAmountEur,
-          deliveryDelayPenaltyEur: d.deliveryDelayPenaltyEur,
+          extraWorksAmount: d.extraWorksAmountEur,
+          deliveryDelayPenalty: d.deliveryDelayPenaltyEur,
           masrafKimOder: d.masrafKimOder ?? null,
           apartmentFeatures: toStoredApartmentFeatures(d.apartmentFeatures),
           createdById: user.id,
@@ -567,7 +567,7 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
                 create: pd.installments.map((inst) => ({
                   installmentNo: inst.installmentNo,
                   dueDate: inst.dueDate,
-                  amountEur: inst.amountEur,
+                  amount: inst.amountEur,
                 })),
               },
         },
@@ -715,7 +715,7 @@ export async function cancelContract(contractId: string) {
             id: true,
             status: true,
             apartmentId: true,
-            salePriceEur: true,
+            salePrice: true,
             project: { select: { name: true } },
           },
         },
@@ -747,7 +747,7 @@ export async function cancelContract(contractId: string) {
     revalidatePath("/tanimlar/daireler");
 
     const buyerNames = contract.customers.map((c) => c.customer.name).join(", ") || "-";
-    const totalEur = contract.sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
+    const totalEur = contract.sales.reduce((sum, s) => sum + Number(s.salePrice), 0);
 
     // ONE CONTRACT_CANCELLED entry per contract cancellation (not per Sale).
     await createAuditLog({

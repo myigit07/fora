@@ -319,7 +319,7 @@ model Apartment {
   bathroomCount Int?            @map("bathroom_count")
   balconyCount  Int?            @map("balcony_count")
   // Manual list/asking price (EUR), independent from any Sale price.
-  listPriceEur  Decimal?        @map("list_price_eur")
+  listPrice     Decimal?        @map("list_price")
   // R2 object key for the "Daire planı" (never a public URL) — see src/lib/storage.
   // Required for newly created records at the form layer, nullable for old rows.
   planKey       String?         @map("plan_key")
@@ -529,16 +529,16 @@ model Sale {
   // okuma-sitesi src/lib/contract/pricing.ts'ten türetir.
   // Liste Fiyatı (Brüt): Daire Kartı'ndan gelir; elle değiştirilirse
   // listPriceGrossManual = true (sihirbazda sarı uyarı).
-  listPriceGrossEur    Decimal          @map("list_price_gross_eur")
+  listPriceGross       Decimal          @map("list_price_gross")
   listPriceGrossManual Boolean          @default(false) @map("list_price_gross_manual")
   // Liste Fiyatı (Net): varsayılan Brüt × LISTE_NET_ORANI (0,85). Elle girilirse
   // listPriceNetManual = true ve Brüt değişse de artık otomatik hesaplanmaz.
-  listPriceNetEur      Decimal          @map("list_price_net_eur")
+  listPriceNet         Decimal          @map("list_price_net")
   listPriceNetManual   Boolean          @default(false) @map("list_price_net_manual")
   // Satış Fiyatı ve Komisyon Tutarı MANUEL girilir (komisyon yalnız ACENTE_ILE'de > 0).
-  salePriceEur         Decimal          @map("sale_price_eur")
-  commissionAmountEur  Decimal          @map("commission_amount_eur")
-  extraWorksAmountEur  Decimal          @default(0) @map("extra_works_amount_eur")
+  salePrice            Decimal          @map("sale_price")
+  commissionAmount     Decimal          @map("commission_amount")
+  extraWorksAmount     Decimal          @default(0) @map("extra_works_amount")
   // Which write path owns commissionAmountEur (see CommissionSource). MANUAL for
   // every typed-in commission; the negotiated-total distribution path flips it
   // to CONTRACT_DISTRIBUTED.
@@ -551,7 +551,7 @@ model Sale {
   // Acente Kartı "Komisyon/Tahsilat Yetkilisi" free-text pattern.
   agencyRepName           String?       @map("agency_rep_name")
   // Manual penalty amount for delivery delay.
-  deliveryDelayPenaltyEur Decimal?      @map("delivery_delay_penalty_eur")
+  deliveryDelayPenalty    Decimal?      @map("delivery_delay_penalty")
   // Single "kim öder" designation for the contract's general expenses (tapu
   // devir / abonelik) — Alıcı vs Satıcı. Distinct from the per-line
   // SaleExpenseItem.payer; feeds the top-level {masraf_kim_oder} contract tag.
@@ -603,7 +603,7 @@ model SaleExpenseItem {
   contract    Contract?    @relation(fields: [contractId], references: [id], onDelete: Cascade)
   expenseItem String       @map("expense_item")
   payer       ExpensePayer
-  amountEur   Decimal      @map("amount_eur")
+  amount      Decimal      @map("amount")
   sortOrder   Int          @default(0) @map("sort_order")
   createdAt   DateTime     @default(now()) @map("created_at")
 
@@ -629,7 +629,7 @@ model Installment {
   contract      Contract? @relation(fields: [contractId], references: [id], onDelete: Cascade)
   installmentNo Int       @map("installment_no")
   dueDate       DateTime  @map("due_date")
-  amountEur     Decimal   @map("amount_eur")
+  amount        Decimal   @map("amount")
 
   @@index([saleId])
   @@index([contractId])
@@ -666,7 +666,7 @@ model ExtraWorksCollection {
   saleId           String        @map("sale_id")
   sale             Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
   collectionDate   DateTime      @map("collection_date")
-  amountEur        Decimal       @map("amount_eur")
+  contractAmount   Decimal       @map("contract_amount")
   originalAmount   Decimal       @map("original_amount")
   originalCurrency String        @map("original_currency")
   paymentMethod    PaymentMethod @map("payment_method")
@@ -686,7 +686,7 @@ model CommissionPayment {
   companyId     String?       @map("company_id")
   company       Company?      @relation(fields: [companyId], references: [id])
   paymentDate   DateTime      @map("payment_date")
-  amountEur     Decimal       @map("amount_eur")
+  contractAmount Decimal       @map("contract_amount")
   paymentMethod PaymentMethod @map("payment_method")
   notes         String?
   createdAt     DateTime      @default(now()) @map("created_at")
@@ -1030,7 +1030,7 @@ model Contract {
   // ratio into each Sale's commissionAmountEur and those Sales are marked
   // CONTRACT_DISTRIBUTED. Null = no override; every Sale keeps its own MANUAL
   // (typed-in) commission.
-  negotiatedCommissionTotalEur Decimal?                 @map("negotiated_commission_total_eur")
+  negotiatedCommissionTotal    Decimal?                 @map("negotiated_commission_total")
   // Sözleşme iptali (Faz 5c). cancelledAt DOLU = sözleşme iptal edilmiş → tüm
   // satışları İPTAL, daireleri MUSAIT, sözleşme salt-okunur (arşiv). Tek gösterge
   // budur (ayrı status enum yok); her mutasyon aksiyonu bunu kontrol edip iptalli

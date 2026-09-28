@@ -143,10 +143,10 @@ export async function fetchFilteredSales(
       id: true,
       contractId: true,
       contractDate: true,
-      listPriceGrossEur: true,
-      listPriceNetEur: true,
-      salePriceEur: true,
-      commissionAmountEur: true,
+      listPriceGross: true,
+      listPriceNet: true,
+      salePrice: true,
+      commissionAmount: true,
       salesChannel: true,
       status: true,
       project: { select: { name: true } },
@@ -168,7 +168,7 @@ export async function fetchFilteredSales(
   });
 
   const rows: FilteredSaleRow[] = sales.map((s) => {
-    const salePriceEur = Number(s.salePriceEur);
+    const salePriceEur = Number(s.salePrice);
     const collectedEur = s.collections.reduce(
       (sum, c) => sum + Number(c.amountEur),
       0
@@ -191,10 +191,10 @@ export async function fetchFilteredSales(
       floor: s.apartment.floor,
       areaM2: Number(s.apartment.areaM2),
       contractDate: s.contractDate,
-      listPriceGrossEur: Number(s.listPriceGrossEur),
-      listPriceNetEur: Number(s.listPriceNetEur),
+      listPriceGrossEur: Number(s.listPriceGross),
+      listPriceNetEur: Number(s.listPriceNet),
       salePriceEur,
-      commissionAmountEur: Number(s.commissionAmountEur),
+      commissionAmountEur: Number(s.commissionAmount),
       salesChannel: s.salesChannel,
       collectedEur,
       collectedPercent,

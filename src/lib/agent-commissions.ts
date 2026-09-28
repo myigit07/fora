@@ -44,8 +44,8 @@ export async function getAgentSalesWithCommission(
       id: true,
       contractId: true,
       contractDate: true,
-      salePriceEur: true,
-      commissionAmountEur: true,
+      salePrice: true,
+      commissionAmount: true,
       project: { select: { name: true } },
       apartment: { select: { unitNo: true, type: true } },
       // v2: buyer name(s) from the contract's uniform buyer list.
@@ -58,15 +58,15 @@ export async function getAgentSalesWithCommission(
           },
         },
       },
-      commissionPayments: { select: { amountEur: true } },
+      commissionPayments: { select: { contractAmount: true } },
     },
     orderBy: { contractDate: "desc" },
   });
 
   return sales.map((s) => {
-    const commissionAmountEur = Number(s.commissionAmountEur);
+    const commissionAmountEur = Number(s.commissionAmount);
     const commissionPaidEur = s.commissionPayments.reduce(
-      (sum, p) => sum + Number(p.amountEur),
+      (sum, p) => sum + Number(p.contractAmount),
       0
     );
     return {
@@ -78,7 +78,7 @@ export async function getAgentSalesWithCommission(
       customerName: saleBuyerDisplayName(s),
       contractDate: s.contractDate,
       currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
-      salePriceEur: Number(s.salePriceEur),
+      salePriceEur: Number(s.salePrice),
       commissionAmountEur,
       commissionPaidEur,
       commissionRemainingEur: commissionAmountEur - commissionPaidEur,

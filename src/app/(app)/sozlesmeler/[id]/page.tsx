@@ -202,18 +202,18 @@ export default async function SozlesmeKartiPage({
   // Buyers/ownership are contract-level (shown once in Alıcılar), NOT per apartment.
   const saleViews = sales.map((s) => {
     const isAgent = s.salesChannel === "ACENTE_ILE";
-    const salePrice = Number(s.salePriceEur);
+    const salePrice = Number(s.salePrice);
     // Fiyat KAYNAK alanları — Baz / Brüt-Net İndirim D2'de pricing.ts ile türetilir.
     const pricingSource = toPricingSource({
-      listPriceGrossEur: Number(s.listPriceGrossEur),
-      listPriceNetEur: Number(s.listPriceNetEur),
+      listPriceGrossEur: Number(s.listPriceGross),
+      listPriceNetEur: Number(s.listPriceNet),
       salePriceEur: salePrice,
-      commissionAmountEur: Number(s.commissionAmountEur),
+      commissionAmountEur: Number(s.commissionAmount),
       salesChannel: s.salesChannel,
     });
-    const extraWorks = Number(s.extraWorksAmountEur);
+    const extraWorks = Number(s.extraWorksAmount);
     const penalty =
-      s.deliveryDelayPenaltyEur != null ? Number(s.deliveryDelayPenaltyEur) : 0;
+      s.deliveryDelayPenalty != null ? Number(s.deliveryDelayPenalty) : 0;
     const collected = s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
     return {
       id: s.id,
@@ -275,7 +275,7 @@ export default async function SozlesmeKartiPage({
     contract.installments.map((i) => ({
       id: i.id,
       dueDate: i.dueDate,
-      amountEur: Number(i.amountEur),
+      amountEur: Number(i.amount),
       installmentNo: i.installmentNo,
     })),
     sharedCollected
@@ -288,7 +288,7 @@ export default async function SozlesmeKartiPage({
           s.installments.map((i) => ({
             id: i.id,
             dueDate: i.dueDate,
-            amountEur: Number(i.amountEur),
+            amountEur: Number(i.amount),
             installmentNo: i.installmentNo,
           })),
           collected
@@ -626,13 +626,13 @@ export default async function SozlesmeKartiPage({
                 {contract.installments.map((inst) => {
                   const a = sharedAllocation.byId[inst.id];
                   const status = a?.status ?? "BEKLIYOR";
-                  const remaining = a?.remaining ?? Number(inst.amountEur);
+                  const remaining = a?.remaining ?? Number(inst.amount);
                   return (
                     <TableRow key={inst.id}>
                       <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
                       <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
                       <TableCell className="text-right">
-                        <Money value={Number(inst.amountEur)} />
+                        <Money value={Number(inst.amount)} />
                       </TableCell>
                       <TableCell className="text-right">
                         {remaining <= 0 ? (

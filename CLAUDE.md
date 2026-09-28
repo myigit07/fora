@@ -938,8 +938,17 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
 stored as the instant of Turkish local midnight (DatePicker → `2026-09-27 21:00 UTC` for 28.09), so on a
 UTC server every server-side `toLocaleDateString`, PDF/Word date and `getMonth()` grouping showed the
 PREVIOUS day (verified 2026-09-28 on staging: server HTML rendered a 28.09 collection as "27.09.2026").
-Set on **staging** 2026-09-28; **production still needs it** (user decides). The TCMB layer does not rely
-on it (`istanbulDateKey`).
+Set on **staging** 2026-09-28. **PREREQUISITE before the next production release: add
+`TZ=Europe/Istanbul` to the production service too.** The TCMB layer and the date-range filters do not rely
+on it (`istanbulDateKey`, `parseRangeStart/End`).
+
+**Calendar-day rule — one place: `src/lib/date-range.ts` (`APP_TIME_ZONE = "Europe/Istanbul"`).** A bare
+`YYYY-MM-DD` (WhatsApp bot tools, Log Kayıtları filter, hand-crafted URL) is a **Turkish** calendar day:
+`parseRangeStart/End` → 00:00:00.000 – 23:59:59.999 Europe/Istanbul (`istanbulDayStart/End`, Intl
+offset, not a hard-coded +3). A full ISO instant (the Satış Sözleşmeleri filter, emitted by the browser)
+is used verbatim. Never `new Date("YYYY-MM-DD")` (UTC midnight = 03:00 in Turkey) for filters.
+`istanbulDateKey` (also used by `tcmb-core.ts`) gives an instant's Turkish day. Test: `npm run
+test:dates` (must pass under TZ=UTC and TZ=Europe/Istanbul).
 
 ## Conventions
 

@@ -312,8 +312,9 @@ export async function queryCollectionSummary(
   }
   const sales = await fetchSalesForReports(companyId, where);
   const rows = computeRealizedCollections(sales, {
-    start: params.dateFrom ? new Date(params.dateFrom) : undefined,
-    end: params.dateTo ? new Date(params.dateTo) : undefined,
+    // Çıplak YYYY-MM-DD → Türkiye günü; bitiş günü dahil (date-range.ts).
+    start: params.dateFrom ? parseRangeStart(params.dateFrom) : undefined,
+    end: params.dateTo ? parseRangeEnd(params.dateTo) : undefined,
   });
   const totalAmount = rows.reduce((sum, r) => sum + r.amountEur, 0);
   const cashTotal = rows

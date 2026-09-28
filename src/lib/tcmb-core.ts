@@ -6,18 +6,12 @@
 // UTC'de çalışırken Date#getDate() bir önceki günü verir ve yanlış bülten seçilir;
 // istanbulDateKey bu kaymayı sunucu saat diliminden bağımsız olarak önler.
 
-export const TCMB_BASE_URL = "https://www.tcmb.gov.tr/kurlar";
+// Takvim günü kuralı TEK yerde: src/lib/date-range.ts (APP_TIME_ZONE).
+import { istanbulDateKey } from "@/lib/date-range";
 
-/** "YYYY-MM-DD" — verilen anın Europe/Istanbul takvim günü. */
-export function istanbulDateKey(date: Date): string {
-  // en-CA biçimi YYYY-MM-DD üretir.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Istanbul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
+export { istanbulDateKey };
+
+export const TCMB_BASE_URL = "https://www.tcmb.gov.tr/kurlar";
 
 /** Takvim anahtarına gün ekle/çıkar (saat diliminden bağımsız, UTC aritmetiği). */
 export function addDaysKey(key: string, days: number): string {

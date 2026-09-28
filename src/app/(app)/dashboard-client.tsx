@@ -2,14 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   AlertTriangle,
   Banknote,
   BarChart3,
   Building2,
   HandCoins,
-  LayoutDashboard,
   Percent,
   ReceiptText,
   Tag,
@@ -19,11 +17,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { CollectionProgressBar } from "@/components/ui/collection-progress-bar";
-import { PageHeader } from "@/components/layout/page-header";
-import { FadeIn } from "@/components/ui/fade-in";
-import { staggerContainer, staggerItem } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -53,18 +47,22 @@ type ProjectOption = { id: string; name: string };
 
 const ALL_PROJECTS = "all";
 
-// Kart anlamsal tonu — ikon/başlık bandı rengi metriğin anlamına göre (renk her
-// zaman etiketle desteklenir): mavi = finansal/nötr, yeşil = tahsilat,
-// kırmızı = gecikme/iptal.
+// Kart tonu — rakamlar nötr kalır; ton yalnızca minik ikonun rengini belirler
+// (renk her zaman etiketle desteklenir): brand = sessiz gri, success = tahsilat,
+// danger = gecikme/iptal.
 type CardTone = "brand" | "success" | "danger";
 
-// Başlık bandı: tint arka plan + ton rengi (ikon currentColor ile tonu alır) +
-// alt kenarlık. FORA token'larıyla (light/dark otomatik).
-const CARD_TINT: Record<CardTone, string> = {
-  brand: "bg-accent text-accent-foreground border-primary/20",
-  success: "bg-success-bg text-success-text border-success-border",
-  danger: "bg-danger-bg text-danger-text border-danger-border",
+const CARD_ICON_TONE: Record<CardTone, string> = {
+  brand: "text-muted-foreground/60",
+  success: "text-success-text",
+  danger: "text-danger-text",
 };
+
+// Tablolar: 11.5px metin, kısa başlık satırı, sıkı hücre dolgusu.
+const COMPACT_TABLE =
+  "text-[11.5px] [&_th]:h-7 [&_th]:bg-muted [&_th]:px-2 [&_th]:text-[11px] [&_td]:px-2 [&_td]:py-1.5";
+
+const PANEL = "rounded-lg border border-border bg-card px-3 py-2.5";
 
 export function DashboardClient({
   sales,
@@ -112,8 +110,8 @@ export function DashboardClient({
     label: string;
     value: number;
     eur?: boolean;
-    /** Small caption under the value (e.g. the weighted discount ratio). */
-    hint?: string;
+    /** Ağırlıklı indirim oranı — tutarla aynı satırda, kartın sağ kenarında. */
+    rate?: number;
     tone: CardTone;
     icon: LucideIcon;
   }[] = [
@@ -121,8 +119,8 @@ export function DashboardClient({
     { label: "Toplam Liste Fiyatı (Brüt)", value: totals.totalListPriceGrossEur, eur: true, tone: "brand", icon: Tag },
     { label: "Toplam Liste Fiyatı (Net)", value: totals.totalListPriceNetEur, eur: true, tone: "brand", icon: Tag },
     { label: "Toplam Satış Fiyatı", value: totals.totalRevenueEur, eur: true, tone: "brand", icon: TrendingUp },
-    { label: "Toplam Brüt İndirim Tutarı", value: totals.totalGrossDiscountEur, eur: true, hint: `Oran: ${formatPercent(totals.grossDiscountRate)}`, tone: "brand", icon: Percent },
-    { label: "Toplam Net İndirim Tutarı", value: totals.totalNetDiscountEur, eur: true, hint: `Oran: ${formatPercent(totals.netDiscountRate)}`, tone: "brand", icon: Percent },
+    { label: "Toplam Brüt İndirim Tutarı", value: totals.totalGrossDiscountEur, eur: true, rate: totals.grossDiscountRate, tone: "brand", icon: Percent },
+    { label: "Toplam Net İndirim Tutarı", value: totals.totalNetDiscountEur, eur: true, rate: totals.netDiscountRate, tone: "brand", icon: Percent },
     { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, tone: "brand", icon: HandCoins },
     // Alt sıra (soldan sağa)
     { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, tone: "brand", icon: Banknote },
@@ -136,113 +134,87 @@ export function DashboardClient({
   const percent = totals.collectedPercent;
 
   return (
-    <div className="text-foreground">
-      <div className="space-y-6">
-        <FadeIn>
-          <PageHeader
-            icon={LayoutDashboard}
-            title="Genel Bakış"
-            description="Projelerinize genel bakış ve finansal özet."
-            actions={
-              <div className="w-full sm:w-64">
-                <Select
-                  value={projectId}
-                  onValueChange={(v) => setProjectId(v ?? ALL_PROJECTS)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue>
-                      {(v: string | null) =>
-                        !v || v === ALL_PROJECTS
-                          ? "Tüm Projeler"
-                          : projects.find((p) => p.id === v)?.name ?? "Tüm Projeler"
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_PROJECTS}>Tüm Projeler</SelectItem>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            }
-          />
-        </FadeIn>
+    // Negatif margin + min-h (viewport − h-14 başlık): layout'un <main> alanını
+    // baştan sona sıcak zeminle kaplar; sıcak tokenlar (.dashboard-warm) yalnızca
+    // bu sayfaya uygulanır.
+    <div className="dashboard-warm -m-6 min-h-[calc(100dvh-3.5rem)] bg-background p-6 text-foreground lg:-m-8 lg:p-8">
+      <div className="space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="font-heading text-lg font-semibold tracking-[-0.015em]">Genel Bakış</h1>
+            <p className="text-xs text-muted-foreground">Projelerinize genel bakış ve finansal özet.</p>
+          </div>
+          <div className="w-full sm:w-52">
+            <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL_PROJECTS)}>
+              <SelectTrigger className="h-8 w-full bg-card text-xs">
+                <SelectValue>
+                  {(v: string | null) =>
+                    !v || v === ALL_PROJECTS
+                      ? "Tüm Projeler"
+                      : projects.find((p) => p.id === v)?.name ?? "Tüm Projeler"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_PROJECTS}>Tüm Projeler</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
-        <motion.div
-          variants={staggerContainer}
-          initial="hidden"
-          animate="show"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6"
-        >
+        {/* Çizgi kenarlıklı kartlar: ince kenarlık + üstte ince mavi aksan çizgisi,
+            minik ikon. İndirim oranı tutarın sağında, kartın sağ kenarına yaslı —
+            ayrı satıra inmez, tüm kartlar eşit yükseklikte kalır. */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {cards.map((c) => (
-            <motion.div key={c.label} variants={staggerItem}>
-              {/* Tasarım 3 — İki bölge: anlamsal renkli başlık bandı (ikon beyaz
-                  çipte + etiket) + beyaz gövdede büyük değer. */}
-              <div className="card-surface overflow-hidden p-0 transition-shadow duration-200 ease-out hover:shadow-md">
-                <div
-                  className={cn(
-                    "flex items-center gap-2.5 border-b px-3.5 py-2.5",
-                    CARD_TINT[c.tone]
-                  )}
-                >
-                  <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card">
-                    <c.icon className="h-[15px] w-[15px]" />
-                  </div>
-                  <p className="line-clamp-2 text-[11px] font-medium uppercase leading-tight tracking-[0.045em]">
-                    {c.label}
-                  </p>
-                </div>
-                <div className="p-3.5">
-                  <p
-                    className={cn(
-                      "text-[22px] font-semibold tabular-nums text-foreground",
-                      c.eur && "font-money"
-                    )}
-                  >
-                    <AnimatedCounter
-                      value={c.value}
-                      formatter={c.eur ? formatEUR : undefined}
-                    />
-                  </p>
-                  {c.hint && (
-                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{c.hint}</p>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
-
-        <FadeIn delay={0.15} className="glass-panel p-5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-sm font-semibold text-foreground">
-              Tahsilat Durumu
-            </span>
-            <span
-              className={
-                "text-xl font-semibold tabular-nums " +
-                (percent >= 75
-                  ? "text-foreground"
-                  : percent >= 40
-                    ? "text-muted-foreground"
-                    : "text-danger-text")
-              }
+            <div
+              key={c.label}
+              className="rounded-md border border-border border-t-2 border-t-primary/55 bg-card px-3 py-2 transition-colors hover:border-primary/55"
             >
-              %<AnimatedCounter value={percent} />
+              <div className="flex items-start justify-between gap-2">
+                <p className="line-clamp-2 text-[11px] leading-tight text-muted-foreground">{c.label}</p>
+                <c.icon className={cn("h-3 w-3 shrink-0", CARD_ICON_TONE[c.tone])} />
+              </div>
+              <div className="mt-1 flex items-baseline justify-between gap-3">
+                <span className={cn("text-[15px] font-medium tabular-nums", c.eur && "font-money")}>
+                  {c.eur ? formatEUR(c.value) : c.value.toLocaleString("tr-TR")}
+                </span>
+                {c.rate !== undefined && (
+                  <span
+                    className="whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground"
+                    title="İndirim oranı"
+                  >
+                    {formatPercent(c.rate)}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <section className={PANEL}>
+          <div className="mb-1.5 flex items-center justify-between text-xs">
+            <span className="font-semibold">Tahsilat Durumu</span>
+            <span
+              className={cn(
+                "font-semibold tabular-nums",
+                percent >= 75 ? "text-foreground" : percent >= 40 ? "text-muted-foreground" : "text-danger-text"
+              )}
+            >
+              %{percent}
             </span>
           </div>
-          <CollectionProgressBar percent={percent} />
-        </FadeIn>
+          <CollectionProgressBar percent={percent} className="h-1.5" />
+        </section>
 
-        <FadeIn delay={0.2} className="glass-panel p-5">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            Proje Bazlı Özet
-          </h2>
-          <Table className="text-sm">
+        <section className={PANEL}>
+          <h2 className="mb-1.5 text-xs font-semibold">Proje Bazlı Özet</h2>
+          <Table className={COMPACT_TABLE}>
             <TableHeader>
               <TableRow>
                 <TableHead>Proje</TableHead>
@@ -275,109 +247,101 @@ export function DashboardClient({
               ))}
             </TableBody>
           </Table>
-        </FadeIn>
+        </section>
 
-        <div className="grid gap-4 xl:grid-cols-2">
-        <FadeIn delay={0.25} className="glass-panel p-5">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            Son Yapılan Satışlar
-          </h2>
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Sözleşme Tarihi</TableHead>
-                <TableHead>Proje ve Daire No</TableHead>
-                <TableHead>Müşteri</TableHead>
-                <TableHead>Güncel Satış Temsilcisi</TableHead>
-                <TableHead>Satış Fiyatı</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentSales.length === 0 && (
+        <div className="grid gap-3 xl:grid-cols-2">
+          <section className={PANEL}>
+            <h2 className="mb-1.5 text-xs font-semibold">Son Yapılan Satışlar</h2>
+            <Table className={COMPACT_TABLE}>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={5}>
-                    <EmptyState
-                      icon={ReceiptText}
-                      title="Henüz satış yok"
-                      description="Yeni bir satış oluşturulduğunda burada listelenecek."
-                    />
-                  </TableCell>
+                  <TableHead>Sözleşme Tarihi</TableHead>
+                  <TableHead>Proje ve Daire No</TableHead>
+                  <TableHead>Müşteri</TableHead>
+                  <TableHead>Güncel Satış Temsilcisi</TableHead>
+                  <TableHead>Satış Fiyatı</TableHead>
                 </TableRow>
-              )}
-              {recentSales.map((s) => (
-                <TableRow
-                  key={s.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() =>
-                    router.push(s.contractId ? `/sozlesmeler/${s.contractId}` : "/satislar")
-                  }
-                >
-                  <TableCell>{s.contractDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell className="font-medium">
-                    {s.projectName} — {s.unitNo}
-                  </TableCell>
-                  <TableCell className="font-medium">{s.customerName}</TableCell>
-                  <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
-                  <TableCell><Money value={s.salePriceEur} /></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </FadeIn>
+              </TableHeader>
+              <TableBody>
+                {recentSales.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      <EmptyState
+                        icon={ReceiptText}
+                        title="Henüz satış yok"
+                        description="Yeni bir satış oluşturulduğunda burada listelenecek."
+                      />
+                    </TableCell>
+                  </TableRow>
+                )}
+                {recentSales.map((s) => (
+                  <TableRow
+                    key={s.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() =>
+                      router.push(s.contractId ? `/sozlesmeler/${s.contractId}` : "/satislar")
+                    }
+                  >
+                    <TableCell>{s.contractDate.toLocaleDateString("tr-TR")}</TableCell>
+                    <TableCell className="font-medium">
+                      {s.projectName} — {s.unitNo}
+                    </TableCell>
+                    <TableCell className="font-medium">{s.customerName}</TableCell>
+                    <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
+                    <TableCell><Money value={s.salePriceEur} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </section>
 
-        <FadeIn delay={0.3} className="glass-panel p-5">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            Son Yapılan Tahsilatlar
-          </h2>
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tarih</TableHead>
-                <TableHead>Proje ve Daire No</TableHead>
-                <TableHead>Müşteri</TableHead>
-                <TableHead>Güncel Satış Temsilcisi</TableHead>
-                <TableHead>Tutar</TableHead>
-                <TableHead>Ödeme Yöntemi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentCollections.length === 0 && (
+          <section className={PANEL}>
+            <h2 className="mb-1.5 text-xs font-semibold">Son Yapılan Tahsilatlar</h2>
+            <Table className={COMPACT_TABLE}>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={6}>
-                    <EmptyState
-                      icon={Wallet}
-                      title="Henüz tahsilat yok"
-                      description="Yeni bir tahsilat kaydedildiğinde burada listelenecek."
-                    />
-                  </TableCell>
+                  <TableHead>Tarih</TableHead>
+                  <TableHead>Proje ve Daire No</TableHead>
+                  <TableHead>Müşteri</TableHead>
+                  <TableHead>Güncel Satış Temsilcisi</TableHead>
+                  <TableHead>Tutar</TableHead>
+                  <TableHead>Ödeme Yöntemi</TableHead>
                 </TableRow>
-              )}
-              {recentCollections.map((c) => (
-                <TableRow
-                  key={c.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() =>
-                    router.push(c.contractId ? `/sozlesmeler/${c.contractId}` : "/satislar")
-                  }
-                >
-                  <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell className="font-medium">
-                    {c.projectName} — {c.unitNo}
-                    {c.isOrtak && (
-                      <span className="text-muted-foreground"> (Ortak)</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="font-medium">{c.customerName}</TableCell>
-                  <TableCell>{c.currentSalesRepNames ?? "—"}</TableCell>
-                  <TableCell><Money value={c.amountEur} /></TableCell>
-                  <TableCell>
-                    {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </FadeIn>
+              </TableHeader>
+              <TableBody>
+                {recentCollections.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6}>
+                      <EmptyState
+                        icon={Wallet}
+                        title="Henüz tahsilat yok"
+                        description="Yeni bir tahsilat kaydedildiğinde burada listelenecek."
+                      />
+                    </TableCell>
+                  </TableRow>
+                )}
+                {recentCollections.map((c) => (
+                  <TableRow
+                    key={c.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() =>
+                      router.push(c.contractId ? `/sozlesmeler/${c.contractId}` : "/satislar")
+                    }
+                  >
+                    <TableCell>{c.date.toLocaleDateString("tr-TR")}</TableCell>
+                    <TableCell className="font-medium">
+                      {c.projectName} — {c.unitNo}
+                      {c.isOrtak && <span className="text-muted-foreground"> (Ortak)</span>}
+                    </TableCell>
+                    <TableCell className="font-medium">{c.customerName}</TableCell>
+                    <TableCell>{c.currentSalesRepNames ?? "—"}</TableCell>
+                    <TableCell><Money value={c.amountEur} /></TableCell>
+                    <TableCell>{c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </section>
         </div>
       </div>
     </div>

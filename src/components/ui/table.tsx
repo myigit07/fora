@@ -4,7 +4,7 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-// Yoğunluk (Genel Bakış ile aynı; masaüstü kök 14px'te): metin 11,5px, başlık
+// Yoğunluk (Genel Bakış ile aynı; masaüstü kök 14px'te): metin 12px, başlık
 // satırı 28px, hücre dolgusu 6px/8px. rem → kök ölçek ayarıyla birlikte ölçeklenir.
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
@@ -14,7 +14,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-[0.8214rem]", className)}
+        className={cn("w-full caption-bottom text-[0.8214rem] md:text-[0.8571rem]", className)}
         {...props}
       />
     </div>

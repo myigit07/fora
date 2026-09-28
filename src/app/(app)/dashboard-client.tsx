@@ -60,9 +60,9 @@ const CARD_ICON_TONE: Record<CardTone, string> = {
 
 // Ölçü referansı: bu sayfanın boyutları px ile sabit — masaüstü kök yazı boyutu
 // (globals.css --app-desktop-root-font-size) küçüldüğünde çift küçülmesin.
-// Tablolar: 11.5px metin, kısa başlık satırı, sıkı hücre dolgusu.
+// Tablolar: 12px metin (mobilde 11.5px), kısa başlık satırı, sıkı hücre dolgusu.
 const COMPACT_TABLE =
-  "text-[11.5px] [&_th]:h-[28px] [&_th]:bg-muted [&_th]:px-[8px] [&_th]:text-[11px] [&_td]:px-[8px] [&_td]:py-[6px]";
+  "text-[11.5px] md:text-[12px] [&_th]:h-[28px] [&_th]:bg-muted [&_th]:px-[8px] [&_th]:text-[11px] [&_td]:px-[8px] [&_td]:py-[6px]";
 
 const PANEL = "rounded-lg border border-border bg-card px-[12px] py-[10px]";
 

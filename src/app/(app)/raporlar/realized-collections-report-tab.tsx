@@ -259,7 +259,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
         />
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
             Son Tahsilatlar
@@ -394,7 +394,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-foreground">
             Ay Bazlı Gerçekleşen Tahsilat

@@ -329,7 +329,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         />
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-foreground">
             {isAllTime ? "Yıllık Satış Adedi" : "Aylık Satış Adedi"}
@@ -407,7 +407,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-1 text-sm font-semibold text-foreground">
           {isAllTime ? "Yıllık Satış Tutarı" : "Aylık Satış Tutarı"}
         </h2>
@@ -441,7 +441,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
             Daire Tipi Dağılımı
@@ -536,7 +536,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         )}
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-1 text-sm font-semibold text-foreground">
           Proje Bazlı Satış Özeti
         </h2>
@@ -584,7 +584,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-1 text-sm font-semibold text-foreground">
           Son Yapılan Satışlar
         </h2>

@@ -403,7 +403,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         />
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-3 text-sm font-semibold text-foreground">
           Proje Bazlı Alacak Durumu
         </h2>
@@ -440,7 +440,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
             Ay Bazlı Beklenen Tahsilatlar
@@ -538,7 +538,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-3 text-sm font-semibold text-foreground">
           Yıl Bazlı Beklenen Tahsilat
         </h2>
@@ -567,7 +567,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
             Tahsilat Vadesi Geçmiş Müşteriler

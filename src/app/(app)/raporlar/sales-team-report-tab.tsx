@@ -77,7 +77,7 @@ function PersonBreakdown({
 }) {
   return (
     <>
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-1 text-sm font-semibold text-foreground">
           {heading} Bazlı Özet
         </h2>
@@ -113,7 +113,7 @@ function PersonBreakdown({
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-1 text-sm font-semibold text-foreground">
           {heading} — Geçen Ay / Bu Ay Karşılaştırması
         </h2>
@@ -155,7 +155,7 @@ function PersonBreakdown({
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-1 text-sm font-semibold text-foreground">
           {heading} Bazlı Aylık Performans
         </h2>

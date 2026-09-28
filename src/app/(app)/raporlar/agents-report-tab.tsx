@@ -407,7 +407,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="card-surface flex items-center gap-3 p-5">
+        <div className="card-surface flex items-center gap-3 p-[0.8571rem]">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Landmark className="h-4 w-4" />
           </div>
@@ -418,7 +418,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             </p>
           </div>
         </div>
-        <div className="card-surface flex items-center gap-3 p-5">
+        <div className="card-surface flex items-center gap-3 p-[0.8571rem]">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Wallet className="h-4 w-4" />
           </div>
@@ -429,7 +429,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             </p>
           </div>
         </div>
-        <div className="card-surface flex items-center gap-3 p-5">
+        <div className="card-surface flex items-center gap-3 p-[0.8571rem]">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
             <Clock3 className="h-4 w-4" />
           </div>
@@ -442,7 +442,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         </div>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
             Acente Bazlı Komisyon Özeti
@@ -548,7 +548,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <h2 className="mb-3 text-sm font-semibold text-foreground">
           Proje Bazlı Komisyon Özeti
         </h2>
@@ -592,7 +592,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         </Table>
       </div>
 
-      <div className="card-surface p-5">
+      <div className="card-surface p-[0.8571rem]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
             Komisyon Detay Bilgisi

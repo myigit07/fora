@@ -1,10 +1,8 @@
+import { EUR, formatMoney } from "@/lib/money";
+
+// EUR tutar — tek kaynak formatMoney (çıktı birebir aynı: "€ 250.000").
 export function formatEUR(amount: number | string) {
-  const n = typeof amount === "string" ? Number(amount) : amount;
-  const formatted = new Intl.NumberFormat("tr-TR", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(Math.round(n));
-  return `€ ${formatted}`;
+  return formatMoney(amount, EUR);
 }
 
 // Tahsilatın orijinal para birimindeki tutarı: EUR için uygulamanın standart

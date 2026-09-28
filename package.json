@@ -20,6 +20,7 @@
     "hooks:install": "bash scripts/hooks/install.sh",
     "smoke:docx": "tsx scripts/docx-smoke-test.ts",
     "test:contract": "tsx scripts/test-contract.ts",
+    "test:money": "tsx scripts/test-money.ts",
     "test:pricing": "tsx scripts/test-pricing.ts"
   },
   "dependencies": {

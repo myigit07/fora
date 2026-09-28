@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -48,6 +48,11 @@ import {
 } from "@/components/ui/form";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
 import {
+  endListRestore,
+  readListFilters,
+  writeListFilters,
+} from "@/lib/list-filter-storage";
+import {
   apartmentSchema,
   bulkApartmentSchema,
   type ApartmentFormValues,
@@ -75,6 +80,7 @@ type ApartmentRow = {
   // Gerçek aktif (AKTIF) satış var mı — gösterilen "Satıldı" durumunun TEK
   // kaynağı (stale status alanına güvenilmez).
   hasActiveSale: boolean;
+  projectId: string;
   projectName: string;
 };
 
@@ -713,16 +719,19 @@ function BulkApartmentDialog({
   );
 }
 
+const LIST_KEY = "daireler";
+
+// sessionStorage'daki kayıt (filtreler URL'de değil — bkz. lib/list-filter-storage).
+type StoredDairelerFilters = { projectId: string; status: string; unitNo: string };
+
 export function DairelerClient({
   projects,
-  selectedProjectId,
   apartments,
   typeOptions,
   facadeOptions,
   canEdit,
 }: {
   projects: ProjectOption[];
-  selectedProjectId: string;
   apartments: ApartmentRow[];
   typeOptions: string[];
   facadeOptions: string[];
@@ -736,22 +745,68 @@ export function DairelerClient({
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUS);
   const [unitNoQuery, setUnitNoQuery] = useState("");
+  // Proje filtresi istemci tarafında (sunucu tüm daireleri yükler); URL'de değil.
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(ALL_PROJECTS);
+  const [filtersReady, setFiltersReady] = useState(false);
+
+  // Kayıtlı filtreyi ilk boyamadan önce geri yükle; artık var olmayan proje ya da
+  // geçersiz durum sessizce düşer.
+  useLayoutEffect(() => {
+    const stored = readListFilters<Partial<StoredDairelerFilters>>(LIST_KEY);
+    if (stored) {
+      const projectId = projects.some((p) => p.id === stored.projectId)
+        ? (stored.projectId as string)
+        : ALL_PROJECTS;
+      const status = STATUS_OPTIONS.includes(stored.status as ApartmentStatus)
+        ? (stored.status as string)
+        : ALL_STATUS;
+      // sessionStorage yalnız tarayıcıda okunur; ilk state'e koymak hydration
+      // uyuşmazlığı yaratır — bu yüzden geri yükleme efektte (ilk boyamadan önce).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedProjectId(projectId);
+      setStatusFilter(status);
+      setUnitNoQuery(typeof stored.unitNo === "string" ? stored.unitNo : "");
+    }
+    setFiltersReady(true);
+    // Yalnız ilk yüklemede.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Geri yüklenen filtre çizildikten sonra ilk HTML'deki gizlemeyi kaldır; her
+  // değişiklikte kaydı güncelle (hepsi varsayılansa kaydı sil).
+  useEffect(() => {
+    if (!filtersReady) return;
+    endListRestore();
+    const isDefault =
+      selectedProjectId === ALL_PROJECTS && statusFilter === ALL_STATUS && unitNoQuery === "";
+    writeListFilters(
+      LIST_KEY,
+      isDefault
+        ? null
+        : ({
+            projectId: selectedProjectId,
+            status: statusFilter,
+            unitNo: unitNoQuery,
+          } satisfies StoredDairelerFilters)
+    );
+  }, [filtersReady, selectedProjectId, statusFilter, unitNoQuery]);
+  useEffect(() => () => endListRestore(), []);
 
   const isAllProjects = selectedProjectId === ALL_PROJECTS;
   const filteredApartments = useMemo(() => {
     const q = unitNoQuery.trim().toLocaleLowerCase("tr-TR");
     return apartments.filter((a) => {
+      if (selectedProjectId !== ALL_PROJECTS && a.projectId !== selectedProjectId)
+        return false;
       if (statusFilter !== ALL_STATUS && deriveDisplayStatus(a) !== statusFilter)
         return false;
       if (q && !a.unitNo.toLocaleLowerCase("tr-TR").includes(q)) return false;
       return true;
     });
-  }, [apartments, statusFilter, unitNoQuery]);
+  }, [apartments, selectedProjectId, statusFilter, unitNoQuery]);
 
   function onProjectChange(projectId: string | null) {
-    if (projectId) {
-      router.push(`/tanimlar/daireler?projectId=${projectId}`);
-    }
+    if (projectId) setSelectedProjectId(projectId);
   }
 
   function handleExportExcel() {
@@ -902,7 +957,21 @@ export function DairelerClient({
         </div>
       </FadeIn>
 
-      <div className="card-surface">
+      {/* Kayıtlı filtre geri yüklenirken ilk HTML'de görünen iskelet (globals.css). */}
+      <div
+        data-list-skeleton
+        aria-busy="true"
+        aria-label="Liste yükleniyor"
+        className="hidden card-surface p-3"
+      >
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-8 animate-pulse rounded-md bg-muted" />
+          ))}
+        </div>
+      </div>
+
+      <div data-list-results className="card-surface">
         <Table>
           <TableHeader>
             <TableRow>

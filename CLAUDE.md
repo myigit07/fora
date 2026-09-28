@@ -941,6 +941,14 @@ Required/used env vars (see `.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, 
   quick-action wrote per-Sale ORTAK collections (bypass independent of `/satislar/[id]`).
 - Money is stored/passed as EUR-denominated `Decimal`; format for display with `formatEUR` from
   `src/lib/format.ts` (never hand-roll `Intl.NumberFormat` calls elsewhere).
+- **List filters are never in the URL** (user rule). Filters/page live in the tab's sessionStorage via
+  `src/lib/list-filter-storage.ts` (restored on back-navigation and reload; gone in a new tab, on tab
+  close and on logout — `clearAllListFilters()` in both sign-out buttons). Server-side filtered lists
+  fetch through a server action (`/satislar`: `list-actions.ts` → `list-data.ts` →
+  `fetchFilteredSales`, the same filter the Excel export uses); client-side lists (`/tanimlar/daireler`)
+  filter in memory. While a saved filter is being restored the page's first HTML hides
+  `[data-list-results]` and shows `[data-list-skeleton]` (`listRestoreScript` + `globals.css`) so
+  unfiltered rows never flash; stale saved values (deleted project/agent/rep…) are dropped silently.
 - Enum values stay as Turkish-domain constants (e.g. `YONETICI`, `MUSAIT`, `GECIKMIS`) and are
   translated to display labels only through the `*_LABELS` maps in `src/lib/labels.ts` /
   `installment-status.ts` — don't inline Turkish strings for enum values in components.

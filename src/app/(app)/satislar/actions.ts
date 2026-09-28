@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
@@ -58,7 +59,14 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
 // Kaydedilecek fiyat KAYNAK alanları — tek-daireli bir planContract ile çözülür
 // (aynı yuvarlama + "komisyon yalnız ACENTE_ILE" + Liste Net otomatik/manuel
 // kuralı; formül tekrarı yok). Baz fiyat / indirimler saklanmaz.
-function computeSalePricing(data: SaleFormValues) {
+// Dönen anahtarlar DOĞRUDAN Prisma Sale alan adlarıdır (sale.update data'sına
+// yayılır). Tip açıkça Prisma'dan alınır: TypeScript yayılan (spread) nesnede
+// fazla anahtarı yakalamaz — 2026-09-28 yeniden adlandırmasında buradaki eski
+// "...Eur" anahtarları derleyiciden kaçıp satış düzenlemeyi bozmuştu.
+function computeSalePricing(data: SaleFormValues): Pick<
+  Prisma.SaleUncheckedUpdateInput,
+  "listPriceGross" | "listPriceGrossManual" | "listPriceNet" | "listPriceNetManual" | "salePrice" | "commissionAmount"
+> & { commissionAmount: number } {
   const [planned] = planContract({
     salesChannel: data.salesChannel ?? "FIRMA_DIREKT",
     paymentEntryMode: "DAIRE_BAZLI",
@@ -67,12 +75,12 @@ function computeSalePricing(data: SaleFormValues) {
     daires: [{ key: "0", ...data, installments: [] }],
   }).daires;
   return {
-    listPriceGrossEur: roundEur(data.listPriceGrossEur),
+    listPriceGross: roundEur(data.listPriceGrossEur),
     listPriceGrossManual: data.listPriceGrossManual,
-    listPriceNetEur: planned.listPriceNetEur,
+    listPriceNet: planned.listPriceNetEur,
     listPriceNetManual: data.listPriceNetManual,
-    salePriceEur: planned.salePriceEur,
-    commissionAmountEur: planned.commissionAmountEur,
+    salePrice: planned.salePriceEur,
+    commissionAmount: planned.commissionAmountEur,
   };
 }
 
@@ -172,7 +180,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     // user leaves it untouched; editing it here makes it a MANUAL figure.
     const commissionSource: CommissionSource =
       existingSale.commissionSource === "CONTRACT_DISTRIBUTED" &&
-      roundEur(Number(existingSale.commissionAmount)) === pricing.commissionAmountEur
+      roundEur(Number(existingSale.commissionAmount)) === pricing.commissionAmount
         ? "CONTRACT_DISTRIBUTED"
         : "MANUAL";
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";

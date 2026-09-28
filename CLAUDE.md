@@ -979,6 +979,10 @@ test:dates` (must pass under TZ=UTC and TZ=Europe/Istanbul).
   quick-action wrote per-Sale ORTAK collections (bypass independent of `/satislar/[id]`).
 - Money is stored/passed as EUR-denominated `Decimal`; format for display with `formatEUR` from
   `src/lib/format.ts` (never hand-roll `Intl.NumberFormat` calls elsewhere).
+- **Objects spread into a Prisma `data`/`select`/`where` must be typed from Prisma** (e.g.
+  `Pick<Prisma.SaleUncheckedUpdateInput, …>`). TypeScript does NOT excess-property-check spreads or
+  variables, so a stale key passes `tsc` and only fails at runtime ("Unknown argument"). This is how the
+  2026-09-28 money-column rename broke Sale edit (`computeSalePricing` still returned `…Eur` keys).
 - **List filters are never in the URL** (user rule). Filters/page live in the tab's sessionStorage via
   `src/lib/list-filter-storage.ts` (restored on back-navigation and reload; gone in a new tab, on tab
   close and on logout — `clearAllListFilters()` in both sign-out buttons). Server-side filtered lists

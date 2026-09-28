@@ -167,6 +167,9 @@ export async function createCollection(
         saleId,
         collectionDate: data.collectionDate,
         amountEur,
+        // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
+        contractAmount: amountEur,
+        contractRate: exchangeRate,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         exchangeRateType: data.exchangeRateType,
@@ -245,6 +248,9 @@ export async function updateCollection(
       data: {
         collectionDate: data.collectionDate,
         amountEur,
+        // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
+        contractAmount: amountEur,
+        contractRate: exchangeRate,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         exchangeRateType: data.exchangeRateType,
@@ -356,6 +362,9 @@ export async function createContractCollection(
         contractId,
         collectionDate: data.collectionDate,
         amountEur,
+        // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
+        contractAmount: amountEur,
+        contractRate: exchangeRate,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         exchangeRateType: data.exchangeRateType,
@@ -422,6 +431,12 @@ export async function createExtraWorksCollection(
         saleId,
         collectionDate: data.collectionDate,
         contractAmount: data.amountEur,
+        // Geçiş (commit 3): EUR sözleşme → gerçek EUR = girilen EUR karşılığı.
+        // EUR dışı orijinalde karşılık elle girildiği için MANUEL, kur türetilir.
+        amountEur: data.amountEur,
+        exchangeRateType: data.originalCurrency === "EUR" ? "MERKEZ_BANKASI" : "MANUEL",
+        exchangeRate: data.originalCurrency === "EUR" ? 1 : data.amountEur / data.originalAmount,
+        contractRate: data.originalCurrency === "EUR" ? 1 : data.amountEur / data.originalAmount,
         originalAmount: data.originalAmount,
         originalCurrency: data.originalCurrency,
         paymentMethod: data.paymentMethod,
@@ -473,6 +488,13 @@ export async function createCommissionPayment(
         companyId: user.companyId,
         paymentDate: data.paymentDate,
         contractAmount: data.amountEur,
+        // Geçiş (commit 3): komisyon ödemesi henüz yalnız EUR girilir.
+        amountEur: data.amountEur,
+        originalAmount: data.amountEur,
+        originalCurrency: "EUR",
+        exchangeRateType: "MERKEZ_BANKASI",
+        exchangeRate: 1,
+        contractRate: 1,
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },

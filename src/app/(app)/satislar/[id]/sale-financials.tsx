@@ -10,7 +10,7 @@ import {
   type InstallmentStatus,
 } from "@/lib/installment-status";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
-import { formatMarketRate, formatPercent } from "@/lib/format";
+import { formatMarketRate, formatOriginalAmount, formatPercent } from "@/lib/format";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -334,7 +334,9 @@ export function SaleFinancials({
               <TableRow key={c.id}>
                 <TableCell>{c.collectionDate.toLocaleDateString("tr-TR")}</TableCell>
                 <TableCell>
-                  {c.originalAmount.toLocaleString("tr-TR")} {c.originalCurrency}
+                  <span className="font-money">
+                    {formatOriginalAmount(c.originalAmount, c.originalCurrency)}
+                  </span>
                   {c.originalCurrency !== "EUR" && (
                     <span className="text-muted-foreground">
                       {" "}

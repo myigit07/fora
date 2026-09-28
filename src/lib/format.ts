@@ -7,6 +7,15 @@ export function formatEUR(amount: number | string) {
   return `€ ${formatted}`;
 }
 
+// Tahsilatın orijinal para birimindeki tutarı: EUR için uygulamanın standart
+// biçimi ("€ 250.000"), diğer para birimleri kodlarıyla ("10.000 USD").
+// Görüntüde para fontuyla (.font-money) kullanılır.
+export function formatOriginalAmount(amount: number | string, currency: string) {
+  if (currency === "EUR") return formatEUR(amount);
+  const n = typeof amount === "string" ? Number(amount) : amount;
+  return `${n.toLocaleString("tr-TR")} ${currency}`;
+}
+
 // The DB stores `exchangeRate` in the foreign→EUR direction (e.g. 0,0284 for
 // TRY) — see the collection actions. Turkish users read FX in the market
 // convention "1 EUR = X foreign" (e.g. 35,20 TRY), which is the RECIPROCAL.

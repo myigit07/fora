@@ -41,6 +41,7 @@ import {
   toSalesRepPeople,
 } from "@/lib/contract/sales-reps";
 import { aggregatePricing, toPricingSource } from "@/lib/contract/pricing";
+import { formatOriginalAmount } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -678,7 +679,9 @@ export default async function SozlesmeKartiPage({
                   <TableRow key={c.id}>
                     <TableCell>{c.collectionDate.toLocaleDateString("tr-TR")}</TableCell>
                     <TableCell className="text-right">
-                      {Number(c.originalAmount).toLocaleString("tr-TR")} {c.originalCurrency}
+                      <span className="font-money">
+                        {formatOriginalAmount(Number(c.originalAmount), c.originalCurrency)}
+                      </span>
                     </TableCell>
                     <TableCell>
                       {PAYMENT_METHOD_LABELS[c.paymentMethod] ?? c.paymentMethod}

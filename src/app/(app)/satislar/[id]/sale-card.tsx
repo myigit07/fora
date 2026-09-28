@@ -310,10 +310,12 @@ export async function SaleCard({
           saleId: c.saleId,
           collectionDate: c.collectionDate,
           amountEur: Number(c.amountEur),
+          contractAmount: Number(c.contractAmount),
           originalAmount: Number(c.originalAmount),
           originalCurrency: c.originalCurrency,
           exchangeRateType: c.exchangeRateType,
           exchangeRate: c.exchangeRate === null ? null : Number(c.exchangeRate),
+          contractRate: c.contractRate === null ? null : Number(c.contractRate),
           paymentMethod: c.paymentMethod,
           notes: c.notes,
         }))}

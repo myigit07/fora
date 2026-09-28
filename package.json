@@ -22,6 +22,7 @@
     "test:contract": "tsx scripts/test-contract.ts",
     "test:dates": "tsx scripts/test-dates.ts",
     "test:money": "tsx scripts/test-money.ts",
+    "test:payments": "tsx scripts/test-payments.ts",
     "test:pricing": "tsx scripts/test-pricing.ts",
     "test:tcmb": "tsx scripts/test-tcmb.ts"
   },

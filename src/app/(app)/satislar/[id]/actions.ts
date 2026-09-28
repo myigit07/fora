@@ -3,8 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
-import { getTcmbEurRate } from "@/lib/tcmb";
-import { keyToDbDate } from "@/lib/tcmb-core";
+import {
+  assertPaymentCurrencyAllowed,
+  getDailyRates,
+  getPaymentCurrencyOptions,
+  paymentDbFields,
+  resolvePaymentForWrite,
+} from "@/lib/payments";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { tahsilatEklendi, komisyonOdendi } from "@/lib/notification-templates";
@@ -33,9 +38,11 @@ import {
   commissionPaymentSchema,
   saleExpenseItemSchema,
   saleApartmentFeaturesSchema,
+  paymentFormSchema,
   type CollectionFormValues,
   type ExtraWorksCollectionFormValues,
   type CommissionPaymentFormValues,
+  type PaymentFormValues,
   type SaleExpenseItemValues,
   type SaleApartmentFeaturesValues,
 } from "./schema";
@@ -50,6 +57,8 @@ async function getOwnedSale(saleId: string, companyId: string) {
       contract: {
         select: {
           paymentEntryMode: true,
+          // Sözleşme para birimi — ödemeler bu birime çevrilerek borçtan düşer.
+          currency: true,
           // Faz 5c read-only lock — every mutation on this sale checks it.
           cancelledAt: true,
           customers: {
@@ -80,10 +89,12 @@ function serializeCollection(collection: {
   saleId: string | null;
   collectionDate: Date;
   amountEur: unknown;
+  contractAmount: unknown;
   originalAmount: unknown;
   originalCurrency: string;
   exchangeRateType: string;
   exchangeRate: unknown;
+  contractRate: unknown;
   paymentMethod: string;
   notes: string | null;
 }) {
@@ -91,12 +102,16 @@ function serializeCollection(collection: {
     id: collection.id,
     saleId: collection.saleId,
     collectionDate: collection.collectionDate,
+    // Gerçek EUR (tahsilat günü kuru) ve borçtan düşen sözleşme-birimi tutarı.
     amountEur: Number(collection.amountEur),
+    contractAmount: Number(collection.contractAmount),
     originalAmount: Number(collection.originalAmount),
     originalCurrency: collection.originalCurrency,
     exchangeRateType: collection.exchangeRateType,
     exchangeRate:
       collection.exchangeRate === null ? null : Number(collection.exchangeRate),
+    contractRate:
+      collection.contractRate === null ? null : Number(collection.contractRate),
     paymentMethod: collection.paymentMethod,
     notes: collection.notes,
   };
@@ -114,33 +129,77 @@ async function getOwnedCollection(saleId: string, collectionId: string, companyI
   return { sale, collection };
 }
 
-export async function previewTcmbRate(date: Date, currencyCode: string) {
+// ── Ödeme formu (tahsilat / komisyon ödemesi / ek iş tahsilatı) ──────────────
+// Formun hedefi: bir daire (Sale) ya da ORTAK sözleşme (Contract).
+export type PaymentTarget = { saleId: string } | { contractId: string };
+
+async function targetContract(target: PaymentTarget, companyId: string) {
+  if ("contractId" in target) {
+    const c = await prisma.contract.findFirst({
+      where: { id: target.contractId, companyId },
+      select: { currency: true },
+    });
+    return c ? { currency: c.currency } : null;
+  }
+  const sale = await getOwnedSale(target.saleId, companyId);
+  if (!sale) return null;
+  return { currency: sale.contract?.currency ?? "EUR" };
+}
+
+/**
+ * Diyalog açılırken: sözleşme para birimi + seçilebilir ödeme para birimleri
+ * (firma kataloğu ∩ TCMB; `keepCurrency` = düzenlenen kaydın mevcut birimi).
+ */
+export async function getPaymentFormContext(target: PaymentTarget, keepCurrency?: string) {
   try {
-    const { rate } = await getTcmbEurRate(date, currencyCode);
-    return { success: true as const, rate };
+    const user = await requireFinans();
+    const contract = await targetContract(target, user.companyId);
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+    const currencyOptions = await getPaymentCurrencyOptions(user.companyId, [
+      contract.currency,
+      ...(keepCurrency ? [keepCurrency] : []),
+    ]);
+    return { success: true as const, contractCurrency: contract.currency, currencyOptions };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Kur alınamadı." };
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }
 
-// Tahsilat kuru — createCollection / updateCollection / createContractCollection
-// için TEK kaynak (önceden üç birebir kopyaydı). Anlam değişmedi: EUR → 1;
-// MERKEZ_BANKASI → TCMB (orijinal→EUR); MANUEL → kullanıcı piyasa kurunu
-// (1 EUR = X) girer, saklama yönüne (orijinal→EUR) çevrilir. rateDate =
-// kullanılan TCMB bülteninin tarihi (EUR / MANUEL'de null).
-async function resolveCollectionRate(data: CollectionFormValues) {
-  let exchangeRate: number;
-  let rateDate: Date | null = null;
-  if (data.originalCurrency === "EUR") {
-    exchangeRate = 1;
-  } else if (data.exchangeRateType === "MERKEZ_BANKASI") {
-    const tcmb = await getTcmbEurRate(data.collectionDate, data.originalCurrency);
-    exchangeRate = tcmb.rate;
-    rateDate = tcmb.bulletinDate ? keyToDbDate(tcmb.bulletinDate) : null;
-  } else {
-    exchangeRate = 1 / data.exchangeRate!;
+/**
+ * Canlı önizleme — kayıtla AYNI çözücü (resolvePaymentForWrite). Eksik elle
+ * giriş hata değil, `missing` ile bildirilir; TCMB durumu elle giriş alanlarını
+ * açmak için döner.
+ */
+export async function previewPayment(target: PaymentTarget, input: PaymentFormValues) {
+  try {
+    const user = await requireFinans();
+    const contract = await targetContract(target, user.companyId);
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+    const parsed = paymentFormSchema.safeParse(input);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    const rates = await getDailyRates(parsed.data.date, parsed.data.originalCurrency, contract.currency);
+    try {
+      const r = await resolvePaymentForWrite(parsed.data, contract.currency, rates);
+      return {
+        success: true as const,
+        contractCurrency: contract.currency,
+        contractAmount: r.contractAmount,
+        amountEur: r.amountEur,
+        exchangeRateType: r.exchangeRateType,
+        tcmbStatus: r.tcmbStatus,
+        rateDate: r.rateDate,
+      };
+    } catch (e) {
+      // resolvePaymentAmounts'un "karşılığı girin" hataları: eksik elle giriş.
+      return {
+        missing: e instanceof Error ? e.message : "Eksik bilgi.",
+        tcmbStatus: rates.tcmbStatus,
+        contractCurrency: contract.currency,
+      };
+    }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
-  return { exchangeRate, rateDate, amountEur: data.originalAmount * exchangeRate };
 }
 
 export async function createCollection(
@@ -169,22 +228,15 @@ export async function createCollection(
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const data = parsed.data;
-
-    const { exchangeRate, rateDate, amountEur } = await resolveCollectionRate(data);
+    const contractCurrency = sale.contract?.currency ?? "EUR";
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
+    const payment = await resolvePaymentForWrite(data, contractCurrency);
 
     const created = await prisma.collection.create({
       data: {
         saleId,
-        collectionDate: data.collectionDate,
-        amountEur,
-        // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
-        contractAmount: amountEur,
-        contractRate: exchangeRate,
-        rateDate,
-        originalAmount: data.originalAmount,
-        originalCurrency: data.originalCurrency,
-        exchangeRateType: data.exchangeRateType,
-        exchangeRate,
+        collectionDate: data.date,
+        ...paymentDbFields(payment),
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },
@@ -211,9 +263,9 @@ export async function createCollection(
         project: sale.project.name,
         unit: sale.apartment.unitNo,
         customer: saleBuyerDisplayName(sale),
-        amountEur,
+        amountEur: payment.amountEur,
         method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
-        date: data.collectionDate,
+        date: data.date,
       })
     );
 
@@ -240,22 +292,18 @@ export async function updateCollection(
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const data = parsed.data;
-
-    const { exchangeRate, rateDate, amountEur } = await resolveCollectionRate(data);
+    const contractCurrency = sale.contract?.currency ?? "EUR";
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [
+      contractCurrency,
+      existing.originalCurrency,
+    ]);
+    const payment = await resolvePaymentForWrite(data, contractCurrency);
 
     const updated = await prisma.collection.update({
       where: { id: collectionId },
       data: {
-        collectionDate: data.collectionDate,
-        amountEur,
-        // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
-        contractAmount: amountEur,
-        contractRate: exchangeRate,
-        rateDate,
-        originalAmount: data.originalAmount,
-        originalCurrency: data.originalCurrency,
-        exchangeRateType: data.exchangeRateType,
-        exchangeRate,
+        collectionDate: data.date,
+        ...paymentDbFields(payment),
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },
@@ -326,6 +374,7 @@ export async function createContractCollection(
       select: {
         id: true,
         contractNumber: true,
+        currency: true,
         cancelledAt: true,
         customers: {
           orderBy: { sortOrder: "asc" },
@@ -346,22 +395,14 @@ export async function createContractCollection(
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const data = parsed.data;
-
-    const { exchangeRate, rateDate, amountEur } = await resolveCollectionRate(data);
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contract.currency]);
+    const payment = await resolvePaymentForWrite(data, contract.currency);
 
     const created = await prisma.collection.create({
       data: {
         contractId,
-        collectionDate: data.collectionDate,
-        amountEur,
-        // Geçiş (commit 3): tüm sözleşmeler EUR → borçtan düşen = EUR karşılığı.
-        contractAmount: amountEur,
-        contractRate: exchangeRate,
-        rateDate,
-        originalAmount: data.originalAmount,
-        originalCurrency: data.originalCurrency,
-        exchangeRateType: data.exchangeRateType,
-        exchangeRate,
+        collectionDate: data.date,
+        ...paymentDbFields(payment),
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },
@@ -391,9 +432,9 @@ export async function createContractCollection(
         project: contract.sales[0]?.project.name ?? "-",
         unit: `Sözleşme ${contract.contractNumber}`,
         customer: buyerNames,
-        amountEur,
+        amountEur: payment.amountEur,
         method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
-        date: data.collectionDate,
+        date: data.date,
       })
     );
 
@@ -418,20 +459,15 @@ export async function createExtraWorksCollection(
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const data = parsed.data;
+    const contractCurrency = sale.contract?.currency ?? "EUR";
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
+    const payment = await resolvePaymentForWrite(data, contractCurrency);
 
     const created = await prisma.extraWorksCollection.create({
       data: {
         saleId,
-        collectionDate: data.collectionDate,
-        contractAmount: data.amountEur,
-        // Geçiş (commit 3): EUR sözleşme → gerçek EUR = girilen EUR karşılığı.
-        // EUR dışı orijinalde karşılık elle girildiği için MANUEL, kur türetilir.
-        amountEur: data.amountEur,
-        exchangeRateType: data.originalCurrency === "EUR" ? "MERKEZ_BANKASI" : "MANUEL",
-        exchangeRate: data.originalCurrency === "EUR" ? 1 : data.amountEur / data.originalAmount,
-        contractRate: data.originalCurrency === "EUR" ? 1 : data.amountEur / data.originalAmount,
-        originalAmount: data.originalAmount,
-        originalCurrency: data.originalCurrency,
+        collectionDate: data.date,
+        ...paymentDbFields(payment),
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },
@@ -473,21 +509,19 @@ export async function createCommissionPayment(
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const data = parsed.data;
+    const contractCurrency = sale.contract?.currency ?? "EUR";
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
+    // Komisyon ödemesi tahsilatla aynı mantık: sözleşme biriminde komisyondan
+    // düşer (contractAmount), gerçek EUR ödeme günü kuruyla (Karar 2).
+    const payment = await resolvePaymentForWrite(data, contractCurrency);
 
     const created = await prisma.commissionPayment.create({
       data: {
         saleId,
         agentId: sale.agentId,
         companyId: user.companyId,
-        paymentDate: data.paymentDate,
-        contractAmount: data.amountEur,
-        // Geçiş (commit 3): komisyon ödemesi henüz yalnız EUR girilir.
-        amountEur: data.amountEur,
-        originalAmount: data.amountEur,
-        originalCurrency: "EUR",
-        exchangeRateType: "MERKEZ_BANKASI",
-        exchangeRate: 1,
-        contractRate: 1,
+        paymentDate: data.date,
+        ...paymentDbFields(payment),
         paymentMethod: data.paymentMethod,
         notes: data.notes || null,
       },
@@ -514,10 +548,10 @@ export async function createCommissionPayment(
       "KOMISYON_ODENDI",
       komisyonOdendi({
         agent: sale.agent?.name ?? "-",
-        amountEur: data.amountEur,
+        amountEur: payment.amountEur,
         unit: sale.apartment.unitNo,
         customer: saleBuyerDisplayName(sale),
-        date: data.paymentDate,
+        date: data.date,
       })
     );
 

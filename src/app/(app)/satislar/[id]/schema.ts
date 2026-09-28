@@ -4,52 +4,34 @@ import { EXPENSE_PAYERS } from "@/lib/labels";
 export const paymentMethodEnum = z.enum(["BANKA", "NAKIT"]);
 export const exchangeRateTypeEnum = z.enum(["MERKEZ_BANKASI", "MANUEL"]);
 
-export const collectionSchema = z
-  .object({
-    collectionDate: z.date({ message: "Tahsilat tarihi gereklidir." }),
-    originalCurrency: z.string().min(1, "Para birimi gereklidir."),
-    originalAmount: z.number().positive("Tutar pozitif olmalıdır."),
-    exchangeRateType: exchangeRateTypeEnum,
-    exchangeRate: z.number().positive("Kur pozitif olmalıdır.").optional(),
-    paymentMethod: paymentMethodEnum,
-    notes: z.string().optional(),
-  })
-  .refine(
-    (data) =>
-      data.originalCurrency === "EUR" ||
-      data.exchangeRateType !== "MANUEL" ||
-      (data.exchangeRate && data.exchangeRate > 0),
-    {
-      message: "Manuel kur için bir değer girin.",
-      path: ["exchangeRate"],
-    }
-  );
-
-export type CollectionFormValues = z.infer<typeof collectionSchema>;
-
-export const extraWorksCollectionSchema = z.object({
-  collectionDate: z.date({ message: "Tahsilat tarihi gereklidir." }),
+// Ortak ödeme formu — tahsilat, komisyon ödemesi ve ek iş tahsilatı (çoklu para
+// birimi, CLAUDE.md "Çoklu para birimi kuralları"). Tutarların kendisi
+// (contractAmount / amountEur) sunucuda src/lib/payments.ts → src/lib/money
+// resolvePaymentAmounts ile üretilir; formdaki elle girişler yalnız gerektiğinde:
+//   • manualContractAmount — MANUEL modda (ödeme ≠ sözleşme para birimi) ya da
+//     TCMB'ye ulaşılamadığında, SÖZLEŞME para birimindeki karşılık.
+//   • manualAmountEur — TCMB'ye ulaşılamadığında (ödeme ≠ EUR) EUR karşılığı.
+// Hangisinin gerektiği sözleşme para birimine bağlı olduğundan eksik alan
+// kontrolü sunucuda (resolvePaymentAmounts'un açıklayıcı hataları) yapılır.
+export const paymentFormSchema = z.object({
+  date: z.date({ message: "Tarih gereklidir." }),
   originalCurrency: z.string().min(1, "Para birimi gereklidir."),
   originalAmount: z.number().positive("Tutar pozitif olmalıdır."),
-  amountEur: z.number().positive("EUR karşılığı pozitif olmalıdır."),
+  exchangeRateType: exchangeRateTypeEnum,
+  manualContractAmount: z.number().positive("Tutar pozitif olmalıdır.").optional(),
+  manualAmountEur: z.number().positive("EUR karşılığı pozitif olmalıdır.").optional(),
   paymentMethod: paymentMethodEnum,
   notes: z.string().optional(),
 });
 
-export type ExtraWorksCollectionFormValues = z.infer<
-  typeof extraWorksCollectionSchema
->;
+export type PaymentFormValues = z.infer<typeof paymentFormSchema>;
 
-export const commissionPaymentSchema = z.object({
-  paymentDate: z.date({ message: "Ödeme tarihi gereklidir." }),
-  amountEur: z.number().positive("Tutar pozitif olmalıdır."),
-  paymentMethod: paymentMethodEnum,
-  notes: z.string().optional(),
-});
-
-export type CommissionPaymentFormValues = z.infer<
-  typeof commissionPaymentSchema
->;
+export const collectionSchema = paymentFormSchema;
+export type CollectionFormValues = PaymentFormValues;
+export const extraWorksCollectionSchema = paymentFormSchema;
+export type ExtraWorksCollectionFormValues = PaymentFormValues;
+export const commissionPaymentSchema = paymentFormSchema;
+export type CommissionPaymentFormValues = PaymentFormValues;
 
 // Satış Kartı "Masraf kalemi" line-item (repeatable, added/removed individually).
 export const saleExpenseItemSchema = z.object({

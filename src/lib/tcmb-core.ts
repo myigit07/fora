@@ -13,6 +13,21 @@ export { istanbulDateKey };
 
 export const TCMB_BASE_URL = "https://www.tcmb.gov.tr/kurlar";
 
+/**
+ * TCMB'nin döviz alış kuru yayınladığı kodlar (Eylül 2026 bülteni) + TRY (baz).
+ * XDR (IMF özel çekme hakkı) para birimi değildir → dışarıda. BGN 2026'da euroya
+ * geçişle bültenden çıktı. Para birimi seçenekleri = firma CurrencyOption
+ * kataloğu ∩ bu liste (Karar 9). Liste değişirse burası güncellenir.
+ */
+export const TCMB_CURRENCY_CODES: readonly string[] = [
+  "TRY", "EUR", "USD", "GBP", "CHF", "JPY", "RUB", "AED", "AUD", "AZN", "CAD",
+  "CNY", "DKK", "KRW", "KWD", "KZT", "NOK", "PKR", "QAR", "RON", "SAR", "SEK",
+];
+
+export function isTcmbSupportedCurrency(code: string): boolean {
+  return TCMB_CURRENCY_CODES.includes(code);
+}
+
 /** Takvim anahtarına gün ekle/çıkar (saat diliminden bağımsız, UTC aritmetiği). */
 export function addDaysKey(key: string, days: number): string {
   const [y, m, d] = key.split("-").map(Number);

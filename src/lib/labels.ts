@@ -53,7 +53,8 @@ export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {
   MANUEL: "Manuel Kur",
 };
 
-export const CURRENCY_OPTIONS = ["EUR", "TRY", "USD", "GBP", "RUB"] as const;
+// Ödeme para birimi seçenekleri artık firma CurrencyOption kataloğu ∩ TCMB
+// (src/lib/payments.ts getPaymentCurrencyOptions); eski sabit liste kaldırıldı.
 
 export const NOTIFICATION_EVENT_LABELS: Record<string, string> = {
   YENI_SATIS: "Yeni Satış",

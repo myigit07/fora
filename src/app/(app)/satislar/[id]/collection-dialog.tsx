@@ -22,33 +22,20 @@ import {
   createContractCollection,
   type SerializedCollection,
 } from "./actions";
-import { CollectionFormFields, useCollectionRatePreview } from "./collection-form-fields";
+import { PaymentFormFields, emptyPaymentValues, usePaymentForm } from "./payment-form-fields";
 
 function defaultFormValues(collection?: SerializedCollection): CollectionFormValues {
-  if (!collection) {
-    return {
-      collectionDate: new Date(),
-      originalCurrency: "EUR",
-      originalAmount: 0,
-      exchangeRateType: "MERKEZ_BANKASI",
-      exchangeRate: undefined,
-      paymentMethod: "BANKA",
-      notes: "",
-    };
-  }
+  if (!collection) return emptyPaymentValues();
+  const isManual = collection.exchangeRateType === "MANUEL";
   return {
-    collectionDate: collection.collectionDate,
+    date: collection.collectionDate,
     originalCurrency: collection.originalCurrency,
     originalAmount: collection.originalAmount,
     exchangeRateType: collection.exchangeRateType as CollectionFormValues["exchangeRateType"],
-    // Stored value is foreign→EUR; the manual field now expects the market rate
-    // (1 EUR = X foreign), so pre-fill its reciprocal. The action re-inverts on
-    // save, so editing round-trips without changing the stored value. (Only the
-    // MANUEL field is shown; MERKEZ_BANKASI re-fetches TCMB and ignores this.)
-    exchangeRate:
-      collection.exchangeRate && collection.exchangeRate > 0
-        ? 1 / collection.exchangeRate
-        : undefined,
+    // MANUEL kayıtta elle girilmiş karşılıklar geri yüklenir; gerekmeyen alan
+    // sunucuda yok sayılır (resolvePaymentAmounts). MERKEZ_BANKASI TCMB'den yeniden hesaplanır.
+    manualContractAmount: isManual ? collection.contractAmount : undefined,
+    manualAmountEur: isManual ? collection.amountEur : undefined,
     paymentMethod: collection.paymentMethod as CollectionFormValues["paymentMethod"],
     notes: collection.notes ?? "",
   };
@@ -91,7 +78,12 @@ export function CollectionDialog({
     defaultValues: defaultFormValues(collection),
   });
 
-  const preview = useCollectionRatePreview(form);
+  const paymentCtx = usePaymentForm(
+    form,
+    contractId ? { contractId } : saleId ? { saleId } : null,
+    open,
+    collection?.originalCurrency
+  );
 
   useEffect(() => {
     if (open) {
@@ -140,7 +132,7 @@ export function CollectionDialog({
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <CollectionFormFields form={form} {...preview} />
+              <PaymentFormFields form={form} ctx={paymentCtx} dateLabel="Tahsilat Tarihi" />
               <DialogFooter>
                 <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
                   {isSubmitting ? "Kaydediliyor..." : "Kaydet"}

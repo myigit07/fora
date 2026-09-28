@@ -145,7 +145,7 @@ export function ToggleableChart({
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" {...xAxisProps} />
-                <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
+                <YAxis fontSize={11} tickFormatter={valueFormatter} width="auto" />
                 <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
                 <Bar
                   dataKey={dataKey}
@@ -167,7 +167,7 @@ export function ToggleableChart({
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" {...xAxisProps} />
-                <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
+                <YAxis fontSize={11} tickFormatter={valueFormatter} width="auto" />
                 <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
                 <Line
                   type="monotone"

@@ -77,7 +77,7 @@ export function MultiSeriesToggleableChart({
                 textAnchor="end"
                 height={50}
               />
-              <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
+              <YAxis fontSize={11} tickFormatter={valueFormatter} width="auto" />
               <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
               {series.length > 1 && <Legend />}
               {series.map((s, i) => (
@@ -104,7 +104,7 @@ export function MultiSeriesToggleableChart({
                 textAnchor="end"
                 height={50}
               />
-              <YAxis fontSize={11} tickFormatter={valueFormatter} width={60} />
+              <YAxis fontSize={11} tickFormatter={valueFormatter} width="auto" />
               <Tooltip content={<ChartTooltip valueFormatter={valueFormatter} />} />
               {series.length > 1 && <Legend />}
               {series.map((s, i) => (

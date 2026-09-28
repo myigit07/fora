@@ -450,7 +450,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
                     textAnchor="end"
                     height={50}
                   />
-                  <YAxis fontSize={11} tickFormatter={(v) => formatEUR(v)} width={60} />
+                  <YAxis fontSize={11} tickFormatter={(v) => formatEUR(v)} width="auto" />
                   <Tooltip
                     content={<ChartTooltip valueFormatter={(v) => formatEUR(v)} />}
                   />
@@ -475,7 +475,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
                     textAnchor="end"
                     height={50}
                   />
-                  <YAxis fontSize={11} tickFormatter={(v) => formatEUR(v)} width={60} />
+                  <YAxis fontSize={11} tickFormatter={(v) => formatEUR(v)} width="auto" />
                   <Tooltip
                     content={<ChartTooltip valueFormatter={(v) => formatEUR(v)} />}
                   />

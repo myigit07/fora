@@ -58,11 +58,13 @@ const CARD_ICON_TONE: Record<CardTone, string> = {
   danger: "text-danger-text",
 };
 
+// Ölçü referansı: bu sayfanın boyutları px ile sabit — masaüstü kök yazı boyutu
+// (globals.css --app-desktop-root-font-size) küçüldüğünde çift küçülmesin.
 // Tablolar: 11.5px metin, kısa başlık satırı, sıkı hücre dolgusu.
 const COMPACT_TABLE =
-  "text-[11.5px] [&_th]:h-7 [&_th]:bg-muted [&_th]:px-2 [&_th]:text-[11px] [&_td]:px-2 [&_td]:py-1.5";
+  "text-[11.5px] [&_th]:h-[28px] [&_th]:bg-muted [&_th]:px-[8px] [&_th]:text-[11px] [&_td]:px-[8px] [&_td]:py-[6px]";
 
-const PANEL = "rounded-lg border border-border bg-card px-3 py-2.5";
+const PANEL = "rounded-lg border border-border bg-card px-[12px] py-[10px]";
 
 export function DashboardClient({
   sales,
@@ -138,15 +140,15 @@ export function DashboardClient({
     // baştan sona sıcak zeminle kaplar; sıcak tokenlar (.dashboard-warm) yalnızca
     // bu sayfaya uygulanır.
     <div className="dashboard-warm -m-6 min-h-[calc(100dvh-3.5rem)] bg-background p-6 text-foreground lg:-m-8 lg:p-8">
-      <div className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-[12px]">
+        <div className="flex flex-col gap-[8px] sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="font-heading text-lg font-semibold tracking-[-0.015em]">Genel Bakış</h1>
-            <p className="text-xs text-muted-foreground">Projelerinize genel bakış ve finansal özet.</p>
+            <h1 className="font-heading text-[18px]/[28px] font-semibold tracking-[-0.015em]">Genel Bakış</h1>
+            <p className="text-[12px]/[16px] text-muted-foreground">Projelerinize genel bakış ve finansal özet.</p>
           </div>
-          <div className="w-full sm:w-52">
+          <div className="w-full sm:w-[208px]">
             <Select value={projectId} onValueChange={(v) => setProjectId(v ?? ALL_PROJECTS)}>
-              <SelectTrigger className="h-8 w-full bg-card text-xs">
+              <SelectTrigger className="w-full bg-card data-[size=default]:h-[32px] pr-[8px] pl-[10px] text-[12px]/[16px] [&_svg]:size-[16px]">
                 <SelectValue>
                   {(v: string | null) =>
                     !v || v === ALL_PROJECTS
@@ -170,23 +172,23 @@ export function DashboardClient({
         {/* Çizgi kenarlıklı kartlar: ince kenarlık + üstte ince mavi aksan çizgisi,
             minik ikon. İndirim oranı tutarın sağında, kartın sağ kenarına yaslı —
             ayrı satıra inmez, tüm kartlar eşit yükseklikte kalır. */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-[8px] sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {cards.map((c) => (
             <div
               key={c.label}
-              className="rounded-md border border-border border-t-2 border-t-primary/55 bg-card px-3 py-2 transition-colors hover:border-primary/55"
+              className="rounded-md border border-border border-t-2 border-t-primary/55 bg-card px-[12px] py-[8px] transition-colors hover:border-primary/55"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-[8px]">
                 <p className="line-clamp-2 text-[11px] leading-tight text-muted-foreground">{c.label}</p>
-                <c.icon className={cn("h-3 w-3 shrink-0", CARD_ICON_TONE[c.tone])} />
+                <c.icon className={cn("size-[12px] shrink-0", CARD_ICON_TONE[c.tone])} />
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-3">
+              <div className="mt-[4px] flex items-baseline justify-between gap-[12px]">
                 <span className={cn("text-[15px] font-medium tabular-nums", c.eur && "font-money")}>
                   {c.eur ? formatEUR(c.value) : c.value.toLocaleString("tr-TR")}
                 </span>
                 {c.rate !== undefined && (
                   <span
-                    className="whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground"
+                    className="whitespace-nowrap text-[12px]/[16px] font-medium tabular-nums text-muted-foreground"
                     title="İndirim oranı"
                   >
                     {formatPercent(c.rate)}
@@ -198,7 +200,7 @@ export function DashboardClient({
         </div>
 
         <section className={PANEL}>
-          <div className="mb-1.5 flex items-center justify-between text-xs">
+          <div className="mb-[6px] flex items-center justify-between text-[12px]/[16px]">
             <span className="font-semibold">Tahsilat Durumu</span>
             <span
               className={cn(
@@ -209,11 +211,11 @@ export function DashboardClient({
               %{percent}
             </span>
           </div>
-          <CollectionProgressBar percent={percent} className="h-1.5" />
+          <CollectionProgressBar percent={percent} className="h-[6px]" />
         </section>
 
         <section className={PANEL}>
-          <h2 className="mb-1.5 text-xs font-semibold">Proje Bazlı Özet</h2>
+          <h2 className="mb-[6px] text-[12px]/[16px] font-semibold">Proje Bazlı Özet</h2>
           <Table className={COMPACT_TABLE}>
             <TableHeader>
               <TableRow>
@@ -249,9 +251,9 @@ export function DashboardClient({
           </Table>
         </section>
 
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-[12px] xl:grid-cols-2">
           <section className={PANEL}>
-            <h2 className="mb-1.5 text-xs font-semibold">Son Yapılan Satışlar</h2>
+            <h2 className="mb-[6px] text-[12px]/[16px] font-semibold">Son Yapılan Satışlar</h2>
             <Table className={COMPACT_TABLE}>
               <TableHeader>
                 <TableRow>
@@ -296,7 +298,7 @@ export function DashboardClient({
           </section>
 
           <section className={PANEL}>
-            <h2 className="mb-1.5 text-xs font-semibold">Son Yapılan Tahsilatlar</h2>
+            <h2 className="mb-[6px] text-[12px]/[16px] font-semibold">Son Yapılan Tahsilatlar</h2>
             <Table className={COMPACT_TABLE}>
               <TableHeader>
                 <TableRow>

@@ -77,6 +77,30 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* Metin alt sınırı: kök 14px'te text-xs 10,5px'e inmesin — masaüstünde 11px,
+     mobilde (kök 16px) bugünkü 12px. Satır yüksekliği Tailwind'in oranı (1/0.75). */
+  --text-xs: max(11px, 0.75rem);
+}
+
+/* ============================================================================
+   UYGULAMA ÖLÇEĞİ — TEK AYAR NOKTASI
+   Masaüstünde (≥768px) kök yazı boyutu; rem tabanlı tüm yazı/boşluk/yükseklikler
+   buna göre ölçeklenir. Ölçeği değiştirmek için yalnızca bu değeri değiştir
+   (ör. 14px → 15px). Mobil tarayıcı varsayılanında (16px) kalır: dokunma
+   hedefleri ve iOS input yakınlaştırması etkilenmez. Tailwind ekran eşikleri
+   (sm/md/lg…) medya sorgusunda rem = tarayıcı varsayılanı olduğundan değişmez.
+   ============================================================================ */
+:root {
+  --app-desktop-root-font-size: 14px;
+}
+@media (width >= 48rem) {
+  html {
+    font-size: var(--app-desktop-root-font-size);
+  }
+}
+/* /login ve /hakkinda (legacy-theme) eski tasarımda kalır: kök her genişlikte 16px. */
+html:has(.legacy-theme) {
+  font-size: 16px;
 }
 
 @layer utilities {
@@ -616,8 +640,18 @@ label:has(> [data-slot="checkbox"]) > input[type="checkbox"] {
   line-height: 1.15rem;
 }
 .compact-forms .text-xs {
-  font-size: 0.6875rem;
+  /* Alt sınır 11px (masaüstü kök 14px'te 0.6875rem 9,6px'e inerdi). */
+  font-size: max(11px, 0.6875rem);
   line-height: 1rem;
+}
+
+/* Uyarı ve hata metinleri text-xs ile (ve compact-forms içinde küçülen text-sm
+   form doğrulama mesajlarıyla) kullanıldığında da en az 12px okunur. */
+.text-xs:is(.text-warning-text, .text-danger-text, .text-destructive) {
+  font-size: max(12px, 0.75rem);
+}
+.compact-forms .text-sm:is(.text-warning-text, .text-danger-text, .text-destructive) {
+  font-size: max(12px, 0.8125rem);
 }
 
 /* ============================================================================

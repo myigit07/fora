@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ROLE_LABELS } from "@/lib/labels";
+import { clearAllListFilters } from "@/lib/list-filter-storage";
 
 function initials(name: string) {
   return name
@@ -55,7 +56,12 @@ export function UserMenu({
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => signOut({ callbackUrl: "/login" })}>
+        <DropdownMenuItem
+          onClick={() => {
+            clearAllListFilters();
+            void signOut({ callbackUrl: "/login" });
+          }}
+        >
           <LogOut className="h-4 w-4" />
           Çıkış Yap
         </DropdownMenuItem>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -45,6 +45,13 @@ import { Money } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
+import {
+  endListRestore,
+  readListFilters,
+  writeListFilters,
+} from "@/lib/list-filter-storage";
+import { querySatislarList, type SatislarListFilters } from "./list-actions";
+import type { SatislarPageData } from "./list-data";
 
 // One apartment line item (a Sale). Shared by null-contract single rows and by
 // the daire lines of a multi-sale contract group.
@@ -214,78 +221,115 @@ function ContractCell({
   );
 }
 
+const LIST_KEY = "satislar";
+
+const EMPTY_FILTERS: SatislarListFilters = {
+  projectId: "",
+  agentId: "",
+  type: "",
+  from: "",
+  to: "",
+  customer: "",
+  unitNo: "",
+  showCancelled: false,
+  percentRange: "",
+  sozlesmeNo: "",
+  salesRep: "",
+  minTutar: "",
+  maxTutar: "",
+};
+
+// sessionStorage'daki kayıt: uygulanmış filtreler + sayfa + "Zaman Aralığı" seçimi.
+type StoredListState = { filters: SatislarListFilters; page: number; timeRange: string };
+
+const isEmptyFilters = (f: SatislarListFilters) =>
+  Object.values(f).every((v) => v === "" || v === false);
+
 export function SatislarClient({
-  groups,
-  total,
-  page,
+  initial,
   pageSize,
   projects,
   agents,
   types,
   salesReps,
   canCreate,
-  filters,
 }: {
-  groups: SaleGroup[];
-  total: number;
-  page: number;
+  initial: SatislarPageData;
   pageSize: number;
   projects: Option[];
   agents: Option[];
   types: string[];
   salesReps: Option[];
   canCreate: boolean;
-  filters: {
-    projectId: string;
-    agentId: string;
-    type: string;
-    from: string;
-    to: string;
-    customer: string;
-    unitNo: string;
-    showCancelled: boolean;
-    percentRange: string;
-    sozlesmeNo: string;
-    salesRep: string;
-    minTutar: string;
-    maxTutar: string;
-  };
 }) {
   const router = useRouter();
-  const [projectId, setProjectId] = useState(filters.projectId);
-  const [agentId, setAgentId] = useState(filters.agentId);
-  const [type, setType] = useState(filters.type);
-  const [from, setFrom] = useState<Date | undefined>(toDateInputValue(filters.from));
-  const [to, setTo] = useState<Date | undefined>(toDateInputValue(filters.to));
-  const [customer, setCustomer] = useState(filters.customer);
-  const [unitNo, setUnitNo] = useState(filters.unitNo);
+  const [projectId, setProjectId] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [type, setType] = useState("");
+  const [from, setFrom] = useState<Date | undefined>(undefined);
+  const [to, setTo] = useState<Date | undefined>(undefined);
+  const [customer, setCustomer] = useState("");
+  const [unitNo, setUnitNo] = useState("");
   const [timeRange, setTimeRange] = useState("all");
-  const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
-  const [percentRange, setPercentRange] = useState(filters.percentRange);
-  const [sozlesmeNo, setSozlesmeNo] = useState(filters.sozlesmeNo);
-  const [salesRep, setSalesRep] = useState(filters.salesRep);
-  const [minTutar, setMinTutar] = useState(filters.minTutar);
-  const [maxTutar, setMaxTutar] = useState(filters.maxTutar);
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [percentRange, setPercentRange] = useState("");
+  const [sozlesmeNo, setSozlesmeNo] = useState("");
+  const [salesRep, setSalesRep] = useState("");
+  const [minTutar, setMinTutar] = useState("");
+  const [maxTutar, setMaxTutar] = useState("");
+
+  // Gösterilen liste + ona ait (uygulanmış) filtreler. Excel dışa aktarma da
+  // uygulanmış filtreleri kullanır → ekrandaki listeyle aynı kayıtlar.
+  const [data, setData] = useState<SatislarPageData>(initial);
+  const [applied, setApplied] = useState<SatislarListFilters>(EMPTY_FILTERS);
+  // Kayıtlı filtre geri yüklenirken tablo yerine iskelet (filtresiz veri görünmez).
+  const [restoring, setRestoring] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const { groups, total, page } = data;
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+  function currentFilters(): SatislarListFilters {
+    return {
+      projectId,
+      agentId,
+      type,
+      from: from ? toRangeStartParam(from) : "",
+      to: to ? toRangeEndParam(to) : "",
+      customer,
+      unitNo,
+      showCancelled,
+      percentRange,
+      sozlesmeNo,
+      salesRep,
+      minTutar,
+      maxTutar,
+    };
+  }
+
+  // Listeyi sunucu aksiyonuyla iste; yalnız en son isteğin sonucu uygulanır.
+  async function runQuery(f: SatislarListFilters, nextPage: number, range = timeRange) {
+    const id = ++requestId.current;
+    const res = await querySatislarList(f, nextPage);
+    if (id !== requestId.current) return;
+    if ("error" in res) {
+      setLoadError(res.error);
+      return;
+    }
+    setLoadError(null);
+    setData(res.data);
+    setApplied(f);
+    writeListFilters(
+      LIST_KEY,
+      isEmptyFilters(f) && res.data.page === 1
+        ? null
+        : ({ filters: f, page: res.data.page, timeRange: range } satisfies StoredListState)
+    );
+  }
+
   function applyFilters(nextPage = 1) {
-    const params = new URLSearchParams();
-    if (projectId) params.set("projectId", projectId);
-    if (agentId) params.set("agentId", agentId);
-    if (type) params.set("type", type);
-    if (from) params.set("from", toRangeStartParam(from));
-    if (to) params.set("to", toRangeEndParam(to));
-    if (customer) params.set("customer", customer);
-    if (unitNo) params.set("unitNo", unitNo);
-    if (showCancelled) params.set("showCancelled", "1");
-    if (percentRange) params.set("percentRange", percentRange);
-    if (sozlesmeNo) params.set("sozlesmeNo", sozlesmeNo);
-    if (salesRep) params.set("salesRep", salesRep);
-    if (minTutar) params.set("minTutar", minTutar);
-    if (maxTutar) params.set("maxTutar", maxTutar);
-    if (nextPage > 1) params.set("page", String(nextPage));
-    router.push(`/satislar?${params.toString()}`);
+    void runQuery(currentFilters(), nextPage);
   }
 
   function clearFilters() {
@@ -303,24 +347,27 @@ export function SatislarClient({
     setSalesRep("");
     setMinTutar("");
     setMaxTutar("");
-    router.push("/satislar");
+    // Filtresiz 1. sayfa; kayıt silinir (runQuery boş filtrede kaydı kaldırır).
+    void runQuery(EMPTY_FILTERS, 1, "all");
   }
 
+  // Excel dışa aktarma: ekranda uygulanmış filtrelerle aynı sorgu (API isteği,
+  // adres çubuğunda görünmez).
   function buildExportQuery() {
     const params = new URLSearchParams();
-    if (filters.projectId) params.set("projectId", filters.projectId);
-    if (filters.agentId) params.set("agentId", filters.agentId);
-    if (filters.type) params.set("type", filters.type);
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
-    if (filters.customer) params.set("customer", filters.customer);
-    if (filters.unitNo) params.set("unitNo", filters.unitNo);
-    if (filters.showCancelled) params.set("showCancelled", "1");
-    if (filters.percentRange) params.set("percentRange", filters.percentRange);
-    if (filters.sozlesmeNo) params.set("sozlesmeNo", filters.sozlesmeNo);
-    if (filters.salesRep) params.set("salesRep", filters.salesRep);
-    if (filters.minTutar) params.set("minTutar", filters.minTutar);
-    if (filters.maxTutar) params.set("maxTutar", filters.maxTutar);
+    if (applied.projectId) params.set("projectId", applied.projectId);
+    if (applied.agentId) params.set("agentId", applied.agentId);
+    if (applied.type) params.set("type", applied.type);
+    if (applied.from) params.set("from", applied.from);
+    if (applied.to) params.set("to", applied.to);
+    if (applied.customer) params.set("customer", applied.customer);
+    if (applied.unitNo) params.set("unitNo", applied.unitNo);
+    if (applied.showCancelled) params.set("showCancelled", "1");
+    if (applied.percentRange) params.set("percentRange", applied.percentRange);
+    if (applied.sozlesmeNo) params.set("sozlesmeNo", applied.sozlesmeNo);
+    if (applied.salesRep) params.set("salesRep", applied.salesRep);
+    if (applied.minTutar) params.set("minTutar", applied.minTutar);
+    if (applied.maxTutar) params.set("maxTutar", applied.maxTutar);
     return params.toString();
   }
 
@@ -340,10 +387,87 @@ export function SatislarClient({
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFirstRender = useRef(true);
+  // Geri yüklemede metin kutularının dolması, otomatik (debounce) filtrelemeyi
+  // tetikleyip kayıtlı sayfayı 1'e sıfırlamasın.
+  const skipNextDebounce = useRef(false);
+
+  // Kayıtlı filtreyi geri yükle (ilk boyamadan önce: filtresiz liste görünmez).
+  // Artık var olmayan değerler (silinmiş proje/acente/temsilci/tip) sessizce düşer.
+  useLayoutEffect(() => {
+    const stored = readListFilters<Partial<StoredListState>>(LIST_KEY);
+    if (!stored?.filters) {
+      endListRestore();
+      return;
+    }
+    const s: SatislarListFilters = { ...EMPTY_FILTERS, ...stored.filters };
+    const text = (v: unknown) => (typeof v === "string" ? v : "");
+    const date = (v: unknown) =>
+      typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "";
+    const f: SatislarListFilters = {
+      projectId: projects.some((p) => p.id === s.projectId) ? s.projectId : "",
+      agentId: agents.some((a) => a.id === s.agentId) ? s.agentId : "",
+      type: types.includes(s.type) ? s.type : "",
+      salesRep: salesReps.some((r) => r.id === s.salesRep) ? s.salesRep : "",
+      percentRange: PERCENT_RANGE_OPTIONS.some((o) => o.value === s.percentRange)
+        ? s.percentRange
+        : "",
+      from: date(s.from),
+      to: date(s.to),
+      customer: text(s.customer),
+      unitNo: text(s.unitNo),
+      sozlesmeNo: text(s.sozlesmeNo),
+      minTutar: text(s.minTutar),
+      maxTutar: text(s.maxTutar),
+      showCancelled: s.showCancelled === true,
+    };
+    const range = TIME_RANGE_OPTIONS.some((o) => o.value === stored.timeRange)
+      ? (stored.timeRange as string)
+      : "all";
+    const storedPage = Number(stored.page) || 1;
+
+    skipNextDebounce.current = !!(f.customer || f.unitNo || f.sozlesmeNo);
+    // sessionStorage yalnız tarayıcıda okunur; ilk state'e koymak hydration
+    // uyuşmazlığı yaratır — bu yüzden geri yükleme efektte (ilk boyamadan önce).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProjectId(f.projectId);
+    setAgentId(f.agentId);
+    setType(f.type);
+    setFrom(toDateInputValue(f.from));
+    setTo(toDateInputValue(f.to));
+    setCustomer(f.customer);
+    setUnitNo(f.unitNo);
+    setTimeRange(range);
+    setShowCancelled(f.showCancelled);
+    setPercentRange(f.percentRange);
+    setSozlesmeNo(f.sozlesmeNo);
+    setSalesRep(f.salesRep);
+    setMinTutar(f.minTutar);
+    setMaxTutar(f.maxTutar);
+
+    if (isEmptyFilters(f) && storedPage <= 1) {
+      // Kayıttaki her şey düştü → sunucunun filtresiz listesi zaten doğru.
+      skipNextDebounce.current = false;
+      writeListFilters(LIST_KEY, null);
+      endListRestore();
+      return;
+    }
+    setRestoring(true);
+    void runQuery(f, storedPage, range).finally(() => {
+      setRestoring(false);
+      endListRestore();
+    });
+    return () => endListRestore();
+    // Yalnız ilk yüklemede.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
+      return;
+    }
+    if (skipNextDebounce.current) {
+      skipNextDebounce.current = false;
       return;
     }
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -683,6 +807,27 @@ export function SatislarClient({
         </div>
       </FadeIn>
 
+      {/* Geri yükleme iskeleti — globals.css [data-list-restore] ile ilk HTML'de de görünür. */}
+      <div
+        data-list-skeleton
+        aria-busy="true"
+        aria-label="Liste yükleniyor"
+        className={cn("relative z-10 card-surface p-3", restoring ? "block" : "hidden")}
+      >
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-8 animate-pulse rounded-md bg-muted" />
+          ))}
+        </div>
+      </div>
+
+      {loadError && (
+        <p className="relative z-10 text-sm text-danger-text" role="alert">
+          {loadError}
+        </p>
+      )}
+
+      <div data-list-results className={cn("space-y-4", restoring && "hidden")}>
       <FadeIn delay={0.14} className="relative z-10 card-surface">
         <Table>
           <TableHeader>
@@ -746,6 +891,7 @@ export function SatislarClient({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

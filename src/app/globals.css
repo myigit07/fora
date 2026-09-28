@@ -654,6 +654,16 @@ label:has(> [data-slot="checkbox"]) > input[type="checkbox"] {
   font-size: max(12px, 0.8125rem);
 }
 
+/* Liste filtresi geri yükleme (lib/list-filter-storage): sessionStorage'da kayıtlı
+   filtre varken sayfanın ilk HTML'i <html data-list-restore> ile gelir; filtreli
+   sonuç gelene kadar sonuçlar gizli, iskelet görünür (filtresiz veri görünmez). */
+html[data-list-restore] [data-list-results] {
+  display: none;
+}
+html[data-list-restore] [data-list-skeleton] {
+  display: block;
+}
+
 /* ============================================================================
    LEGACY TEMA KİLİDİ — SADECE /login ve /hakkinda için.
    Bu iki sayfa yeni tasarım sistemine GEÇMEZ; pre-migration production ile

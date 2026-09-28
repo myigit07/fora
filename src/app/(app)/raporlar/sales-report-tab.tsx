@@ -76,6 +76,9 @@ function renderPieLabel(props: unknown) {
       dominantBaseline="central"
       fontSize={10.5}
       fontWeight={600}
+      // Sayfada tema rengi (koyu temada okunur); PDF yakalamasında (stilsiz SVG)
+      // sınıf uygulanmaz, fill özniteliği koyu yedek renk olarak kalır.
+      className="fill-foreground"
       fill="#1e293b"
     >
       {`${d.type}: ${d.count} Adet (%${d.percent.toLocaleString("tr-TR")})`}

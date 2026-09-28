@@ -1,33 +1,22 @@
 import type { Metadata } from "next";
-import { Inter, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
-import "./globals.css";
-import { cn } from "@/lib/utils";
-import { Toaster } from "@/components/ui/sonner";
-
-// FORA Design System (2026 göç): metin ailesi — Inter (variable). latin-ext Türkçe için şart.
-const inter = Inter({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-// PARASAL değerler için IBM Plex Mono (§2.1 "para fontu"). Sabit genişlikli rakamlar
-// tutar sütunlarını hizalar; Kiril + latin-ext (TR/Rusça). SADECE .font-money ile bağlanır.
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin", "latin-ext", "cyrillic"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
-  display: "swap",
-});
-
+// Yazı tipleri npm paketlerinden (fontsource, OFL-1.1) — build internetten font
+// indirmez (Railway build'inde Google Fonts yanıtına bağlı Turbopack hatası yaşandı).
+// Alt küme/ağırlık seti eski next/font/google çıktısıyla aynı; değişkenler fonts.css'te.
+// FORA Design System (2026 göç): metin ailesi — Inter (variable, latin-ext Türkçe dahil).
+import "@fontsource-variable/inter/wght.css";
+// PARASAL değerler için IBM Plex Mono (§2.1 "para fontu"); Kiril + latin-ext (TR/Rusça).
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
 // LEGACY font — SADECE /login ve /hakkinda pixel-identical kalsın diye (.legacy-theme).
-// Bu iki sayfa yeni tasarım sistemine geçmez; eski Plus Jakarta Sans görünümünü korur.
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-legacy",
-  display: "swap",
-});
+import "@fontsource/plus-jakarta-sans/400.css";
+import "@fontsource/plus-jakarta-sans/500.css";
+import "@fontsource/plus-jakarta-sans/600.css";
+import "@fontsource/plus-jakarta-sans/700.css";
+import "@fontsource/plus-jakarta-sans/800.css";
+import "./fonts.css";
+import "./globals.css";
+import { Toaster } from "@/components/ui/sonner";
 
 export const metadata: Metadata = {
   title: "FORA",
@@ -55,12 +44,7 @@ export default function RootLayout({
     <html
       lang="tr"
       suppressHydrationWarning
-      className={cn(
-        "font-sans",
-        inter.variable,
-        plexMono.variable,
-        plusJakarta.variable
-      )}
+      className="font-sans"
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

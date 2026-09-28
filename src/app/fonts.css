@@ -1,0 +1,39 @@
+/* Yazı tipi değişkenleri — eskiden next/font/google'ın <html>'e eklediği sınıflardan
+   geliyordu; adlar ve kullanım aynı (--font-sans, --font-mono, --font-legacy).
+   Dosyalar layout.tsx'te içe aktarılan @fontsource paketlerinden gelir.
+
+   Katmansız (unlayered) yazıldı: Tailwind'in @theme katmanındaki
+   `--font-sans: var(--font-sans)` satırını geçersiz kılar. */
+html {
+  --font-sans: "Inter Variable", "Inter Fallback";
+  --font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback";
+  --font-legacy: "Plus Jakarta Sans", "Plus Jakarta Sans Fallback";
+}
+
+/* Yedek yüzler: font yüklenene kadar (display: swap) yerel Arial, gerçek fontun
+   ölçülerine uyarlanmış hâliyle kullanılır — kayma olmaz. Değerler next/font'un
+   ürettiğiyle birebir aynı. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+@font-face {
+  font-family: "IBM Plex Mono Fallback";
+  src: local("Arial");
+  ascent-override: 76.16%;
+  descent-override: 20.43%;
+  line-gap-override: 0%;
+  size-adjust: 134.59%;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans Fallback";
+  src: local("Arial");
+  ascent-override: 98.88%;
+  descent-override: 21.15%;
+  line-gap-override: 0%;
+  size-adjust: 104.98%;
+}

@@ -28,7 +28,7 @@ function toLine(s: FilteredSaleRow): SaleLine {
     m2: s.areaM2.toString(),
     contractDate: s.contractDate.toISOString(),
     salePriceEur: s.salePriceEur.toString(),
-    collectedEur: s.collectedEur,
+    collected: s.collected,
     currentSalesRepNames: s.currentSalesRepNames,
     agentName: s.agentName,
     status: s.status,

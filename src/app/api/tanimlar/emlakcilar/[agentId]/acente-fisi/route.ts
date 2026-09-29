@@ -82,7 +82,7 @@ export async function GET(
         },
       },
       installments: { orderBy: { installmentNo: "asc" } },
-      collections: { select: { amountEur: true } },
+      collections: { select: { contractAmount: true } },
       commissionPayments: { select: { contractAmount: true } },
     },
     orderBy: { contractDate: "asc" },
@@ -104,7 +104,7 @@ export async function GET(
       s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
     const collectedEur = ortakLedger
       ? ortakLedger.totalCollected
-      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+      : s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
     const installmentRows = ortakLedger
       ? ortakLedger.installments.map((i) => ({
           id: i.id,

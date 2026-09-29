@@ -7,6 +7,7 @@ import {
   type DistributableSale,
 } from "../src/lib/contract/distribute";
 import { formatContractNumber } from "../src/lib/contract/contract-number";
+import { distributeOrtakContract, ortakShares } from "../src/lib/contract/ortak-report-distribution";
 
 let passed = 0;
 function test(name: string, fn: () => void): void {
@@ -114,6 +115,52 @@ test("a hostile ratio still never loses or invents a cent", () => {
   ];
   const out = distributeByPriceRatio(0.01, sales);
   assertSumsToTotal(out, 0.01);
+});
+
+console.log("ORTAK dağıtımı (çoklu para birimi):");
+
+test("ortakShares: sözleşme tahsilatı TÜM dairelere fiyat oranında, kuruşu kuruşuna", () => {
+  // 300.000 + 100.000 → %75 / %25; 100.000,01 → 75.000,01 + 25.000,00 (kalan kuruş büyük kalıntıya)
+  const shares = ortakShares(
+    [
+      { id: "a", price: 300_000 },
+      { id: "b", price: 100_000 },
+    ],
+    100_000.01
+  );
+  assert.equal(shares.get("a"), 75_000.01);
+  assert.equal(shares.get("b"), 25_000);
+});
+
+test("ortakShares: tek daire gösterilse bile payı TÜM dairelere göre (filtreden bağımsız)", () => {
+  // Liste yalnız "b"yi gösterse de ağırlık a+b'dir → b'nin payı 25.000, 100.000 değil.
+  const shares = ortakShares(
+    [
+      { id: "a", price: 300_000 },
+      { id: "b", price: 100_000 },
+    ],
+    100_000
+  );
+  assert.equal(shares.get("b"), 25_000);
+});
+
+test("distributeOrtakContract: tahsil edilen = contractAmount; olay listesi gerçek EUR", () => {
+  // Manuel TRY tahsilat: borçtan 1.800 düşer, gerçek EUR 1.797,57.
+  const ledgers = distributeOrtakContract(
+    [
+      { id: "a", salePriceEur: 60_000, unitNo: "A1" },
+      { id: "b", salePriceEur: 40_000, unitNo: "B1" },
+    ],
+    [],
+    [{ id: "c1", date: new Date("2026-09-28"), amountEur: 1797.57, contractAmount: 1800, paymentMethod: "BANKA" }],
+    "2026-0001"
+  );
+  // 1.800 → 1.080 / 720 (%60 / %40)
+  assert.equal(ledgers.get("a")!.totalCollected, 1080);
+  assert.equal(ledgers.get("b")!.totalCollected, 720);
+  // Ham kayıt temsilci daireye (en küçük daire no: A1) BÜTÜN ve gerçek EUR ile.
+  assert.equal(ledgers.get("a")!.collections[0].amountEur, 1797.57);
+  assert.equal(ledgers.get("b")!.collections.length, 0);
 });
 
 console.log("formatContractNumber:");

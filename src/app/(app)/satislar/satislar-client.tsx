@@ -69,7 +69,8 @@ export type SaleLine = {
   m2: string;
   contractDate: string;
   salePriceEur: string;
-  collectedEur: number;
+  // Tahsil edilen — sözleşme para biriminde (borçtan düşen; ORTAK'ta dairenin payı).
+  collected: number;
   currentSalesRepNames: string | null;
   agentName: string | null;
   status: "AKTIF" | "IPTAL";
@@ -109,7 +110,7 @@ function toDateInputValue(v: string) {
 
 function collectedPercentOf(line: SaleLine): number {
   const price = Number(line.salePriceEur);
-  return price > 0 ? Math.round((line.collectedEur / price) * 100) : 0;
+  return price > 0 ? Math.round((line.collected / price) * 100) : 0;
 }
 
 // The 11 per-row cells (Müşteri → Durum). Rendered for every row; the leading
@@ -117,7 +118,7 @@ function collectedPercentOf(line: SaleLine): number {
 function LineCells({ line }: { line: SaleLine }) {
   const salePrice = Number(line.salePriceEur);
   const collectedPercent = collectedPercentOf(line);
-  const remaining = salePrice - line.collectedEur;
+  const remaining = salePrice - line.collected;
   return (
     <>
       <TableCell className="font-medium">

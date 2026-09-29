@@ -56,6 +56,7 @@ export async function buildOrtakLedgers(
           id: true,
           collectionDate: true,
           amountEur: true,
+          contractAmount: true,
           paymentMethod: true,
         },
         orderBy: { collectionDate: "desc" },
@@ -76,6 +77,7 @@ export async function buildOrtakLedgers(
         id: col.id,
         date: col.collectionDate,
         amountEur: Number(col.amountEur),
+        contractAmount: Number(col.contractAmount),
         paymentMethod: col.paymentMethod,
       })),
       c.contractNumber

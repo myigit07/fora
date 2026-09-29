@@ -3,6 +3,7 @@
 // Run with `npm run test:payments`. Expected values computed by hand.
 import assert from "node:assert/strict";
 import { resolvePaymentForWrite, paymentDbFields, type DailyRates } from "../src/lib/payments";
+import { computeInstallmentAllocations } from "../src/lib/installment-status";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void): Promise<void> {
@@ -101,6 +102,44 @@ async function main() {
         "TRY", down),
       /TRY/
     );
+  });
+
+  console.log("Borç hesabı sözleşme para biriminde (commit 6):");
+
+  await test("USD sözleşme, TRY ödemeler: kalan ve taksit durumu USD'de tam (kur kayması yok)", async () => {
+    // Taksitler: 1.000 USD (vadesi geçmiş) + 1.000 USD (gelecek). Ödemeler TRY.
+    const installments = [
+      { id: "t1", dueDate: new Date("2026-01-01"), amountEur: 1000 },
+      { id: "t2", dueDate: new Date("2099-01-01"), amountEur: 1000 },
+    ];
+    // 1) 48.790 TRY, TCMB → tam 1.000 USD (48.790 / 48,79)
+    const p1 = await resolvePaymentForWrite(
+      { date: D, originalCurrency: "TRY", originalAmount: 48_790, exchangeRateType: "MERKEZ_BANKASI" },
+      "USD", ok(TRY_EUR, USD_EUR));
+    // 2) 30.000 TRY, MANUEL pazarlık: 620 USD
+    const p2 = await resolvePaymentForWrite(
+      { date: D, originalCurrency: "TRY", originalAmount: 30_000, exchangeRateType: "MANUEL", manualContractAmount: 620 },
+      "USD", ok(TRY_EUR, USD_EUR));
+    const collected = p1.contractAmount + p2.contractAmount; // 1.620 USD — borçtan düşen
+    const alloc = computeInstallmentAllocations(installments, collected);
+    assert.equal(alloc.byId.t1.status, "ODENDI");
+    assert.equal(alloc.byId.t1.remaining, 0);
+    assert.equal(alloc.byId.t2.status, "KISMI_ODENDI");
+    assert.equal(alloc.byId.t2.remaining, 380); // 2.000 − 1.620
+    assert.equal(alloc.totalOverpayment, 0);
+    // Gerçek EUR ayrı ve daha küçük (farklı kurlar) — borcu etkilemez.
+    assert.notEqual(p1.amountEur + p2.amountEur, collected);
+  });
+
+  await test("fazla ödeme de sözleşme biriminde: 1.020 USD manuel ödeme, 1.000 USD taksit → 20 USD", async () => {
+    const p = await resolvePaymentForWrite(
+      { date: D, originalCurrency: "TRY", originalAmount: 50_000, exchangeRateType: "MANUEL", manualContractAmount: 1020 },
+      "USD", ok(TRY_EUR, USD_EUR));
+    const alloc = computeInstallmentAllocations(
+      [{ id: "t", dueDate: new Date("2026-01-01"), amountEur: 1000 }],
+      p.contractAmount
+    );
+    assert.equal(alloc.totalOverpayment, 20);
   });
 
   console.log(`\n${passed} test geçti.`);

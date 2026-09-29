@@ -120,7 +120,7 @@ async function fetchSalesForReports(
       agent: { select: { id: true, name: true, firmName: true } },
       installments: { select: { id: true, dueDate: true, amount: true } },
       collections: {
-        select: { id: true, collectionDate: true, amountEur: true, paymentMethod: true },
+        select: { id: true, collectionDate: true, amountEur: true, contractAmount: true, paymentMethod: true },
         orderBy: { collectionDate: "desc" },
       },
       commissionPayments: { select: { contractAmount: true } },
@@ -152,7 +152,8 @@ async function fetchSalesForReports(
         }));
     const totalCollected = ledger
       ? ledger.totalCollected
-      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+      : // Borçtan düşen tutar (sözleşme para birimi).
+        s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
 
     return {
       id: s.id,

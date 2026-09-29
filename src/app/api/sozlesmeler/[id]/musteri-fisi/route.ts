@@ -80,8 +80,9 @@ export async function GET(
 
   // ORTAK: one shared collection list on the Contract. DAIRE_BAZLI: each daire has
   // its own. The shared total drives the ORTAK contract-level tahsilat figures.
+  // Borçtan düşen tutar (sözleşme para birimi).
   const sharedCollected = contract.collections.reduce(
-    (sum, c) => sum + Number(c.amountEur),
+    (sum, c) => sum + Number(c.contractAmount),
     0
   );
   const sharedAlloc = computeInstallmentAllocations(
@@ -101,7 +102,7 @@ export async function GET(
     const extraWorksAmountEur = Number(s.extraWorksAmount);
     // Per-daire collected only meaningful for DAIRE_BAZLI (ORTAK collections are
     // shared on the Contract, not attributable to one daire).
-    const collected = s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+    const collected = s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
     const extraWorksCollected = s.extraWorksCollections.reduce(
       (sum, c) => sum + Number(c.contractAmount),
       0

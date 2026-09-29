@@ -5,6 +5,7 @@ import { getPresignedDownloadUrl } from "@/lib/storage";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { DaireKartiClient } from "./daire-karti-client";
+import { ortakShares } from "@/lib/contract/ortak-report-distribution";
 
 export const dynamic = "force-dynamic";
 
@@ -60,11 +61,17 @@ export default async function DaireKartiPage({
               orderBy: { sortOrder: "asc" },
               select: { customer: { select: { name: true } } },
             },
+            // ORTAK: tahsilat sözleşme düzeyinde → dairenin payı dağıtılarak bulunur
+            // (önceden daire satırı boş olduğundan %0 görünüyordu).
+            paymentEntryMode: true,
+            sales: { select: { id: true, salePrice: true } },
+            collections: { select: { contractAmount: true } },
           },
         },
         agent: { select: { name: true } },
         installments: { select: { amount: true } },
-        collections: { select: { amountEur: true } },
+        // Borçtan düşen tutar (sözleşme para birimi).
+        collections: { select: { contractAmount: true } },
       },
     }),
   ]);
@@ -87,10 +94,14 @@ export default async function DaireKartiPage({
           commissionAmountEur: Number(activeSale.commissionAmount),
           salesChannel: activeSale.salesChannel,
         });
-        const collectedEur = activeSale.collections.reduce(
-          (sum, c) => sum + Number(c.amountEur),
-          0
-        );
+        const contract = activeSale.contract;
+        const collectedEur =
+          contract?.paymentEntryMode === "ORTAK"
+            ? ortakShares(
+                contract.sales.map((x) => ({ id: x.id, price: Number(x.salePrice) })),
+                contract.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0)
+              ).get(activeSale.id) ?? 0
+            : activeSale.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
         return {
           id: activeSale.id,
           contractId: activeSale.contractId,

@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
       "Net İndirim Tutarı": derived.netDiscount.tutar,
       "Net İndirim Oranı (%)": toPercent(derived.netDiscount.oran),
       "Tahsilat %": s.collectedPercent,
-      "Kalan Borç": s.salePriceEur - s.collectedEur,
+      "Kalan Borç": s.salePriceEur - s.collected,
       Durum: s.status === "AKTIF" ? "Aktif" : "İptal",
     });
   });

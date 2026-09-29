@@ -53,6 +53,7 @@ export default async function DashboardPage() {
             id: true,
             collectionDate: true,
             amountEur: true,
+            contractAmount: true,
             paymentMethod: true,
           },
           orderBy: { collectionDate: "desc" },
@@ -92,7 +93,8 @@ export default async function DashboardPage() {
         }));
     const totalCollected = ledger
       ? ledger.totalCollected
-      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+      : // Borçtan düşen tutar (sözleşme para birimi) — FIFO/kalan taksitlerle aynı birimde.
+        s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
 
     return {
       id: s.id,

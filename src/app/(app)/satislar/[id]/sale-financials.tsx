@@ -124,8 +124,10 @@ export function SaleFinancials({
     [collections]
   );
 
+  // Borçtan düşen tutar (sözleşme para birimi) — yüzde, kalan, FIFO, fazla ödeme.
+  // Satırdaki "EUR Karşılığı" sütunu gerçek EUR'dur (amountEur).
   const totalCollected = useMemo(
-    () => collections.reduce((sum, c) => sum + c.amountEur, 0),
+    () => collections.reduce((sum, c) => sum + c.contractAmount, 0),
     [collections]
   );
   const collectedPercent =

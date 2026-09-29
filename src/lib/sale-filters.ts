@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { ortakShares } from "@/lib/contract/ortak-report-distribution";
 import {
   CURRENT_SALES_REPS_SELECT,
   formatSalesRepNames,
@@ -119,7 +120,9 @@ export type FilteredSaleRow = {
   salePriceEur: number;
   commissionAmountEur: number;
   salesChannel: "FIRMA_DIREKT" | "FIRMA_TEMSILCISI_DIREKT" | "ACENTE_ILE" | null;
-  collectedEur: number;
+  // Tahsil edilen — borçtan düşen tutar, SÖZLEŞME para biriminde (Collection.
+  // contractAmount). ORTAK sözleşmede sözleşme düzeyi tahsilatın bu dairenin payı.
+  collected: number;
   collectedPercent: number;
   // Güncel Satış Temsilcisi(leri), "Ahmet, Mehmet" — null if none.
   currentSalesRepNames: string | null;
@@ -154,6 +157,8 @@ export async function fetchFilteredSales(
       // v2: buyer(s) + link targets from the contract's uniform buyer list.
       contract: {
         select: {
+          // ORTAK: tahsilat sözleşme düzeyinde durur → aşağıda dairelere dağıtılır.
+          paymentEntryMode: true,
           currentSalesReps: CURRENT_SALES_REPS_SELECT,
           customers: {
             orderBy: { sortOrder: "asc" },
@@ -162,19 +167,48 @@ export async function fetchFilteredSales(
         },
       },
       agent: { select: { name: true } },
-      collections: { select: { amountEur: true } },
+      collections: { select: { contractAmount: true } },
     },
     orderBy: { contractDate: "desc" },
   });
 
+  // ORTAK sözleşmeler: tahsilat Contract'a bağlıdır (daire satırında boş) — önceden
+  // bu yüzden %0 görünüyordu. Sözleşme düzeyi toplam, sözleşmenin TÜM daireleri
+  // ağırlık alınarak (filtreden bağımsız) satış fiyatı oranında dağıtılır.
+  const ortakContractIds = [
+    ...new Set(
+      sales
+        .filter((s) => s.contract?.paymentEntryMode === "ORTAK" && s.contractId)
+        .map((s) => s.contractId as string)
+    ),
+  ];
+  const ortakShareBySale = new Map<string, number>();
+  if (ortakContractIds.length > 0) {
+    const ortakContracts = await prisma.contract.findMany({
+      where: { id: { in: ortakContractIds }, companyId },
+      select: {
+        sales: { select: { id: true, salePrice: true } },
+        collections: { select: { contractAmount: true } },
+      },
+    });
+    for (const c of ortakContracts) {
+      const total = c.collections.reduce((sum, col) => sum + Number(col.contractAmount), 0);
+      const shares = ortakShares(
+        c.sales.map((x) => ({ id: x.id, price: Number(x.salePrice) })),
+        total
+      );
+      for (const [saleId, amount] of shares) ortakShareBySale.set(saleId, amount);
+    }
+  }
+
   const rows: FilteredSaleRow[] = sales.map((s) => {
     const salePriceEur = Number(s.salePrice);
-    const collectedEur = s.collections.reduce(
-      (sum, c) => sum + Number(c.amountEur),
-      0
-    );
+    const collected =
+      s.contract?.paymentEntryMode === "ORTAK"
+        ? ortakShareBySale.get(s.id) ?? 0
+        : s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
     const collectedPercent =
-      salePriceEur > 0 ? Math.round((collectedEur / salePriceEur) * 100) : 0;
+      salePriceEur > 0 ? Math.round((collected / salePriceEur) * 100) : 0;
 
     return {
       id: s.id,
@@ -196,7 +230,7 @@ export async function fetchFilteredSales(
       salePriceEur,
       commissionAmountEur: Number(s.commissionAmount),
       salesChannel: s.salesChannel,
-      collectedEur,
+      collected,
       collectedPercent,
       currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
       agentName: s.agent?.name ?? null,

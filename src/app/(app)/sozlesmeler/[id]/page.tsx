@@ -75,7 +75,8 @@ const CONTRACT_SALE_INCLUDE = {
   agent: true,
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
-  collections: { select: { amountEur: true } },
+  // Borçtan düşen tutar (sözleşme para birimi) — daire tahsilat/kalan/FIFO.
+  collections: { select: { contractAmount: true } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
   // v2: the missing-field check + generation read the singular alici_* detail tags
   // from the contract's FIRST buyer, so each nested sale needs its buyer list.
@@ -169,6 +170,7 @@ export default async function SozlesmeKartiPage({
           id: true,
           collectionDate: true,
           amountEur: true,
+          contractAmount: true,
           originalAmount: true,
           originalCurrency: true,
           paymentMethod: true,
@@ -216,7 +218,7 @@ export default async function SozlesmeKartiPage({
     const extraWorks = Number(s.extraWorksAmount);
     const penalty =
       s.deliveryDelayPenalty != null ? Number(s.deliveryDelayPenalty) : 0;
-    const collected = s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
+    const collected = s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
     return {
       id: s.id,
       projectName: s.project.name,
@@ -258,7 +260,7 @@ export default async function SozlesmeKartiPage({
   // every mode (Part E).
   const isOrtak = contract.paymentEntryMode === "ORTAK";
   const sharedCollected = contract.collections.reduce(
-    (sum, c) => sum + Number(c.amountEur),
+    (sum, c) => sum + Number(c.contractAmount),
     0
   );
   const contractCollected = isOrtak ? sharedCollected : totals.collected;
@@ -285,7 +287,7 @@ export default async function SozlesmeKartiPage({
   const contractOverpayment = isOrtak
     ? sharedAllocation.totalOverpayment
     : sales.reduce((sum, s) => {
-        const collected = s.collections.reduce((x, c) => x + Number(c.amountEur), 0);
+        const collected = s.collections.reduce((x, c) => x + Number(c.contractAmount), 0);
         const alloc = computeInstallmentAllocations(
           s.installments.map((i) => ({
             id: i.id,

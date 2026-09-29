@@ -18,6 +18,7 @@
     "db:studio": "prisma studio",
     "generate:favicon": "node scripts/generate-favicon.js",
     "hooks:install": "bash scripts/hooks/install.sh",
+    "reconcile:reports": "tsx --env-file=.env scripts/reconcile-reports.ts",
     "smoke:docx": "tsx scripts/docx-smoke-test.ts",
     "test:contract": "tsx scripts/test-contract.ts",
     "test:contract-rate": "tsx scripts/test-contract-rate.ts",

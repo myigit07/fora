@@ -1,15 +1,11 @@
-import { prisma } from "@/lib/prisma";
-import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
-import {
-  CURRENT_SALES_REPS_SELECT,
-  formatSalesRepNames,
-  toSalesRepPeople,
-} from "@/lib/contract/sales-reps";
+import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 
-// One AKTIF sale made through an agent, with its running commission totals
-// (paid = sum of that sale's CommissionPayment rows). Shared by the agent
-// drill-down report (raporlar/emlakcilar/[agentId]) and the Acente Kartı
-// "Satışlar ve Komisyonlar" section so the query lives in exactly one place.
+// One AKTIF sale made through an agent, with its running commission totals.
+// Shared by the agent drill-down report (raporlar/emlakcilar/[agentId]) and the
+// Acente Kartı "Satışlar ve Komisyonlar" section. Çoklu para birimi (commit 7):
+// veriler TEK rapor yükleyicisinden (loadSalesForReports) EUR olarak gelir —
+// fiyat/komisyon sözleşme kuruyla, ödenen komisyon gerçek EUR (ödeme günü kuru).
+// Kuruş düzeyinde: komisyon = ödenen − kur farkı + kalan.
 export type AgentSaleCommission = {
   id: string;
   // Parent Sözleşme → links open the Sözleşme Kartı. Non-null in practice (an
@@ -21,10 +17,14 @@ export type AgentSaleCommission = {
   customerName: string;
   contractDate: Date;
   currentSalesRepNames: string | null;
+  /** Sözleşme para birimi + birimdeki satış fiyatı (EUR dışı parantez için). */
+  currency: string;
+  salePrice: number;
   salePriceEur: number;
   commissionAmountEur: number;
   commissionPaidEur: number;
   commissionRemainingEur: number;
+  commissionFxDiffEur: number;
 };
 
 // Scope: AKTIF sales made through the ACENTE_ILE channel only. This mirrors the
@@ -38,50 +38,28 @@ export async function getAgentSalesWithCommission(
   agentId: string,
   companyId: string
 ): Promise<AgentSaleCommission[]> {
-  const sales = await prisma.sale.findMany({
-    where: { agentId, companyId, status: "AKTIF", salesChannel: "ACENTE_ILE" },
-    select: {
-      id: true,
-      contractId: true,
-      contractDate: true,
-      salePrice: true,
-      commissionAmount: true,
-      project: { select: { name: true } },
-      apartment: { select: { unitNo: true, type: true } },
-      // v2: buyer name(s) from the contract's uniform buyer list.
-      contract: {
-        select: {
-          currentSalesReps: CURRENT_SALES_REPS_SELECT,
-          customers: {
-            orderBy: { sortOrder: "asc" },
-            select: { customer: { select: { name: true } } },
-          },
-        },
-      },
-      commissionPayments: { select: { contractAmount: true } },
-    },
-    orderBy: { contractDate: "desc" },
+  const sales = await loadSalesForReports(companyId, {
+    agentId,
+    status: "AKTIF",
+    salesChannel: "ACENTE_ILE",
   });
 
-  return sales.map((s) => {
-    const commissionAmountEur = Number(s.commissionAmount);
-    const commissionPaidEur = s.commissionPayments.reduce(
-      (sum, p) => sum + Number(p.contractAmount),
-      0
-    );
-    return {
-      id: s.id,
-      contractId: s.contractId,
-      projectName: s.project.name,
-      unitNo: s.apartment.unitNo,
-      apartmentType: s.apartment.type,
-      customerName: saleBuyerDisplayName(s),
-      contractDate: s.contractDate,
-      currentSalesRepNames: formatSalesRepNames(toSalesRepPeople(s.contract?.currentSalesReps)),
-      salePriceEur: Number(s.salePrice),
-      commissionAmountEur,
-      commissionPaidEur,
-      commissionRemainingEur: commissionAmountEur - commissionPaidEur,
-    };
-  });
+  // Yükleyici sözleşme tarihine göre artan sıralar; kart en yeniden başlar.
+  return [...sales].reverse().map((s) => ({
+    id: s.id,
+    contractId: s.contractId,
+    projectName: s.projectName,
+    unitNo: s.unitNo,
+    apartmentType: s.apartmentType,
+    customerName: s.customerName,
+    contractDate: s.contractDate,
+    currentSalesRepNames: s.currentSalesRepNames,
+    currency: s.currency,
+    salePrice: s.salePrice,
+    salePriceEur: s.salePriceEur,
+    commissionAmountEur: s.commissionAmountEur,
+    commissionPaidEur: s.commissionPaidEur,
+    commissionRemainingEur: s.commissionRemainingEur,
+    commissionFxDiffEur: s.commissionFxDiffEur,
+  }));
 }

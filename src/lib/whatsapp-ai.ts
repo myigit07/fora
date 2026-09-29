@@ -3,13 +3,8 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
-import {
-  computeInstallmentAllocations,
-  isOverdueStatus,
-} from "@/lib/installment-status";
+import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
-import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
-import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
 import { Prisma, type Role } from "@/generated/prisma/client";
 
 // Commission data is only exposed to numbers explicitly registered at
@@ -89,98 +84,13 @@ async function resolveCompanyForPhone(
   return company ? { company, role: null } : null;
 }
 
-async function fetchSalesForReports(
+// Tek yükleyici (src/lib/reports/sales-for-reports.ts) — Raporlar/Genel Bakış ile
+// AYNI EUR çevirisi ve ORTAK dağıtımı; bot yalnız AKTIF satışları görür.
+function fetchSalesForReports(
   companyId: string,
   extraWhere: Prisma.SaleWhereInput = {}
 ): Promise<SaleForReports[]> {
-  const sales = await prisma.sale.findMany({
-    where: { companyId, status: "AKTIF", ...extraWhere },
-    select: {
-      id: true,
-      contractId: true,
-      contractDate: true,
-      status: true,
-      salesChannel: true,
-      listPriceGross: true,
-      listPriceNet: true,
-      salePrice: true,
-      commissionAmount: true,
-      project: { select: { id: true, name: true } },
-      apartment: { select: { type: true, unitNo: true } },
-      // v2: buyer name(s) from the contract's uniform buyer list.
-      contract: {
-        select: {
-          paymentEntryMode: true,
-          customers: {
-            orderBy: { sortOrder: "asc" },
-            select: { customer: { select: { name: true } } },
-          },
-        },
-      },
-      agent: { select: { id: true, name: true, firmName: true } },
-      installments: { select: { id: true, dueDate: true, amount: true } },
-      collections: {
-        select: { id: true, collectionDate: true, amountEur: true, contractAmount: true, paymentMethod: true },
-        orderBy: { collectionDate: "desc" },
-      },
-      commissionPayments: { select: { contractAmount: true } },
-    },
-  });
-
-  // ORTAK contracts store installments/collections at the Contract level; the
-  // per-Sale reads above miss them. Distribute them by price ratio so the bot's
-  // answers (collected/remaining/overdue/expected + commission) match the app.
-  const ortakLedgers = await buildOrtakLedgers(companyId, sales);
-
-  return sales.map((s) => {
-    const ledger =
-      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
-    const installments = ledger
-      ? ledger.installments
-      : s.installments.map((i) => ({
-          id: i.id,
-          dueDate: i.dueDate,
-          amountEur: Number(i.amount),
-        }));
-    const collections = ledger
-      ? ledger.collections
-      : s.collections.map((c) => ({
-          id: c.id,
-          date: c.collectionDate,
-          amountEur: Number(c.amountEur),
-          paymentMethod: c.paymentMethod,
-        }));
-    const totalCollected = ledger
-      ? ledger.totalCollected
-      : // Borçtan düşen tutar (sözleşme para birimi).
-        s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
-
-    return {
-      id: s.id,
-      contractDate: s.contractDate,
-      status: s.status,
-      salesChannel: s.salesChannel,
-      listPriceGrossEur: Number(s.listPriceGross),
-      listPriceNetEur: Number(s.listPriceNet),
-      salePriceEur: Number(s.salePrice),
-      projectId: s.project.id,
-      projectName: s.project.name,
-      apartmentType: s.apartment.type,
-      unitNo: s.apartment.unitNo,
-      customerName: saleBuyerDisplayName(s),
-      agentId: s.agent?.id ?? null,
-      agentName: s.agent?.name ?? null,
-      agentFirmName: s.agent?.firmName ?? null,
-      commissionAmountEur: Number(s.commissionAmount),
-      installments,
-      collections,
-      totalCollected,
-      totalCommissionPaid: s.commissionPayments.reduce(
-        (sum, c) => sum + Number(c.contractAmount),
-        0
-      ),
-    };
-  });
+  return loadSalesForReports(companyId, { status: "AKTIF", ...extraWhere });
 }
 
 // WhatsApp questions refer to projects/agents by name, not by their internal
@@ -386,19 +296,16 @@ export async function queryCustomerBalance(
   }
   return {
     sonuclar: sales.map((s) => {
-      const remaining = s.salePriceEur - s.totalCollected;
-      const { byId } = computeInstallmentAllocations(s.installments, s.totalCollected);
-      // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
-      const overdue = s.installments.reduce((sum, i) => {
-        const a = byId[i.id];
-        return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
-      }, 0);
+      // Kalan ve vadesi geçen: sözleşme biriminde hesaplanıp sözleşme kuruyla EUR
+      // (yükleyici + saleOverdueAmount); tahsil edilen gerçek EUR.
+      const remaining = s.remainingEur;
+      const overdue = saleOverdueAmount(s);
       return {
         musteri: s.customerName,
         proje: s.projectName,
         daire: s.unitNo,
         satisFiyati: formatEUR(s.salePriceEur),
-        tahsilEdilen: formatEUR(s.totalCollected),
+        tahsilEdilen: formatEUR(s.collectedEur),
         kalanBakiye: formatEUR(remaining),
         vadesiGecenTutar: formatEUR(overdue),
         sozlesmeTarihi: s.contractDate.toLocaleDateString("tr-TR"),
@@ -601,26 +508,26 @@ export async function queryTopCustomers(companyId: string, params: TopCustomersP
   // an accepted edge case already present in queryCustomerBalance).
   const byCustomer = new Map<
     string,
-    { customerName: string; salesCount: number; totalSales: number; totalCollected: number; overdue: number }
+    { customerName: string; salesCount: number; totalSales: number; balance: number; overdue: number }
   >();
   for (const sale of sales) {
     const existing = byCustomer.get(sale.customerName) ?? {
       customerName: sale.customerName,
       salesCount: 0,
       totalSales: 0,
-      totalCollected: 0,
+      balance: 0,
       overdue: 0,
     };
     existing.salesCount += 1;
     existing.totalSales += sale.salePriceEur;
-    existing.totalCollected += sale.totalCollected;
+    // Kalan bakiye (EUR, sözleşme kuruyla) — satış − tahsilat DEĞİL (kur farkı).
+    existing.balance += sale.remainingEur;
     existing.overdue += saleOverdueAmount(sale);
     byCustomer.set(sale.customerName, existing);
   }
 
   const sortBy = params.sortBy ?? "balance";
   const rows = Array.from(byCustomer.values())
-    .map((c) => ({ ...c, balance: c.totalSales - c.totalCollected }))
     .sort((a, b) => {
       if (sortBy === "overdue") return b.overdue - a.overdue;
       if (sortBy === "sales") return b.totalSales - a.totalSales;

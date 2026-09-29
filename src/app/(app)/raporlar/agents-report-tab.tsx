@@ -40,10 +40,21 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 // Komisyon (toplam/ödenen/kalan) yalnızca ACENTE_ILE kanalında gerçektir —
 // computePerAgentSummary / getAgentSalesWithCommission ile aynı kapı.
+// Komisyon kur farkı rengi: + kazanç (yeşil), − zarar (kırmızı), 0 nötr.
+function fxClass(value: number): string {
+  const v = Math.round(value);
+  return v > 0 ? "text-success-text" : v < 0 ? "text-danger-text" : "";
+}
+
+// Ödenen = gerçek EUR (ödeme günü kuru); kalan = sözleşme kuruyla (yükleyici).
+// Kuruş düzeyinde: Toplam Komisyon = Ödenen − Kur Farkı + Kalan.
 function saleCommission(sale: SaleForReports) {
-  const total = sale.salesChannel === "ACENTE_ILE" ? sale.commissionAmountEur : 0;
-  const paid = sale.salesChannel === "ACENTE_ILE" ? sale.totalCommissionPaid : 0;
-  return { total, paid, remaining: total - paid };
+  const isAgent = sale.salesChannel === "ACENTE_ILE";
+  return {
+    total: isAgent ? sale.commissionAmountEur : 0,
+    paid: isAgent ? sale.commissionPaidEur : 0,
+    remaining: isAgent ? sale.commissionRemainingEur : 0,
+  };
 }
 
 export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
@@ -123,9 +134,10 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
         (acc, p) => ({
           total: acc.total + p.totalCommission,
           paid: acc.paid + p.paidCommission,
+          fx: acc.fx + p.commissionFxDiff,
           remaining: acc.remaining + p.remainingCommission,
         }),
-        { total: 0, paid: 0, remaining: 0 }
+        { total: 0, paid: 0, fx: 0, remaining: 0 }
       ),
     [perProjectCommission]
   );
@@ -172,8 +184,8 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             total: acc.total + c.total,
             paid: acc.paid + c.paid,
             remaining: acc.remaining + c.remaining,
-            collected: acc.collected + s.totalCollected,
-            balance: acc.balance + (s.salePriceEur - s.totalCollected),
+            collected: acc.collected + s.collectedEur,
+            balance: acc.balance + s.remainingEur,
           };
         },
         { total: 0, paid: 0, remaining: 0, collected: 0, balance: 0 }
@@ -211,6 +223,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             { header: "Toplam Satış", align: "right" },
             { header: "Toplam Komisyon", align: "right" },
             { header: "Ödenen", align: "right" },
+            { header: "Kur Farkı", align: "right" },
             { header: "Kalan", align: "right" },
           ],
           rows: filteredSummary.map((a) => [
@@ -220,6 +233,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             formatEUR(a.totalSalesEur),
             formatEUR(a.totalCommission),
             formatEUR(a.paidCommission),
+            formatEUR(a.commissionFxDiff),
             formatEUR(a.remainingCommission),
           ]),
         },
@@ -232,6 +246,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             { header: "Satış Adedi", align: "right" },
             { header: "Toplam Komisyon", align: "right" },
             { header: "Ödenen", align: "right" },
+            { header: "Kur Farkı", align: "right" },
             { header: "Kalan", align: "right" },
           ],
           rows: perProjectCommission.map((p) => [
@@ -239,6 +254,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             p.salesCount,
             formatEUR(p.totalCommission),
             formatEUR(p.paidCommission),
+            formatEUR(p.commissionFxDiff),
             formatEUR(p.remainingCommission),
           ]),
           totalRow:
@@ -248,6 +264,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                   "",
                   formatEUR(projectCommissionTotals.total),
                   formatEUR(projectCommissionTotals.paid),
+                  formatEUR(projectCommissionTotals.fx),
                   formatEUR(projectCommissionTotals.remaining),
                 ]
               : undefined,
@@ -294,8 +311,8 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               isAcente ? formatEUR(c.total) : "—",
               isAcente ? formatEUR(c.paid) : "—",
               isAcente ? formatEUR(c.remaining) : "—",
-              formatEUR(s.totalCollected),
-              formatEUR(s.salePriceEur - s.totalCollected),
+              formatEUR(s.collectedEur),
+              formatEUR(s.remainingEur),
             ];
           }),
           totalRow:
@@ -343,9 +360,10 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           "Toplam Satış": a.totalSalesEur,
           "Toplam Komisyon": a.totalCommission,
           Ödenen: a.paidCommission,
+          "Kur Farkı": a.commissionFxDiff,
           Kalan: a.remainingCommission,
         })),
-        currencyColumns: ["Toplam Satış", "Toplam Komisyon", "Ödenen", "Kalan"],
+        currencyColumns: ["Toplam Satış", "Toplam Komisyon", "Ödenen", "Kur Farkı", "Kalan"],
       },
       {
         name: "Proje Bazlı Komisyon",
@@ -354,9 +372,10 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           "Satış Adedi": p.salesCount,
           "Toplam Komisyon": p.totalCommission,
           Ödenen: p.paidCommission,
+          "Kur Farkı": p.commissionFxDiff,
           Kalan: p.remainingCommission,
         })),
-        currencyColumns: ["Toplam Komisyon", "Ödenen", "Kalan"],
+        currencyColumns: ["Toplam Komisyon", "Ödenen", "Kur Farkı", "Kalan"],
       },
     ];
 
@@ -376,8 +395,8 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             "Toplam Komisyon": c.total,
             Ödenen: c.paid,
             "Kalan Komisyon": c.remaining,
-            "Tahsil Edilen": s.totalCollected,
-            "Kalan Bakiye": s.salePriceEur - s.totalCollected,
+            "Tahsil Edilen": s.collectedEur,
+            "Kalan Bakiye": s.remainingEur,
           };
         }),
         currencyColumns: [
@@ -511,13 +530,14 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               <TableHead>Toplam Satış</TableHead>
               <TableHead>Toplam Komisyon</TableHead>
               <TableHead>Ödenen</TableHead>
+              <TableHead>Kur Farkı</TableHead>
               <TableHead>Kalan</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredSummary.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                <TableCell colSpan={8} className="text-center text-muted-foreground">
                   {perAgentSummary.length === 0
                     ? "Veri yok."
                     : "Aramayla eşleşen acente bulunamadı."}
@@ -541,6 +561,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableCell><Money value={a.totalSalesEur} /></TableCell>
                 <TableCell><Money value={a.totalCommission} /></TableCell>
                 <TableCell><Money value={a.paidCommission} /></TableCell>
+                <TableCell className={fxClass(a.commissionFxDiff)}><Money value={a.commissionFxDiff} /></TableCell>
                 <TableCell><Money value={a.remainingCommission} /></TableCell>
               </TableRow>
             ))}
@@ -559,13 +580,14 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               <TableHead>Satış Adedi</TableHead>
               <TableHead>Toplam Komisyon</TableHead>
               <TableHead>Ödenen</TableHead>
+              <TableHead>Kur Farkı</TableHead>
               <TableHead>Kalan</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {perProjectCommission.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   Veri yok.
                 </TableCell>
               </TableRow>
@@ -576,6 +598,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableCell>{p.salesCount}</TableCell>
                 <TableCell><Money value={p.totalCommission} /></TableCell>
                 <TableCell><Money value={p.paidCommission} /></TableCell>
+                <TableCell className={fxClass(p.commissionFxDiff)}><Money value={p.commissionFxDiff} /></TableCell>
                 <TableCell><Money value={p.remainingCommission} /></TableCell>
               </TableRow>
             ))}
@@ -585,6 +608,7 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableCell />
                 <TableCell><Money value={projectCommissionTotals.total} /></TableCell>
                 <TableCell><Money value={projectCommissionTotals.paid} /></TableCell>
+                <TableCell className={fxClass(projectCommissionTotals.fx)}><Money value={projectCommissionTotals.fx} /></TableCell>
                 <TableCell><Money value={projectCommissionTotals.remaining} /></TableCell>
               </TableRow>
             )}
@@ -698,8 +722,8 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                       <TableCell>{isAcente ? <Money value={c.total} /> : "—"}</TableCell>
                       <TableCell>{isAcente ? <Money value={c.paid} /> : "—"}</TableCell>
                       <TableCell>{isAcente ? <Money value={c.remaining} /> : "—"}</TableCell>
-                      <TableCell><Money value={s.totalCollected} /></TableCell>
-                      <TableCell><Money value={s.salePriceEur - s.totalCollected} /></TableCell>
+                      <TableCell><Money value={s.collectedEur} /></TableCell>
+                      <TableCell><Money value={s.remainingEur} /></TableCell>
                     </TableRow>
                   );
                 })}

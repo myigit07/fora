@@ -4,13 +4,9 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import {
-  computeInstallmentAllocations,
-  isOverdueStatus,
-} from "@/lib/installment-status";
-import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { calcCommissionRate } from "@/lib/contract/pricing";
-import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
+import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
+import { saleOverdueAmount } from "@/app/(app)/raporlar/aggregations";
 import {
   AcenteFisiDocument,
   type AcenteFisiSale,
@@ -60,92 +56,32 @@ export async function GET(
   // fiche spec). Channel filter matches the Satış Kartı commission gate + the
   // shared getAgentSalesWithCommission helper, so commission visibility stays
   // consistent everywhere (legacy null/direct-channel rows are excluded).
-  const sales = await prisma.sale.findMany({
-    where: {
-      agentId: agent.id,
-      companyId: user.companyId,
-      status: "AKTIF",
-      salesChannel: "ACENTE_ILE",
-    },
-    include: {
-      project: { select: { name: true } },
-      apartment: { select: { unitNo: true, type: true } },
-      // v2: buyer name(s) from the contract's uniform buyer list.
-      // paymentEntryMode drives the ORTAK ledger distribution below.
-      contract: {
-        select: {
-          paymentEntryMode: true,
-          customers: {
-            orderBy: { sortOrder: "asc" },
-            select: { customer: { select: { name: true } } },
-          },
-        },
-      },
-      installments: { orderBy: { installmentNo: "asc" } },
-      collections: { select: { contractAmount: true } },
-      commissionPayments: { select: { contractAmount: true } },
-    },
-    orderBy: { contractDate: "asc" },
+  // Çoklu para birimi (commit 7): TEK rapor yükleyicisi — Raporlar/Genel Bakış/
+  // Acente Kartı ile aynı EUR çevirisi ve ORTAK dağıtımı. Fiş birden fazla
+  // sözleşmeyi topladığı için tutarlar EUR: fiyat/komisyon/kalan/vadesi geçmiş
+  // sözleşme kuruyla, tahsil edilen ve ödenen komisyon gerçek EUR.
+  const sales = await loadSalesForReports(user.companyId, {
+    agentId: agent.id,
+    status: "AKTIF",
+    salesChannel: "ACENTE_ILE",
   });
 
-  // ORTAK sözleşmelerde taksit/tahsilat Contract seviyesinde (saleId NULL) durur,
-  // bu yüzden sale.installments / sale.collections BOŞ gelir — düzeltilmeden ORTAK
-  // satışlar fişte €0 tahsilat/tam kalan gösterirdi. Rapor/dashboard/WhatsApp ile
-  // aynı paylaşımlı mantığı kullanarak sözleşme-seviyesi figürleri dairelere
-  // satış-fiyatı oranıyla kuruş-tam dağıtıyoruz (yalnız görüntü; hiçbir şey
-  // kalıcı yazılmaz). DAIRE_BAZLI satışlar kendi Sale-bağlı satırlarını kullanır.
-  const ortakLedgers = await buildOrtakLedgers(user.companyId, sales);
-
-  const fisiSales: AcenteFisiSale[] = sales.map((s) => {
-    const salePriceEur = Number(s.salePrice);
-    // ORTAK sözleşme satışı → dağıtılmış sözleşme-seviyesi defter; aksi hâlde
-    // (DAIRE_BAZLI / legacy) Sale'e bağlı kendi satırları.
-    const ortakLedger =
-      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
-    const collectedEur = ortakLedger
-      ? ortakLedger.totalCollected
-      : s.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
-    const installmentRows = ortakLedger
-      ? ortakLedger.installments.map((i) => ({
-          id: i.id,
-          dueDate: i.dueDate,
-          amountEur: i.amountEur,
-          installmentNo: 0,
-        }))
-      : s.installments.map((i) => ({
-          id: i.id,
-          dueDate: i.dueDate,
-          amountEur: Number(i.amount),
-          installmentNo: i.installmentNo,
-        }));
-    const { byId } = computeInstallmentAllocations(installmentRows, collectedEur);
-    // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
-    const overdueEur = installmentRows.reduce((sum, i) => {
-      const a = byId[i.id];
-      return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
-    }, 0);
-    const commissionAmountEur = Number(s.commissionAmount);
-    const commissionPaidEur = s.commissionPayments.reduce(
-      (sum, p) => sum + Number(p.contractAmount),
-      0
-    );
-    return {
-      projectName: s.project.name,
-      unitNo: s.apartment.unitNo,
-      contractDate: s.contractDate,
-      customerName: saleBuyerDisplayName(s),
-      apartmentType: s.apartment.type,
-      salePriceEur,
-      collectedEur,
-      overdueEur,
-      remainingCollectionEur: Math.max(0, salePriceEur - collectedEur),
-      commissionAmountEur,
-      // Oran saklanmaz — girilen komisyon / satış fiyatından türetilir (bilgi amaçlı).
-      commissionRate: calcCommissionRate(commissionAmountEur, salePriceEur),
-      commissionPaidEur,
-      commissionRemainingEur: commissionAmountEur - commissionPaidEur,
-    };
-  });
+  const fisiSales: AcenteFisiSale[] = sales.map((s) => ({
+    projectName: s.projectName,
+    unitNo: s.unitNo,
+    contractDate: s.contractDate,
+    customerName: s.customerName,
+    apartmentType: s.apartmentType,
+    salePriceEur: s.salePriceEur,
+    collectedEur: s.collectedEur,
+    overdueEur: saleOverdueAmount(s),
+    remainingCollectionEur: Math.max(0, s.remainingEur),
+    commissionAmountEur: s.commissionAmountEur,
+    // Oran saklanmaz — girilen komisyon / satış fiyatından türetilir (bilgi amaçlı).
+    commissionRate: calcCommissionRate(s.commissionAmountEur, s.salePriceEur),
+    commissionPaidEur: s.commissionPaidEur,
+    commissionRemainingEur: s.commissionRemainingEur,
+  }));
 
   const logo = await loadLogo(agent.company.logoUrl);
 

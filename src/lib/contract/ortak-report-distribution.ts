@@ -75,7 +75,10 @@ export interface OrtakLedgerCollection extends OrtakCollectionRow {
 export interface OrtakSaleLedger {
   installments: OrtakInstallmentRow[];
   collections: OrtakLedgerCollection[];
+  /** Dairenin payı — borçtan düşen tutar (sözleşme para birimi). */
   totalCollected: number;
+  /** Dairenin payı — gerçek EUR (tahsilat günü kuru), rapor "Tahsil Edilen". */
+  totalCollectedEur: number;
 }
 
 /**
@@ -91,7 +94,7 @@ export function distributeOrtakContract(
 ): Map<string, OrtakSaleLedger> {
   const ledgers = new Map<string, OrtakSaleLedger>();
   for (const s of sales) {
-    ledgers.set(s.id, { installments: [], collections: [], totalCollected: 0 });
+    ledgers.set(s.id, { installments: [], collections: [], totalCollected: 0, totalCollectedEur: 0 });
   }
   if (sales.length === 0) return ledgers;
 
@@ -115,6 +118,11 @@ export function distributeOrtakContract(
   const collectedTotal = sharedCollections.reduce((sum, c) => sum + c.contractAmount, 0);
   for (const share of distributeByPriceRatio(collectedTotal, weights)) {
     ledgers.get(share.id)!.totalCollected = share.amountEur;
+  }
+  // Gerçek EUR toplamı da aynı oranla (kuruş-tam) dağıtılır.
+  const collectedEurTotal = sharedCollections.reduce((sum, c) => sum + c.amountEur, 0);
+  for (const share of distributeByPriceRatio(collectedEurTotal, weights)) {
+    ledgers.get(share.id)!.totalCollectedEur = share.amountEur;
   }
 
   // Raw collection EVENTS: kept whole on one representative apartment (the

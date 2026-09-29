@@ -40,21 +40,51 @@ function MoneyPair({
   secondaryValue,
   secondaryCurrency,
   className,
+  stacked,
 }: {
   value: number | string;
   currency: string;
   secondaryValue: number | string | null | undefined;
   secondaryCurrency: string;
   className?: string;
+  /** Dar/çok sütunlu tablolar: parantez tutarın altında (sütun genişlemez). */
+  stacked?: boolean;
 }) {
   return (
     <span className={cn("font-money whitespace-nowrap", className)}>
       {formatMoney(value, currency)}
       {secondaryValue != null && secondaryCurrency !== currency && (
-        <span className="ml-1 text-[0.85em] font-normal text-muted-foreground">
+        <span
+          className={cn(
+            "text-[0.85em] font-normal text-muted-foreground",
+            stacked ? "block" : "ml-1"
+          )}
+        >
           ({formatMoney(secondaryValue, secondaryCurrency)})
         </span>
       )}
+    </span>
+  );
+}
+
+/**
+ * Kur farkı işareti (tahsilat / komisyon ödemesi satırları): + kazanç yeşil,
+ * − zarar kırmızı, küçük. |fark| < 0,005 → hiçbir şey gösterilmez (EUR ödemeler).
+ */
+export function FxDiffMark({ value, className }: { value: number; className?: string }) {
+  if (!Number.isFinite(value) || Math.abs(value) < 0.005) return null;
+  const positive = value > 0;
+  return (
+    <span
+      className={cn(
+        "ml-1 whitespace-nowrap font-money text-[0.8em] tabular-nums",
+        positive ? "text-success-text" : "text-danger-text",
+        className
+      )}
+      title={positive ? "Kur farkı (kazanç)" : "Kur farkı (zarar)"}
+    >
+      {positive ? "+" : "−"}
+      {formatMoney(Math.abs(value), EUR, 2)}
     </span>
   );
 }
@@ -65,11 +95,13 @@ export function MoneyWithEur({
   currency,
   eur,
   className,
+  stacked,
 }: {
   value: number | string;
   currency: string;
   eur: number | string | null | undefined;
   className?: string;
+  stacked?: boolean;
 }) {
   return (
     <MoneyPair
@@ -78,6 +110,7 @@ export function MoneyWithEur({
       secondaryValue={eur}
       secondaryCurrency={EUR}
       className={className}
+      stacked={stacked}
     />
   );
 }

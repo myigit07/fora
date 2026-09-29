@@ -9,6 +9,7 @@ import {
   ContractFisiDocument,
   type LogoImage,
 } from "@/lib/pdf/sozlesme-fisi-document";
+import { formatContractRateInfo } from "@/lib/money";
 
 async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
   const dataUriMatch = logoUrl?.match(/^data:image\/(png|jpeg);base64,(.+)$/);
@@ -142,6 +143,7 @@ export async function GET(
       collections: s.collections.map((c) => ({
         collectionDate: c.collectionDate,
         amountEur: Number(c.amountEur),
+        contractAmount: Number(c.contractAmount),
         originalAmount: Number(c.originalAmount),
         originalCurrency: c.originalCurrency,
         exchangeRate: c.exchangeRate != null ? Number(c.exchangeRate) : null,
@@ -173,6 +175,14 @@ export async function GET(
         contractNumber: contract.contractNumber,
         contractDate: contract.contractDate,
         paymentEntryMode: contract.paymentEntryMode,
+        currency: contract.currency,
+        eurRate: Number(contract.eurRate),
+        rateInfo: formatContractRateInfo(
+          Number(contract.eurRate),
+          contract.currency,
+          contract.rateSource,
+          contract.rateDate
+        ),
         buyers: contract.customers.map((c) => ({
           name: c.customer.name,
           ownershipPercent: c.ownershipPercent != null ? Number(c.ownershipPercent) : null,
@@ -190,6 +200,7 @@ export async function GET(
         sharedCollections: contract.collections.map((c) => ({
           collectionDate: c.collectionDate,
           amountEur: Number(c.amountEur),
+          contractAmount: Number(c.contractAmount),
           originalAmount: Number(c.originalAmount),
           originalCurrency: c.originalCurrency,
           exchangeRate: c.exchangeRate != null ? Number(c.exchangeRate) : null,

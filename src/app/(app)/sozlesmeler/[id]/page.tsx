@@ -6,7 +6,7 @@ import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
-import { Money } from "@/components/ui/money";
+import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,7 +29,13 @@ import { SaleCard } from "../../satislar/[id]/sale-card";
 import { GenerateContractButton } from "../../satislar/[id]/generate-contract-button";
 import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
 import { ContractRateDialog } from "./contract-rate-dialog";
-import { formatRate } from "@/lib/money";
+import {
+  contractEurShares,
+  formatContractRateInfo,
+  formatRate,
+  fxDiff,
+  toEur,
+} from "@/lib/money";
 import { BundledContractButton } from "../../tanimlar/musteriler/[id]/bundled-contract-button";
 import { ContractCollectionButton } from "./contract-collection-button";
 import { ApartmentAccordion } from "./apartment-accordion";
@@ -245,6 +251,17 @@ export default async function SozlesmeKartiPage({
   // (aggregatePricing: sums the stored source fields, derives Baz/İndirim and the
   // ratios from those totals — never an average of per-daire ratios).
   const pricingTotals = aggregatePricing(saleViews.map((v) => v.pricingSource));
+  // Çoklu para birimi: tüm tutarlar sözleşme biriminde; satır tablolarında EUR dışı
+  // sözleşmede soluk EUR parantezi (sözleşme kuruyla, daire payları kuruş-tam).
+  const currency = contract.currency;
+  const eurRate = Number(contract.eurRate);
+  const rateInfo = formatContractRateInfo(eurRate, currency, contract.rateSource, contract.rateDate);
+  const saleEurById = new Map(
+    contractEurShares(
+      sales.map((s) => ({ id: s.id, price: Number(s.salePrice) })),
+      eurRate
+    ).map((x) => [x.id, x.amountEur])
+  );
   const totals = saleViews.reduce(
     (acc, v) => ({
       extraWorks: acc.extraWorks + v.extraWorks,
@@ -417,16 +434,20 @@ export default async function SozlesmeKartiPage({
             </div>
           </div>
           <div className="flex flex-col items-start gap-1 sm:items-end">
-            <Money value={totalSale} className="text-2xl font-semibold tracking-tight" />
+            <Money value={totalSale} currency={currency} className="text-2xl font-semibold tracking-tight" />
             {/* Contract-level tahsilat/kalan — always visible regardless of
                 mode/count or the accordion state (Part E). */}
             <p className="text-xs text-muted-foreground">
-              Tahsilat: <Money value={contractCollected} /> · Kalan:{" "}
-              <Money value={contractRemaining} />
+              Tahsilat: <Money value={contractCollected} currency={currency} /> · Kalan:{" "}
+              <Money value={contractRemaining} currency={currency} />
             </p>
+            {/* Kilitli sözleşme kuru — yalnız EUR dışı sözleşmede. */}
+            {rateInfo && (
+              <p className="font-money text-xs text-muted-foreground tabular-nums">{rateInfo}</p>
+            )}
             {contractOverpayment > 0 && (
               <p className="text-xs font-medium text-warning-text">
-                Fazla Ödeme: <Money value={contractOverpayment} />
+                Fazla Ödeme: <Money value={contractOverpayment} currency={currency} />
               </p>
             )}
             <div className="flex items-center gap-2">
@@ -584,7 +605,7 @@ export default async function SozlesmeKartiPage({
               }
               right={
                 <>
-                  <Money value={v.salePrice} className="text-sm font-semibold" />
+                  <Money value={v.salePrice} currency={currency} className="text-sm font-semibold" />
                   <Badge variant={v.status === "AKTIF" ? "success" : "danger"}>
                     {v.status === "AKTIF" ? "Aktif" : "İptal"}
                   </Badge>
@@ -616,6 +637,7 @@ export default async function SozlesmeKartiPage({
         collected={contractCollected}
         remaining={contractRemaining}
         collectedPercent={collectedPercent}
+        currency={currency}
       />
 
       {/* Ortak Taksit Planı — ORTAK-mode contracts only (one shared schedule on the
@@ -647,13 +669,17 @@ export default async function SozlesmeKartiPage({
                       <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
                       <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
                       <TableCell className="text-right">
-                        <Money value={Number(inst.amount)} />
+                        <MoneyWithEur
+                          value={Number(inst.amount)}
+                          currency={currency}
+                          eur={toEur(Number(inst.amount), eurRate)}
+                        />
                       </TableCell>
                       <TableCell className="text-right">
                         {remaining <= 0 ? (
                           <span className="text-muted-foreground">—</span>
                         ) : (
-                          <Money value={remaining} />
+                          <MoneyWithEur value={remaining} currency={currency} eur={toEur(remaining, eurRate)} />
                         )}
                       </TableCell>
                       <TableCell>
@@ -686,6 +712,9 @@ export default async function SozlesmeKartiPage({
                   <TableHead>Tarih</TableHead>
                   <TableHead className="text-right">Tutar</TableHead>
                   <TableHead>Ödeme Yöntemi</TableHead>
+                  {currency !== "EUR" && (
+                    <TableHead className="text-right">Sözleşme Karşılığı</TableHead>
+                  )}
                   <TableHead className="text-right">EUR Karşılığı</TableHead>
                 </TableRow>
               </TableHeader>
@@ -701,8 +730,14 @@ export default async function SozlesmeKartiPage({
                     <TableCell>
                       {PAYMENT_METHOD_LABELS[c.paymentMethod] ?? c.paymentMethod}
                     </TableCell>
-                    <TableCell className="text-right">
+                    {currency !== "EUR" && (
+                      <TableCell className="text-right">
+                        <Money value={Number(c.contractAmount)} currency={currency} />
+                      </TableCell>
+                    )}
+                    <TableCell className="whitespace-nowrap text-right">
                       <Money value={Number(c.amountEur)} />
+                      <FxDiffMark value={fxDiff(Number(c.amountEur), Number(c.contractAmount), eurRate)} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -744,13 +779,17 @@ export default async function SozlesmeKartiPage({
                         {v.projectName} · {v.unitNo}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Money value={v.salePrice} />
+                        <MoneyWithEur value={v.salePrice} currency={currency} eur={saleEurById.get(v.id)} />
                       </TableCell>
                       <TableCell className="text-right">
                         %{(ratio * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Money value={ratio * contractCollected} />
+                        <MoneyWithEur
+                          value={ratio * contractCollected}
+                          currency={currency}
+                          eur={toEur(ratio * contractCollected, eurRate)}
+                        />
                       </TableCell>
                     </TableRow>
                   );

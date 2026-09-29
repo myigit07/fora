@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { CalendarClock, Pencil, Wallet } from "lucide-react";
-import { Money } from "@/components/ui/money";
+import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
+import { EUR, fxDiff, toEur } from "@/lib/money";
 import {
   computeInstallmentAllocations,
   INSTALLMENT_STATUS_LABELS,
@@ -59,10 +60,10 @@ type InstallmentRow = {
 };
 
 // A money value with a small muted suffix — a ratio "(%12,5)" or a "manuel" tag.
-function MoneyWithNote({ value, note }: { value: number; note?: string }) {
+function MoneyWithNote({ value, note, currency }: { value: number; note?: string; currency: string }) {
   return (
     <>
-      <Money value={value} />
+      <Money value={value} currency={currency} />
       {note && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({note})</span>}
     </>
   );
@@ -83,6 +84,8 @@ export function SaleFinancials({
   commissionAmountEur,
   installments,
   initialCollections,
+  currency = EUR,
+  eurRate = 1,
 }: {
   saleId: string;
   canEdit: boolean;
@@ -105,7 +108,11 @@ export function SaleFinancials({
   commissionAmountEur: number;
   installments: InstallmentRow[];
   initialCollections: SerializedCollection[];
+  /** Sözleşme para birimi + kilitli kuru (tutarlar bu birimde; EUR parantezi için). */
+  currency?: string;
+  eurRate?: number;
 }) {
+  const isEurContract = currency === EUR;
   const [collections, setCollections] = useState(initialCollections);
   const pricingSource = toPricingSource({
     listPriceGrossEur,
@@ -167,18 +174,19 @@ export function SaleFinancials({
         <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
           <Field
             label="Liste Fiyatı (Brüt)"
-            value={<MoneyWithNote value={listPriceGrossEur} note={listPriceGrossManual ? "manuel" : undefined} />}
+            value={<MoneyWithNote currency={currency} value={listPriceGrossEur} note={listPriceGrossManual ? "manuel" : undefined} />}
           />
           <Field
             label="Liste Fiyatı (Net)"
-            value={<MoneyWithNote value={listPriceNetEur} note={listPriceNetManual ? "manuel" : undefined} />}
+            value={<MoneyWithNote currency={currency} value={listPriceNetEur} note={listPriceNetManual ? "manuel" : undefined} />}
           />
-          <Field label="Satış Fiyatı" value={<Money value={salePriceEur} />} strong />
+          <Field label="Satış Fiyatı" value={<Money value={salePriceEur} currency={currency} />} strong />
           {isAgentSale ? (
             <Field
               label="Komisyon Tutarı"
               value={
                 <MoneyWithNote
+                  currency={currency}
                   value={pricingSource.commissionAmountEur}
                   note={formatPercent(derived.commissionRate)}
                 />
@@ -189,11 +197,12 @@ export function SaleFinancials({
           )}
         </dl>
         <dl className="mt-3 grid grid-cols-1 gap-x-10 border-t pt-3 text-sm sm:grid-cols-2">
-          <Field label="Baz Fiyat" value={<Money value={derived.basePriceEur} />} strong />
+          <Field label="Baz Fiyat" value={<Money value={derived.basePriceEur} currency={currency} />} strong />
           <Field
             label="Brüt İndirim"
             value={
               <MoneyWithNote
+                currency={currency}
                 value={derived.grossDiscount.tutar}
                 note={formatPercent(derived.grossDiscount.oran)}
               />
@@ -203,6 +212,7 @@ export function SaleFinancials({
             label="Net İndirim"
             value={
               <MoneyWithNote
+                currency={currency}
                 value={derived.netDiscount.tutar}
                 note={formatPercent(derived.netDiscount.oran)}
               />
@@ -275,12 +285,14 @@ export function SaleFinancials({
                 <TableRow key={inst.id}>
                   <TableCell>{inst.installmentNo}</TableCell>
                   <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell><Money value={inst.amountEur} /></TableCell>
+                  <TableCell>
+                    <MoneyWithEur value={inst.amountEur} currency={currency} eur={toEur(inst.amountEur, eurRate)} />
+                  </TableCell>
                   <TableCell>
                     {remaining <= 0 ? (
                       <span className="text-muted-foreground">—</span>
                     ) : (
-                      <Money value={remaining} />
+                      <MoneyWithEur value={remaining} currency={currency} eur={toEur(remaining, eurRate)} />
                     )}
                   </TableCell>
                   <TableCell>
@@ -314,6 +326,7 @@ export function SaleFinancials({
             <TableRow>
               <TableHead>Tarih</TableHead>
               <TableHead>Orijinal Tutar + Kur</TableHead>
+              {!isEurContract && <TableHead>Sözleşme Karşılığı</TableHead>}
               <TableHead>EUR Karşılığı</TableHead>
               <TableHead>Ödeme Yöntemi</TableHead>
               <TableHead>Not</TableHead>
@@ -323,7 +336,7 @@ export function SaleFinancials({
           <TableBody>
             {sortedCollections.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEditCollections ? 6 : 5}>
+                <TableCell colSpan={(canEditCollections ? 6 : 5) + (isEurContract ? 0 : 1)}>
                   <EmptyState
                     icon={Wallet}
                     title="Henüz tahsilat yok"
@@ -347,7 +360,14 @@ export function SaleFinancials({
                     </span>
                   )}
                 </TableCell>
-                <TableCell><Money value={c.amountEur} /></TableCell>
+                {!isEurContract && (
+                  <TableCell><Money value={c.contractAmount} currency={currency} /></TableCell>
+                )}
+                <TableCell className="whitespace-nowrap">
+                  <Money value={c.amountEur} />
+                  {/* Kur farkı = gerçek EUR − sözleşme kuruyla EUR (0 ise görünmez). */}
+                  <FxDiffMark value={fxDiff(c.amountEur, c.contractAmount, eurRate)} />
+                </TableCell>
                 <TableCell>{PAYMENT_METHOD_LABELS[c.paymentMethod]}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {c.notes ?? "—"}
@@ -389,15 +409,15 @@ export function SaleFinancials({
           </TableBody>
         </Table>
         <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 text-sm sm:grid-cols-3">
-          <Field label="Toplam Tahsilat" value={<Money value={totalCollected} />} />
-          <Field label="Kalan Borç" value={<Money value={Math.max(0, remainingBalance)} />} />
-          <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} />} />
+          <Field label="Toplam Tahsilat" value={<Money value={totalCollected} currency={currency} />} />
+          <Field label="Kalan Borç" value={<Money value={Math.max(0, remainingBalance)} currency={currency} />} />
+          <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} currency={currency} />} />
         </div>
         {overpayment > 0 && (
           <div className="mt-3 flex items-baseline justify-between gap-4 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-sm">
             <span className="text-warning-text">Fazla Ödeme</span>
             <span className="font-semibold tabular-nums text-warning-text">
-              <Money value={overpayment} />
+              <Money value={overpayment} currency={currency} />
             </span>
           </div>
         )}

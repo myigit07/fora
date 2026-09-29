@@ -6,6 +6,7 @@ import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
 import { MusteriKartiClient } from "./musteri-karti-client";
+import { toEur } from "@/lib/money";
 
 // Every sale needs this shape to satisfy ContractSaleInput (missing-field check).
 const CONTRACT_SALE_INCLUDE = {
@@ -22,6 +23,9 @@ const CONTRACT_SALE_INCLUDE = {
   // daire. Ownership % is read from the parent contract's buyer list.
   contract: {
     select: {
+      // Çoklu para birimi: satış tutarları sözleşme biriminde (+ EUR parantezi).
+      currency: true,
+      eurRate: true,
       customers: {
         orderBy: { sortOrder: "asc" },
         // Full detail: singular alici_* tags come from the first buyer (v2).
@@ -145,6 +149,8 @@ export default async function MusteriKartiPage({
       unitNo: s.apartment.unitNo,
       projectName: s.project.name,
       salePriceEur: Number(s.salePrice),
+      currency: s.contract?.currency ?? "EUR",
+      salePriceInEur: toEur(Number(s.salePrice), s.contract ? Number(s.contract.eurRate) : 1),
       status: s.status,
       // v2: co-owned when the contract has 2+ buyers (no user-facing "primary").
       isCoOwned: buyerCount > 1,

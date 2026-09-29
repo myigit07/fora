@@ -51,7 +51,7 @@ import { SalePricingFields } from "./sale-pricing-fields";
 import { updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
-import { EUR, isListPriceManual } from "@/lib/money";
+import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -682,7 +682,7 @@ export function SaleForm({
                   name="extraWorksAmountEur"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Ek İşler Tutarı (€)</FormLabel>
+                      <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
                       <FormControl>
                         <NumberInput
                           decimals={2}
@@ -700,7 +700,7 @@ export function SaleForm({
                   name="deliveryDelayPenaltyEur"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Teslim Gecikmesi Ceza Tutarı (€)</FormLabel>
+                      <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
                       <FormControl>
                         <NumberInput
                           decimals={2}
@@ -807,7 +807,7 @@ export function SaleForm({
                       </div>
                       <div className="flex flex-col gap-1.5">
                         <span className="text-xs text-muted-foreground">
-                          Taksit Tutarı (€)
+                          Taksit Tutarı ({currencySymbol(contractCurrency)})
                         </span>
                         <NumberInput
                           decimals={2}
@@ -820,7 +820,7 @@ export function SaleForm({
                       <span className="text-sm text-muted-foreground">
                         Toplam (aylık, eşit):{" "}
                         <span className="font-semibold text-foreground">
-                          <Money value={bulkTotal} />
+                          <Money value={bulkTotal} currency={contractCurrency} />
                         </span>
                       </span>
                       <div className="flex gap-2">
@@ -857,7 +857,7 @@ export function SaleForm({
                       <TableRow>
                         <TableHead className="w-16">Taksit No</TableHead>
                         <TableHead>Vade Tarihi</TableHead>
-                        <TableHead>Tutar (€)</TableHead>
+                        <TableHead>Tutar ({currencySymbol(contractCurrency)})</TableHead>
                         <TableHead className="w-12" />
                       </TableRow>
                     </TableHeader>
@@ -912,7 +912,7 @@ export function SaleForm({
                 <div className="flex items-center justify-between border-t pt-3 text-sm">
                   <span className="text-muted-foreground">Taksit Toplamı</span>
                   <span className="font-semibold">
-                    <Money value={installmentsTotal} />
+                    <Money value={installmentsTotal} currency={contractCurrency} />
                   </span>
                 </div>
 
@@ -920,8 +920,8 @@ export function SaleForm({
                   <Alert className="border-warning-border bg-warning-bg text-warning-text">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription className="text-warning-text/90">
-                      Taksit toplamı (<Money value={installmentsTotal} />) satış
-                      fiyatına (<Money value={n(salePriceEur)} />) eşit değil.
+                      Taksit toplamı (<Money value={installmentsTotal} currency={contractCurrency} />) satış
+                      fiyatına (<Money value={n(salePriceEur)} currency={contractCurrency} />) eşit değil.
                     </AlertDescription>
                   </Alert>
                 )}

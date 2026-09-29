@@ -19,7 +19,7 @@ import {
   Download,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Money } from "@/components/ui/money";
+import { MoneyWithEur } from "@/components/ui/money";
 import {
   Table,
   TableBody,
@@ -88,7 +88,10 @@ type SaleSummary = {
   apartmentId: string;
   unitNo: string;
   projectName: string;
+  /** Sözleşme biriminde satış fiyatı + birim + EUR karşılığı (sözleşme kuruyla). */
   salePriceEur: number;
+  currency: string;
+  salePriceInEur: number;
   status: "AKTIF" | "IPTAL";
   isCoOwned: boolean;
   ownershipPercent: number;
@@ -294,7 +297,7 @@ export function MusteriKartiClient({
                     )}
                   </TableCell>
                   <TableCell>
-                    <Money value={s.salePriceEur} />
+                    <MoneyWithEur value={s.salePriceEur} currency={s.currency} eur={s.salePriceInEur} />
                   </TableCell>
                   <TableCell>
                     <Badge variant={s.status === "AKTIF" ? "success" : "danger"}>

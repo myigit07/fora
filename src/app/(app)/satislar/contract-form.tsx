@@ -617,7 +617,7 @@ export function ContractForm({
                         Toplam {daireCount} daire · Sözleşme Tutarı
                       </span>
                       <span className="font-semibold">
-                        <Money value={contractSalePriceTotal} />
+                        <Money value={contractSalePriceTotal} currency={currency || "EUR"} />
                       </span>
                     </div>
                   )}
@@ -731,6 +731,7 @@ export function ContractForm({
                             onChange={field.onChange}
                             matchTarget={contractSalePriceTotal}
                             matchLabel="sözleşme tutarına"
+                            currency={currency || "EUR"}
                           />
                         )}
                       />
@@ -754,6 +755,7 @@ export function ContractForm({
                                   value={field.value ?? []}
                                   onChange={field.onChange}
                                   matchTarget={livePlan.daires[index]?.salePriceEur}
+                                  currency={currency || "EUR"}
                                 />
                               )}
                             />

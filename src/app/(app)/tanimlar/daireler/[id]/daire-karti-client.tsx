@@ -31,6 +31,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Money } from "@/components/ui/money";
+import { currencySymbol } from "@/lib/money";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
 import { apartmentCardSchema, type ApartmentCardFormValues } from "../schema";
 import {
@@ -51,6 +52,8 @@ type ApartmentCard = {
   bathroomCount: number | null;
   balconyCount: number | null;
   listPriceEur: number | null;
+  /** Liste fiyatının kendi para birimi (varsayılan EUR; asla otomatik çevrilmez). */
+  listPriceCurrency: string;
   status: "MUSAIT" | "SATILDI" | "REZERVE";
   hasPlan: boolean;
 };
@@ -72,6 +75,8 @@ type SaleInfo = {
   customerName: string;
   agentName: string | null;
   contractDate: string;
+  /** Satışın (sözleşmenin) para birimi — aşağıdaki tutarlar bu birimde. */
+  currency: string;
   salePriceEur: number;
   commissionAmountEur: number;
   basePriceEur: number;
@@ -336,24 +341,24 @@ export function DaireKartiClient({
             <div>
               <dt className="text-xs text-muted-foreground">Satış Fiyatı</dt>
               <dd className="font-semibold tabular-nums text-foreground">
-                <Money value={saleInfo.salePriceEur} />
+                <Money value={saleInfo.salePriceEur} currency={saleInfo.currency} />
               </dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Komisyon</dt>
-              <dd className="font-medium"><Money value={saleInfo.commissionAmountEur} /></dd>
+              <dd className="font-medium"><Money value={saleInfo.commissionAmountEur} currency={saleInfo.currency} /></dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Baz Fiyat</dt>
-              <dd className="font-medium"><Money value={saleInfo.basePriceEur} /></dd>
+              <dd className="font-medium"><Money value={saleInfo.basePriceEur} currency={saleInfo.currency} /></dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Tahsil Edilen</dt>
-              <dd className="font-medium"><Money value={saleInfo.collectedEur} /></dd>
+              <dd className="font-medium"><Money value={saleInfo.collectedEur} currency={saleInfo.currency} /></dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Kalan</dt>
-              <dd className="font-medium"><Money value={saleInfo.remainingEur} /></dd>
+              <dd className="font-medium"><Money value={saleInfo.remainingEur} currency={saleInfo.currency} /></dd>
             </div>
           </dl>
           <p className="mt-2 text-xs text-muted-foreground">
@@ -574,7 +579,7 @@ export function DaireKartiClient({
                 name="listPriceEur"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Liste Fiyatı (€)</FormLabel>
+                    <FormLabel>Liste Fiyatı ({currencySymbol(apartment.listPriceCurrency)})</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -587,7 +592,7 @@ export function DaireKartiClient({
                     </FormControl>
                     {typeof field.value === "number" && !Number.isNaN(field.value) && (
                       <p className="text-xs text-muted-foreground">
-                        <Money value={field.value} />
+                        <Money value={field.value} currency={apartment.listPriceCurrency} />
                       </p>
                     )}
                     <FormMessage />

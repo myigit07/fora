@@ -135,6 +135,7 @@ export function AddDaireForm({
                   value={field.value ?? []}
                   onChange={field.onChange}
                   matchTarget={n(salePriceEur)}
+                  currency={contractCurrency}
                 />
               )}
             />

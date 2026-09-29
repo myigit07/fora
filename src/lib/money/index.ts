@@ -257,10 +257,37 @@ const INTEGER_FMT = new Intl.NumberFormat("tr-TR", {
  * Para gösterimi. EUR uygulamanın mevcut biçimini birebir korur ("€ 250.000",
  * formatEUR ile aynı); diğer para birimleri kodlarıyla ("125.000 USD").
  */
-export function formatMoney(amount: number | string, currency: string = EUR): string {
+export function formatMoney(
+  amount: number | string,
+  currency: string = EUR,
+  /** Varsayılan 0 (uygulama standardı). Kur farkı gibi küçük tutarlar için 2. */
+  fractionDigits: 0 | 2 = 0
+): string {
   const n = typeof amount === "string" ? Number(amount) : amount;
-  const formatted = INTEGER_FMT.format(Math.round(n));
+  const formatted =
+    fractionDigits === 0
+      ? INTEGER_FMT.format(Math.round(n))
+      : n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return currency === EUR ? `€ ${formatted}` : `${formatted} ${currency}`;
+}
+
+/** Etiketlerde kullanılan kısa gösterim: EUR → "€", diğerleri kod ("USD"). */
+export function currencySymbol(currency: string): string {
+  return currency === EUR ? "€" : currency;
+}
+
+/** Sözleşme kuru bilgisi: "1 EUR = 41,20 TRY · TCMB · 28.09.2026" ya da "… · Manuel". EUR → null. */
+export function formatContractRateInfo(
+  eurRate: number,
+  currency: string,
+  rateSource: "MERKEZ_BANKASI" | "MANUEL" | null,
+  rateDate: Date | null
+): string | null {
+  const rate = formatRate(eurRate, currency);
+  if (!rate) return null;
+  if (rateSource === "MANUEL") return `${rate} · Manuel`;
+  const d = rateDate ? ` · ${rateDate.toISOString().slice(0, 10).split("-").reverse().join(".")}` : "";
+  return `${rate} · TCMB${d}`;
 }
 
 /**

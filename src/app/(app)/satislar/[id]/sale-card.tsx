@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { Building2, Landmark, User } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
-import { Money } from "@/components/ui/money";
+import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
+import { EUR, fxDiff } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -99,6 +100,9 @@ export async function SaleCard({
       contract: {
         select: {
           paymentEntryMode: true,
+          // Çoklu para birimi: tüm tutarlar sözleşme biriminde; EUR parantezi kurla.
+          currency: true,
+          eurRate: true,
           // Satış temsilcileri Sözleşme seviyesinde (İlk + Güncel, çoklu).
           initialSalesReps: INITIAL_SALES_REPS_SELECT,
           currentSalesReps: CURRENT_SALES_REPS_SELECT,
@@ -145,6 +149,8 @@ export async function SaleCard({
   const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
   const deliveryDelayPenalty =
     sale.deliveryDelayPenalty !== null ? Number(sale.deliveryDelayPenalty) : 0;
+  const currency = sale.contract?.currency ?? EUR;
+  const eurRate = sale.contract ? Number(sale.contract.eurRate) : 1;
   const salePriceEur = Number(sale.salePrice);
   const listPriceGrossEur = Number(sale.listPriceGross);
 
@@ -213,11 +219,12 @@ export async function SaleCard({
       <div className="relative z-10 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Money
           value={salePriceEur}
+          currency={currency}
           className="text-2xl font-semibold tracking-tight sm:text-3xl"
         />
         {listPriceGrossEur > salePriceEur && (
           <span className="text-base text-muted-foreground line-through">
-            <Money value={listPriceGrossEur} /> liste (brüt)
+            <Money value={listPriceGrossEur} currency={currency} /> liste (brüt)
           </span>
         )}
       </div>
@@ -273,7 +280,7 @@ export async function SaleCard({
           />
           <Field
             label="Teslim Gecikmesi Ceza Tutarı"
-            value={deliveryDelayPenalty > 0 ? <Money value={deliveryDelayPenalty} /> : "—"}
+            value={deliveryDelayPenalty > 0 ? <Money value={deliveryDelayPenalty} currency={currency} /> : "—"}
           />
           <Field
             label="Masrafları Kim Öder"
@@ -299,6 +306,8 @@ export async function SaleCard({
         listPriceNetManual={sale.listPriceNetManual}
         salePriceEur={salePriceEur}
         commissionAmountEur={Number(sale.commissionAmount)}
+        currency={currency}
+        eurRate={eurRate}
         installments={sale.installments.map((i) => ({
           id: i.id,
           installmentNo: i.installmentNo,
@@ -328,9 +337,9 @@ export async function SaleCard({
             {canEdit && sale.status === "AKTIF" && <ExtraWorksDialog saleId={sale.id} />}
           </div>
           <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} />} />
-            <Field label="Tahsil Edilen" value={<Money value={extraWorksCollected} />} />
-            <Field label="Kalan" value={<Money value={extraWorksRemaining} />} />
+            <Field label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} currency={currency} />} />
+            <Field label="Tahsil Edilen" value={<Money value={extraWorksCollected} currency={currency} />} />
+            <Field label="Kalan" value={<Money value={extraWorksRemaining} currency={currency} />} />
           </dl>
         </section>
       )}
@@ -342,9 +351,9 @@ export async function SaleCard({
             {canEdit && sale.status === "AKTIF" && <CommissionPaymentDialog saleId={sale.id} />}
           </div>
           <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Toplam Komisyon" value={<Money value={commissionAmount} />} />
-            <Field label="Ödenen" value={<Money value={commissionPaid} />} />
-            <Field label="Kalan" value={<Money value={commissionRemaining} />} />
+            <Field label="Toplam Komisyon" value={<Money value={commissionAmount} currency={currency} />} />
+            <Field label="Ödenen" value={<Money value={commissionPaid} currency={currency} />} />
+            <Field label="Kalan" value={<Money value={commissionRemaining} currency={currency} />} />
           </dl>
           <Table>
             <TableHeader>
@@ -370,8 +379,15 @@ export async function SaleCard({
               {sale.commissionPayments.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell>
-                    <Money value={p.contractAmount.toString()} />
+                  <TableCell className="whitespace-nowrap">
+                    {/* Sözleşme biriminde (komisyondan düşen) + EUR dışıysa soluk EUR;
+                        kur farkı işareti. */}
+                    <MoneyWithEur
+                      value={Number(p.contractAmount)}
+                      currency={currency}
+                      eur={Number(p.amountEur)}
+                    />
+                    <FxDiffMark value={fxDiff(Number(p.amountEur), Number(p.contractAmount), eurRate)} />
                   </TableCell>
                   <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
                   <TableCell className="text-muted-foreground">{p.notes ?? "—"}</TableCell>
@@ -417,6 +433,7 @@ export async function SaleCard({
           payer: e.payer,
           amountEur: Number(e.amount),
         }))}
+        currency={currency}
         expenseOptions={expenseOptions.map((o) => o.name)}
         canEdit={canEdit && sale.status === "AKTIF"}
       />

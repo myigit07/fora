@@ -20,8 +20,11 @@ export function PriceSummaryD2({
   collected,
   remaining,
   collectedPercent,
+  currency = "EUR",
 }: {
   title: string;
+  /** Sözleşme para birimi — özet kart, parantez yok (tutarlar bu birimde). */
+  currency?: string;
   pricing: AggregatedPricing;
   extraWorks: number;
   collected: number;
@@ -39,35 +42,35 @@ export function PriceSummaryD2({
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-sm">
             <span className="text-muted-foreground">Liste Fiyatı (Brüt)</span>
-            <Money value={pricing.listPriceGrossEur} />
+            <Money currency={currency} value={pricing.listPriceGrossEur} />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
             <span>− Brüt İndirim ({formatPercent(pricing.grossDiscount.oran)})</span>
-            <Money value={pricing.grossDiscount.tutar} className="text-warning-text" />
+            <Money currency={currency} value={pricing.grossDiscount.tutar} className="text-warning-text" />
           </div>
           <div className="flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold">
             <span>Satış Fiyatı</span>
-            <Money value={pricing.salePriceEur} className="text-primary" />
+            <Money currency={currency} value={pricing.salePriceEur} className="text-primary" />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
             <span>− Komisyon ({formatPercent(pricing.commissionRate)})</span>
-            <Money value={pricing.commissionAmountEur} className="text-warning-text" />
+            <Money currency={currency} value={pricing.commissionAmountEur} className="text-warning-text" />
           </div>
           <div className="flex items-center justify-between rounded-lg border border-dashed border-border px-3 py-2 text-sm font-semibold">
             <span>Baz Fiyat</span>
-            <Money value={pricing.basePriceEur} />
+            <Money currency={currency} value={pricing.basePriceEur} />
           </div>
           <div className="mt-1.5 flex items-center justify-between border-t px-3 pt-2 text-xs text-muted-foreground">
             <span>Liste Fiyatı (Net)</span>
-            <Money value={pricing.listPriceNetEur} />
+            <Money currency={currency} value={pricing.listPriceNetEur} />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
             <span>Net İndirim ({formatPercent(pricing.netDiscount.oran)})</span>
-            <Money value={pricing.netDiscount.tutar} className="font-medium text-foreground" />
+            <Money currency={currency} value={pricing.netDiscount.tutar} className="font-medium text-foreground" />
           </div>
           <div className="flex items-center justify-between px-3 py-0.5 text-xs text-muted-foreground">
             <span>+ Ek İşler (ayrı)</span>
-            <Money value={extraWorks} className="text-success-text" />
+            <Money currency={currency} value={extraWorks} className="text-success-text" />
           </div>
         </div>
 
@@ -111,13 +114,13 @@ export function PriceSummaryD2({
           <div className="rounded-lg bg-card p-3">
             <div className="text-xs text-muted-foreground">Toplam Tahsilat</div>
             <div className="mt-1 font-semibold text-success-text">
-              <Money value={collected} />
+              <Money currency={currency} value={collected} />
             </div>
           </div>
           <div className="rounded-lg bg-card p-3">
             <div className="text-xs text-muted-foreground">Kalan Bakiye</div>
             <div className="mt-1 font-semibold">
-              <Money value={remaining} />
+              <Money currency={currency} value={remaining} />
             </div>
           </div>
         </div>

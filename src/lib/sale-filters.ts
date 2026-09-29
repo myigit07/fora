@@ -4,6 +4,7 @@ import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { ortakShares } from "@/lib/contract/ortak-report-distribution";
+import { EUR, contractEurShares, toEur } from "@/lib/money";
 import {
   CURRENT_SALES_REPS_SELECT,
   formatSalesRepNames,
@@ -23,8 +24,10 @@ export type SalesFilterParams = {
   // Sözleşme (Contract) filters.
   sozlesmeNo?: string; // free-text on Contract.contractNumber
   salesRep?: string; // User id — Güncel Satış Temsilcisi (Contract.currentSalesReps)
-  minTutar?: string; // Sözleşme Tutarı (contract total) alt sınır
-  maxTutar?: string; // Sözleşme Tutarı üst sınır
+  // Sözleşme Tutarı (contract total) — EUR KARŞILIĞI üzerinden (Karar 5; EUR dışı
+  // sözleşmeler sözleşme kuruyla EUR'ya çevrilir, ham tutarlar karşılaştırılmaz).
+  minTutar?: string; // alt sınır (EUR)
+  maxTutar?: string; // üst sınır (EUR)
 };
 
 // Build the timezone-correct date range object shared by the two date branches.
@@ -119,6 +122,12 @@ export type FilteredSaleRow = {
   listPriceNetEur: number;
   salePriceEur: number;
   commissionAmountEur: number;
+  // Çoklu para birimi: yukarıdaki fiyat alanları SÖZLEŞME biriminde (adlarındaki
+  // "Eur" eski). currency + eurRate + salePriceInEur (daire payı, kuruş-tam) liste
+  // parantezi, Excel EUR sütunları ve Sözleşme Tutarı filtresi için.
+  currency: string;
+  eurRate: number;
+  salePriceInEur: number;
   salesChannel: "FIRMA_DIREKT" | "FIRMA_TEMSILCISI_DIREKT" | "ACENTE_ILE" | null;
   // Tahsil edilen — borçtan düşen tutar, SÖZLEŞME para biriminde (Collection.
   // contractAmount). ORTAK sözleşmede sözleşme düzeyi tahsilatın bu dairenin payı.
@@ -159,6 +168,10 @@ export async function fetchFilteredSales(
         select: {
           // ORTAK: tahsilat sözleşme düzeyinde durur → aşağıda dairelere dağıtılır.
           paymentEntryMode: true,
+          currency: true,
+          eurRate: true,
+          // EUR payı ağırlığı: iptaller dahil sözleşmenin TÜM daireleri.
+          sales: { select: { id: true, salePrice: true } },
           currentSalesReps: CURRENT_SALES_REPS_SELECT,
           customers: {
             orderBy: { sortOrder: "asc" },
@@ -201,6 +214,23 @@ export async function fetchFilteredSales(
     }
   }
 
+  // Satış fiyatı EUR payları (sözleşme kuruyla, kuruş-tam) — sözleşme başına bir kez.
+  const eurShareBySale = new Map<string, number>();
+  for (const s of sales) {
+    if (eurShareBySale.has(s.id)) continue;
+    const rate = s.contract ? Number(s.contract.eurRate) : 1;
+    if (!s.contract) {
+      eurShareBySale.set(s.id, toEur(Number(s.salePrice), rate));
+      continue;
+    }
+    for (const x of contractEurShares(
+      s.contract.sales.map((y) => ({ id: y.id, price: Number(y.salePrice) })),
+      rate
+    )) {
+      eurShareBySale.set(x.id, x.amountEur);
+    }
+  }
+
   const rows: FilteredSaleRow[] = sales.map((s) => {
     const salePriceEur = Number(s.salePrice);
     const collected =
@@ -229,6 +259,9 @@ export async function fetchFilteredSales(
       listPriceNetEur: Number(s.listPriceNet),
       salePriceEur,
       commissionAmountEur: Number(s.commissionAmount),
+      currency: s.contract?.currency ?? EUR,
+      eurRate: s.contract ? Number(s.contract.eurRate) : 1,
+      salePriceInEur: eurShareBySale.get(s.id)!,
       salesChannel: s.salesChannel,
       collected,
       collectedPercent,
@@ -262,7 +295,7 @@ export async function fetchFilteredSales(
     const totals = new Map<string, number>();
     const keyOf = (r: FilteredSaleRow) => r.contractId ?? `s:${r.id}`;
     for (const r of result) {
-      totals.set(keyOf(r), (totals.get(keyOf(r)) ?? 0) + r.salePriceEur);
+      totals.set(keyOf(r), (totals.get(keyOf(r)) ?? 0) + r.salePriceInEur);
     }
     result = result.filter((r) => {
       const t = totals.get(keyOf(r)) ?? 0;

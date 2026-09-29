@@ -23,7 +23,7 @@ import { nextListPrices } from "@/lib/contract/pricing";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { type ContractFormValues } from "./contract-schema";
 import { SalePricingFields } from "./sale-pricing-fields";
-import { EUR, isListPriceManual } from "@/lib/money";
+import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -253,7 +253,7 @@ export function DaireCard({
           name={`daires.${index}.extraWorksAmountEur`}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Ek İşler Tutarı (€)</FormLabel>
+              <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
               <FormControl>
                 <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
               </FormControl>
@@ -267,7 +267,7 @@ export function DaireCard({
           name={`daires.${index}.deliveryDelayPenaltyEur`}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Teslim Gecikmesi Ceza Tutarı (€)</FormLabel>
+              <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
               <FormControl>
                 <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
               </FormControl>

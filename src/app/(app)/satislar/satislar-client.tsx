@@ -41,7 +41,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Money } from "@/components/ui/money";
+import { Money, MoneyWithEur } from "@/components/ui/money";
+import { toEur } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
@@ -68,7 +69,12 @@ export type SaleLine = {
   floor: number;
   m2: string;
   contractDate: string;
+  // Satış fiyatı SÖZLEŞME biriminde (alan adındaki "Eur" eski).
   salePriceEur: string;
+  currency: string;
+  eurRate: number;
+  // Satış fiyatının EUR karşılığı (sözleşme kuruyla daire payı, kuruş-tam).
+  salePriceInEur: number;
   // Tahsil edilen — sözleşme para biriminde (borçtan düşen; ORTAK'ta dairenin payı).
   collected: number;
   currentSalesRepNames: string | null;
@@ -159,9 +165,15 @@ function LineCells({ line }: { line: SaleLine }) {
       <TableCell>{line.floor}</TableCell>
       <TableCell>{line.m2}</TableCell>
       <TableCell>{line.agentName ?? "Direkt Satış"}</TableCell>
-      <TableCell><Money value={salePrice} /></TableCell>
+      {/* Sözleşme biriminde + EUR dışıysa soluk EUR parantezi — liste çok sütunlu,
+          parantez alt satırda (sütun genişlemez; satır zaten çok satırlı). */}
+      <TableCell>
+        <MoneyWithEur value={salePrice} currency={line.currency} eur={line.salePriceInEur} stacked />
+      </TableCell>
       <TableCell>%{collectedPercent}</TableCell>
-      <TableCell><Money value={remaining} /></TableCell>
+      <TableCell>
+        <MoneyWithEur value={remaining} currency={line.currency} eur={toEur(remaining, line.eurRate)} stacked />
+      </TableCell>
       <TableCell>
         <Badge variant={line.status === "AKTIF" ? "success" : "danger"}>
           {line.status === "AKTIF" ? "Aktif" : "İptal"}
@@ -178,6 +190,7 @@ function ContractCell({
   rep,
   date,
   total,
+  currency,
   rowSpan,
   thick,
   cancelled,
@@ -186,6 +199,7 @@ function ContractCell({
   rep: string | null;
   date: string;
   total: number;
+  currency: string;
   rowSpan: number;
   thick: boolean;
   cancelled?: boolean;
@@ -215,7 +229,8 @@ function ContractCell({
         </div>
         <div className="flex items-center gap-2">
           <Banknote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <Money value={total} className="font-bold" />
+          {/* Toplam: yalnız sözleşme birimi — parantez YOK. */}
+          <Money value={total} currency={currency} className="font-bold" />
         </div>
       </div>
     </TableCell>
@@ -522,6 +537,7 @@ export function SatislarClient({
               rep={rep}
               date={date}
               total={groupTotal}
+              currency={lines[0].currency}
               rowSpan={lines.length}
               thick={thick}
               cancelled={cancelled}
@@ -573,7 +589,7 @@ export function SatislarClient({
 
       <FadeIn delay={0.08} className="relative z-10 card-surface p-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Sözleşme No</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -587,7 +603,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Müşteri Adı</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -601,7 +617,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Daire No</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -615,7 +631,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Güncel Satış Temsilcisi</span>
             <Select
               value={salesRep || ALL}
@@ -641,7 +657,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Proje</span>
             <Select
               value={projectId || ALL}
@@ -667,7 +683,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Daire Tipi</span>
             <Select value={type || ALL} onValueChange={(v) => setType(v && v !== ALL ? v : "")}>
               <SelectTrigger className="w-full">
@@ -684,7 +700,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Acente</span>
             <Select
               value={agentId || ALL}
@@ -708,7 +724,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Tahsilat Yüzdesi</span>
             <Select
               value={percentRange || ALL}
@@ -734,8 +750,8 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Min Sözleşme Tutarı (€)</span>
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
+            <span className="text-xs text-muted-foreground">Min Sözleşme Tutarı (EUR karşılığı)</span>
             <Input
               type="number"
               inputMode="numeric"
@@ -746,8 +762,8 @@ export function SatislarClient({
               className="w-full"
             />
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Max Sözleşme Tutarı (€)</span>
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
+            <span className="text-xs text-muted-foreground">Max Sözleşme Tutarı (EUR karşılığı)</span>
             <Input
               type="number"
               inputMode="numeric"
@@ -759,7 +775,7 @@ export function SatislarClient({
             />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
             <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
               <SelectTrigger className="w-full">
@@ -779,11 +795,11 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Sözleşme Tarihi (Baş.)</span>
             <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Sözleşme Tarihi (Bitiş)</span>
             <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
           </div>

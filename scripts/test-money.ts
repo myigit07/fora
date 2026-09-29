@@ -14,6 +14,8 @@ import {
   fxDiff,
   formatMoney,
   formatRate,
+  currencySymbol,
+  formatContractRateInfo,
 } from "../src/lib/money";
 
 let passed = 0;
@@ -315,6 +317,25 @@ test("kur piyasa yönünde gösterilir", () => {
   // 1 / 0,0242718… = 41,2000…
   assert.equal(formatRate(1 / 41.2, "TRY"), "1 EUR = 41,20 TRY");
   assert.equal(formatRate(1, "EUR"), null);
+});
+
+test("kuruşlu biçim (kur farkı)", () => {
+  assert.equal(formatMoney(-2.43, "EUR", 2), "€ -2,43");
+  assert.equal(formatMoney(1234.5, "TRY", 2), "1.234,50 TRY");
+});
+
+test("etiket sembolü: EUR → €, diğerleri kod", () => {
+  assert.equal(currencySymbol("EUR"), "€");
+  assert.equal(currencySymbol("USD"), "USD");
+});
+
+test("sözleşme kuru bilgisi: TCMB tarihli / Manuel / EUR yok", () => {
+  assert.equal(
+    formatContractRateInfo(1 / 41.2, "TRY", "MERKEZ_BANKASI", new Date("2026-09-28T00:00:00Z")),
+    "1 EUR = 41,20 TRY · TCMB · 28.09.2026"
+  );
+  assert.equal(formatContractRateInfo(0.025, "TRY", "MANUEL", null), "1 EUR = 40,00 TRY · Manuel");
+  assert.equal(formatContractRateInfo(1, "EUR", null, null), null);
 });
 
 console.log(`\n${passed} test geçti.`);

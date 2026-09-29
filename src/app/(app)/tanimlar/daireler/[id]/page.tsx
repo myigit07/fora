@@ -61,6 +61,8 @@ export default async function DaireKartiPage({
               orderBy: { sortOrder: "asc" },
               select: { customer: { select: { name: true } } },
             },
+            // Satılmış dairede Daire Kartı satışın (sözleşmenin) para birimini gösterir.
+            currency: true,
             // ORTAK: tahsilat sözleşme düzeyinde → dairenin payı dağıtılarak bulunur
             // (önceden daire satırı boş olduğundan %0 görünüyordu).
             paymentEntryMode: true,
@@ -108,6 +110,7 @@ export default async function DaireKartiPage({
           customerName: saleBuyerDisplayName(activeSale),
           agentName: activeSale.agent?.name ?? null,
           contractDate: activeSale.contractDate.toISOString(),
+          currency: activeSale.contract?.currency ?? "EUR",
           salePriceEur,
           commissionAmountEur: pricingSource.commissionAmountEur,
           basePriceEur: derivePricing(pricingSource).basePriceEur,
@@ -142,6 +145,7 @@ export default async function DaireKartiPage({
         balconyCount: apartment.balconyCount,
         listPriceEur:
           apartment.listPrice !== null ? Number(apartment.listPrice) : null,
+        listPriceCurrency: apartment.listPriceCurrency,
         status: apartment.status,
         hasPlan: !!apartment.planKey,
       }}

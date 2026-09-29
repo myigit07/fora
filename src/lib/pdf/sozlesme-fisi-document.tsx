@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from "@react-pdf/renderer";
 import { formatEUR, formatMarketRate } from "@/lib/format";
+import { EUR, formatMoney, toEur } from "@/lib/money";
 import { isOverdueStatus, type InstallmentStatus } from "@/lib/installment-status";
 import { registerPdfFonts } from "./fonts";
 
@@ -44,6 +45,8 @@ export type LogoImage = { data: Buffer; format: "png" | "jpg" } | null;
 type CollectionLine = {
   collectionDate: Date;
   amountEur: number;
+  // Borçtan düşen tutar (sözleşme para birimi).
+  contractAmount: number;
   originalAmount: number;
   originalCurrency: string;
   // Foreign→EUR stored rate (null for EUR collections). Shown inline, in the
@@ -66,6 +69,12 @@ export type ContractFisiData = {
   contractNumber: string;
   contractDate: Date;
   paymentEntryMode: "DAIRE_BAZLI" | "ORTAK";
+  // Çoklu para birimi: tüm tutarlar sözleşme biriminde. EUR dışı sözleşmede satır
+  // tablolarında tutarın altında küçük "(€ …)" karşılığı (sözleşme kuruyla) ve
+  // başlıkta kilitli kur bilgisi (rateInfo). EUR sözleşmede belge aynen eskisi gibi.
+  currency: string;
+  eurRate: number;
+  rateInfo: string | null;
   buyers: { name: string; ownershipPercent: number | null }[];
   apartments: {
     projectName: string;
@@ -324,6 +333,47 @@ function fmtDate(d: Date): string {
   return d.toLocaleDateString("tr-TR");
 }
 
+// Sözleşme para birimi + kuru (EUR karşılığı notları için).
+type Fx = { currency: string; eurRate: number };
+
+function m(fx: Fx, v: number): string {
+  return formatMoney(v, fx.currency);
+}
+
+type CellStyle = { fontSize: number; paddingHorizontal: number; paddingVertical: number };
+
+// Satır tablosu tutar hücresi: EUR sözleşmede eskisiyle birebir aynı tek <Text>;
+// EUR dışında tutar + altında küçük soluk "(€ …)" (dar hücrede satır taşmasın diye
+// parantez yan yana değil alt satırda).
+function RowMoney({
+  fx,
+  value,
+  label,
+  cellStyle,
+  width,
+  padX,
+}: {
+  fx: Fx;
+  value: number;
+  label?: string;
+  cellStyle: CellStyle;
+  width: string;
+  padX: number;
+}) {
+  const text = label ?? m(fx, value);
+  if (fx.currency === EUR) {
+    return <Text style={[cellStyle, styles.right, { width }]}>{text}</Text>;
+  }
+  return (
+    <View style={{ width }}>
+      <Text style={[cellStyle, styles.right, { paddingBottom: 0 }]}>{text}</Text>
+      <Text style={[styles.rateNote, styles.right, { paddingHorizontal: padX, paddingBottom: 2 }]}>
+        ({formatEUR(toEur(value, fx.eurRate))})
+      </Text>
+    </View>
+  );
+}
+
 const CURRENCY_DISPLAY: Record<string, string> = {
   TRY: "TL",
   USD: "USD",
@@ -331,12 +381,18 @@ const CURRENCY_DISPLAY: Record<string, string> = {
   RUB: "RUB",
 };
 
-function collectionAmountLabel(c: CollectionLine): string {
-  if (c.originalCurrency === "EUR") return formatEUR(c.amountEur);
-  const orig = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(
-    Math.round(c.originalAmount)
-  );
-  return `${orig} ${CURRENCY_DISPLAY[c.originalCurrency] ?? c.originalCurrency} = ${formatEUR(c.amountEur)}`;
+function collectionAmountLabel(c: CollectionLine, fx: Fx): string {
+  // EUR sözleşme: eskisiyle aynı (orijinal = EUR karşılığı).
+  if (fx.currency === EUR) {
+    if (c.originalCurrency === "EUR") return formatEUR(c.amountEur);
+    const orig = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(
+      Math.round(c.originalAmount)
+    );
+    return `${orig} ${CURRENCY_DISPLAY[c.originalCurrency] ?? c.originalCurrency} = ${formatEUR(c.amountEur)}`;
+  }
+  // EUR dışı sözleşme: borçtan düşen sözleşme tutarı; başka birimde ödendiyse önce orijinal.
+  if (c.originalCurrency === fx.currency) return m(fx, c.contractAmount);
+  return `${formatMoney(c.originalAmount, c.originalCurrency)} = ${m(fx, c.contractAmount)}`;
 }
 
 // The FX rate used, in the market convention "1 EUR = X {cur}" (display-only
@@ -351,12 +407,14 @@ function collectionRateLabel(c: CollectionLine): string | null {
 // collection, a small inline FX-rate note directly beneath it (task 5).
 function CollectionAmountCell({
   c,
+  fx,
   width,
   fontSize,
   paddingHorizontal,
   paddingVertical,
 }: {
   c: CollectionLine;
+  fx: Fx;
   width: string;
   fontSize: number;
   paddingHorizontal: number;
@@ -365,7 +423,10 @@ function CollectionAmountCell({
   const rate = collectionRateLabel(c);
   return (
     <View style={{ width, paddingHorizontal, paddingVertical }}>
-      <Text style={{ fontSize }}>{collectionAmountLabel(c)}</Text>
+      <Text style={{ fontSize }}>{collectionAmountLabel(c, fx)}</Text>
+      {fx.currency !== EUR && c.originalCurrency !== EUR && (
+        <Text style={styles.rateNote}>({formatEUR(c.amountEur)})</Text>
+      )}
       {rate && <Text style={styles.rateNote}>{rate}</Text>}
     </View>
   );
@@ -388,13 +449,13 @@ function statusLabel(s: InstallmentStatus): string {
 
 // ALT 7 — Fiyat Bilgileri bloğu: YALNIZ Satış Fiyatı. Liste fiyatları, Baz Fiyat,
 // indirimler ve komisyon müşteri belgesinde asla gösterilmez.
-function PriceBlock({ a }: { a: ContractFisiData["apartments"][number] }) {
+function PriceBlock({ a, fx }: { a: ContractFisiData["apartments"][number]; fx: Fx }) {
   return (
     <View style={styles.fiyBlock}>
       <Text style={styles.subLabel}>Fiyat Bilgileri</Text>
       <View style={[styles.kv, { borderBottomWidth: 0 }]}>
         <Text style={styles.kvLabel}>Satış Fiyatı</Text>
-        <Text style={styles.kvStrong}>{formatEUR(a.salePriceEur)}</Text>
+        <Text style={styles.kvStrong}>{m(fx, a.salePriceEur)}</Text>
       </View>
     </View>
   );
@@ -405,31 +466,33 @@ function PriceBlock({ a }: { a: ContractFisiData["apartments"][number] }) {
 function TahsilatBlock({
   a,
   overdue,
+  fx,
 }: {
   a: ContractFisiData["apartments"][number];
   overdue: number;
+  fx: Fx;
 }) {
   return (
     <View style={styles.tahBlock}>
       <Text style={[styles.subLabel, { color: GREEN_INK }]}>Tahsilat</Text>
       <View style={styles.kv}>
         <Text style={styles.kvLabel}>Tahsil Edilen</Text>
-        <Text style={[styles.kvValue, { color: GREEN_700 }]}>{formatEUR(a.collected)}</Text>
+        <Text style={[styles.kvValue, { color: GREEN_700 }]}>{m(fx, a.collected)}</Text>
       </View>
       <View style={styles.kv}>
         <Text style={styles.kvLabel}>Kalan Borç</Text>
-        <Text style={styles.kvStrong}>{formatEUR(a.remaining)}</Text>
+        <Text style={styles.kvStrong}>{m(fx, a.remaining)}</Text>
       </View>
       <View style={[styles.kv, a.overpayment > 0 ? {} : { borderBottomWidth: 0 }]}>
         <Text style={styles.kvLabel}>Gecikmiş Borç</Text>
         <Text style={[styles.kvValue, { color: overdue > 0 ? ROSE_600 : SLATE_800 }]}>
-          {formatEUR(overdue)}
+          {m(fx, overdue)}
         </Text>
       </View>
       {a.overpayment > 0 && (
         <View style={[styles.kv, { borderBottomWidth: 0 }]}>
           <Text style={[styles.kvLabel, { color: AMBER_700 }]}>Fazla Ödeme</Text>
-          <Text style={[styles.kvValue, { color: AMBER_700 }]}>{formatEUR(a.overpayment)}</Text>
+          <Text style={[styles.kvValue, { color: AMBER_700 }]}>{m(fx, a.overpayment)}</Text>
         </View>
       )}
     </View>
@@ -437,21 +500,21 @@ function TahsilatBlock({
 }
 
 // ALT 7 — kompakt Ek İşler kartı (tahsilat bloğunun altında).
-function ExtraWorksCard({ a }: { a: ContractFisiData["apartments"][number] }) {
+function ExtraWorksCard({ a, fx }: { a: ContractFisiData["apartments"][number]; fx: Fx }) {
   return (
     <View style={styles.ekIsCard}>
       <Text style={styles.ekIsTitle}>Ek İşler</Text>
       <View style={styles.ekIsMetrics}>
-        <Text style={styles.ekIsMetric}>Tutar: {formatEUR(a.extraWorksAmountEur)}</Text>
-        <Text style={styles.ekIsMetricDim}>Tahsil Edilen: {formatEUR(a.extraWorksCollected)}</Text>
-        <Text style={styles.ekIsMetricDim}>Kalan: {formatEUR(a.extraWorksRemaining)}</Text>
+        <Text style={styles.ekIsMetric}>Tutar: {m(fx, a.extraWorksAmountEur)}</Text>
+        <Text style={styles.ekIsMetricDim}>Tahsil Edilen: {m(fx, a.extraWorksCollected)}</Text>
+        <Text style={styles.ekIsMetricDim}>Kalan: {m(fx, a.extraWorksRemaining)}</Text>
       </View>
     </View>
   );
 }
 
 // ALT 7 — sol kart: Taksit Planı (No / Vade / Tutar / Durum — Kalan sütunu yok).
-function PlanCard({ installments }: { installments: InstallmentLine[] }) {
+function PlanCard({ installments, fx }: { installments: InstallmentLine[]; fx: Fx }) {
   return (
     <View style={styles.planCard}>
       <Text style={styles.subLabel}>Taksit Planı</Text>
@@ -468,7 +531,7 @@ function PlanCard({ installments }: { installments: InstallmentLine[] }) {
           <View key={inst.installmentNo} style={styles.miniRow}>
             <Text style={[styles.miniTdSm, { width: "12%" }]}>{inst.installmentNo}</Text>
             <Text style={[styles.miniTdSm, { width: "38%" }]}>{fmtDate(inst.dueDate)}</Text>
-            <Text style={[styles.miniTdSm, styles.right, { width: "28%" }]}>{formatEUR(inst.amountEur)}</Text>
+            <RowMoney fx={fx} value={inst.amountEur} cellStyle={styles.miniTdSm} width="28%" padX={4} />
             <Text
               style={[
                 styles.miniTdSm,
@@ -486,7 +549,7 @@ function PlanCard({ installments }: { installments: InstallmentLine[] }) {
 }
 
 // ALT 7 — sağ kart: Tahsilat (Tarih / Tutar[+kur notu] / Tür).
-function CollectionsCard({ collections }: { collections: CollectionLine[] }) {
+function CollectionsCard({ collections, fx }: { collections: CollectionLine[]; fx: Fx }) {
   return (
     <View style={styles.planCard}>
       <Text style={styles.subLabel}>Tahsilat</Text>
@@ -501,7 +564,7 @@ function CollectionsCard({ collections }: { collections: CollectionLine[] }) {
         collections.map((c, i) => (
           <View key={i} style={styles.miniRow}>
             <Text style={[styles.miniTdSm, { width: "26%" }]}>{fmtDate(c.collectionDate)}</Text>
-            <CollectionAmountCell c={c} width="52%" fontSize={7.5} paddingHorizontal={4} paddingVertical={2.5} />
+            <CollectionAmountCell c={c} fx={fx} width="52%" fontSize={7.5} paddingHorizontal={4} paddingVertical={2.5} />
             <Text style={[styles.miniTdSm, styles.right, { width: "22%", color: SLATE_500 }]}>
               {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
             </Text>
@@ -515,9 +578,11 @@ function CollectionsCard({ collections }: { collections: CollectionLine[] }) {
 function ApartmentBlock({
   a,
   isOrtak,
+  fx,
 }: {
   a: ContractFisiData["apartments"][number];
   isOrtak: boolean;
+  fx: Fx;
 }) {
   const subParts = [
     a.type,
@@ -547,14 +612,14 @@ function ApartmentBlock({
       <View style={styles.aptBody}>
         <View style={styles.twoCol}>
           {/* Sol: Fiyat Bilgileri (yalnız Satış Fiyatı). */}
-          <PriceBlock a={a} />
+          <PriceBlock a={a} fx={fx} />
           {/* Sağ: DAIRE_BAZLI'de yeşil Tahsilat bloğu + altında Ek İşler kartı.
               ORTAK'ta tahsilat sözleşme seviyesindedir → yalnız Ek İşler gösterilir. */}
           <View style={styles.col}>
-            {!isOrtak && <TahsilatBlock a={a} overdue={overdue} />}
+            {!isOrtak && <TahsilatBlock a={a} overdue={overdue} fx={fx} />}
             {hasExtra && (
               <View style={{ marginTop: !isOrtak ? 9 : 0 }}>
-                <ExtraWorksCard a={a} />
+                <ExtraWorksCard a={a} fx={fx} />
               </View>
             )}
           </View>
@@ -563,8 +628,8 @@ function ApartmentBlock({
         {/* Alt: iki kart (sol Taksit Planı | sağ Tahsilat) — DAIRE_BAZLI only. */}
         {!isOrtak && (
           <View style={styles.cards2}>
-            <PlanCard installments={a.installments} />
-            <CollectionsCard collections={a.collections} />
+            <PlanCard installments={a.installments} fx={fx} />
+            <CollectionsCard collections={a.collections} fx={fx} />
           </View>
         )}
       </View>
@@ -578,6 +643,7 @@ const OV = { proje: "26%", daire: "14%", tip: "14%", fiyat: "16%", tahsilat: "15
 export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
   const isOrtak = data.paymentEntryMode === "ORTAK";
   const isMulti = data.apartments.length > 1;
+  const fx: Fx = { currency: data.currency, eurRate: data.eurRate };
 
   return (
     <Document>
@@ -596,6 +662,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
           <View style={styles.headerRight}>
             <Text style={styles.formTitle}>MÜŞTERİ BİLGİLENDİRME FORMU</Text>
             <Text style={styles.contractDate}>Tarih: {fmtDate(data.contractDate)}</Text>
+            {data.rateInfo && <Text style={styles.contractDate}>Kur: {data.rateInfo}</Text>}
           </View>
         </View>
 
@@ -646,11 +713,11 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                       {a.status === "IPTAL" ? " (İptal)" : ""}
                     </Text>
                     <Text style={[styles.td, { width: OV.tip }]}>{a.type}</Text>
-                    <Text style={[styles.td, styles.right, { width: OV.fiyat }]}>{formatEUR(a.salePriceEur)}</Text>
+                    <RowMoney fx={fx} value={a.salePriceEur} cellStyle={styles.td} width={OV.fiyat} padX={6} />
                     {!isOrtak && (
                       <>
-                        <Text style={[styles.td, styles.right, { width: OV.tahsilat }]}>{formatEUR(a.collected)}</Text>
-                        <Text style={[styles.td, styles.right, { width: OV.kalan }]}>{formatEUR(a.remaining)}</Text>
+                        <RowMoney fx={fx} value={a.collected} cellStyle={styles.td} width={OV.tahsilat} padX={6} />
+                        <RowMoney fx={fx} value={a.remaining} cellStyle={styles.td} width={OV.kalan} padX={6} />
                       </>
                     )}
                   </View>
@@ -659,11 +726,11 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                   <Text style={[styles.tdTotal, { width: OV.proje }]}>GENEL TOPLAM</Text>
                   <Text style={[styles.tdTotal, { width: OV.daire }]} />
                   <Text style={[styles.tdTotal, { width: OV.tip }]} />
-                  <Text style={[styles.tdTotal, styles.right, { width: OV.fiyat }]}>{formatEUR(data.totals.sale)}</Text>
+                  <Text style={[styles.tdTotal, styles.right, { width: OV.fiyat }]}>{m(fx, data.totals.sale)}</Text>
                   {!isOrtak && (
                     <>
-                      <Text style={[styles.tdTotal, styles.right, { width: OV.tahsilat }]}>{formatEUR(data.totals.collected)}</Text>
-                      <Text style={[styles.tdTotal, styles.right, { width: OV.kalan }]}>{formatEUR(data.totals.remaining)}</Text>
+                      <Text style={[styles.tdTotal, styles.right, { width: OV.tahsilat }]}>{m(fx, data.totals.collected)}</Text>
+                      <Text style={[styles.tdTotal, styles.right, { width: OV.kalan }]}>{m(fx, data.totals.remaining)}</Text>
                     </>
                   )}
                 </View>
@@ -675,21 +742,21 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                 <View style={styles.table}>
                   <View style={styles.tRow}>
                     <Text style={[styles.td, { width: "70%" }]}>Toplam Satış Fiyatı</Text>
-                    <Text style={[styles.td, styles.right, { width: "30%" }]}>{formatEUR(data.totals.sale)}</Text>
+                    <Text style={[styles.td, styles.right, { width: "30%" }]}>{m(fx, data.totals.sale)}</Text>
                   </View>
                   <View style={styles.tRow}>
                     <Text style={[styles.td, { width: "70%" }]}>Toplam Tahsilat</Text>
-                    <Text style={[styles.td, styles.right, { width: "30%" }]}>{formatEUR(data.totals.collected)}</Text>
+                    <Text style={[styles.td, styles.right, { width: "30%" }]}>{m(fx, data.totals.collected)}</Text>
                   </View>
                   <View style={styles.tTotal}>
                     <Text style={[styles.tdTotal, { width: "70%" }]}>KALAN BORÇ</Text>
-                    <Text style={[styles.tdTotal, styles.right, { width: "30%" }]}>{formatEUR(data.totals.remaining)}</Text>
+                    <Text style={[styles.tdTotal, styles.right, { width: "30%" }]}>{m(fx, data.totals.remaining)}</Text>
                   </View>
                   {data.sharedOverpayment > 0 && (
                     <View style={styles.tRow}>
                       <Text style={[styles.td, { width: "70%", color: AMBER_700 }]}>Fazla Ödeme</Text>
                       <Text style={[styles.td, styles.right, { width: "30%", color: AMBER_700 }]}>
-                        {formatEUR(data.sharedOverpayment)}
+                        {m(fx, data.sharedOverpayment)}
                       </Text>
                     </View>
                   )}
@@ -702,7 +769,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
               DAIRE_BAZLI— collections + plan + extra works). */}
           <Text style={styles.sectionLabel}>Daire Detayları</Text>
           {data.apartments.map((a, i) => (
-            <ApartmentBlock key={i} a={a} isOrtak={isOrtak} />
+            <ApartmentBlock key={i} a={a} isOrtak={isOrtak} fx={fx} />
           ))}
 
           {/* ORTAK shared plan + shared collections (one for the whole contract). */}
@@ -726,10 +793,12 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                     <View key={inst.no} style={styles.tRow}>
                       <Text style={[styles.td, { width: "10%" }]}>{inst.no}</Text>
                       <Text style={[styles.td, { width: "34%" }]}>{fmtDate(inst.dueDate)}</Text>
-                      <Text style={[styles.td, styles.right, { width: "20%" }]}>{formatEUR(inst.amountEur)}</Text>
-                      <Text style={[styles.td, styles.right, { width: "18%" }]}>
-                        {inst.remaining <= 0 ? "—" : formatEUR(inst.remaining)}
-                      </Text>
+                      <RowMoney fx={fx} value={inst.amountEur} cellStyle={styles.td} width="20%" padX={6} />
+                      {inst.remaining <= 0 ? (
+                        <Text style={[styles.td, styles.right, { width: "18%" }]}>—</Text>
+                      ) : (
+                        <RowMoney fx={fx} value={inst.remaining} cellStyle={styles.td} width="18%" padX={6} />
+                      )}
                       <Text
                         style={[
                           styles.td,
@@ -759,7 +828,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                   data.sharedCollections.map((c, i) => (
                     <View key={i} style={styles.tRow}>
                       <Text style={[styles.td, { width: "26%" }]}>{fmtDate(c.collectionDate)}</Text>
-                      <CollectionAmountCell c={c} width="54%" fontSize={8.5} paddingHorizontal={6} paddingVertical={4} />
+                      <CollectionAmountCell c={c} fx={fx} width="54%" fontSize={8.5} paddingHorizontal={6} paddingVertical={4} />
                       <Text style={[styles.td, styles.right, { width: "20%", color: SLATE_500 }]}>
                         {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
                       </Text>

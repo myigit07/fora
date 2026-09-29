@@ -13,7 +13,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { formatPercent } from "@/lib/format";
-import { EUR, isListPriceManual } from "@/lib/money";
+import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 import {
   LISTE_NET_ORANI,
   calcListPriceNet,
@@ -132,7 +132,7 @@ export function SalePricingFields({
         name={name("listPriceGrossEur")}
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Liste Fiyatı (Brüt) (€)</FormLabel>
+            <FormLabel>Liste Fiyatı (Brüt) ({currencySymbol(contractCurrency)})</FormLabel>
             <FormControl>
               <NumberInput decimals={2} value={field.value} onChange={handleGrossChange} />
             </FormControl>
@@ -154,7 +154,7 @@ export function SalePricingFields({
         render={({ field }) => (
           <FormItem>
             <FormLabel>
-              Liste Fiyatı (Net) (€)
+              Liste Fiyatı (Net) ({currencySymbol(contractCurrency)})
               {!isNetManual && (
                 <span className="font-normal text-muted-foreground">
                   {" "}
@@ -182,7 +182,7 @@ export function SalePricingFields({
         name={name("salePriceEur")}
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Satış Fiyatı (€)</FormLabel>
+            <FormLabel>Satış Fiyatı ({currencySymbol(contractCurrency)})</FormLabel>
             <FormControl>
               <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
             </FormControl>
@@ -195,7 +195,7 @@ export function SalePricingFields({
         <FormItem>
           <FormLabel>Komisyon Tutarı</FormLabel>
           <ReadOnlyValue muted>
-            <Money value={0} />
+            <Money value={0} currency={contractCurrency} />
             <span className="ml-1.5">— Direkt satış, komisyon uygulanmaz</span>
           </ReadOnlyValue>
         </FormItem>
@@ -203,7 +203,7 @@ export function SalePricingFields({
         <FormItem>
           <FormLabel>Komisyon Tutarı (dağıtılan)</FormLabel>
           <ReadOnlyValue>
-            <Money value={commission} />
+            <Money value={commission} currency={contractCurrency} />
             <RatioSuffix ratio={derived.commissionRate} />
           </ReadOnlyValue>
         </FormItem>
@@ -213,7 +213,7 @@ export function SalePricingFields({
           name={name("commissionAmountEur")}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Komisyon Tutarı (€)</FormLabel>
+              <FormLabel>Komisyon Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
               <FormControl>
                 <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
               </FormControl>
@@ -229,14 +229,14 @@ export function SalePricingFields({
       <FormItem>
         <FormLabel>Baz Fiyat (otomatik)</FormLabel>
         <ReadOnlyValue strong>
-          <Money value={derived.basePriceEur} />
+          <Money value={derived.basePriceEur} currency={contractCurrency} />
         </ReadOnlyValue>
       </FormItem>
 
       <FormItem>
         <FormLabel>Brüt İndirim (otomatik)</FormLabel>
         <ReadOnlyValue>
-          <Money value={derived.grossDiscount.tutar} />
+          <Money value={derived.grossDiscount.tutar} currency={contractCurrency} />
           <RatioSuffix ratio={derived.grossDiscount.oran} />
         </ReadOnlyValue>
       </FormItem>
@@ -244,7 +244,7 @@ export function SalePricingFields({
       <FormItem>
         <FormLabel>Net İndirim (otomatik)</FormLabel>
         <ReadOnlyValue>
-          <Money value={derived.netDiscount.tutar} />
+          <Money value={derived.netDiscount.tutar} currency={contractCurrency} />
           <RatioSuffix ratio={derived.netDiscount.oran} />
         </ReadOnlyValue>
       </FormItem>

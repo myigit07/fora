@@ -26,10 +26,11 @@ export const EUR = "EUR";
 
 /**
  * Sözleşme para birimi seçimi (EUR dışı sözleşme) açık mı? Faz 2 commit 10'da
- * true yapılır; o zamana kadar seçici arayüzde görünmez ve sunucu EUR dışı
- * sözleşmeyi reddeder (yazma yolları hazır ama kapalı).
+ * açıldı: sihirbazda "Sözleşme Para Birimi" seçicisi ve Sözleşme Kartı'nda "Para
+ * birimini değiştir" görünür; sunucu katalog ∩ TCMB birimlerini kabul eder.
+ * false yapılırsa ikisi de gizlenir ve sunucu EUR dışı sözleşmeyi reddeder.
  */
-export const CONTRACT_CURRENCY_SELECTION_ENABLED = false;
+export const CONTRACT_CURRENCY_SELECTION_ENABLED = true;
 
 /**
  * Liste Fiyatı (Brüt) "manuel" mi (sarı uyarı: "Liste Fiyatı'nı (Brüt) manuel

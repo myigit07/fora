@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Money } from "@/components/ui/money";
+import { CONTRACT_CURRENCY_SELECTION_ENABLED, EUR } from "@/lib/money";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox } from "@/components/combobox";
 import {
@@ -94,6 +95,7 @@ const SOZLESME_FIELDS = [
   "initialSalesRepIds",
   "companyAuthorityId",
   "contractDate",
+  "currency",
   "buyers",
 ] as const;
 
@@ -123,6 +125,7 @@ export function ContractForm({
   salesReps: initialSalesReps,
   companyAuthorities,
   apartmentFeatureOptions,
+  currencyOptions = [EUR],
   onCancel,
   onCreated,
 }: {
@@ -134,6 +137,8 @@ export function ContractForm({
   salesReps: UserOption[];
   companyAuthorities: UserOption[];
   apartmentFeatureOptions: string[];
+  /** Sözleşme para birimi seçenekleri (firma kataloğu ∩ TCMB, EUR dahil). */
+  currencyOptions?: string[];
   onCancel?: () => void;
   // Called after a successful create with the NEW contract's id (the primary
   // navigation target is the Sözleşme Kartı, not a Sale).
@@ -153,8 +158,8 @@ export function ContractForm({
     resolver: zodResolver(contractFormSchema),
     defaultValues: {
       contractDate: new Date(),
-      // Çoklu para birimi: seçici commit 10'a kadar kapalı → her sözleşme EUR.
-      currency: "EUR",
+      // Çoklu para birimi: varsayılan EUR; "Sözleşme Para Birimi" ile değiştirilir.
+      currency: EUR,
       rateMode: "MERKEZ_BANKASI",
       manualEurTotal: undefined,
       salesChannel: undefined,
@@ -554,6 +559,39 @@ export function ContractForm({
                       </FormItem>
                     )}
                   />
+
+                  {/* Çoklu para birimi: sözleşmenin TEK para birimi. Tüm fiyatlar,
+                      taksitler ve masraflar bu birimde girilir; EUR dışında kur
+                      "Daireler" adımındaki "Sözleşme Kuru" bölümünde belirlenir. */}
+                  {CONTRACT_CURRENCY_SELECTION_ENABLED && currencyOptions.length > 1 && (
+                    <FormField
+                      control={form.control}
+                      name="currency"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Sözleşme Para Birimi</FormLabel>
+                          <Select
+                            value={field.value || EUR}
+                            onValueChange={(v) => field.onChange(v || EUR)}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {currencyOptions.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
 
                   <FormField
                     control={form.control}

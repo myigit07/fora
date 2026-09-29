@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { ContractForm } from "../contract-form";
+import { getPaymentCurrencyOptions } from "@/lib/payments";
+import { EUR } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,7 @@ export default async function YeniSatisPage() {
     companyUsers,
     companyAuthorities,
     featureOptions,
+    currencyOptions,
   ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
@@ -88,6 +91,8 @@ export default async function YeniSatisPage() {
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    // Sözleşme para birimi seçenekleri (katalog ∩ TCMB; EUR her zaman dahil).
+    getPaymentCurrencyOptions(user.companyId, [EUR]),
   ]);
 
   return (
@@ -109,6 +114,7 @@ export default async function YeniSatisPage() {
           salesReps={companyUsers}
           companyAuthorities={companyAuthorities}
           apartmentFeatureOptions={featureOptions.map((o) => o.name)}
+          currencyOptions={currencyOptions}
         />
       </div>
     </div>

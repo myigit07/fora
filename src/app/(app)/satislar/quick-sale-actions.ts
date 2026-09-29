@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
+import { getPaymentCurrencyOptions } from "@/lib/payments";
+import { EUR } from "@/lib/money";
 
 export type QuickSaleFormData = {
   projects: { id: string; name: string }[];
@@ -21,6 +23,8 @@ export type QuickSaleFormData = {
   // Firma Yetkilisi havuzu (CompanySalesContact) — tüm kullanıcılar değil.
   companyAuthorities: { id: string; name: string }[];
   apartmentFeatureOptions: string[];
+  /** Sözleşme para birimi seçenekleri (firma kataloğu ∩ TCMB, EUR dahil). */
+  currencyOptions: string[];
 };
 
 // Sidebar "Hızlı Yeni Satış Ekle" dialogu için form seçeneklerini yükler —
@@ -36,6 +40,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
     users,
     companyAuthorities,
     featureOptions,
+    currencyOptions,
   ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
@@ -93,6 +98,8 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    // Sözleşme para birimi seçenekleri (katalog ∩ TCMB; EUR her zaman dahil).
+    getPaymentCurrencyOptions(user.companyId, [EUR]),
   ]);
 
   return {
@@ -107,5 +114,6 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
     users,
     companyAuthorities,
     apartmentFeatureOptions: featureOptions.map((o) => o.name),
+    currencyOptions,
   };
 }

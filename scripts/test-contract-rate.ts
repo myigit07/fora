@@ -93,12 +93,13 @@ async function main() {
     );
   });
 
-  console.log("assertContractCurrencyAllowed (commit 10'a kadar kapalı):");
+  console.log("assertContractCurrencyAllowed (Faz 2 commit 10'da açıldı):");
 
-  await test(`bayrak kapalı (${CONTRACT_CURRENCY_SELECTION_ENABLED}) → EUR geçer, EUR dışı reddedilir`, async () => {
-    assert.equal(CONTRACT_CURRENCY_SELECTION_ENABLED, false);
+  // EUR dışı yol firma kataloğunu veritabanından okur (katalog ∩ TCMB) — birim
+  // testinde yalnız bayrak + DB'siz EUR yolu doğrulanır.
+  await test(`bayrak açık (${CONTRACT_CURRENCY_SELECTION_ENABLED}) → EUR her zaman geçer`, async () => {
+    assert.equal(CONTRACT_CURRENCY_SELECTION_ENABLED, true);
     await assertContractCurrencyAllowed("any-company", "EUR");
-    await assert.rejects(assertContractCurrencyAllowed("any-company", "USD"), /henüz etkin değil/);
   });
 
   console.log("copyContractRateFields (daire sözleşmeden çıkarılırken):");

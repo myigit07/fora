@@ -87,7 +87,7 @@ export function DaireCard({
   const projectId = useWatch({ control, name: `daires.${index}.projectId` });
   const apartmentId = useWatch({ control, name: `daires.${index}.apartmentId` });
   const pickedApartment = apartments.find((a) => a.id === apartmentId);
-  // Sözleşme para birimi (formun contract-level alanı; commit 10'a kadar EUR).
+  // Sözleşme para birimi (formun contract-level alanı; "Sözleşme Para Birimi" seçicisi).
   const contractCurrency = useWatch({ control, name: "currency" }) ?? EUR;
 
   // Picking an apartment fills Liste Fiyatı (Brüt) from its Daire Kartı value

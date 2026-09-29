@@ -38,7 +38,7 @@ export const EUR_CONTRACT_RATE: ContractRateFields = {
   manualEurTotal: null,
 };
 
-/** Sözleşme para birimi izinli mi (katalog ∩ TCMB; commit 10'a kadar yalnız EUR). */
+/** Sözleşme para birimi izinli mi (katalog ∩ TCMB; seçici bayrağı kapalıysa yalnız EUR). */
 export async function assertContractCurrencyAllowed(companyId: string, currency: string): Promise<void> {
   if (currency === EUR) return;
   if (!CONTRACT_CURRENCY_SELECTION_ENABLED) {

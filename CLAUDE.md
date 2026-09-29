@@ -699,8 +699,30 @@ unrealized amounts (payments keep their own rates). Shared UI: `satislar/contrac
 (`isListPriceManual`, enforced client AND server in createContract / addApartmentToContract / updateSale):
 `listPriceGrossManual` = edited by hand OR contract currency ≠ `Apartment.listPriceCurrency` — the number is
 carried over unconverted and the EXISTING text "Liste Fiyatı'nı (Brüt) manuel değiştiriyorsunuz." shows.
-**`CONTRACT_CURRENCY_SELECTION_ENABLED = false`** (`src/lib/money`) until Faz 2 commit 10: the currency
-picker is not rendered and `assertContractCurrencyAllowed` rejects non-EUR contracts server-side.
+**`CONTRACT_CURRENCY_SELECTION_ENABLED = true`** (`src/lib/money`, opened in Faz 2 commit 10): the wizard
+(`contract-form.tsx`, step 1) renders **"Sözleşme Para Birimi"** (options = company `CurrencyOption` ∩ TCMB
+via `getPaymentCurrencyOptions(companyId, ["EUR"])`, passed as `currencyOptions` by `/satislar/yeni` and
+`getQuickSaleFormData`), and the Sözleşme Kartı shows **"Para birimini değiştir"**
+(`sozlesmeler/[id]/contract-currency-dialog.tsx` → `getContractCurrencyChangeContext` /
+`changeContractCurrency` in `contract-actions.ts`). Setting it back to `false` hides both and
+`assertContractCurrencyAllowed` rejects non-EUR contracts server-side.
+**Currency change** (`changeContractCurrency`): free with no payments; otherwise a red warning with per-type
+counts + a required "Kayıtların silineceğini anladım" checkbox (also enforced server-side). ONE transaction
+deletes ALL collections (per-daire + ORTAK contract-level), **ek iş tahsilatları** and komisyon payments,
+then updates currency + locked rate (TCMB / manual, re-entered). Price amounts (sale, list, commission, ek
+işler, masraf, taksit) keep the same numbers. Audit: CONTRACT UPDATE "para birimi değiştirildi" with old/new
+currency+rate and flat metadata summaries (`deletedCollections`, `deletedExtraWorksCollections`,
+`deletedCommissionPayments` + `…Items` lists). Disabled on a cancelled contract.
+**Display/output layer (Faz 2 commit 8a–8c):** `components/ui/money.tsx` — `MoneyWithEur` (cards/fiş/list:
+contract amount + muted "(€ …)"), `EurWithContract` (reports/Genel Bakış rows: EUR + muted contract amount),
+`stacked` variant for narrow tables, `FxDiffMark`; PDF rows use `formatMoneyPairText`; report Excel gets
+"Para Birimi" + "Sözleşme Para Birimi Tutarı" columns (`ExportSheet.numberColumns`). WhatsApp templates
+(`notification-templates.ts`) show "120.000 USD (€ 105.483)"; the bot's row fields use EUR + (contract).
+Audit: `toAuditJsonWithCurrency(row, contractCurrency)` adds a hidden `_currency` so `audit-log-display`
+formats contract-currency money fields in that unit (`amountEur` label "EUR Karşılığı"; old logs without
+`_currency` stay EUR). Word (`contract/fill.ts`): every money tag in the contract currency + `{para_birimi}`;
+a TOPLU bundle of mixed-currency contracts never sums currencies (`{toplam_satis_fiyati}` = "€ 250.000 +
+120.000 USD", top-level `{para_birimi}` = "EUR, USD"). EUR contracts render exactly as before everywhere.
 
 **TCMB rate layer (`tcmb.ts` + pure `tcmb-core.ts`, test: `npm run test:tcmb`).** ForexBuying cross rates
 (X→EUR = (X_TRY/X_unit) ÷ (EUR_TRY/EUR_unit)); **`<Unit>` is honored** (JPY is quoted per 100 — the
@@ -1025,13 +1047,11 @@ test:dates` (must pass under TZ=UTC and TZ=Europe/Istanbul).
 
 ## Çoklu para birimi kuralları
 
-> **ONAYLI TASARIM, HENÜZ UYGULANMADI (Faz 1 inceleme aşamasında). Kodda çoklu para birimi henüz yok;
-> bu kurallar hedef davranıştır.** (Approved design, not implemented yet — these are the TARGET rules,
-> not current behavior. Update this status line when the implementation lands.)
->
-> Current behavior (unchanged): contract/sale amounts are EUR; only collection entry accepts another
-> currency and converts it to a EUR equivalent (see Architecture › "Exchange-rate convention" —
-> `Collection.exchangeRate` is stored foreign→EUR).
+> **UYGULANDI — Faz 2 tamamlandı (commit 1–10, staging, 2026-09-29).** Sözleşme para birimi seçicisi
+> açık (`CONTRACT_CURRENCY_SELECTION_ENABLED = true`); aşağıdaki kurallar GÜNCEL davranıştır. Uygulama
+> ayrıntıları: Architecture › çoklu para birimi paragrafları (kur katmanı, TCMB, gösterim, para birimi
+> değiştirme). Production'a geçmeden önce: `TZ=Europe/Istanbul` production servisinde de ayarlanmalı.
+> (Implemented — these rules describe CURRENT behavior.)
 
 **Currency and scope**
 - Currency is **one per contract**; every daire in a contract uses the same currency. It is chosen when

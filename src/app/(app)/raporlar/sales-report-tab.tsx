@@ -20,7 +20,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
+import { EUR, formatMoneyPairText } from "@/lib/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import { fadeInUp } from "@/lib/motion";
 import type {
@@ -256,7 +257,7 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             r.projectName,
             r.isOrtak ? `${r.unitNos} (Ortak)` : r.unitNos,
             r.customerName,
-            formatEUR(r.salePriceEur),
+            formatMoneyPairText(r.salePriceEur, EUR, r.salePrice, r.currency),
           ]),
         },
       },
@@ -310,8 +311,12 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
             "Daire(ler)": r.isOrtak ? `${r.unitNos} (Ortak)` : r.unitNos,
             "Alıcı(lar)": r.customerName,
             "Satış Fiyatı": r.salePriceEur,
+            // Çoklu para birimi: sözleşme birimi + o birimdeki tutar (EUR'da aynı).
+            "Para Birimi": r.currency,
+            "Sözleşme Para Birimi Tutarı": r.salePrice,
           })),
           currencyColumns: ["Satış Fiyatı"],
+          numberColumns: ["Sözleşme Para Birimi Tutarı"],
         },
       ],
       "satis-raporlari.xlsx"
@@ -624,7 +629,9 @@ export function SalesReportTab({ sales }: { sales: SaleForReports[] }) {
                   )}
                 </TableCell>
                 <TableCell>{r.customerName}</TableCell>
-                <TableCell><Money value={r.salePriceEur} /></TableCell>
+                <TableCell>
+                  <EurWithContract eur={r.salePriceEur} value={r.salePrice} currency={r.currency} />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

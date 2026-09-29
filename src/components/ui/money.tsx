@@ -121,11 +121,13 @@ export function EurWithContract({
   value,
   currency,
   className,
+  stacked,
 }: {
   eur: number | string;
   value: number | string | null | undefined;
   currency: string;
   className?: string;
+  stacked?: boolean;
 }) {
   return (
     <MoneyPair
@@ -134,6 +136,7 @@ export function EurWithContract({
       secondaryValue={value}
       secondaryCurrency={currency}
       className={className}
+      stacked={stacked}
     />
   );
 }

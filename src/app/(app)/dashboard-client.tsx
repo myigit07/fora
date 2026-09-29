@@ -35,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR, formatPercent } from "@/lib/format";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
 import {
   computeDashboardTotals,
   computePerProjectDashboardSummary,
@@ -317,7 +317,10 @@ export function DashboardClient({
                     </TableCell>
                     <TableCell className="font-medium">{s.customerName}</TableCell>
                     <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
-                    <TableCell><Money value={s.salePriceEur} /></TableCell>
+                    {/* Yarım genişlik kompakt tablo: sözleşme tutarı alt satırda. */}
+                    <TableCell>
+                      <EurWithContract eur={s.salePriceEur} value={s.salePrice} currency={s.currency} stacked />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -364,7 +367,9 @@ export function DashboardClient({
                     </TableCell>
                     <TableCell className="font-medium">{c.customerName}</TableCell>
                     <TableCell>{c.currentSalesRepNames ?? "—"}</TableCell>
-                    <TableCell><Money value={c.amountEur} /></TableCell>
+                    <TableCell>
+                      <EurWithContract eur={c.amountEur} value={c.contractAmount} currency={c.currency} stacked />
+                    </TableCell>
                     <TableCell>{c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}</TableCell>
                   </TableRow>
                 ))}

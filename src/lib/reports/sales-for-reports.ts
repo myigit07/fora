@@ -75,6 +75,8 @@ export type SaleForReports = {
   fxDiffEur: number;
   /** Kalan (EUR, sözleşme kuruyla) = salePriceEur − collectedAtContractRateEur. */
   remainingEur: number;
+  /** Kalan, SÖZLEŞME para biriminde (satır parantezleri) = salePrice − collectedContract. */
+  remaining: number;
 
   // ── Komisyon (yalnız ACENTE_ILE'de anlamlı) ──
   /** Ödenen komisyon, gerçek EUR (ödeme günü kuru). */
@@ -83,6 +85,10 @@ export type SaleForReports = {
   commissionRemainingEur: number;
   /** Komisyon kur farkı = commissionPaidEur − ödenenin sözleşme kuruyla EUR'su. */
   commissionFxDiffEur: number;
+  /** Komisyon / ödenen / kalan — SÖZLEŞME para biriminde (Acente satırları). */
+  commissionAmount: number;
+  commissionPaid: number;
+  commissionRemaining: number;
 
   // Ham tahsilat kayıtları (gerçekleşen tahsilat listeleri). ORTAK'ta sözleşmenin
   // tahsilatı TEK satır olarak temsilci daireye bağlanır.
@@ -202,10 +208,10 @@ export async function loadSalesForReports(
     const commissionPaidEur = roundMoney(
       s.commissionPayments.reduce((sum, p) => sum + Number(p.amountEur), 0)
     );
-    const commissionPaidAtContractRateEur = toEur(
-      s.commissionPayments.reduce((sum, p) => sum + Number(p.contractAmount), 0),
-      eurRate
+    const commissionPaid = roundMoney(
+      s.commissionPayments.reduce((sum, p) => sum + Number(p.contractAmount), 0)
     );
+    const commissionPaidAtContractRateEur = toEur(commissionPaid, eurRate);
     const people = toSalesRepPeople(s.contract?.currentSalesReps);
 
     return {
@@ -239,9 +245,13 @@ export async function loadSalesForReports(
       collectedAtContractRateEur,
       fxDiffEur: roundMoney(collectedEur - collectedAtContractRateEur),
       remainingEur: roundMoney(salePriceEur - collectedAtContractRateEur),
+      remaining: roundMoney(Number(s.salePrice) - collectedContract),
       commissionPaidEur,
       commissionRemainingEur: roundMoney(commissionAmountEur - commissionPaidAtContractRateEur),
       commissionFxDiffEur: roundMoney(commissionPaidEur - commissionPaidAtContractRateEur),
+      commissionAmount: Number(s.commissionAmount),
+      commissionPaid,
+      commissionRemaining: roundMoney(Number(s.commissionAmount) - commissionPaid),
       collections,
     };
   });

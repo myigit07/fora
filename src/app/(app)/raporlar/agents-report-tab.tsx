@@ -19,7 +19,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
+import { EUR, formatMoneyPairText } from "@/lib/money";
 import { formatEUR } from "@/lib/format";
 import { downloadWorkbook, type ExportSheet } from "@/lib/excel/export-workbook";
 import type {
@@ -54,7 +55,16 @@ function saleCommission(sale: SaleForReports) {
     total: isAgent ? sale.commissionAmountEur : 0,
     paid: isAgent ? sale.commissionPaidEur : 0,
     remaining: isAgent ? sale.commissionRemainingEur : 0,
+    // Aynı tutarlar SÖZLEŞME para biriminde (satır parantezleri).
+    totalContract: isAgent ? sale.commissionAmount : 0,
+    paidContract: isAgent ? sale.commissionPaid : 0,
+    remainingContract: isAgent ? sale.commissionRemaining : 0,
   };
+}
+
+// PDF satır hücresi: EUR + EUR dışı sözleşmede alt satırda sözleşme tutarı.
+function pairText(eur: number, value: number, currency: string) {
+  return formatMoneyPairText(eur, EUR, value, currency);
 }
 
 export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
@@ -308,11 +318,11 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
               s.customerName,
               isAcente ? s.agentName ?? "—" : "—",
               s.currentSalesRepNames ?? "—",
-              isAcente ? formatEUR(c.total) : "—",
-              isAcente ? formatEUR(c.paid) : "—",
-              isAcente ? formatEUR(c.remaining) : "—",
-              formatEUR(s.collectedEur),
-              formatEUR(s.remainingEur),
+              isAcente ? pairText(c.total, c.totalContract, s.currency) : "—",
+              isAcente ? pairText(c.paid, c.paidContract, s.currency) : "—",
+              isAcente ? pairText(c.remaining, c.remainingContract, s.currency) : "—",
+              pairText(s.collectedEur, s.collectedContract, s.currency),
+              pairText(s.remainingEur, s.remaining, s.currency),
             ];
           }),
           totalRow:
@@ -397,6 +407,13 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
             "Kalan Komisyon": c.remaining,
             "Tahsil Edilen": s.collectedEur,
             "Kalan Bakiye": s.remainingEur,
+            // Çoklu para birimi: aynı tutarlar sözleşme biriminde (EUR'da aynı).
+            "Para Birimi": s.currency,
+            "Toplam Komisyon (Sözleşme Para Birimi)": c.totalContract,
+            "Ödenen (Sözleşme Para Birimi)": c.paidContract,
+            "Kalan Komisyon (Sözleşme Para Birimi)": c.remainingContract,
+            "Tahsil Edilen (Sözleşme Para Birimi)": s.collectedContract,
+            "Kalan Bakiye (Sözleşme Para Birimi)": s.remaining,
           };
         }),
         currencyColumns: [
@@ -405,6 +422,13 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
           "Kalan Komisyon",
           "Tahsil Edilen",
           "Kalan Bakiye",
+        ],
+        numberColumns: [
+          "Toplam Komisyon (Sözleşme Para Birimi)",
+          "Ödenen (Sözleşme Para Birimi)",
+          "Kalan Komisyon (Sözleşme Para Birimi)",
+          "Tahsil Edilen (Sözleşme Para Birimi)",
+          "Kalan Bakiye (Sözleşme Para Birimi)",
         ],
       });
     }
@@ -719,11 +743,39 @@ export function AgentsReportTab({ sales }: { sales: SaleForReports[] }) {
                       <TableCell className="text-muted-foreground">
                         {s.currentSalesRepNames ?? "—"}
                       </TableCell>
-                      <TableCell>{isAcente ? <Money value={c.total} /> : "—"}</TableCell>
-                      <TableCell>{isAcente ? <Money value={c.paid} /> : "—"}</TableCell>
-                      <TableCell>{isAcente ? <Money value={c.remaining} /> : "—"}</TableCell>
-                      <TableCell><Money value={s.collectedEur} /></TableCell>
-                      <TableCell><Money value={s.remainingEur} /></TableCell>
+                      {/* 9 sütunlu dar tablo: sözleşme tutarı parantezi alt satırda. */}
+                      <TableCell>
+                        {isAcente ? (
+                          <EurWithContract eur={c.total} value={c.totalContract} currency={s.currency} stacked />
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {isAcente ? (
+                          <EurWithContract eur={c.paid} value={c.paidContract} currency={s.currency} stacked />
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {isAcente ? (
+                          <EurWithContract
+                            eur={c.remaining}
+                            value={c.remainingContract}
+                            currency={s.currency}
+                            stacked
+                          />
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <EurWithContract eur={s.collectedEur} value={s.collectedContract} currency={s.currency} stacked />
+                      </TableCell>
+                      <TableCell>
+                        <EurWithContract eur={s.remainingEur} value={s.remaining} currency={s.currency} stacked />
+                      </TableCell>
                     </TableRow>
                   );
                 })}

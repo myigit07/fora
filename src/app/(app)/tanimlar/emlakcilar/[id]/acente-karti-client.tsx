@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Money } from "@/components/ui/money";
+import { Money, MoneyWithEur } from "@/components/ui/money";
 import {
   Table,
   TableBody,
@@ -103,6 +103,12 @@ type SaleCommissionRow = {
   commissionAmountEur: number;
   commissionPaidEur: number;
   commissionRemainingEur: number;
+  // Satırlar SÖZLEŞME biriminde + (EUR); toplamlar EUR (farklı birimler toplanmaz).
+  currency: string;
+  salePrice: number;
+  commissionAmount: number;
+  commissionPaid: number;
+  commissionRemaining: number;
 };
 
 export function AcenteKartiClient({
@@ -480,18 +486,42 @@ export function AcenteKartiClient({
                         {new Date(s.contractDate).toLocaleDateString("tr-TR")}
                       </TableCell>
                       <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
-                      <TableCell><Money value={s.salePriceEur} /></TableCell>
-                      <TableCell><Money value={s.commissionAmountEur} /></TableCell>
-                      <TableCell><Money value={s.commissionPaidEur} /></TableCell>
+                      {/* Sözleşme birimi + soluk EUR (alt satırda — 8 sütunlu tablo). */}
+                      <TableCell>
+                        <MoneyWithEur value={s.salePrice} currency={s.currency} eur={s.salePriceEur} stacked />
+                      </TableCell>
+                      <TableCell>
+                        <MoneyWithEur
+                          value={s.commissionAmount}
+                          currency={s.currency}
+                          eur={s.commissionAmountEur}
+                          stacked
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {/* EUR sözleşmede eski gerçek EUR değeri (manuel kurlu ödemede
+                            sözleşme tutarı ondan kuruş farklı olabilir). */}
+                        <MoneyWithEur
+                          value={s.currency === "EUR" ? s.commissionPaidEur : s.commissionPaid}
+                          currency={s.currency}
+                          eur={s.commissionPaidEur}
+                          stacked
+                        />
+                      </TableCell>
                       <TableCell>
                         <span
                           className={
-                            s.commissionRemainingEur > 0.01
+                            s.commissionRemaining > 0.01
                               ? "text-warning-text"
                               : "text-success-text"
                           }
                         >
-                          <Money value={s.commissionRemainingEur} />
+                          <MoneyWithEur
+                            value={s.commissionRemaining}
+                            currency={s.currency}
+                            eur={s.commissionRemainingEur}
+                            stacked
+                          />
                         </span>
                       </TableCell>
                     </TableRow>

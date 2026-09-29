@@ -16,6 +16,7 @@ import {
   formatRate,
   currencySymbol,
   formatContractRateInfo,
+  formatMoneyPairText,
 } from "../src/lib/money";
 
 let passed = 0;
@@ -336,6 +337,12 @@ test("sözleşme kuru bilgisi: TCMB tarihli / Manuel / EUR yok", () => {
   );
   assert.equal(formatContractRateInfo(0.025, "TRY", "MANUEL", null), "1 EUR = 40,00 TRY · Manuel");
   assert.equal(formatContractRateInfo(1, "EUR", null, null), null);
+});
+
+test("PDF satır metni: EUR dışında alt satırda parantez, aynı birimde tek tutar", () => {
+  assert.equal(formatMoneyPairText(100_000, "EUR", 4_800_000, "TRY"), "€ 100.000\n(4.800.000 TRY)");
+  assert.equal(formatMoneyPairText(100_000, "EUR", 100_000, "EUR"), "€ 100.000");
+  assert.equal(formatMoneyPairText(100_000, "EUR", null, "TRY"), "€ 100.000");
 });
 
 console.log(`\n${passed} test geçti.`);

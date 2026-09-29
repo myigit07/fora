@@ -25,6 +25,10 @@ export type AgentSaleCommission = {
   commissionPaidEur: number;
   commissionRemainingEur: number;
   commissionFxDiffEur: number;
+  /** Komisyon / ödenen / kalan — SÖZLEŞME para biriminde (satır gösterimi). */
+  commissionAmount: number;
+  commissionPaid: number;
+  commissionRemaining: number;
 };
 
 // Scope: AKTIF sales made through the ACENTE_ILE channel only. This mirrors the
@@ -61,5 +65,8 @@ export async function getAgentSalesWithCommission(
     commissionPaidEur: s.commissionPaidEur,
     commissionRemainingEur: s.commissionRemainingEur,
     commissionFxDiffEur: s.commissionFxDiffEur,
+    commissionAmount: s.commissionAmount,
+    commissionPaid: s.commissionPaid,
+    commissionRemaining: s.commissionRemaining,
   }));
 }

@@ -115,16 +115,21 @@ export function saleCollectedPercent(sale: SaleForReports): number {
   return sale.salePrice > 0 ? Math.round((sale.collectedContract / sale.salePrice) * 100) : 0;
 }
 
-export function saleOverdueAmount(sale: SaleForReports) {
+/** Vadesi geçmiş tutar, SÖZLEŞME para biriminde (satır parantezleri için). */
+export function saleOverdueContract(sale: SaleForReports) {
   // Overdue amount = the REMAINING balance of every past-due installment (FIFO
   // waterfall) — a partially-paid overdue installment counts only what it still
-  // owes, not its full amount. Sözleşme biriminde hesaplanır, sözleşme kuruyla EUR.
+  // owes, not its full amount.
   const { byId } = saleAllocations(sale);
-  const overdue = sale.installments.reduce((sum, i) => {
+  return sale.installments.reduce((sum, i) => {
     const a = byId[i.id];
     return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
   }, 0);
-  return toEur(overdue, sale.eurRate);
+}
+
+/** Vadesi geçmiş tutar, EUR (sözleşme kuruyla). */
+export function saleOverdueAmount(sale: SaleForReports) {
+  return toEur(saleOverdueContract(sale), sale.eurRate);
 }
 
 export function computePerProjectReceivables(sales: SaleForReports[]) {
@@ -233,6 +238,10 @@ export type OverdueCustomerRow = {
   collectedPercent: number;
   /** Hiç tahsilat yok mu (yorum metni için). */
   hasCollections: boolean;
+  /** Satır parantezleri: sözleşme para birimi + aynı tutarlar o birimde. */
+  currency: string;
+  overdueAmount: number;
+  remaining: number;
 };
 
 export function computeOverdueCustomers(
@@ -248,10 +257,8 @@ export function computeOverdueCustomers(
       .filter((i) => !sinceDate || i.dueDate >= sinceDate);
     // Remaining balance of each overdue installment (not its full amount) —
     // sözleşme biriminde, sonra sözleşme kuruyla EUR.
-    const amount = toEur(
-      overdue.reduce((sum, i) => sum + (byId[i.id]?.remaining ?? 0), 0),
-      sale.eurRate
-    );
+    const overdueContract = overdue.reduce((sum, i) => sum + (byId[i.id]?.remaining ?? 0), 0);
+    const amount = toEur(overdueContract, sale.eurRate);
     if (amount > 0) {
       const oldest = overdue.reduce<Date | null>(
         (min, i) => (min === null || i.dueDate < min ? i.dueDate : min),
@@ -268,6 +275,9 @@ export function computeOverdueCustomers(
         remainingEur: sale.remainingEur,
         collectedPercent: saleCollectedPercent(sale),
         hasCollections: sale.collectedContract > 0,
+        currency: sale.currency,
+        overdueAmount: roundMoney(overdueContract),
+        remaining: sale.remaining,
       });
     }
   }
@@ -292,6 +302,10 @@ export type OverdueContractRow = {
   salePriceEur: number;
   /** Kalan bakiye (EUR, sözleşme kuruyla). */
   remainingEur: number;
+  /** Satır parantezleri: sözleşme para birimi + aynı tutarlar o birimde. */
+  currency: string;
+  overdueAmount: number;
+  remaining: number;
 };
 
 export function computeOverdueContracts(
@@ -311,6 +325,9 @@ export function computeOverdueContracts(
       oldestOverdueDate: Date | null;
       salePriceEur: number;
       remainingEur: number;
+      currency: string;
+      overdueAmount: number;
+      remaining: number;
     }
   >();
 
@@ -329,6 +346,9 @@ export function computeOverdueContracts(
         oldestOverdueDate: null,
         salePriceEur: 0,
         remainingEur: 0,
+        currency: sale.currency,
+        overdueAmount: 0,
+        remaining: 0,
       };
       groups.set(key, g);
     }
@@ -337,15 +357,15 @@ export function computeOverdueContracts(
     g.units.add(sale.unitNo);
     g.salePriceEur += sale.salePriceEur;
     g.remainingEur += sale.remainingEur;
+    g.remaining += sale.remaining;
 
     const { byId } = saleAllocations(sale);
     const overdue = sale.installments
       .filter((i) => isOverdueStatus(byId[i.id]?.status ?? "BEKLIYOR"))
       .filter((i) => !sinceDate || i.dueDate >= sinceDate);
-    g.overdueAmountEur += toEur(
-      overdue.reduce((sum, i) => sum + (byId[i.id]?.remaining ?? 0), 0),
-      sale.eurRate
-    );
+    const overdueContract = overdue.reduce((sum, i) => sum + (byId[i.id]?.remaining ?? 0), 0);
+    g.overdueAmount += overdueContract;
+    g.overdueAmountEur += toEur(overdueContract, sale.eurRate);
     g.overdueCount += overdue.length;
     for (const i of overdue) {
       if (g.oldestOverdueDate === null || i.dueDate < g.oldestOverdueDate) {
@@ -367,6 +387,9 @@ export function computeOverdueContracts(
       oldestOverdueDate: g.oldestOverdueDate,
       salePriceEur: g.salePriceEur,
       remainingEur: roundMoney(g.remainingEur),
+      currency: g.currency,
+      overdueAmount: roundMoney(g.overdueAmount),
+      remaining: roundMoney(g.remaining),
     }))
     .sort((a, b) => b.overdueAmountEur - a.overdueAmountEur);
 }
@@ -441,6 +464,10 @@ export type RealizedCollectionRow = {
   contractNumber: string | null;
   isOrtak: boolean;
   overdueAmountEur: number;
+  /** Satır parantezleri: sözleşme para birimi, borçtan düşen tutar, vadesi geçmiş (o birimde). */
+  currency: string;
+  contractAmount: number;
+  overdueAmount: number;
 };
 
 export function computeRealizedCollections(
@@ -453,11 +480,16 @@ export function computeRealizedCollections(
   // overdue) so an ORTAK unified row shows the WHOLE contract's overdue, not just
   // the representative apartment's share. DAIRE_BAZLI rows keep their per-sale value.
   const contractOverdue = new Map<string, number>();
+  const contractOverdueContract = new Map<string, number>();
   for (const sale of sales) {
     if (!sale.contractId) continue;
     contractOverdue.set(
       sale.contractId,
       (contractOverdue.get(sale.contractId) ?? 0) + saleOverdueAmount(sale)
+    );
+    contractOverdueContract.set(
+      sale.contractId,
+      (contractOverdueContract.get(sale.contractId) ?? 0) + saleOverdueContract(sale)
     );
   }
 
@@ -465,6 +497,7 @@ export function computeRealizedCollections(
     if (projectId && sale.projectId !== projectId) continue;
     if (!sale.collections) continue;
     const overdueAmountEur = saleOverdueAmount(sale);
+    const overdueContract = saleOverdueContract(sale);
     for (const c of sale.collections) {
       if (start && c.date < start) continue;
       if (end && c.date > end) continue;
@@ -487,6 +520,13 @@ export function computeRealizedCollections(
           isOrtak && sale.contractId
             ? contractOverdue.get(sale.contractId) ?? 0
             : overdueAmountEur,
+        currency: sale.currency,
+        contractAmount: c.contractAmount,
+        overdueAmount: roundMoney(
+          isOrtak && sale.contractId
+            ? contractOverdueContract.get(sale.contractId) ?? 0
+            : overdueContract
+        ),
       });
     }
   }
@@ -642,6 +682,9 @@ export type RecentSaleRow = {
   customerName: string;
   salePriceEur: number;
   isOrtak: boolean;
+  /** Satır parantezi: sözleşme para birimi + satış fiyatı o birimde. */
+  currency: string;
+  salePrice: number;
 };
 
 export function computeRecentSales(sales: SaleForReports[]): RecentSaleRow[] {
@@ -656,6 +699,8 @@ export function computeRecentSales(sales: SaleForReports[]): RecentSaleRow[] {
       customerName: string;
       salePriceEur: number;
       isOrtak: boolean;
+      currency: string;
+      salePrice: number;
     }
   >();
 
@@ -672,12 +717,15 @@ export function computeRecentSales(sales: SaleForReports[]): RecentSaleRow[] {
         customerName: sale.customerName,
         salePriceEur: 0,
         isOrtak: sale.paymentEntryMode === "ORTAK",
+        currency: sale.currency,
+        salePrice: 0,
       };
       groups.set(key, g);
     }
     g.projects.add(sale.projectName);
     g.units.add(sale.unitNo);
     g.salePriceEur += sale.salePriceEur;
+    g.salePrice += sale.salePrice;
   }
 
   return Array.from(groups.values())
@@ -691,6 +739,8 @@ export function computeRecentSales(sales: SaleForReports[]): RecentSaleRow[] {
       customerName: g.customerName,
       salePriceEur: g.salePriceEur,
       isOrtak: g.isOrtak,
+      currency: g.currency,
+      salePrice: g.salePrice,
     }))
     .sort(
       (a, b) =>

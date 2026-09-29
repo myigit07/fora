@@ -80,6 +80,11 @@ export default async function AcenteKartiPage({
         commissionAmountEur: s.commissionAmountEur,
         commissionPaidEur: s.commissionPaidEur,
         commissionRemainingEur: s.commissionRemainingEur,
+        currency: s.currency,
+        salePrice: s.salePrice,
+        commissionAmount: s.commissionAmount,
+        commissionPaid: s.commissionPaid,
+        commissionRemaining: s.commissionRemaining,
       }))}
       agent={{
         id: agent.id,

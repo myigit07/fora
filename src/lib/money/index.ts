@@ -271,6 +271,22 @@ export function formatMoney(
   return currency === EUR ? `€ ${formatted}` : `${formatted} ${currency}`;
 }
 
+/**
+ * PDF satır hücreleri (metin): birincil tutar + EUR dışıysa ALT SATIRDA parantezli
+ * ikincil tutar ("€ 100.000\n(4.800.000 TRY)"). Aynı birimdeyse yalnız birincil.
+ * Parantez yalnız satır bazlı tablolarda — toplam satırlarında kullanılmaz.
+ */
+export function formatMoneyPairText(
+  value: number,
+  currency: string,
+  secondaryValue: number | null | undefined,
+  secondaryCurrency: string
+): string {
+  const main = formatMoney(value, currency);
+  if (secondaryValue == null || secondaryCurrency === currency) return main;
+  return `${main}\n(${formatMoney(secondaryValue, secondaryCurrency)})`;
+}
+
 /** Etiketlerde kullanılan kısa gösterim: EUR → "€", diğerleri kod ("USD"). */
 export function currencySymbol(currency: string): string {
   return currency === EUR ? "€" : currency;

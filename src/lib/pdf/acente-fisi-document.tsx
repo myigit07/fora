@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from "@react-pdf/renderer";
 import { formatEUR } from "@/lib/format";
+import { EUR, formatMoney } from "@/lib/money";
 import { registerPdfFonts } from "./fonts";
 
 registerPdfFonts();
@@ -282,7 +283,37 @@ export type AcenteFisiSale = {
   commissionRate: number;
   commissionPaidEur: number;
   commissionRemainingEur: number;
+  // Çoklu para birimi: satırlar SÖZLEŞME biriminde + altında küçük "(€ …)";
+  // TOPLAM satırı EUR (farklı birimler toplanmaz). EUR sözleşmede eski EUR değerleri.
+  currency: string;
+  salePrice: number;
+  collected: number;
+  overdue: number;
+  remainingCollection: number;
+  commissionAmount: number;
+  commissionPaid: number;
+  commissionRemaining: number;
 };
+
+// Satır tutarı: EUR sözleşmede eskisi gibi EUR; diğerlerinde sözleşme birimi +
+// alt satırda soluk EUR karşılığı.
+function RowAmount({
+  currency,
+  value,
+  eur,
+}: {
+  currency: string;
+  value: number;
+  eur: number;
+}) {
+  if (currency === EUR) return <>{formatEUR(eur)}</>;
+  return (
+    <>
+      {formatMoney(value, currency)}
+      <Text style={{ fontSize: 6, color: SLATE_500 }}>{"\n"}({formatEUR(eur)})</Text>
+    </>
+  );
+}
 
 export type AcenteFisiData = {
   company: { name: string; logo: LogoImage };
@@ -419,28 +450,44 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
                     {s.apartmentType}
                   </Text>
                   <Text style={[styles.td, { width: COLS.satis }]}>
-                    {formatEUR(s.salePriceEur)}
+                    <RowAmount currency={s.currency} value={s.salePrice} eur={s.salePriceEur} />
                   </Text>
                   <View style={[styles.td, { width: COLS.tahsilat }]}>
-                    <Text>{formatEUR(s.collectedEur)}</Text>
+                    <Text>
+                      <RowAmount currency={s.currency} value={s.collected} eur={s.collectedEur} />
+                    </Text>
                     {s.overdueEur > 0 && (
                       <View style={styles.overdueBadge}>
                         <View style={styles.overdueDot} />
                         <Text style={styles.overdueText}>
-                          Vadesi geçmiş: {formatEUR(s.overdueEur)}
+                          Vadesi geçmiş:{" "}
+                          {s.currency === EUR
+                            ? formatEUR(s.overdueEur)
+                            : formatMoney(s.overdue, s.currency)}
                         </Text>
                       </View>
                     )}
                   </View>
                   <Text style={[styles.td, { width: COLS.kalanTahsilat }]}>
-                    {formatEUR(s.remainingCollectionEur)}
+                    <RowAmount
+                      currency={s.currency}
+                      value={s.remainingCollection}
+                      eur={s.remainingCollectionEur}
+                    />
                   </Text>
                   <Text style={[styles.td, { width: COLS.komisyon }]}>
-                    {formatEUR(s.commissionAmountEur)}{" "}
+                    {s.currency === EUR
+                      ? formatEUR(s.commissionAmountEur)
+                      : formatMoney(s.commissionAmount, s.currency)}{" "}
                     <Text style={styles.rate}>({fmtRate(s.commissionRate)})</Text>
+                    {s.currency !== EUR && (
+                      <Text style={{ fontSize: 6, color: SLATE_500 }}>
+                        {"\n"}({formatEUR(s.commissionAmountEur)})
+                      </Text>
+                    )}
                   </Text>
                   <Text style={[styles.td, { width: COLS.odenen }]}>
-                    {formatEUR(s.commissionPaidEur)}
+                    <RowAmount currency={s.currency} value={s.commissionPaid} eur={s.commissionPaidEur} />
                   </Text>
                   <Text
                     style={[
@@ -451,7 +498,11 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
                       },
                     ]}
                   >
-                    {formatEUR(s.commissionRemainingEur)}
+                    <RowAmount
+                      currency={s.currency}
+                      value={s.commissionRemaining}
+                      eur={s.commissionRemainingEur}
+                    />
                   </Text>
                 </View>
               ))

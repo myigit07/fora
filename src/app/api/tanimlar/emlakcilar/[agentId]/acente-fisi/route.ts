@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { calcCommissionRate } from "@/lib/contract/pricing";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
-import { saleOverdueAmount } from "@/app/(app)/raporlar/aggregations";
+import { saleOverdueAmount, saleOverdueContract } from "@/app/(app)/raporlar/aggregations";
 import {
   AcenteFisiDocument,
   type AcenteFisiSale,
@@ -75,12 +75,21 @@ export async function GET(
     salePriceEur: s.salePriceEur,
     collectedEur: s.collectedEur,
     overdueEur: saleOverdueAmount(s),
+    overdue: saleOverdueContract(s),
     remainingCollectionEur: Math.max(0, s.remainingEur),
     commissionAmountEur: s.commissionAmountEur,
     // Oran saklanmaz — girilen komisyon / satış fiyatından türetilir (bilgi amaçlı).
     commissionRate: calcCommissionRate(s.commissionAmountEur, s.salePriceEur),
     commissionPaidEur: s.commissionPaidEur,
     commissionRemainingEur: s.commissionRemainingEur,
+    // Satırlar sözleşme biriminde (+ EUR); TOPLAM EUR.
+    currency: s.currency,
+    salePrice: s.salePrice,
+    collected: s.collectedContract,
+    remainingCollection: Math.max(0, s.remaining),
+    commissionAmount: s.commissionAmount,
+    commissionPaid: s.commissionPaid,
+    commissionRemaining: s.commissionRemaining,
   }));
 
   const logo = await loadLogo(agent.company.logoUrl);

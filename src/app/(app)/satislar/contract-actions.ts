@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
-import { createAuditLog, toAuditJson } from "@/lib/audit-log";
+import { createAuditLog, toAuditJson, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
@@ -12,7 +12,7 @@ import { roundEur } from "@/lib/contract/pricing";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
-import { isListPriceManual, formatRate } from "@/lib/money";
+import { isListPriceManual, formatRate, toEur } from "@/lib/money";
 import {
   assertContractCurrencyAllowed,
   copyContractRateFields,
@@ -280,7 +280,7 @@ export async function createContract(input: ContractFormValues) {
         entityType: "SALE",
         entityId: cs.id,
         entityName: `${primary?.name ?? "?"} - ${apt.unitNo} (${result.contract.contractNumber})`,
-        newValues: fullSale ? toAuditJson(fullSale) : undefined,
+        newValues: fullSale ? toAuditJsonWithCurrency(fullSale, data.currency) : undefined,
       });
       await sendWhatsAppNotification(
         user.companyId,
@@ -291,7 +291,9 @@ export async function createContract(input: ContractFormValues) {
           type: apt.type,
           floor: apt.floor,
           customer: primary?.name ?? "?",
-          priceEur: plan.daires[cs.daireIndex].salePriceEur,
+          price: plan.daires[cs.daireIndex].salePriceEur,
+          currency: data.currency,
+          priceEur: toEur(plan.daires[cs.daireIndex].salePriceEur, rate.eurRate),
           rep: refs.salesReps.map((r) => r.name).join(", "),
           date: data.contractDate,
         })
@@ -866,6 +868,8 @@ export async function cancelContract(contractId: string) {
         id: true,
         contractNumber: true,
         cancelledAt: true,
+        currency: true,
+        eurRate: true,
         customers: {
           orderBy: { sortOrder: "asc" },
           select: { customer: { select: { name: true } } },
@@ -907,7 +911,8 @@ export async function cancelContract(contractId: string) {
     revalidatePath("/tanimlar/daireler");
 
     const buyerNames = contract.customers.map((c) => c.customer.name).join(", ") || "-";
-    const totalEur = contract.sales.reduce((sum, s) => sum + Number(s.salePrice), 0);
+    // salePrice sözleşme para biriminde; EUR karşılığı sözleşme kuruyla.
+    const totalPrice = contract.sales.reduce((sum, s) => sum + Number(s.salePrice), 0);
 
     // ONE CONTRACT_CANCELLED entry per contract cancellation (not per Sale).
     await createAuditLog({
@@ -934,7 +939,9 @@ export async function cancelContract(contractId: string) {
         project: contract.sales[0]?.project.name ?? "-",
         unit: `Sözleşme ${contract.contractNumber} (${activeSales.length} daire)`,
         customer: buyerNames,
-        amountEur: totalEur,
+        amount: totalPrice,
+        currency: contract.currency,
+        amountEur: toEur(totalPrice, Number(contract.eurRate)),
         date: new Date(),
       }),
     );

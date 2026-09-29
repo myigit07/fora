@@ -94,6 +94,22 @@ export async function getSaleAuditLabel(saleId: string): Promise<string | undefi
  * objects/arrays (e.g. an `include`d relation) so callers can pass a raw
  * Prisma result directly instead of hand-building a plain object.
  */
+/**
+ * toAuditJson + gizli `_currency` (sözleşme para birimi). Satış/Tahsilat/Komisyon
+ * satırları para birimini kendileri taşımaz; log gösterimi (audit-log-display)
+ * para alanlarını bu birimle biçimler. "_" önekli anahtarlar listelenmez.
+ */
+export function toAuditJsonWithCurrency(
+  value: unknown,
+  currency: string
+): Prisma.InputJsonValue | null {
+  const json = toAuditJson(value);
+  if (json && typeof json === "object" && !Array.isArray(json)) {
+    return { ...(json as Record<string, Prisma.InputJsonValue | null>), _currency: currency };
+  }
+  return json;
+}
+
 export function toAuditJson(value: unknown): Prisma.InputJsonValue | null {
   if (value === null || value === undefined) return null;
   if (value instanceof Date) return value.toISOString();

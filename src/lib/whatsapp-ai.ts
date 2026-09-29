@@ -3,6 +3,7 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { formatEUR } from "@/lib/format";
+import { EUR, formatMoney } from "@/lib/money";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { Prisma, type Role } from "@/generated/prisma/client";
@@ -22,6 +23,7 @@ import {
   computeRealizedCollections,
   computePerAgentSummary,
   saleOverdueAmount,
+  saleOverdueContract,
   MONTH_LABELS,
   type SaleForReports,
 } from "@/app/(app)/raporlar/aggregations";
@@ -82,6 +84,13 @@ async function resolveCompanyForPhone(
   // explicit /admin registration.
   const company = await resolveCompany();
   return company ? { company, role: null } : null;
+}
+
+// Satır bazlı tutar: raporlarla aynı — EUR + EUR dışı sözleşmede "(120.000 USD)".
+// Toplamlar yalnız EUR (farklı birimler toplanmaz).
+function eurWithContract(eur: number, value: number, currency: string): string {
+  if (currency === EUR) return formatEUR(eur);
+  return `${formatEUR(eur)} (${formatMoney(value, currency)})`;
 }
 
 // Tek yükleyici (src/lib/reports/sales-for-reports.ts) — Raporlar/Genel Bakış ile
@@ -204,7 +213,7 @@ export async function queryOverdueCustomers(
       musteri: c.customerName,
       proje: c.projectName,
       daire: c.unitNo,
-      vadesiGecenTutar: formatEUR(c.overdueAmountEur),
+      vadesiGecenTutar: eurWithContract(c.overdueAmountEur, c.overdueAmount, c.currency),
     })),
   };
 }
@@ -243,7 +252,7 @@ export async function queryCollectionSummary(
       tarih: r.date.toLocaleDateString("tr-TR"),
       musteri: r.customerName,
       proje: r.projectName,
-      tutar: formatEUR(r.amountEur),
+      tutar: eurWithContract(r.amountEur, r.contractAmount, r.currency),
       yontem: r.paymentMethod === "BANKA" ? "Banka" : "Nakit",
     })),
   };
@@ -304,10 +313,10 @@ export async function queryCustomerBalance(
         musteri: s.customerName,
         proje: s.projectName,
         daire: s.unitNo,
-        satisFiyati: formatEUR(s.salePriceEur),
-        tahsilEdilen: formatEUR(s.collectedEur),
-        kalanBakiye: formatEUR(remaining),
-        vadesiGecenTutar: formatEUR(overdue),
+        satisFiyati: eurWithContract(s.salePriceEur, s.salePrice, s.currency),
+        tahsilEdilen: eurWithContract(s.collectedEur, s.collectedContract, s.currency),
+        kalanBakiye: eurWithContract(remaining, s.remaining, s.currency),
+        vadesiGecenTutar: eurWithContract(overdue, saleOverdueContract(s), s.currency),
         sozlesmeTarihi: s.contractDate.toLocaleDateString("tr-TR"),
       };
     }),

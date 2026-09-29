@@ -10,7 +10,7 @@ import {
   paymentDbFields,
   resolvePaymentForWrite,
 } from "@/lib/payments";
-import { createAuditLog, toAuditJson } from "@/lib/audit-log";
+import { createAuditLog, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { tahsilatEklendi, komisyonOdendi } from "@/lib/notification-templates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
@@ -253,7 +253,7 @@ export async function createCollection(
       entityType: "COLLECTION",
       entityId: created.id,
       entityName: saleAuditLabel(sale),
-      newValues: toAuditJson(created),
+      newValues: toAuditJsonWithCurrency(created, contractCurrency),
     });
 
     await sendWhatsAppNotification(
@@ -263,6 +263,8 @@ export async function createCollection(
         project: sale.project.name,
         unit: sale.apartment.unitNo,
         customer: saleBuyerDisplayName(sale),
+        amount: payment.contractAmount,
+        currency: contractCurrency,
         amountEur: payment.amountEur,
         method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
         date: data.date,
@@ -320,8 +322,8 @@ export async function updateCollection(
       entityType: "COLLECTION",
       entityId: collectionId,
       entityName: saleAuditLabel(sale),
-      oldValues: toAuditJson(existing),
-      newValues: toAuditJson(updated),
+      oldValues: toAuditJsonWithCurrency(existing, contractCurrency),
+      newValues: toAuditJsonWithCurrency(updated, contractCurrency),
     });
 
     return { success: true as const, collection: serializeCollection(updated) };
@@ -351,7 +353,7 @@ export async function deleteCollection(saleId: string, collectionId: string) {
       entityType: "COLLECTION",
       entityId: collectionId,
       entityName: saleAuditLabel(sale),
-      oldValues: toAuditJson(existing),
+      oldValues: toAuditJsonWithCurrency(existing, sale.contract?.currency ?? "EUR"),
     });
 
     return { success: true as const };
@@ -422,7 +424,7 @@ export async function createContractCollection(
       entityType: "COLLECTION",
       entityId: created.id,
       entityName: `Sözleşme ${contract.contractNumber}`,
-      newValues: toAuditJson(created),
+      newValues: toAuditJsonWithCurrency(created, contract.currency),
     });
 
     await sendWhatsAppNotification(
@@ -432,6 +434,8 @@ export async function createContractCollection(
         project: contract.sales[0]?.project.name ?? "-",
         unit: `Sözleşme ${contract.contractNumber}`,
         customer: buyerNames,
+        amount: payment.contractAmount,
+        currency: contract.currency,
         amountEur: payment.amountEur,
         method: PAYMENT_METHOD_LABELS[data.paymentMethod] ?? data.paymentMethod,
         date: data.date,
@@ -484,7 +488,7 @@ export async function createExtraWorksCollection(
       entityType: "EXTRA_WORKS",
       entityId: created.id,
       entityName: saleAuditLabel(sale),
-      newValues: toAuditJson(created),
+      newValues: toAuditJsonWithCurrency(created, contractCurrency),
     });
 
     return { success: true as const };
@@ -540,7 +544,7 @@ export async function createCommissionPayment(
       entityType: "COMMISSION",
       entityId: created.id,
       entityName: saleAuditLabel(sale),
-      newValues: toAuditJson(created),
+      newValues: toAuditJsonWithCurrency(created, contractCurrency),
     });
 
     await sendWhatsAppNotification(
@@ -548,6 +552,8 @@ export async function createCommissionPayment(
       "KOMISYON_ODENDI",
       komisyonOdendi({
         agent: sale.agent?.name ?? "-",
+        amount: payment.contractAmount,
+        currency: contractCurrency,
         amountEur: payment.amountEur,
         unit: sale.apartment.unitNo,
         customer: saleBuyerDisplayName(sale),
@@ -760,6 +766,8 @@ export async function generateContract(saleId: string) {
         contract: {
           select: {
             cancelledAt: true,
+            // Word para etiketleri sözleşme biriminde ({para_birimi}).
+            currency: true,
             customers: {
               orderBy: { sortOrder: "asc" },
               select: {

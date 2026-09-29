@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireFinans } from "@/lib/guards";
-import { createAuditLog, toAuditJson } from "@/lib/audit-log";
+import { createAuditLog, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { planContract, type CommissionSource } from "@/lib/contract/plan";
@@ -259,8 +259,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       entityType: "SALE",
       entityId: saleId,
       entityName: `${refs.customer.name} - ${refs.apartment.unitNo}`,
-      oldValues: toAuditJson(existingSale),
-      newValues: toAuditJson(updated),
+      oldValues: toAuditJsonWithCurrency(existingSale, contractCurrency),
+      newValues: toAuditJsonWithCurrency(updated, contractCurrency),
     });
 
     return { success: true as const, saleId };

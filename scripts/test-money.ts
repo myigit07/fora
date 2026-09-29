@@ -18,6 +18,13 @@ import {
   formatContractRateInfo,
   formatMoneyPairText,
 } from "../src/lib/money";
+import { tahsilatEklendi, yeniSatis } from "../src/lib/notification-templates";
+import { computeAuditChanges } from "../src/lib/audit-log-display";
+import {
+  buildBundledContractTemplateData,
+  buildContractTemplateData,
+  type ContractSaleInput,
+} from "../src/lib/contract/fill";
 
 let passed = 0;
 function test(name: string, fn: () => void): void {
@@ -343,6 +350,100 @@ test("PDF satır metni: EUR dışında alt satırda parantez, aynı birimde tek 
   assert.equal(formatMoneyPairText(100_000, "EUR", 4_800_000, "TRY"), "€ 100.000\n(4.800.000 TRY)");
   assert.equal(formatMoneyPairText(100_000, "EUR", 100_000, "EUR"), "€ 100.000");
   assert.equal(formatMoneyPairText(100_000, "EUR", null, "TRY"), "€ 100.000");
+});
+
+// ── 8c: WhatsApp / audit / Word — EUR metni birebir aynı, diğerleri sözleşme birimi ──
+
+test("WhatsApp: EUR sözleşmede eski metin, USD'de sözleşme birimi + (EUR)", () => {
+  const base = { project: "P", unit: "A1", customer: "C", method: "Banka", date: new Date(2026, 8, 29) };
+  // EUR: manuel kurlu ödemede sözleşme tutarı (1800) EUR'dan (1797,57) farklı → EUR gösterilir.
+  assert.match(
+    tahsilatEklendi({ ...base, amount: 1800, currency: "EUR", amountEur: 1797.57 }),
+    /Tutar: € 1\.798\n/
+  );
+  assert.match(
+    tahsilatEklendi({ ...base, amount: 50_000, currency: "USD", amountEur: 43_951.27 }),
+    /Tutar: 50\.000 USD \(€ 43\.951\)\n/
+  );
+  const sale = { project: "P", unit: "A1", type: "2+1", floor: 3, customer: "C", rep: null, date: new Date() };
+  assert.match(yeniSatis({ ...sale, price: 250_000, currency: "EUR", priceEur: 250_000 }), /Fiyat: € 250\.000\n/);
+  assert.match(
+    yeniSatis({ ...sale, price: 120_000, currency: "USD", priceEur: 105_483.47 }),
+    /Fiyat: 120\.000 USD \(€ 105\.483\)\n/
+  );
+});
+
+test("Audit: _currency ile sözleşme birimi; eski/EUR kayıtlar değişmez", () => {
+  const usd = computeAuditChanges(null, { salePrice: 120_000, amountEur: 43_951.27, _currency: "USD" });
+  assert.deepEqual(
+    usd.map((c) => [c.label, c.newValue]),
+    [["Satış Fiyatı", "120.000 USD"], ["EUR Karşılığı", "€ 43.951"]] // _currency listelenmez
+  );
+  const legacy = computeAuditChanges(null, { salePriceEur: 250_000, salePrice: 250_000 });
+  assert.deepEqual(legacy.map((c) => c.newValue), ["€ 250.000", "€ 250.000"]);
+  const eur = computeAuditChanges(null, { contractAmount: 1800, _currency: "EUR" });
+  assert.equal(eur[0].newValue, "€ 1.800");
+  // Kur değişikliği logu: kaydın kendi currency'si; eurRate piyasa yönünde.
+  const rate = computeAuditChanges(
+    { currency: "USD", eurRate: 0.8790436005625879 },
+    { currency: "USD", eurRate: 0.8 }
+  );
+  assert.deepEqual(rate.map((c) => [c.label, c.oldValue, c.newValue]), [
+    ["Sözleşme Kuru", "1 EUR = 1,1376 USD", "1 EUR = 1,25 USD"],
+  ]);
+  // Daire liste fiyatı kendi birimiyle.
+  const apt = computeAuditChanges(null, { listPrice: 95_000, listPriceCurrency: "TRY" });
+  assert.equal(apt.find((c) => c.field === "listPrice")?.newValue, "95.000 TRY");
+});
+
+function contractSale(currency: string | undefined, salePrice: number, unitNo = "A1"): ContractSaleInput {
+  return {
+    salesChannel: "FIRMA_DIREKT",
+    salePrice,
+    deliveryDelayPenalty: 1_000,
+    masrafKimOder: null,
+    apartmentFeatures: [],
+    company: { name: "F", address: null, contactPhones: [], contactEmails: [], bankAccounts: [
+      { currency: "TRY", bankNameBranch: null, bankName: "B", branchName: null, accountName: null, bankAddress: null, iban: "TR1", swift: null },
+    ] },
+    project: { name: "P", province: null, district: null, neighborhood: null, ada: null, parsel: null, address: null, plannedCompletionDate: null, siteFeatures: [], storeFeatures: [] },
+    apartment: { id: unitNo, unitNo, floor: 1, type: "2+1", orientation: null, areaM2: 100, planKey: null },
+    contractId: `c-${unitNo}`,
+    contract: { currency, customers: [] },
+    agent: null,
+    companyAuthority: null,
+    installments: [{ installmentNo: 1, dueDate: new Date(2026, 9, 1), amount: 40_000 }],
+    expenseItems: [{ expenseItem: "Tapu", payer: "ALICI", amount: 2_500 }],
+  };
+}
+
+test("Word: EUR/eski sözleşmede '€ …' aynı; USD'de tüm para etiketleri USD + {para_birimi}", () => {
+  const legacy = buildContractTemplateData(contractSale(undefined, 250_000));
+  assert.equal(legacy.satis_fiyati, "€ 250.000");
+  assert.equal(legacy.gecikme_ceza_tutari, "€ 1.000");
+  assert.equal(legacy.para_birimi, "EUR");
+  const usd = buildContractTemplateData(contractSale("USD", 120_000));
+  assert.equal(usd.satis_fiyati, "120.000 USD");
+  assert.equal(usd.gecikme_ceza_tutari, "1.000 USD");
+  assert.equal(usd.para_birimi, "USD");
+  assert.deepEqual(usd.taksitler, [{ taksit_tarihi: "01.10.2026", taksit_tutari: "40.000 USD" }]);
+  assert.equal((usd.masraflar as { masraf_tutari: string }[])[0].masraf_tutari, "2.500 USD");
+  // Banka döngüsündeki para_birimi hesabın kendi birimi (değişmedi).
+  assert.equal((usd.firma_banka_hesaplari as { para_birimi: string }[])[0].para_birimi, "TRY");
+});
+
+test("Word toplu: tek birimde toplam; farklı birimler toplanmaz", () => {
+  const buyer = { name: "C", nationality: null, passportNo: null, motherName: null, fatherName: null, address: null, phone: null, email: null };
+  const eur = buildBundledContractTemplateData(buyer, [contractSale("EUR", 250_000, "A1"), contractSale("EUR", 185_000, "A2")]);
+  assert.equal(eur.toplam_satis_fiyati, "€ 435.000");
+  assert.equal(eur.para_birimi, "EUR");
+  const mixed = buildBundledContractTemplateData(buyer, [contractSale("EUR", 250_000, "A1"), contractSale("USD", 120_000, "A2")]);
+  assert.equal(mixed.toplam_satis_fiyati, "€ 250.000 + 120.000 USD");
+  assert.equal(mixed.para_birimi, "EUR, USD");
+  assert.deepEqual(
+    (mixed.daire_fiyatlari as { fiyat: string }[]).map((d) => d.fiyat),
+    ["€ 250.000", "120.000 USD"]
+  );
 });
 
 console.log(`\n${passed} test geçti.`);

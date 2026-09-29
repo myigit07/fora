@@ -7,6 +7,7 @@ import Docxtemplater from "docxtemplater";
 import ImageModule from "docxtemplater-image-module-free";
 import type { Prisma } from "@/generated/prisma/client";
 import { formatEUR } from "@/lib/format";
+import { EUR, formatMoney } from "@/lib/money";
 import { parseApartmentFeatures } from "@/app/(app)/satislar/apartment-features";
 import { parseSiteFeatures } from "@/app/(app)/tanimlar/projeler/site-features";
 import { parseStoreFeatures } from "@/app/(app)/tanimlar/projeler/store-features";
@@ -107,6 +108,9 @@ export interface ContractSaleInput {
     // {#ortak_mi}/{#daire_bazli_mi} branch. Optional — only the bundled generate
     // path selects it (the single-sale/missing-field callers don't need it).
     paymentEntryMode?: string | null;
+    // Sözleşme para birimi — tüm para etiketleri bu birimde yazılır ({para_birimi}).
+    // Optional: yoksa (eski çağıranlar) EUR.
+    currency?: string;
     // The ORTAK shared plan: contract-level installments (contractId set, saleId
     // null). Empty/absent for a DAIRE_BAZLI contract. Only the bundled generate
     // path selects it; the top-level {#taksitler} inside {#ortak_mi} reads it.
@@ -195,8 +199,15 @@ function buildBuyersList(sale: ContractSaleInput): Record<string, string>[] {
   );
 }
 
-function money(value: Decimalish): string {
-  return formatEUR(Number(value));
+// Para etiketleri SÖZLEŞME para biriminde: EUR → eskisi gibi "€ 250.000";
+// diğerleri kodla "120.000 USD". Şablonlardaki sabit "EUR"/"евро" metinleri
+// şablon tarafında düzenlenir (kod değiştirmez).
+function money(value: Decimalish, currency: string = EUR): string {
+  return currency === EUR ? formatEUR(Number(value)) : formatMoney(Number(value), currency);
+}
+
+function contractCurrency(sale: ContractSaleInput): string {
+  return sale.contract?.currency ?? EUR;
 }
 
 // First non-empty string from a JSON array value (Company.contactPhones/emails).
@@ -314,9 +325,10 @@ export function buildContractTemplateData(
   const agency = isAgencySale(sale) ? sale.agent : null;
   // Singular detail tags come from the contract's first buyer (v2 — no Sale.customer).
   const buyer = primaryBuyerDetail(sale);
+  const currency = contractCurrency(sale);
   const penalty =
     sale.deliveryDelayPenalty != null && Number(sale.deliveryDelayPenalty) > 0
-      ? money(sale.deliveryDelayPenalty)
+      ? money(sale.deliveryDelayPenalty, currency)
       : "";
 
   return {
@@ -371,7 +383,10 @@ export function buildContractTemplateData(
     firma_email: firstString(sale.company.contactEmails),
 
     // Fiyat / teslim (Step 7 fields).
-    satis_fiyati: money(sale.salePrice),
+    satis_fiyati: money(sale.salePrice, currency),
+    // Sözleşme para birimi kodu ("EUR"/"USD"/"TRY"). Not: {#firma_banka_hesaplari}
+    // döngüsü içindeki {para_birimi} hesabın kendi birimidir (döngü kapsamı gölgeler).
+    para_birimi: currency,
     teslim_tarihi: formatDateTr(sale.project.plannedCompletionDate),
     gecikme_ceza_tutari: penalty,
     // Sale-level general-expense payer designation (Alıcı/Satıcı). Used OUTSIDE
@@ -391,7 +406,7 @@ export function buildContractTemplateData(
       .sort((a, b) => a.installmentNo - b.installmentNo)
       .map((i) => ({
         taksit_tarihi: formatDateTr(i.dueDate),
-        taksit_tutari: money(i.amount),
+        taksit_tutari: money(i.amount, currency),
       })),
     masraflar: sale.expenseItems.map((e) => ({
       masraf_adi: e.expenseItem,
@@ -400,7 +415,7 @@ export function buildContractTemplateData(
       // inside {#masraflar}). Additive — blank/unused when the template's masraf
       // table has no Russian payer column.
       masraf_kim_oder_ru: EXPENSE_PAYER_RU_LABELS[e.payer] ?? "",
-      masraf_tutari: money(e.amount),
+      masraf_tutari: money(e.amount, currency),
     })),
     // Only "Var" items — the stored array already holds only the included ones.
     // esya_adi_ru = the option's Russian name (blank when unmapped/not set).
@@ -520,7 +535,18 @@ export function buildBundledContractTemplateData(
   const pick = (key: string): string =>
     typeof shared[key] === "string" ? (shared[key] as string) : "";
 
-  const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePrice), 0);
+  // Toplam satış fiyatı birim bazında: farklı para birimleri toplanmaz. Tek birimde
+  // (normal durum) "€ 688.483"; Müşteri Kartı'ndan farklı birimli sözleşmeler
+  // birlikte üretilirse "€ 250.000 + 120.000 USD".
+  const totalsByCurrency = new Map<string, number>();
+  for (const s of sales) {
+    const c = contractCurrency(s);
+    totalsByCurrency.set(c, (totalsByCurrency.get(c) ?? 0) + Number(s.salePrice));
+  }
+  const toplamSatisText = [...totalsByCurrency]
+    .map(([c, total]) => money(total, c))
+    .join(" + ");
+  const bundleCurrencies = [...totalsByCurrency.keys()];
 
   // Top-level {#alicilar} = the buyer UNION across all bundled daireler, distinct by
   // customerId in first-seen order. v2: within one contract the buyer list is
@@ -558,7 +584,7 @@ export function buildBundledContractTemplateData(
   // edilir; harmlessly populated her zaman). {fiyat} satis_fiyati ile aynı biçim.
   const daireFiyatlari = sales.map((s) => ({
     daire_no: s.apartment.unitNo,
-    fiyat: money(s.salePrice),
+    fiyat: money(s.salePrice, contractCurrency(s)),
   }));
   // ORTAK paylaşımlı taksit planı = sözleşme-seviyesi taksitler (contractId dolu,
   // saleId null). Yalnız ortak_mi iken doldurulur; DAIRE_BAZLI'da üst-seviye
@@ -568,7 +594,7 @@ export function buildBundledContractTemplateData(
         .sort((a, b) => a.installmentNo - b.installmentNo)
         .map((i) => ({
           taksit_tarihi: formatDateTr(i.dueDate),
-          taksit_tutari: money(i.amount),
+          taksit_tutari: money(i.amount, parentContract?.currency ?? EUR),
         }))
     : [];
 
@@ -613,7 +639,10 @@ export function buildBundledContractTemplateData(
 
     // Özet (kolaylık alanları).
     daire_adedi: String(sales.length),
-    toplam_satis_fiyati: money(toplamSatis),
+    toplam_satis_fiyati: sales.length > 0 ? toplamSatisText : money(0),
+    // Üst seviye sözleşme para birimi (tek birimde o kod; karışıksa "EUR, USD").
+    // {#daireler} içindeki {para_birimi} o dairenin sözleşme birimidir.
+    para_birimi: bundleCurrencies.length > 0 ? bundleCurrencies.join(", ") : EUR,
 
     // v2 CHANGE 3 — ödeme modu dalları. Üst-seviye boolean'lar; {#daireler}
     // içindeki {#daire_bazli_mi} docxtemplater scope walk-up ile buraya düşer.

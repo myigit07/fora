@@ -73,6 +73,8 @@ const CONTRACT_SALE_INCLUDE = {
       // saleId null) — Contract.installments returns exactly those (empty for a
       // DAIRE_BAZLI contract), feeding the top-level {#taksitler} inside {#ortak_mi}.
       paymentEntryMode: true,
+      // Word para etiketleri sözleşme biriminde ({para_birimi}).
+      currency: true,
       installments: {
         orderBy: { installmentNo: "asc" },
         select: { installmentNo: true, dueDate: true, amount: true },

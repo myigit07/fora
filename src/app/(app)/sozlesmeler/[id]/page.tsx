@@ -29,7 +29,9 @@ import { SaleCard } from "../../satislar/[id]/sale-card";
 import { GenerateContractButton } from "../../satislar/[id]/generate-contract-button";
 import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
 import { ContractRateDialog } from "./contract-rate-dialog";
+import { ContractCurrencyDialog } from "./contract-currency-dialog";
 import {
+  CONTRACT_CURRENCY_SELECTION_ENABLED,
   contractEurShares,
   formatContractRateInfo,
   formatRate,
@@ -522,6 +524,15 @@ export default async function SozlesmeKartiPage({
               saleTotal={sales.reduce((sum, s) => sum + Number(s.salePrice), 0)}
               currentRateLabel={formatRate(Number(contract.eurRate), contract.currency)}
               currentSource={contract.rateSource}
+            />
+          )}
+          {/* Çoklu para birimi: "Para birimini değiştir" — seçici açıkken (commit 10). */}
+          {canWrite && CONTRACT_CURRENCY_SELECTION_ENABLED && (
+            <ContractCurrencyDialog
+              contractId={contract.id}
+              currency={contract.currency}
+              contractDate={contract.contractDate}
+              saleTotal={sales.reduce((sum, s) => sum + Number(s.salePrice), 0)}
             />
           )}
           {canWrite && (

@@ -446,4 +446,20 @@ test("Word toplu: tek birimde toplam; farklı birimler toplanmaz", () => {
   );
 });
 
+test("Audit: para birimi değişikliği — EUR'a dönüşte kur '—', silinen kayıt özeti etiketli", () => {
+  const ch = computeAuditChanges(
+    { currency: "USD", eurRate: 0.8790436005625879 },
+    { currency: "EUR", eurRate: 1 }
+  );
+  assert.deepEqual(
+    ch.map((c) => [c.label, c.oldValue, c.newValue]),
+    [
+      ["Para Birimi", "USD", "EUR"],
+      ["Sözleşme Kuru", "1 EUR = 1,1376 USD", "—"],
+    ]
+  );
+  const meta = computeAuditChanges(null, { deletedCollections: "1 kayıt · 5.000,00 USD (€ 4.395,13)" });
+  assert.equal(meta[0].label, "Silinen Tahsilatlar");
+});
+
 console.log(`\n${passed} test geçti.`);

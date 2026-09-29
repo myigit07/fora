@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
@@ -12,7 +13,8 @@ import { roundEur } from "@/lib/contract/pricing";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
-import { isListPriceManual, formatRate, toEur } from "@/lib/money";
+import { formatMoney, isListPriceManual, formatRate, toEur } from "@/lib/money";
+import { getPaymentCurrencyOptions } from "@/lib/payments";
 import {
   assertContractCurrencyAllowed,
   copyContractRateFields,
@@ -845,6 +847,197 @@ export async function updateContractRate(
     });
 
     return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Çoklu para birimi — sözleşme para birimini değiştirme (Faz 2 commit 9).
+// ---------------------------------------------------------------------------
+// Kural (CLAUDE.md "Changing the contract currency"): tahsilat/komisyon ödemesi
+// yoksa serbest; varsa tüm tahsilatlar (daire + ORTAK sözleşme seviyesi), ek iş
+// tahsilatları ve komisyon ödemeleri SİLİNİR, özetleri audit log'a yazılır. Fiyat
+// tutarları (satış, liste, komisyon, ek işler, masraflar, taksitler) AYNI
+// rakamlarla kalır; yalnız birim ve kilitli kur değişir (kur yeniden girilir).
+// İptal edilmiş sözleşmede kapalı.
+
+// Sözleşmenin silinecek ödeme kayıtları: daire tahsilatları + ORTAK (sözleşme
+// seviyesi) tahsilatlar, ek iş tahsilatları, komisyon ödemeleri.
+function contractPaymentWhere(contractId: string): {
+  collections: Prisma.CollectionWhereInput;
+  extraWorks: Prisma.ExtraWorksCollectionWhereInput;
+  commissions: Prisma.CommissionPaymentWhereInput;
+} {
+  return {
+    collections: { OR: [{ contractId }, { sale: { contractId } }] },
+    extraWorks: { sale: { contractId } },
+    commissions: { sale: { contractId } },
+  };
+}
+
+/** "Para birimini değiştir" diyaloğu: seçenekler + silinecek kayıt sayıları. */
+export async function getContractCurrencyChangeContext(contractId: string) {
+  try {
+    const user = await requireFinans();
+    const contract = await prisma.contract.findFirst({
+      where: { id: contractId, companyId: user.companyId },
+      select: { currency: true, cancelledAt: true },
+    });
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
+    const w = contractPaymentWhere(contractId);
+    const [collections, extraWorksCollections, commissionPayments, options] = await Promise.all([
+      prisma.collection.count({ where: w.collections }),
+      prisma.extraWorksCollection.count({ where: w.extraWorks }),
+      prisma.commissionPayment.count({ where: w.commissions }),
+      getPaymentCurrencyOptions(user.companyId),
+    ]);
+    return {
+      success: true as const,
+      currencyOptions: options.filter((c) => c !== contract.currency),
+      counts: { collections, extraWorksCollections, commissionPayments },
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+const changeContractCurrencySchema = z.object({
+  currency: z.string().min(1, "Para birimi seçin."),
+  rateMode: z.enum(["MERKEZ_BANKASI", "MANUEL"]),
+  manualEurTotal: z.number().positive("EUR karşılığı pozitif olmalıdır.").optional(),
+  confirmDeletion: z.boolean(),
+});
+
+export async function changeContractCurrency(
+  contractId: string,
+  input: {
+    currency: string;
+    rateMode: ContractRateMode;
+    manualEurTotal?: number | null;
+    /** Silinecek kayıt varken kullanıcının onay kutusu (sunucuda da zorunlu). */
+    confirmDeletion: boolean;
+  }
+) {
+  try {
+    const user = await requireFinans();
+    const parsed = changeContractCurrencySchema.safeParse({
+      ...input,
+      manualEurTotal: input.manualEurTotal ?? undefined,
+    });
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    const d = parsed.data;
+
+    const contract = await prisma.contract.findFirst({
+      where: { id: contractId, companyId: user.companyId },
+      select: {
+        id: true,
+        contractNumber: true,
+        contractDate: true,
+        currency: true,
+        eurRate: true,
+        rateSource: true,
+        rateDate: true,
+        manualEurTotal: true,
+        cancelledAt: true,
+        // Kur türetme ağırlığı: iptaller dahil TÜM daireler (updateContractRate ile aynı).
+        sales: { select: { salePrice: true } },
+      },
+    });
+    if (!contract) return { error: "Sözleşme bulunamadı." };
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
+    if (d.currency === contract.currency) return { error: "Sözleşme zaten bu para biriminde." };
+    await assertContractCurrencyAllowed(user.companyId, d.currency);
+
+    // Kur transaction'dan ÖNCE (ağ çağrısı — TCMB).
+    const rate = await resolveContractRate({
+      currency: d.currency,
+      rateMode: d.rateMode,
+      contractDate: contract.contractDate,
+      saleTotal: contract.sales.reduce((sum, s) => sum + Number(s.salePrice), 0),
+      manualEurTotal: d.manualEurTotal ?? null,
+    });
+
+    const w = contractPaymentWhere(contractId);
+    const deleted = await prisma.$transaction(async (tx) => {
+      const [collections, extraWorks, commissions] = await Promise.all([
+        tx.collection.findMany({ where: w.collections, orderBy: { collectionDate: "asc" } }),
+        tx.extraWorksCollection.findMany({ where: w.extraWorks, orderBy: { collectionDate: "asc" } }),
+        tx.commissionPayment.findMany({ where: w.commissions, orderBy: { paymentDate: "asc" } }),
+      ]);
+      const total = collections.length + extraWorks.length + commissions.length;
+      if (total > 0 && !d.confirmDeletion) {
+        throw new Error("Kayıtların silineceğini onaylayın.");
+      }
+      if (collections.length) {
+        await tx.collection.deleteMany({ where: { id: { in: collections.map((c) => c.id) } } });
+      }
+      if (extraWorks.length) {
+        await tx.extraWorksCollection.deleteMany({ where: { id: { in: extraWorks.map((c) => c.id) } } });
+      }
+      if (commissions.length) {
+        await tx.commissionPayment.deleteMany({ where: { id: { in: commissions.map((c) => c.id) } } });
+      }
+      await tx.contract.update({
+        where: { id: contractId },
+        data: {
+          currency: rate.currency,
+          eurRate: rate.eurRate,
+          rateSource: rate.rateSource,
+          rateDate: rate.rateDate,
+          manualEurTotal: rate.manualEurTotal,
+        },
+      });
+      return { collections, extraWorks, commissions };
+    });
+
+    revalidatePath(`/sozlesmeler/${contractId}`);
+    revalidatePath("/satislar");
+
+    // Silinen kayıtların özeti (audit metadata, düz alanlar — log ekranı iç içe
+    // nesneleri kısaltır): tür başına "adet · ESKİ birimde toplam (EUR toplamı)"
+    // + tek tek "tarih · orijinal tutar" listesi. Boş türler yazılmaz.
+    type PaymentRow = { contractAmount: unknown; amountEur: unknown; originalAmount: unknown; originalCurrency: string };
+    const summary: Record<string, string> = {};
+    const summarize = (key: string, rows: PaymentRow[], dates: Date[]) => {
+      if (rows.length === 0) return;
+      const total = rows.reduce((s, r) => s + Number(r.contractAmount), 0);
+      const totalEur = rows.reduce((s, r) => s + Number(r.amountEur), 0);
+      summary[key] =
+        `${rows.length} kayıt · ${formatMoney(total, contract.currency, 2)}` +
+        (contract.currency === "EUR" ? "" : ` (${formatMoney(totalEur, "EUR", 2)})`);
+      summary[`${key}Items`] = rows
+        .map((r, i) => `${dates[i].toLocaleDateString("tr-TR")} · ${formatMoney(Number(r.originalAmount), r.originalCurrency, 2)}`)
+        .join("; ");
+    };
+    summarize("deletedCollections", deleted.collections, deleted.collections.map((c) => c.collectionDate));
+    summarize("deletedExtraWorksCollections", deleted.extraWorks, deleted.extraWorks.map((c) => c.collectionDate));
+    summarize("deletedCommissionPayments", deleted.commissions, deleted.commissions.map((c) => c.paymentDate));
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "CONTRACT",
+      entityId: contractId,
+      entityName: `${contract.contractNumber} · para birimi değiştirildi`,
+      oldValues: toAuditJson({
+        currency: contract.currency,
+        eurRate: contract.eurRate,
+        rateSource: contract.rateSource,
+        rateDate: contract.rateDate,
+        manualEurTotal: contract.manualEurTotal,
+      }),
+      newValues: toAuditJson(rate),
+      metadata: Object.keys(summary).length > 0 ? summary : undefined,
+    });
+
+    return {
+      success: true as const,
+      deletedCount: deleted.collections.length + deleted.extraWorks.length + deleted.commissions.length,
+    };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

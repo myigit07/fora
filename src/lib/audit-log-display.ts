@@ -80,6 +80,13 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   rateSource: "Kur Tipi",
   rateDate: "Kur Tarihi",
   manualEurTotal: "Manuel EUR Toplamı",
+  // Para birimi değiştirme — silinen kayıt özeti (metadata)
+  deletedCollections: "Silinen Tahsilatlar",
+  deletedCollectionsItems: "Silinen Tahsilat Kayıtları",
+  deletedExtraWorksCollections: "Silinen Ek İş Tahsilatları",
+  deletedExtraWorksCollectionsItems: "Silinen Ek İş Tahsilatı Kayıtları",
+  deletedCommissionPayments: "Silinen Komisyon Ödemeleri",
+  deletedCommissionPaymentsItems: "Silinen Komisyon Ödemesi Kayıtları",
   paymentMethod: "Ödeme Yöntemi",
   // WhatsApp / bildirim
   phoneNumber: "Telefon Numarası",
@@ -197,6 +204,8 @@ export function formatAuditValue(field: string, value: unknown, currency?: strin
     }
     if (field === "eurRate") {
       // Sözleşme kuru X→EUR saklanır; "1 EUR = 1,1376 USD" olarak gösterilir.
+      // EUR sözleşmede kur yoktur (ör. para birimi EUR'a değiştirildiğinde).
+      if (currency === EUR) return "—";
       return (currency && formatRate(value, currency)) || `1 EUR = ${formatMarketRate(value)}`;
     }
     if (field === "exchangeRate") {

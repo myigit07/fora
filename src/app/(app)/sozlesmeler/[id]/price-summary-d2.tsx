@@ -1,4 +1,5 @@
-import { Money } from "@/components/ui/money";
+import { Money, MoneyWithEur } from "@/components/ui/money";
+import { EUR } from "@/lib/money";
 import { formatPercent } from "@/lib/format";
 import type { AggregatedPricing } from "@/lib/contract/pricing";
 
@@ -21,6 +22,7 @@ export function PriceSummaryD2({
   remaining,
   collectedPercent,
   currency = "EUR",
+  remainingEur,
 }: {
   title: string;
   /** Sözleşme para birimi — özet kart, parantez yok (tutarlar bu birimde). */
@@ -30,6 +32,8 @@ export function PriceSummaryD2({
   collected: number;
   remaining: number;
   collectedPercent: number;
+  /** Euro bazında kalan bakiye (sözleşme kuruyla) — yalnız EUR dışı sözleşmede, soluk parantez. */
+  remainingEur?: number;
 }) {
   const pct = Math.max(0, Math.min(100, collectedPercent));
   const ringOffset = RING_CIRCUMFERENCE * (1 - pct / 100);
@@ -120,7 +124,11 @@ export function PriceSummaryD2({
           <div className="rounded-lg bg-card p-3">
             <div className="text-xs text-muted-foreground">Kalan Bakiye</div>
             <div className="mt-1 font-semibold">
-              <Money currency={currency} value={remaining} />
+              {currency !== EUR && remainingEur != null ? (
+                <MoneyWithEur value={remaining} currency={currency} eur={remainingEur} stacked />
+              ) : (
+                <Money currency={currency} value={remaining} />
+              )}
             </div>
           </div>
         </div>

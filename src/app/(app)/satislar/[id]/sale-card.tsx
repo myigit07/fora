@@ -37,6 +37,7 @@ import { SaleApartmentFeatures } from "./sale-apartment-features";
 import { SaleFinancials } from "./sale-financials";
 import { ExtraWorksDialog } from "./extra-works-dialog";
 import { CommissionPaymentDialog } from "./commission-payment-dialog";
+import { TotalField } from "./total-field";
 
 function Field({
   label,
@@ -336,10 +337,10 @@ export async function SaleCard({
             <h2 className="text-sm font-semibold text-foreground">Ek İşler</h2>
             {canEdit && sale.status === "AKTIF" && <ExtraWorksDialog saleId={sale.id} />}
           </div>
-          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} currency={currency} />} />
-            <Field label="Tahsil Edilen" value={<Money value={extraWorksCollected} currency={currency} />} />
-            <Field label="Kalan" value={<Money value={extraWorksRemaining} currency={currency} />} />
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            <TotalField label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} currency={currency} />} />
+            <TotalField label="Tahsil Edilen" value={<Money value={extraWorksCollected} currency={currency} />} />
+            <TotalField label="Kalan" value={<Money value={extraWorksRemaining} currency={currency} />} />
           </dl>
         </section>
       )}
@@ -350,10 +351,10 @@ export async function SaleCard({
             <h2 className="text-sm font-semibold text-foreground">Komisyon</h2>
             {canEdit && sale.status === "AKTIF" && <CommissionPaymentDialog saleId={sale.id} />}
           </div>
-          <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Toplam Komisyon" value={<Money value={commissionAmount} currency={currency} />} />
-            <Field label="Ödenen" value={<Money value={commissionPaid} currency={currency} />} />
-            <Field label="Kalan" value={<Money value={commissionRemaining} currency={currency} />} />
+          <dl className="mb-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            <TotalField label="Toplam Komisyon" value={<Money value={commissionAmount} currency={currency} />} />
+            <TotalField label="Ödenen" value={<Money value={commissionPaid} currency={currency} />} />
+            <TotalField label="Kalan" value={<Money value={commissionRemaining} currency={currency} />} />
           </dl>
           <Table>
             <TableHeader>

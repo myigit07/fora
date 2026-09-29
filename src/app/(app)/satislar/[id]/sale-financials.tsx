@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { CollectionDialog } from "./collection-dialog";
 import { DeleteCollectionDialog } from "./delete-collection-dialog";
+import { TotalField } from "./total-field";
 import type { SerializedCollection } from "./actions";
 
 function Field({
@@ -408,11 +409,11 @@ export function SaleFinancials({
             ))}
           </TableBody>
         </Table>
-        <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 text-sm sm:grid-cols-3">
-          <Field label="Toplam Tahsilat" value={<Money value={totalCollected} currency={currency} />} />
-          <Field label="Kalan Borç" value={<Money value={Math.max(0, remainingBalance)} currency={currency} />} />
-          <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} currency={currency} />} />
-        </div>
+        <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 border-t pt-3 text-sm sm:grid-cols-3">
+          <TotalField label="Toplam Tahsilat" value={<Money value={totalCollected} currency={currency} />} />
+          <TotalField label="Kalan Borç" value={<Money value={Math.max(0, remainingBalance)} currency={currency} />} />
+          <TotalField label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} currency={currency} />} />
+        </dl>
         {overpayment > 0 && (
           <div className="mt-3 flex items-baseline justify-between gap-4 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-sm">
             <span className="text-warning-text">Fazla Ödeme</span>

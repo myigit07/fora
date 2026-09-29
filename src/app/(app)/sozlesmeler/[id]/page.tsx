@@ -636,6 +636,7 @@ export default async function SozlesmeKartiPage({
         extraWorks={totals.extraWorks}
         collected={contractCollected}
         remaining={contractRemaining}
+        remainingEur={toEur(contractRemaining, eurRate)}
         collectedPercent={collectedPercent}
         currency={currency}
       />

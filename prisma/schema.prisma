@@ -904,6 +904,9 @@ model ApartmentFeatureOption {
   // {esya_adi_ru} tag inside the {#esyalar} loop. Nullable/additive — existing
   // rows and companies that don't need it simply leave it blank.
   nameRu    String?  @map("name_ru")
+  // Optional English display name → {esya_adi_en} (TR-EN templates). Same
+  // nullable/additive contract as nameRu.
+  nameEn    String?  @map("name_en")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -926,6 +929,8 @@ model SiteFeatureOption {
   // Optional Russian display name, surfaced in generated contracts as the
   // {ozellik_adi_ru} tag inside the {#site_ozellikleri} loop.
   nameRu    String?  @map("name_ru")
+  // Optional English display name → {ozellik_adi_en} (TR-EN templates).
+  nameEn    String?  @map("name_en")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -948,6 +953,8 @@ model StoreFeatureOption {
   // Optional Russian display name, surfaced in generated contracts as the
   // {ozellik_adi_ru} tag inside the {#dukkan_ozellikleri} loop.
   nameRu    String?  @map("name_ru")
+  // Optional English display name → {ozellik_adi_en} (TR-EN templates).
+  nameEn    String?  @map("name_en")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -975,11 +982,24 @@ enum ContractTemplateType {
   TOPLU
 }
 
+// Sözleşme dili — which language combination a template file is written in. Each
+// (type × language) pair is its own upload slot with its own active/history rows:
+// a company keeps at most ONE active template per (type, language). The language
+// is NOT a property of the Contract: the user picks it on every "Sözleşme Oluştur"
+// and the generate actions load that language's active template. Pre-existing
+// templates were all Turkish-Russian bilingual → the column defaults to TR_RU.
+enum ContractLanguage {
+  TR
+  TR_RU
+  TR_EN
+}
+
 model ContractTemplate {
   id               String               @id @default(cuid())
   companyId        String               @map("company_id")
   company          Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   type             ContractTemplateType @default(TEKLI)
+  language         ContractLanguage     @default(TR_RU)
   fileKey          String               @map("file_key")
   originalFileName String               @map("original_file_name")
   uploadedByName   String               @map("uploaded_by_name")
@@ -988,7 +1008,7 @@ model ContractTemplate {
 
   generatedContracts GeneratedContract[]
 
-  @@index([companyId, type, isActive])
+  @@index([companyId, type, language, isActive])
   @@map("contract_templates")
 }
 
@@ -1027,6 +1047,9 @@ model GeneratedContract {
   fileName        String            @map("file_name")
   generatedByName String            @map("generated_by_name")
   generatedAt     DateTime          @default(now()) @map("generated_at")
+  // Language chosen at generation time (Sözleşme Geçmişi badge). Null on rows
+  // generated before the language picker existed.
+  language        ContractLanguage?
 
   includedSales GeneratedContractSale[]
 

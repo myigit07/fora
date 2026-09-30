@@ -20,6 +20,12 @@ import {
   type BundledAgentChoice,
 } from "@/lib/contract/fill";
 import { getCatalogNameMaps } from "@/lib/contract/feature-name-maps";
+import {
+  CONTRACT_LANGUAGE_FILE_SUFFIX,
+  CONTRACT_LANGUAGE_LABELS,
+  parseContractLanguage,
+} from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -430,10 +436,18 @@ export async function generateBundledContract(
   // When invoked from a Sözleşme Kartı (all sales share ONE contract), tag the
   // generated row with that contractId so it appears in that contract's history.
   // Omitted for the Müşteri Kartı flow (a customer's sales can span contracts).
-  contractId?: string
+  contractId?: string,
+  // Sözleşme dili picked in the dialog (asked every time, never stored on the
+  // Contract) — selects WHICH active TOPLU template is filled. Validated below.
+  language?: ContractLanguage
 ) {
   try {
     const user = await requireFinans();
+
+    const lang = parseContractLanguage(language);
+    if (!lang) {
+      return { error: "Sözleşme dili seçilmedi." };
+    }
 
     const customer = await getOwnedCustomer(customerId, user.companyId);
     if (!customer) {
@@ -477,13 +491,12 @@ export async function generateBundledContract(
     }
 
     const template = await prisma.contractTemplate.findFirst({
-      where: { companyId: user.companyId, type: "TOPLU", isActive: true },
+      where: { companyId: user.companyId, type: "TOPLU", language: lang, isActive: true },
       orderBy: { uploadedAt: "desc" },
     });
     if (!template) {
       return {
-        error:
-          "Aktif toplu sözleşme şablonu bulunamadı. Firma Kartından bir toplu sözleşme şablonu yükleyin.",
+        error: `${CONTRACT_LANGUAGE_LABELS[lang]} aktif toplu sözleşme şablonu bulunamadı. Firma Kartından bu dil için bir toplu sözleşme şablonu yükleyin.`,
       };
     }
 
@@ -539,7 +552,7 @@ export async function generateBundledContract(
       .slice(0, 16)
       .replace(/[-:T]/g, "")
       .replace(/(\d{8})(\d{4})/, "$1-$2");
-    const fileName = `toplu-sozlesme-${slugify(customer.name)}-${stamp}.docx`;
+    const fileName = `toplu-sozlesme-${slugify(customer.name)}-${stamp}-${CONTRACT_LANGUAGE_FILE_SUFFIX[lang]}.docx`;
 
     const generated = await prisma.$transaction(async (tx) => {
       const row = await tx.generatedContract.create({
@@ -551,6 +564,7 @@ export async function generateBundledContract(
           fileKey: upload.key,
           fileName,
           generatedByName: user.name,
+          language: lang,
         },
       });
       await tx.generatedContractSale.createMany({
@@ -586,6 +600,7 @@ export async function generateBundledContract(
         templateId: template.id,
         fileKey: upload.key,
         fileName,
+        language: lang,
       },
     });
 

@@ -15,6 +15,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { generateContract } from "./actions";
+import { ContractLanguagePicker } from "@/components/contract-language-picker";
+import type { ContractLanguageAvailability } from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import {
   downloadDocxBase64,
   DOWNLOAD_REFRESH_DELAY_MS,
@@ -22,13 +25,14 @@ import {
 
 export function GenerateContractButton({
   saleId,
-  hasTemplate,
+  languages,
   missingFields,
   priorCount,
   latestGeneratedAt,
 }: {
   saleId: string;
-  hasTemplate: boolean;
+  // Which languages have an ACTIVE TEKLI template (drives the language picker).
+  languages: ContractLanguageAvailability;
   missingFields: string[];
   priorCount: number;
   latestGeneratedAt: string | null;
@@ -36,10 +40,20 @@ export function GenerateContractButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  // Sözleşme dili — no default; reset on every open so it's asked each time.
+  const [language, setLanguage] = useState<ContractLanguage | null>(null);
+  const hasTemplate = Object.values(languages).some(Boolean);
+  const canGenerate = language != null && languages[language];
+
+  function openDialog() {
+    setLanguage(null);
+    setOpen(true);
+  }
 
   async function handleGenerate() {
+    if (!language) return;
     setIsGenerating(true);
-    const result = await generateContract(saleId);
+    const result = await generateContract(saleId, language);
     setIsGenerating(false);
 
     if (result.error || !result.fileBase64) {
@@ -63,7 +77,7 @@ export function GenerateContractButton({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="outline" onClick={openDialog}>
         <FileText className="h-4 w-4" />
         Sözleşme Oluştur
       </Button>
@@ -99,6 +113,13 @@ export function GenerateContractButton({
             </div>
           ) : (
             <div className="space-y-3">
+              <ContractLanguagePicker
+                name={`contract-language-${saleId}`}
+                availability={languages}
+                value={language}
+                onChange={setLanguage}
+              />
+
               {priorCount > 0 && (
                 <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
                   <div className="flex items-start gap-2">
@@ -152,7 +173,7 @@ export function GenerateContractButton({
             </Button>
             <Button
               onClick={handleGenerate}
-              disabled={!hasTemplate || isGenerating}
+              disabled={!canGenerate || isGenerating}
               loading={isGenerating}
             >
               <FileText className="h-4 w-4" />

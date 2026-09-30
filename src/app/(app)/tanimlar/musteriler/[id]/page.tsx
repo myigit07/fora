@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
+import { languageAvailability } from "@/lib/contract/language";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
@@ -85,7 +86,7 @@ export default async function MusteriKartiPage({
     notFound();
   }
 
-  const [photoUrl, passportUrl, sales, topluTemplateCount, bundledContracts] =
+  const [photoUrl, passportUrl, sales, topluTemplates, bundledContracts] =
     await Promise.all([
       safePresign(customer.photoKey),
       safePresign(customer.passportPdfKey),
@@ -95,8 +96,10 @@ export default async function MusteriKartiPage({
         include: CONTRACT_SALE_INCLUDE,
         orderBy: [{ status: "asc" }, { contractDate: "asc" }],
       }),
-      prisma.contractTemplate.count({
+      // Active TOPLU templates by language → the dialog's language picker.
+      prisma.contractTemplate.findMany({
         where: { companyId: user.companyId, type: "TOPLU", isActive: true },
+        select: { language: true },
       }),
       prisma.generatedContract.findMany({
         where: { customerId: id },
@@ -107,6 +110,7 @@ export default async function MusteriKartiPage({
           fileName: true,
           generatedAt: true,
           generatedByName: true,
+          language: true,
         },
       }),
     ]);
@@ -164,6 +168,7 @@ export default async function MusteriKartiPage({
       fileName: g.fileName,
       generatedAt: g.generatedAt.toISOString(),
       generatedByName: g.generatedByName,
+      language: g.language,
       downloadUrl: await safePresign(g.fileKey),
     }))
   );
@@ -173,7 +178,7 @@ export default async function MusteriKartiPage({
       canEdit={user.role !== "YONETICI"}
       bundledSales={bundledSales}
       saleSummaries={saleSummaries}
-      hasTopluTemplate={topluTemplateCount > 0}
+      topluLanguages={languageAvailability(topluTemplates.map((t) => t.language))}
       bundledHistory={bundledHistory}
       customer={{
         id: customer.id,

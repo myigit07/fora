@@ -17,6 +17,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { generateBundledContract } from "../actions";
+import { ContractLanguagePicker } from "@/components/contract-language-picker";
+import type { ContractLanguageAvailability } from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import {
   downloadDocxBase64,
   DOWNLOAD_REFRESH_DELAY_MS,
@@ -39,13 +42,14 @@ type AgentChoice = "first" | "empty";
 export function BundledContractButton({
   customerId,
   sales,
-  hasTemplate,
+  languages,
   contractId,
   triggerLabel,
 }: {
   customerId: string;
   sales: BundledSaleOption[];
-  hasTemplate: boolean;
+  // Which languages have an ACTIVE TOPLU template (drives the language picker).
+  languages: ContractLanguageAvailability;
   // When rendered on a Sözleşme Kartı (all sales share ONE contract), tag the
   // generated row with this contractId so it lands in that contract's history.
   contractId?: string;
@@ -55,6 +59,10 @@ export function BundledContractButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  // Sözleşme dili — no default; reset on every open so it's asked each time.
+  const [language, setLanguage] = useState<ContractLanguage | null>(null);
+  const hasTemplate = Object.values(languages).some(Boolean);
+  const languageReady = language != null && languages[language];
   // Pre-check AKTIF sales only; İPTAL sales are shown but start unchecked.
   const [selected, setSelected] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(sales.map((s) => [s.id, s.isActive]))
@@ -99,7 +107,13 @@ export function BundledContractButton({
     setSelected((prev) => ({ ...prev, [id]: value }));
   }
 
+  function openDialog() {
+    setLanguage(null);
+    setOpen(true);
+  }
+
   async function handleGenerate() {
+    if (!language) return;
     if (selectedIds.length === 0) {
       toast.error("En az bir daire seçin.");
       return;
@@ -111,7 +125,8 @@ export function BundledContractButton({
       customerId,
       selectedIds,
       agentConsistent ? undefined : agentChoice,
-      contractId
+      contractId,
+      language
     );
     setIsGenerating(false);
 
@@ -131,7 +146,7 @@ export function BundledContractButton({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="outline" onClick={openDialog}>
         <FileText className="h-4 w-4" />
         {triggerLabel ?? "Toplu Sözleşme Oluştur"}
       </Button>
@@ -170,6 +185,13 @@ export function BundledContractButton({
             </div>
           ) : (
             <div className="space-y-3">
+              <ContractLanguagePicker
+                name={`bundled-contract-language-${contractId ?? customerId}`}
+                availability={languages}
+                value={language}
+                onChange={setLanguage}
+              />
+
               <ul className="space-y-1.5">
                 {sales.map((s) => (
                   <li key={s.id}>
@@ -268,7 +290,7 @@ export function BundledContractButton({
             </Button>
             <Button
               onClick={handleGenerate}
-              disabled={!hasTemplate || isGenerating || selectedIds.length === 0}
+              disabled={!languageReady || isGenerating || selectedIds.length === 0}
               loading={isGenerating}
             >
               <FileText className="h-4 w-4" />

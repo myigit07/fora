@@ -9,6 +9,7 @@ import {
 } from "@/lib/labels";
 import { formatEUR, formatMarketRate } from "@/lib/format";
 import { EUR, formatMoney, formatRate } from "@/lib/money";
+import { CONTRACT_LANGUAGE_LABELS } from "@/lib/contract/language";
 
 // Türkçe alan adları — audit log old/new değerlerindeki (Prisma satırı +
 // metadata) anahtarlar için. Bilinmeyen anahtarlar ham haliyle gösterilir.
@@ -107,6 +108,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   mimeType: "Dosya Türü",
   totalRows: "Toplam Satır",
   createdCount: "Oluşturulan Kayıt",
+  // Sözleşme üretimi / şablon yükleme: seçilen sözleşme dili
+  language: "Sözleşme Dili",
 };
 
 // İç/teknik alanlar — kullanıcıya gösterilmez.
@@ -146,6 +149,7 @@ const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = {
   paymentMethod: PAYMENT_METHOD_LABELS,
   exchangeRateType: EXCHANGE_RATE_TYPE_LABELS,
   rateSource: EXCHANGE_RATE_TYPE_LABELS,
+  language: CONTRACT_LANGUAGE_LABELS,
   notificationEventType: NOTIFICATION_EVENT_LABELS,
   reason: {
     user_not_found: "Kullanıcı bulunamadı",

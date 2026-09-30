@@ -30,6 +30,11 @@ import {
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
+  CONTRACT_LANGUAGE_LABELS,
+  type ContractLanguageAvailability,
+} from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
+import {
   BundledContractButton,
   type BundledSaleOption,
 } from "./bundled-contract-button";
@@ -80,6 +85,8 @@ type BundledContractEntry = {
   fileName: string;
   generatedAt: string;
   generatedByName: string;
+  // Sözleşme dili (null on rows generated before the language picker).
+  language: ContractLanguage | null;
   downloadUrl: string | null;
 };
 
@@ -105,7 +112,7 @@ export function MusteriKartiClient({
   canEdit,
   bundledSales,
   saleSummaries,
-  hasTopluTemplate,
+  topluLanguages,
   bundledHistory,
 }: {
   customer: CustomerCard;
@@ -115,7 +122,7 @@ export function MusteriKartiClient({
   canEdit: boolean;
   bundledSales: BundledSaleOption[];
   saleSummaries: SaleSummary[];
-  hasTopluTemplate: boolean;
+  topluLanguages: ContractLanguageAvailability;
   bundledHistory: BundledContractEntry[];
 }) {
   const router = useRouter();
@@ -256,7 +263,7 @@ export function MusteriKartiClient({
                   <BundledContractButton
                     customerId={customer.id}
                     sales={bundledSales}
-                    hasTemplate={hasTopluTemplate}
+                    languages={topluLanguages}
                   />
                 )}
               </div>
@@ -653,6 +660,11 @@ export function MusteriKartiClient({
                       <Badge variant="secondary" className="shrink-0">
                         Toplu Sözleşme
                       </Badge>
+                      {c.language && (
+                        <Badge variant="outline" className="shrink-0">
+                          {CONTRACT_LANGUAGE_LABELS[c.language]}
+                        </Badge>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {new Date(c.generatedAt).toLocaleString("tr-TR")} •{" "}

@@ -25,6 +25,12 @@ import {
   fillContractTemplate,
 } from "@/lib/contract/fill";
 import { getCatalogNameMaps } from "@/lib/contract/feature-name-maps";
+import {
+  CONTRACT_LANGUAGE_FILE_SUFFIX,
+  CONTRACT_LANGUAGE_LABELS,
+  parseContractLanguage,
+} from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { saleBuyerDisplayName, type SaleBuyersShape } from "@/lib/contract/buyer-names";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -723,9 +729,16 @@ function slugifyUnit(unitNo: string): string {
 // stores the result in R2, records a GeneratedContract row + audit log, and
 // returns the .docx bytes (base64) for a direct browser download. Regenerating
 // is allowed (the dialog warns first) — each call appends a new history row.
-export async function generateContract(saleId: string) {
+// `language` = the Sözleşme dili picked in the dialog (asked every time, never
+// stored on the Contract); it selects WHICH active TEKLI template is filled.
+export async function generateContract(saleId: string, language: ContractLanguage) {
   try {
     const user = await requireFinans();
+
+    const lang = parseContractLanguage(language);
+    if (!lang) {
+      return { error: "Sözleşme dili seçilmedi." };
+    }
 
     const sale = await prisma.sale.findUnique({
       where: { id: saleId },
@@ -801,15 +814,14 @@ export async function generateContract(saleId: string) {
 
     // type: "TEKLI" is REQUIRED here — a company may also have an active TOPLU
     // (multi-apartment) template, which must never be picked up by the single-sale
-    // flow. This is the only touch to the single-sale path (compat-critical).
+    // flow. language: only the chosen language's slot (one active per type+dil).
     const template = await prisma.contractTemplate.findFirst({
-      where: { companyId: user.companyId, type: "TEKLI", isActive: true },
+      where: { companyId: user.companyId, type: "TEKLI", language: lang, isActive: true },
       orderBy: { uploadedAt: "desc" },
     });
     if (!template) {
       return {
-        error:
-          "Aktif sözleşme şablonu bulunamadı. Firma Kartından bir sözleşme şablonu yükleyin.",
+        error: `${CONTRACT_LANGUAGE_LABELS[lang]} aktif sözleşme şablonu bulunamadı. Firma Kartından bu dil için bir tekli sözleşme şablonu yükleyin.`,
       };
     }
 
@@ -859,7 +871,7 @@ export async function generateContract(saleId: string) {
       .slice(0, 16)
       .replace(/[-:T]/g, "")
       .replace(/(\d{8})(\d{4})/, "$1-$2");
-    const fileName = `sozlesme-${slugifyUnit(sale.apartment.unitNo)}-${stamp}.docx`;
+    const fileName = `sozlesme-${slugifyUnit(sale.apartment.unitNo)}-${stamp}-${CONTRACT_LANGUAGE_FILE_SUFFIX[lang]}.docx`;
 
     const generated = await prisma.generatedContract.create({
       data: {
@@ -871,6 +883,7 @@ export async function generateContract(saleId: string) {
         fileKey: upload.key,
         fileName,
         generatedByName: user.name,
+        language: lang,
       },
     });
 
@@ -891,7 +904,13 @@ export async function generateContract(saleId: string) {
       entityType: "GENERATED_CONTRACT",
       entityId: generated.id,
       entityName: saleAuditLabel(sale),
-      metadata: { saleId, templateId: template.id, fileKey: upload.key, fileName },
+      metadata: {
+        saleId,
+        templateId: template.id,
+        fileKey: upload.key,
+        fileName,
+        language: lang,
+      },
     });
 
     return {

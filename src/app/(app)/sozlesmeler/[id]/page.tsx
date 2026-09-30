@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
+import { CONTRACT_LANGUAGE_LABELS, languageAvailability } from "@/lib/contract/language";
 import { Ban, Building2, Download, FileCheck, FileText, Layers, Users, Wallet } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
@@ -340,7 +341,15 @@ export default async function SozlesmeKartiPage({
   const generated = await prisma.generatedContract.findMany({
     where: { contractId: id },
     orderBy: { generatedAt: "desc" },
-    select: { id: true, saleId: true, fileKey: true, fileName: true, generatedAt: true, generatedByName: true },
+    select: {
+      id: true,
+      saleId: true,
+      fileKey: true,
+      fileName: true,
+      generatedAt: true,
+      generatedByName: true,
+      language: true,
+    },
   });
   const history = await Promise.all(
     generated.map(async (g) => ({
@@ -349,6 +358,8 @@ export default async function SozlesmeKartiPage({
       generatedAt: g.generatedAt,
       generatedByName: g.generatedByName,
       bundled: g.saleId === null,
+      // Sözleşme dili rozeti; dil seçicisinden önceki kayıtlarda null (rozet yok).
+      language: g.language,
       downloadUrl: await safePresign(g.fileKey),
     }))
   );
@@ -388,11 +399,13 @@ export default async function SozlesmeKartiPage({
     : [];
 
   // Generation button data. Single-apartment → TEKLI (generateContract); multi → TOPLU (bundled).
+  // Per-language availability of that type's ACTIVE template → language picker.
   const templateType = isSingle ? "TEKLI" : "TOPLU";
-  const activeTemplateCount = await prisma.contractTemplate.count({
+  const activeTemplates = await prisma.contractTemplate.findMany({
     where: { companyId: user.companyId, type: templateType, isActive: true },
+    select: { language: true },
   });
-  const hasTemplate = activeTemplateCount > 0;
+  const templateLanguages = languageAvailability(activeTemplates.map((t) => t.language));
 
   const singleSale = isSingle ? sales[0] : null;
   const bundledSales = sales.map((s) => {
@@ -484,7 +497,7 @@ export default async function SozlesmeKartiPage({
             (isSingle && singleSale ? (
               <GenerateContractButton
                 saleId={singleSale.id}
-                hasTemplate={hasTemplate}
+                languages={templateLanguages}
                 missingFields={collectMissingContractFields(singleSale)}
                 priorCount={history.length}
                 latestGeneratedAt={generated[0] ? generated[0].generatedAt.toISOString() : null}
@@ -493,7 +506,7 @@ export default async function SozlesmeKartiPage({
               <BundledContractButton
                 customerId={primaryBuyerId}
                 sales={bundledSales}
-                hasTemplate={hasTemplate}
+                languages={templateLanguages}
                 contractId={contract.id}
                 triggerLabel="Sözleşme Oluştur"
               />
@@ -842,6 +855,11 @@ export default async function SozlesmeKartiPage({
                     {c.bundled && (
                       <Badge variant="secondary" className="shrink-0">
                         Toplu Sözleşme
+                      </Badge>
+                    )}
+                    {c.language && (
+                      <Badge variant="outline" className="shrink-0">
+                        {CONTRACT_LANGUAGE_LABELS[c.language]}
                       </Badge>
                     )}
                   </div>

@@ -432,6 +432,40 @@ test("Word: EUR/eski sözleşmede '€ …' aynı; USD'de tüm para etiketleri U
   assert.equal((usd.firma_banka_hesaplari as { para_birimi: string }[])[0].para_birimi, "TRY");
 });
 
+test("Word: _ru ve _en etiketleri dilden bağımsız birlikte dolar; çevirisi yoksa boş", () => {
+  const sale = {
+    ...contractSale("EUR", 250_000),
+    masrafKimOder: "ALICI" as const,
+    apartmentFeatures: ["Buzdolabı", "Fırın"],
+    project: { ...contractSale("EUR", 1).project, siteFeatures: ["Sauna"], storeFeatures: ["Duşakabin"] },
+  };
+  const d = buildContractTemplateData(sale, {
+    featureNameRu: { "Buzdolabı": "Холодильник" },
+    featureNameEn: { "Buzdolabı": "Refrigerator", "Fırın": "Oven" },
+    siteFeatureNameRu: { Sauna: "Сауна" },
+    siteFeatureNameEn: { Sauna: "Sauna" },
+    storeFeatureNameRu: { "Duşakabin": "Душевая кабина" },
+    storeFeatureNameEn: { "Duşakabin": "Shower cabin" },
+  });
+  assert.equal(d.masraf_kim_oder, "Alıcı");
+  assert.equal(d.masraf_kim_oder_ru, "Покупатель");
+  assert.equal(d.masraf_kim_oder_en, "Buyer");
+  assert.deepEqual(d.esyalar, [
+    { esya_adi: "Buzdolabı", esya_adi_ru: "Холодильник", esya_adi_en: "Refrigerator" },
+    { esya_adi: "Fırın", esya_adi_ru: "", esya_adi_en: "Oven" },
+  ]);
+  assert.deepEqual(d.site_ozellikleri, [{ ozellik_adi: "Sauna", ozellik_adi_ru: "Сауна", ozellik_adi_en: "Sauna" }]);
+  assert.deepEqual(d.dukkan_ozellikleri, [
+    { ozellik_adi: "Duşakabin", ozellik_adi_ru: "Душевая кабина", ozellik_adi_en: "Shower cabin" },
+  ]);
+  const row = (d.masraflar as Record<string, string>[])[0];
+  assert.equal(row.masraf_kim_oder_ru, "Покупатель");
+  assert.equal(row.masraf_kim_oder_en, "Buyer");
+  // Harita verilmezse tüm çeviri etiketleri boş (bozulmaz).
+  const bare = buildContractTemplateData(sale);
+  assert.deepEqual((bare.esyalar as Record<string, string>[])[0], { esya_adi: "Buzdolabı", esya_adi_ru: "", esya_adi_en: "" });
+});
+
 test("Word toplu: tek birimde toplam; farklı birimler toplanmaz", () => {
   const buyer = { name: "C", nationality: null, passportNo: null, motherName: null, fatherName: null, address: null, phone: null, email: null };
   const eur = buildBundledContractTemplateData(buyer, [contractSale("EUR", 250_000, "A1"), contractSale("EUR", 185_000, "A2")]);

@@ -11,6 +11,7 @@ import {
   MAX_DOCX_SIZE_BYTES,
 } from "@/lib/storage";
 import { companyCardSchema, type CompanyCardValues } from "./schema";
+import { parseContractLanguage } from "@/lib/contract/language";
 import {
   companyBankAccountSchema,
   normalizeBankCode,
@@ -285,11 +286,16 @@ export async function uploadContractTemplate(formData: FormData) {
   try {
     const user = await requireFinans();
 
-    // TEKLI (single-sale) vs TOPLU (multi-apartment bundle) — a company keeps one
-    // active template PER type. Default to TEKLI so an older caller that omits the
-    // field keeps the pre-existing single-template behavior.
+    // TEKLI (single-sale) vs TOPLU (multi-apartment bundle) × Sözleşme dili
+    // (TR / TR_RU / TR_EN) — a company keeps one active template PER (type,
+    // language) slot. Default to TEKLI so an older caller that omits the field
+    // keeps the pre-existing single-template behavior; the language is required.
     const rawType = formData.get("type");
     const templateType = rawType === "TOPLU" ? "TOPLU" : "TEKLI";
+    const language = parseContractLanguage(formData.get("language"));
+    if (!language) {
+      return { error: "Şablon dili seçilmedi." };
+    }
 
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
@@ -317,16 +323,17 @@ export async function uploadContractTemplate(formData: FormData) {
     const originalFileName = (file.name || "sablon.docx").slice(0, 255);
 
     const created = await prisma.$transaction(async (tx) => {
-      // Deactivate only the SAME type's active template — the other type's active
-      // template must stay untouched (single-sale and bundle templates coexist).
+      // Deactivate only the SAME slot's (type + language) active template — every
+      // other slot's active template stays untouched (all six coexist).
       await tx.contractTemplate.updateMany({
-        where: { companyId: user.companyId, type: templateType, isActive: true },
+        where: { companyId: user.companyId, type: templateType, language, isActive: true },
         data: { isActive: false },
       });
       return tx.contractTemplate.create({
         data: {
           companyId: user.companyId,
           type: templateType,
+          language,
           fileKey: result.key,
           originalFileName,
           uploadedByName: user.name,
@@ -346,7 +353,11 @@ export async function uploadContractTemplate(formData: FormData) {
       entityType: "CONTRACT_TEMPLATE",
       entityId: created.id,
       entityName: originalFileName,
-      metadata: { fileKey: result.key, type: templateType },
+      metadata: {
+        fileKey: result.key,
+        type: templateType,
+        language,
+      },
     });
 
     return { success: true as const };

@@ -18,9 +18,10 @@ import type { AdminActionState } from "./actions";
 export type ManagedListItemData = {
   id: string;
   name: string;
-  // Optional secondary value (e.g. Russian name) — only present for catalogs
-  // that opt in via `secondaryField`. Undefined/null for all others.
+  // Optional translated names (Russian / English) — only present for catalogs
+  // that opt in via `secondaryFields`. Undefined/null for all others.
   nameRu?: string | null;
+  nameEn?: string | null;
   isActive: boolean;
   sortOrder: number;
 };
@@ -30,10 +31,12 @@ type CatalogAction = (
   formData: FormData
 ) => Promise<AdminActionState>;
 
-// Opt-in second field (currently only "Rusça Adı" for Daire Özellikleri). When
-// passed, the section shows an extra column with an inline editor + an extra
-// input on the add form. Catalogs that don't pass it are entirely unaffected.
+// Opt-in translated-name fields ("Rusça Adı", "İngilizce Adı" for the three
+// feature catalogs). Each one adds a column with an inline editor + an input on
+// the add form. Catalogs that don't pass any are entirely unaffected.
 export type SecondaryFieldConfig = {
+  // Form field + item property the value is read from / submitted as.
+  field: "nameRu" | "nameEn";
   label: string;
   addPlaceholder: string;
   updateAction: CatalogAction;
@@ -78,8 +81,8 @@ function ReorderButton({ label, disabled }: { label: string; disabled: boolean }
   );
 }
 
-// Inline editor for a row's secondary value (Rusça Adı). Submits {companyId, id,
-// nameRu}; a blank value clears it. Rendered only when secondaryField is set.
+// Inline editor for a row's translated name (Rusça / İngilizce Adı). Submits
+// {companyId, id, <field>}; a blank value clears it.
 function SecondaryFieldCell({
   item,
   companyId,
@@ -114,9 +117,9 @@ function SecondaryFieldCell({
           // defaultValue instead of Base UI warning that an uncontrolled field's
           // default changed after mount. Stable during typing (item.nameRu is
           // unchanged until save), so it never interrupts editing.
-          key={item.nameRu ?? ""}
-          name="nameRu"
-          defaultValue={item.nameRu ?? ""}
+          key={item[secondaryField.field] ?? ""}
+          name={secondaryField.field}
+          defaultValue={item[secondaryField.field] ?? ""}
           placeholder={secondaryField.addPlaceholder}
           className="h-8 max-w-[12rem]"
         />
@@ -134,7 +137,7 @@ function ManagedListRow({
   itemNoun,
   toggleAction,
   reorderAction,
-  secondaryField,
+  secondaryFields,
   onChanged,
 }: {
   item: ManagedListItemData;
@@ -144,7 +147,7 @@ function ManagedListRow({
   itemNoun: string;
   toggleAction: CatalogAction;
   reorderAction: CatalogAction;
-  secondaryField?: SecondaryFieldConfig;
+  secondaryFields: SecondaryFieldConfig[];
   onChanged: () => void;
 }) {
   const [reorderState, reorderFormAction] = useActionState(reorderAction, initialState);
@@ -188,14 +191,15 @@ function ManagedListRow({
         </div>
       </td>
       <td className="p-2">{item.name}</td>
-      {secondaryField && (
+      {secondaryFields.map((f) => (
         <SecondaryFieldCell
+          key={f.field}
           item={item}
           companyId={companyId}
-          secondaryField={secondaryField}
+          secondaryField={f}
           onChanged={onChanged}
         />
-      )}
+      ))}
       <td className="p-2">
         <Badge variant={item.isActive ? "success" : "neutral"}>
           {item.isActive ? "Aktif" : "Pasif"}
@@ -222,26 +226,26 @@ function AddItemForm({
   itemNoun,
   placeholder,
   createAction,
-  secondaryField,
+  secondaryFields,
   onAdded,
 }: {
   companyId: string;
   itemNoun: string;
   placeholder: string;
   createAction: CatalogAction;
-  secondaryField?: SecondaryFieldConfig;
+  secondaryFields: SecondaryFieldConfig[];
   onAdded: () => void;
 }) {
   const [state, formAction] = useActionState(createAction, initialState);
   const [name, setName] = useState("");
-  const [nameRu, setNameRu] = useState("");
+  const [translations, setTranslations] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (state.success) {
       toast.success(`${itemNoun} eklendi.`);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setName("");
-      setNameRu("");
+      setTranslations({});
       onAdded();
     } else if (state.error) {
       toast.error(state.error);
@@ -260,15 +264,16 @@ function AddItemForm({
         className="h-8 max-w-xs"
         required
       />
-      {secondaryField && (
+      {secondaryFields.map((f) => (
         <Input
-          name="nameRu"
-          placeholder={secondaryField.addPlaceholder}
-          value={nameRu}
-          onChange={(e) => setNameRu(e.target.value)}
+          key={f.field}
+          name={f.field}
+          placeholder={f.addPlaceholder}
+          value={translations[f.field] ?? ""}
+          onChange={(e) => setTranslations((t) => ({ ...t, [f.field]: e.target.value }))}
           className="h-8 max-w-xs"
         />
-      )}
+      ))}
       <SubmitButton label="Ekle" pendingLabel="Ekleniyor..." />
     </form>
   );
@@ -284,7 +289,7 @@ export function ManagedListSection({
   createAction,
   toggleAction,
   reorderAction,
-  secondaryField,
+  secondaryFields = [],
 }: {
   title: string;
   description: string;
@@ -295,10 +300,10 @@ export function ManagedListSection({
   createAction: CatalogAction;
   toggleAction: CatalogAction;
   reorderAction: CatalogAction;
-  secondaryField?: SecondaryFieldConfig;
+  secondaryFields?: SecondaryFieldConfig[];
 }) {
   const router = useRouter();
-  const columnCount = secondaryField ? 5 : 4;
+  const columnCount = 4 + secondaryFields.length;
 
   return (
     <section className="space-y-4">
@@ -315,9 +320,11 @@ export function ManagedListSection({
             <tr>
               <th className="p-2 font-medium">Sıra</th>
               <th className="p-2 font-medium">Ad</th>
-              {secondaryField && (
-                <th className="p-2 font-medium">{secondaryField.label}</th>
-              )}
+              {secondaryFields.map((f) => (
+                <th key={f.field} className="p-2 font-medium">
+                  {f.label}
+                </th>
+              ))}
               <th className="p-2 font-medium">Durum</th>
               <th className="p-2 font-medium" />
             </tr>
@@ -343,7 +350,7 @@ export function ManagedListSection({
                 itemNoun={itemNoun}
                 toggleAction={toggleAction}
                 reorderAction={reorderAction}
-                secondaryField={secondaryField}
+                secondaryFields={secondaryFields}
                 onChanged={() => router.refresh()}
               />
             ))}
@@ -356,7 +363,7 @@ export function ManagedListSection({
         itemNoun={itemNoun}
         placeholder={addPlaceholder}
         createAction={createAction}
-        secondaryField={secondaryField}
+        secondaryFields={secondaryFields}
         onAdded={() => router.refresh()}
       />
     </section>

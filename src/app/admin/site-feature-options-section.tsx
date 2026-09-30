@@ -6,6 +6,7 @@ import {
   toggleSiteFeatureOptionAction,
   reorderSiteFeatureOptionAction,
   updateSiteFeatureOptionNameRuAction,
+  updateSiteFeatureOptionNameEnAction,
 } from "./site-feature-options-actions";
 
 export type SiteFeatureOptionData = ManagedListItemData;
@@ -20,7 +21,7 @@ export function SiteFeatureOptionsSection({
   return (
     <ManagedListSection
       title="Site Özellikleri"
-      description="Proje Kartındaki 'Site özellikleri' seçimi için ortak liste (Kapalı otopark, Yüzme havuzu, ...). Rusça adı sözleşmedeki {ozellik_adi_ru} etiketini doldurur. Özellikler silinmez, yalnızca pasifleştirilir."
+      description="Proje Kartındaki 'Site özellikleri' seçimi için ortak liste (Kapalı otopark, Yüzme havuzu, ...). Rusça / İngilizce adı sözleşmedeki {ozellik_adi_ru} / {ozellik_adi_en} etiketlerini doldurur. Özellikler silinmez, yalnızca pasifleştirilir."
       addPlaceholder="Yeni site özelliği"
       itemNoun="Site özelliği"
       items={items}
@@ -28,11 +29,20 @@ export function SiteFeatureOptionsSection({
       createAction={createSiteFeatureOptionAction}
       toggleAction={toggleSiteFeatureOptionAction}
       reorderAction={reorderSiteFeatureOptionAction}
-      secondaryField={{
-        label: "Rusça Adı",
-        addPlaceholder: "Rusça adı (opsiyonel)",
-        updateAction: updateSiteFeatureOptionNameRuAction,
-      }}
+      secondaryFields={[
+        {
+          field: "nameRu",
+          label: "Rusça Adı",
+          addPlaceholder: "Rusça adı (opsiyonel)",
+          updateAction: updateSiteFeatureOptionNameRuAction,
+        },
+        {
+          field: "nameEn",
+          label: "İngilizce Adı",
+          addPlaceholder: "İngilizce adı (opsiyonel)",
+          updateAction: updateSiteFeatureOptionNameEnAction,
+        },
+      ]}
     />
   );
 }

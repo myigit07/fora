@@ -66,71 +66,92 @@ export const DEFAULT_APARTMENT_FEATURES = [
 ] as const;
 
 // "Site özellikleri" starter set — exactly the previously hardcoded SITE_FEATURES
-// list (see tanimlar/projeler/site-features.ts), moved here as {name, nameRu}
-// pairs so every company gets it provisioned WITH Russian translations (contracts
-// render {ozellik_adi_ru} from day one instead of blank). Order = initial sortOrder.
+// list (see tanimlar/projeler/site-features.ts), moved here as {name, nameRu,
+// nameEn} triples so every company gets it provisioned WITH Russian + English
+// translations (contracts render {ozellik_adi_ru} / {ozellik_adi_en} from day one
+// instead of blank). Order = initial sortOrder. Only NEW rows get these (see
+// provisionOne) — existing companies fill translations by hand in /admin.
 export const DEFAULT_SITE_FEATURES = [
-  { name: "Kapalı otopark", nameRu: "Крытая парковка" },
-  { name: "Açık otopark", nameRu: "Открытая парковка" },
-  { name: "Kapalı yüzme havuzu", nameRu: "Крытый бассейн" },
-  { name: "Açık yüzme havuzu", nameRu: "Открытый бассейн" },
-  { name: "Fitness/spor salonu", nameRu: "Фитнес/спортзал" },
-  { name: "7/24 güvenlik", nameRu: "Охрана 24/7" },
-  { name: "Kamera sistemi", nameRu: "Система видеонаблюдения" },
-  { name: "Çocuk oyun alanı", nameRu: "Детская площадка" },
-  { name: "Sosyal tesis/clubhouse", nameRu: "Клубный дом" },
-  { name: "Jeneratör", nameRu: "Генератор" },
-  { name: "Kreş", nameRu: "Детский сад" },
-  { name: "Sauna", nameRu: "Сауна" },
-  { name: "Türk hamamı", nameRu: "Турецкая баня (хамам)" },
-  { name: "Tenis kortu", nameRu: "Теннисный корт" },
-  { name: "Basketbol sahası", nameRu: "Баскетбольная площадка" },
-  { name: "Yürüyüş parkuru", nameRu: "Беговая дорожка" },
-  { name: "Engelli erişimi", nameRu: "Доступ для инвалидов" },
-  { name: "Elektrikli araç şarj istasyonu", nameRu: "Зарядная станция для электромобилей" },
-  { name: "Concierge/resepsiyon", nameRu: "Консьерж/ресепшн" },
-  { name: "Peyzaj/yeşil alan", nameRu: "Ландшафт/зелёная зона" },
+  { name: "Kapalı otopark", nameRu: "Крытая парковка", nameEn: "Indoor parking" },
+  { name: "Açık otopark", nameRu: "Открытая парковка", nameEn: "Outdoor parking" },
+  { name: "Kapalı yüzme havuzu", nameRu: "Крытый бассейн", nameEn: "Indoor swimming pool" },
+  { name: "Açık yüzme havuzu", nameRu: "Открытый бассейн", nameEn: "Outdoor swimming pool" },
+  { name: "Fitness/spor salonu", nameRu: "Фитнес/спортзал", nameEn: "Fitness/gym" },
+  { name: "7/24 güvenlik", nameRu: "Охрана 24/7", nameEn: "24/7 security" },
+  { name: "Kamera sistemi", nameRu: "Система видеонаблюдения", nameEn: "CCTV system" },
+  { name: "Çocuk oyun alanı", nameRu: "Детская площадка", nameEn: "Children's playground" },
+  { name: "Sosyal tesis/clubhouse", nameRu: "Клубный дом", nameEn: "Social facility/clubhouse" },
+  { name: "Jeneratör", nameRu: "Генератор", nameEn: "Generator" },
+  { name: "Kreş", nameRu: "Детский сад", nameEn: "Kindergarten" },
+  { name: "Sauna", nameRu: "Сауна", nameEn: "Sauna" },
+  { name: "Türk hamamı", nameRu: "Турецкая баня (хамам)", nameEn: "Turkish bath (hammam)" },
+  { name: "Tenis kortu", nameRu: "Теннисный корт", nameEn: "Tennis court" },
+  { name: "Basketbol sahası", nameRu: "Баскетбольная площадка", nameEn: "Basketball court" },
+  { name: "Yürüyüş parkuru", nameRu: "Беговая дорожка", nameEn: "Walking/jogging track" },
+  { name: "Engelli erişimi", nameRu: "Доступ для инвалидов", nameEn: "Disabled access" },
+  {
+    name: "Elektrikli araç şarj istasyonu",
+    nameRu: "Зарядная станция для электромобилей",
+    nameEn: "Electric vehicle charging station",
+  },
+  { name: "Concierge/resepsiyon", nameRu: "Консьерж/ресепшн", nameEn: "Concierge/reception" },
+  { name: "Peyzaj/yeşil alan", nameRu: "Ландшафт/зелёная зона", nameEn: "Landscaping/green area" },
 ] as const;
 
 // "Dükkan özellikleri" starter set — replaces the previously hardcoded static
 // "8.2 DÜKKAN ÖZELLİKLERİ" text in the sample Word template, now data-backed like
-// site features. {name, nameRu} pairs so contracts render {ozellik_adi_ru} from
-// day one. Order = initial sortOrder; every company can customise it afterwards.
+// site features. {name, nameRu, nameEn} triples so contracts render
+// {ozellik_adi_ru} / {ozellik_adi_en} from day one. Order = initial sortOrder;
+// every company can customise it afterwards.
 export const DEFAULT_STORE_FEATURES = [
-  { name: "Çelik giriş kapısı", nameRu: "Стальная входная дверь" },
-  { name: "Antrede gömme vestiyer", nameRu: "Встроенный гардероб в прихожей" },
+  { name: "Çelik giriş kapısı", nameRu: "Стальная входная дверь", nameEn: "Steel entrance door" },
+  {
+    name: "Antrede gömme vestiyer",
+    nameRu: "Встроенный гардероб в прихожей",
+    nameEn: "Built-in wardrobe in the entrance hall",
+  },
   {
     name: "Lake veya ahşap kaplama mutfak dolapları",
     nameRu: "Кухонные шкафы с лаковым или деревянным покрытием",
+    nameEn: "Lacquered or wood-finish kitchen cabinets",
   },
   {
     name: "Granit veya mermer mutfak tezgahı",
     nameRu: "Гранитная или мраморная кухонная столешница",
+    nameEn: "Granite or marble kitchen countertop",
   },
   {
     name: "Islak zeminler seramik kaplama",
     nameRu: "Керамическое покрытие полов в мокрых зонах",
+    nameEn: "Ceramic flooring in wet areas",
   },
-  { name: "Duşakabin", nameRu: "Душевая кабина" },
+  { name: "Duşakabin", nameRu: "Душевая кабина", nameEn: "Shower cabin" },
   {
     name: "Vitrifiye ve batarya takımları",
     nameRu: "Комплект сантехники и смесителей",
+    nameEn: "Sanitary ware and faucet sets",
   },
   {
     name: "PVC ısı yalıtımlı çift cam doğrama",
     nameRu: "ПВХ-окна с двойным энергосберегающим стеклопакетом",
+    nameEn: "PVC double-glazed heat-insulated windows",
   },
-  { name: "Görüntülü diafon", nameRu: "Видеодомофон" },
-  { name: "Klima altyapısı", nameRu: "Инфраструктура для кондиционера" },
-  { name: "Yerden ısıtma", nameRu: "Тёплый пол" },
-  { name: "Vitrin camı", nameRu: "Витринное стекло" },
-  { name: "Otomatik kepenk", nameRu: "Автоматические рольставни" },
-  { name: "Bağımsız tuvalet", nameRu: "Отдельный туалет" },
+  { name: "Görüntülü diafon", nameRu: "Видеодомофон", nameEn: "Video intercom" },
+  {
+    name: "Klima altyapısı",
+    nameRu: "Инфраструктура для кондиционера",
+    nameEn: "Air conditioning infrastructure",
+  },
+  { name: "Yerden ısıtma", nameRu: "Тёплый пол", nameEn: "Underfloor heating" },
+  { name: "Vitrin camı", nameRu: "Витринное стекло", nameEn: "Display/shop window glass" },
+  { name: "Otomatik kepenk", nameRu: "Автоматические рольставни", nameEn: "Automatic shutter" },
+  { name: "Bağımsız tuvalet", nameRu: "Отдельный туалет", nameEn: "Separate/private toilet" },
 ] as const;
 
-// A default item is either a bare name (name-only catalogs) or a {name, nameRu}
-// pair (catalogs whose model has the optional nameRu column, e.g. site features).
-type CatalogDefault = string | { name: string; nameRu?: string };
+// A default item is either a bare name (name-only catalogs) or a {name, nameRu,
+// nameEn} entry (catalogs whose model has the optional translated-name columns,
+// e.g. site features).
+type CatalogDefault = string | { name: string; nameRu?: string; nameEn?: string };
 
 // Any client that exposes the seven catalog delegates — the full PrismaClient or
 // an interactive-transaction client both satisfy this.
@@ -149,7 +170,13 @@ async function provisionOne(
   delegate: {
     upsert(args: {
       where: { companyId_name: { companyId: string; name: string } };
-      create: { companyId: string; name: string; sortOrder: number; nameRu?: string };
+      create: {
+        companyId: string;
+        name: string;
+        sortOrder: number;
+        nameRu?: string;
+        nameEn?: string;
+      };
       update: Record<string, never>;
     }): Promise<unknown>;
   },
@@ -160,11 +187,19 @@ async function provisionOne(
     const item = items[i];
     const name = typeof item === "string" ? item : item.name;
     const nameRu = typeof item === "string" ? undefined : item.nameRu;
+    const nameEn = typeof item === "string" ? undefined : item.nameEn;
     await delegate.upsert({
       where: { companyId_name: { companyId, name } },
-      // Only set sortOrder/nameRu on first insert; never clobber an admin's
-      // reordering, deactivation or nameRu edits on re-run (idempotent).
-      create: { companyId, name, sortOrder: i, ...(nameRu ? { nameRu } : {}) },
+      // Only set sortOrder/nameRu/nameEn on first insert; never clobber an admin's
+      // reordering, deactivation or translation edits on re-run (idempotent) —
+      // existing companies' rows are NOT backfilled with nameEn (filled in /admin).
+      create: {
+        companyId,
+        name,
+        sortOrder: i,
+        ...(nameRu ? { nameRu } : {}),
+        ...(nameEn ? { nameEn } : {}),
+      },
       update: {},
     });
   }

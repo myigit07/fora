@@ -6,6 +6,7 @@ import {
   toggleApartmentFeatureOptionAction,
   reorderApartmentFeatureOptionAction,
   updateApartmentFeatureOptionNameRuAction,
+  updateApartmentFeatureOptionNameEnAction,
 } from "./apartment-feature-options-actions";
 
 export type ApartmentFeatureOptionData = ManagedListItemData;
@@ -28,11 +29,20 @@ export function ApartmentFeatureOptionsSection({
       createAction={createApartmentFeatureOptionAction}
       toggleAction={toggleApartmentFeatureOptionAction}
       reorderAction={reorderApartmentFeatureOptionAction}
-      secondaryField={{
-        label: "Rusça Adı",
-        addPlaceholder: "Rusça adı (opsiyonel)",
-        updateAction: updateApartmentFeatureOptionNameRuAction,
-      }}
+      secondaryFields={[
+        {
+          field: "nameRu",
+          label: "Rusça Adı",
+          addPlaceholder: "Rusça adı (opsiyonel)",
+          updateAction: updateApartmentFeatureOptionNameRuAction,
+        },
+        {
+          field: "nameEn",
+          label: "İngilizce Adı",
+          addPlaceholder: "İngilizce adı (opsiyonel)",
+          updateAction: updateApartmentFeatureOptionNameEnAction,
+        },
+      ]}
     />
   );
 }

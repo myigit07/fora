@@ -53,6 +53,9 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   areaM2: "M²",
   // Müşteri / Acente / Kullanıcı / Firma
   name: "Ad",
+  // Katalogların çeviri adları (Daire / Site / Dükkan Özellikleri)
+  nameRu: "Rusça Adı",
+  nameEn: "İngilizce Adı",
   nationality: "Uyruk",
   phone: "Telefon",
   email: "E-posta",

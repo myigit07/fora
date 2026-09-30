@@ -79,19 +79,19 @@ export default async function CompanyDetailPage({
     prisma.apartmentFeatureOption.findMany({
       where: { companyId: id },
       // This catalog also carries the optional Russian name (→ {esya_adi_ru}).
-      select: { ...catalogSelectFields, nameRu: true },
+      select: { ...catalogSelectFields, nameRu: true, nameEn: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.siteFeatureOption.findMany({
       where: { companyId: id },
       // Carries the optional Russian name (→ {ozellik_adi_ru}).
-      select: { ...catalogSelectFields, nameRu: true },
+      select: { ...catalogSelectFields, nameRu: true, nameEn: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.storeFeatureOption.findMany({
       where: { companyId: id },
       // Carries the optional Russian name (→ {ozellik_adi_ru}).
-      select: { ...catalogSelectFields, nameRu: true },
+      select: { ...catalogSelectFields, nameRu: true, nameEn: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);

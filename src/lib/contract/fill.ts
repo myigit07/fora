@@ -11,7 +11,11 @@ import { EUR, formatMoney } from "@/lib/money";
 import { parseApartmentFeatures } from "@/app/(app)/satislar/apartment-features";
 import { parseSiteFeatures } from "@/app/(app)/tanimlar/projeler/site-features";
 import { parseStoreFeatures } from "@/app/(app)/tanimlar/projeler/store-features";
-import { EXPENSE_PAYER_LABELS, EXPENSE_PAYER_RU_LABELS } from "@/lib/labels";
+import {
+  EXPENSE_PAYER_EN_LABELS,
+  EXPENSE_PAYER_LABELS,
+  EXPENSE_PAYER_RU_LABELS,
+} from "@/lib/labels";
 import { formatBuyerNameList } from "./buyer-names";
 
 // Re-exported so existing importers of the contract-fill module keep working.
@@ -301,16 +305,22 @@ const DAIRE_ACENTE_KEYS = [
 // is always present (empty string when absent) so nothing throws; loops emit the
 // row objects for {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}/
 // {#dukkan_ozellikleri}.
-// Optional name -> Russian-name maps used to fill the *_ru tags inside the loops:
-//   featureNameRu      -> {esya_adi_ru} inside {#esyalar}
-//   siteFeatureNameRu  -> {ozellik_adi_ru} inside {#site_ozellikleri}
-//   storeFeatureNameRu -> {ozellik_adi_ru} inside {#dukkan_ozellikleri}
-// Any omitted/blank entry renders "" (never breaks rendering; templates that
-// don't use the *_ru tags are unaffected).
-export type NameRuMaps = {
+// Optional name -> translated-name maps used to fill the *_ru / *_en tags inside
+// the loops:
+//   featureNameRu / featureNameEn           -> {esya_adi_ru} / {esya_adi_en} inside {#esyalar}
+//   siteFeatureNameRu / siteFeatureNameEn   -> {ozellik_adi_ru} / {ozellik_adi_en} inside {#site_ozellikleri}
+//   storeFeatureNameRu / storeFeatureNameEn -> {ozellik_adi_ru} / {ozellik_adi_en} inside {#dukkan_ozellikleri}
+// Sözleşme dili (TR / TR-RU / TR-EN) only chooses WHICH template file is filled;
+// the data is language-agnostic — every generation fills BOTH the *_ru and *_en
+// tags, and a template simply uses the ones it contains. Any omitted/blank entry
+// renders "" (never breaks rendering).
+export type CatalogNameMaps = {
   featureNameRu?: Record<string, string>;
   siteFeatureNameRu?: Record<string, string>;
   storeFeatureNameRu?: Record<string, string>;
+  featureNameEn?: Record<string, string>;
+  siteFeatureNameEn?: Record<string, string>;
+  storeFeatureNameEn?: Record<string, string>;
 };
 
 // imagePlanApartmentIds: the set of apartment ids the ACTION has confirmed carry
@@ -319,7 +329,7 @@ export type NameRuMaps = {
 // apartment id, which the action's images map is keyed by.
 export function buildContractTemplateData(
   sale: ContractSaleInput,
-  nameRu?: NameRuMaps,
+  names?: CatalogNameMaps,
   imagePlanApartmentIds?: ReadonlySet<string>
 ): Record<string, unknown> {
   const agency = isAgencySale(sale) ? sale.agent : null;
@@ -400,6 +410,10 @@ export function buildContractTemplateData(
     masraf_kim_oder_ru: sale.masrafKimOder
       ? EXPENSE_PAYER_RU_LABELS[sale.masrafKimOder] ?? ""
       : "",
+    // English word for the same → {masraf_kim_oder_en} (TR-EN templates).
+    masraf_kim_oder_en: sale.masrafKimOder
+      ? EXPENSE_PAYER_EN_LABELS[sale.masrafKimOder] ?? ""
+      : "",
 
     // Loops.
     taksitler: [...sale.installments]
@@ -415,19 +429,23 @@ export function buildContractTemplateData(
       // inside {#masraflar}). Additive — blank/unused when the template's masraf
       // table has no Russian payer column.
       masraf_kim_oder_ru: EXPENSE_PAYER_RU_LABELS[e.payer] ?? "",
+      masraf_kim_oder_en: EXPENSE_PAYER_EN_LABELS[e.payer] ?? "",
       masraf_tutari: money(e.amount, currency),
     })),
     // Only "Var" items — the stored array already holds only the included ones.
-    // esya_adi_ru = the option's Russian name (blank when unmapped/not set).
+    // esya_adi_ru / esya_adi_en = the option's Russian / English name (blank when
+    // unmapped/not set).
     esyalar: parseApartmentFeatures(sale.apartmentFeatures).map((name) => ({
       esya_adi: name,
-      esya_adi_ru: nameRu?.featureNameRu?.[name] ?? "",
+      esya_adi_ru: names?.featureNameRu?.[name] ?? "",
+      esya_adi_en: names?.featureNameEn?.[name] ?? "",
     })),
-    // Only checked project site features. ozellik_adi_ru = Russian name (blank
-    // when unmapped/not set).
+    // Only checked project site features. ozellik_adi_ru / ozellik_adi_en =
+    // Russian / English name (blank when unmapped/not set).
     site_ozellikleri: parseSiteFeatures(sale.project.siteFeatures).map((name) => ({
       ozellik_adi: name,
-      ozellik_adi_ru: nameRu?.siteFeatureNameRu?.[name] ?? "",
+      ozellik_adi_ru: names?.siteFeatureNameRu?.[name] ?? "",
+      ozellik_adi_en: names?.siteFeatureNameEn?.[name] ?? "",
     })),
     // Only checked project store (Dükkan) features — project-level, same shape as
     // {#site_ozellikleri}. ozellik_adi_ru = Russian name (blank when unset). The
@@ -435,7 +453,8 @@ export function buildContractTemplateData(
     // data-backed via this loop.
     dukkan_ozellikleri: parseStoreFeatures(sale.project.storeFeatures).map((name) => ({
       ozellik_adi: name,
-      ozellik_adi_ru: nameRu?.storeFeatureNameRu?.[name] ?? "",
+      ozellik_adi_ru: names?.storeFeatureNameRu?.[name] ?? "",
+      ozellik_adi_en: names?.storeFeatureNameEn?.[name] ?? "",
     })),
     // Firma (company-level) bank accounts — same for every apartment. Empty
     // array when the company has none, so the loop just renders no rows. The 6
@@ -481,12 +500,12 @@ export function buildContractTemplateData(
 export function buildBundledContractTemplateData(
   customer: ContractBuyerDetail,
   sales: ContractSaleInput[],
-  nameRu?: NameRuMaps,
+  names?: CatalogNameMaps,
   imagePlanApartmentIds?: ReadonlySet<string>,
   agentChoice?: BundledAgentChoice
 ): Record<string, unknown> {
   const daireler = sales.map((sale, index) => {
-    const built = buildContractTemplateData(sale, nameRu, imagePlanApartmentIds);
+    const built = buildContractTemplateData(sale, names, imagePlanApartmentIds);
     // Emlakçı artık üst seviyede → daire içi acente_* alanlarını kaldır.
     for (const key of DAIRE_ACENTE_KEYS) delete built[key];
     return {

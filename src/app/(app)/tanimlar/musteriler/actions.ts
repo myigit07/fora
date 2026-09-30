@@ -19,11 +19,7 @@ import {
   fillContractTemplate,
   type BundledAgentChoice,
 } from "@/lib/contract/fill";
-import {
-  getFeatureNameRuMap,
-  getSiteFeatureNameRuMap,
-  getStoreFeatureNameRuMap,
-} from "@/lib/contract/feature-name-ru";
+import { getCatalogNameMaps } from "@/lib/contract/feature-name-maps";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -498,11 +494,8 @@ export async function generateBundledContract(
       return { error: "Sözleşme şablonu dosyası okunamadı." };
     }
 
-    const [featureNameRu, siteFeatureNameRu, storeFeatureNameRu] = await Promise.all([
-      getFeatureNameRuMap(user.companyId),
-      getSiteFeatureNameRuMap(user.companyId),
-      getStoreFeatureNameRuMap(user.companyId),
-    ]);
+    // Rusça + İngilizce katalog adları (her üretimde ikisi de doldurulur).
+    const catalogNames = await getCatalogNameMaps(user.companyId);
 
     // Floor plans for every included apartment (image plans embedded at the end;
     // PDF/missing → per-daire non-blocking warning; generation always continues).
@@ -520,7 +513,7 @@ export async function generateBundledContract(
       const data = buildBundledContractTemplateData(
         customer,
         sales,
-        { featureNameRu, siteFeatureNameRu, storeFeatureNameRu },
+        catalogNames,
         imagePlanIds,
         agentChoice
       );

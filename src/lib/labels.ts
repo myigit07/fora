@@ -46,6 +46,13 @@ export const EXPENSE_PAYER_RU_LABELS: Record<string, string> = {
   SATICI: "Продавец",
 };
 
+// English labels for the ExpensePayer enum — {masraf_kim_oder_en} on the English
+// side of a Turkish-English (TR-EN) template.
+export const EXPENSE_PAYER_EN_LABELS: Record<string, string> = {
+  ALICI: "Buyer",
+  SATICI: "Seller",
+};
+
 export const EXPENSE_PAYERS = ["ALICI", "SATICI"] as const;
 
 export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {

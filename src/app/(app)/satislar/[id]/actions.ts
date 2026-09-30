@@ -24,11 +24,7 @@ import {
   buildContractTemplateData,
   fillContractTemplate,
 } from "@/lib/contract/fill";
-import {
-  getFeatureNameRuMap,
-  getSiteFeatureNameRuMap,
-  getStoreFeatureNameRuMap,
-} from "@/lib/contract/feature-name-ru";
+import { getCatalogNameMaps } from "@/lib/contract/feature-name-maps";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { saleBuyerDisplayName, type SaleBuyersShape } from "@/lib/contract/buyer-names";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -824,11 +820,8 @@ export async function generateContract(saleId: string) {
       return { error: "Sözleşme şablonu dosyası okunamadı." };
     }
 
-    const [featureNameRu, siteFeatureNameRu, storeFeatureNameRu] = await Promise.all([
-      getFeatureNameRuMap(user.companyId),
-      getSiteFeatureNameRuMap(user.companyId),
-      getStoreFeatureNameRuMap(user.companyId),
-    ]);
+    // Rusça + İngilizce katalog adları (her üretimde ikisi de doldurulur).
+    const catalogNames = await getCatalogNameMaps(user.companyId);
 
     // Floor plan: fetch + size the apartment's image plan (PDF/missing → skipped
     // with a non-blocking warning; generation always continues).
@@ -841,7 +834,7 @@ export async function generateContract(saleId: string) {
     try {
       const data = buildContractTemplateData(
         sale,
-        { featureNameRu, siteFeatureNameRu, storeFeatureNameRu },
+        catalogNames,
         imagePlanIds
       );
       filled = fillContractTemplate(templateBytes, data, planImages);

@@ -22,7 +22,7 @@ import { EXPENSE_PAYERS, EXPENSE_PAYER_LABELS } from "@/lib/labels";
 import { nextListPrices } from "@/lib/contract/pricing";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { type ContractFormValues } from "./contract-schema";
-import { SalePricingFields } from "./sale-pricing-fields";
+import { PricingGroup, SalePricingFields } from "./sale-pricing-fields";
 import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
@@ -248,66 +248,68 @@ export function DaireCard({
           contractCurrency={contractCurrency}
         />
 
-        <FormField
-          control={control}
-          name={`daires.${index}.extraWorksAmountEur`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
-              <FormControl>
-                <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={control}
-          name={`daires.${index}.deliveryDelayPenaltyEur`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
-              <FormControl>
-                <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={control}
-          name={`daires.${index}.masrafKimOder`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Masrafları Kim Öder</FormLabel>
-              <Select
-                value={field.value ?? ""}
-                onValueChange={(v) => field.onChange(v || undefined)}
-              >
+        <PricingGroup title="Ek İşler, Ceza ve Masraflar" columns={3} className="sm:col-span-full">
+          <FormField
+            control={control}
+            name={`daires.${index}.extraWorksAmountEur`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
                 <FormControl>
-                  <SelectTrigger
-                    className="w-full"
-                    onClear={field.value ? () => field.onChange(undefined) : undefined}
-                  >
-                    <SelectValue placeholder="Belirtilmemiş">
-                      {(v: string) => (v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş")}
-                    </SelectValue>
-                  </SelectTrigger>
+                  <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
                 </FormControl>
-                <SelectContent>
-                  {EXPENSE_PAYERS.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {EXPENSE_PAYER_LABELS[p]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={control}
+            name={`daires.${index}.deliveryDelayPenaltyEur`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
+                <FormControl>
+                  <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={control}
+            name={`daires.${index}.masrafKimOder`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Masrafları Kim Öder</FormLabel>
+                <Select
+                  value={field.value ?? ""}
+                  onValueChange={(v) => field.onChange(v || undefined)}
+                >
+                  <FormControl>
+                    <SelectTrigger
+                      className="w-full"
+                      onClear={field.value ? () => field.onChange(undefined) : undefined}
+                    >
+                      <SelectValue placeholder="Belirtilmemiş">
+                        {(v: string) => (v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş")}
+                      </SelectValue>
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {EXPENSE_PAYERS.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {EXPENSE_PAYER_LABELS[p]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </PricingGroup>
       </div>
     </div>
   );

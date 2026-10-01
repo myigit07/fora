@@ -47,7 +47,7 @@ import { Money } from "@/components/ui/money";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { nextListPrices } from "@/lib/contract/pricing";
 import { saleFormSchema, type SaleFormValues } from "./sale-schema";
-import { SalePricingFields } from "./sale-pricing-fields";
+import { PricingGroup, SalePricingFields } from "./sale-pricing-fields";
 import { updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
@@ -677,80 +677,82 @@ export function SaleForm({
                   contractCurrency={contractCurrency}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="extraWorksAmountEur"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
-                      <FormControl>
-                        <NumberInput
-                          decimals={2}
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="deliveryDelayPenaltyEur"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
-                      <FormControl>
-                        <NumberInput
-                          decimals={2}
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="masrafKimOder"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Masrafları Kim Öder</FormLabel>
-                      <Select
-                        value={field.value ?? ""}
-                        onValueChange={(v) => field.onChange(v || undefined)}
-                      >
+                <PricingGroup title="Ek İşler, Ceza ve Masraflar" columns={3} className="sm:col-span-full">
+                  <FormField
+                    control={form.control}
+                    name="extraWorksAmountEur"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
                         <FormControl>
-                          <SelectTrigger
-                            className="w-full"
-                            onClear={
-                              field.value
-                                ? () => field.onChange(undefined)
-                                : undefined
-                            }
-                          >
-                            <SelectValue placeholder="Belirtilmemiş">
-                              {(v: string) =>
-                                v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş"
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
+                          <NumberInput
+                            decimals={2}
+                            value={field.value}
+                            onChange={field.onChange}
+                          />
                         </FormControl>
-                        <SelectContent>
-                          {EXPENSE_PAYERS.map((p) => (
-                            <SelectItem key={p} value={p}>
-                              {EXPENSE_PAYER_LABELS[p]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="deliveryDelayPenaltyEur"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
+                        <FormControl>
+                          <NumberInput
+                            decimals={2}
+                            value={field.value}
+                            onChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="masrafKimOder"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Masrafları Kim Öder</FormLabel>
+                        <Select
+                          value={field.value ?? ""}
+                          onValueChange={(v) => field.onChange(v || undefined)}
+                        >
+                          <FormControl>
+                            <SelectTrigger
+                              className="w-full"
+                              onClear={
+                                field.value
+                                  ? () => field.onChange(undefined)
+                                  : undefined
+                              }
+                            >
+                              <SelectValue placeholder="Belirtilmemiş">
+                                {(v: string) =>
+                                  v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş"
+                                }
+                              </SelectValue>
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {EXPENSE_PAYERS.map((p) => (
+                              <SelectItem key={p} value={p}>
+                                {EXPENSE_PAYER_LABELS[p]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </PricingGroup>
               </div>
             )}
 

@@ -113,10 +113,29 @@ export function DaireCard({
     (a) => a.projectId === projectId && !excludeApartmentIds.includes(a.id)
   );
 
+  // Daire bloğu: belirgin başlık şeridi (numara rozeti + "Daire N" + seçili daire
+  // bilgisi) ve sol mavi aksan — ardışık daireler birbirine karışmaz. Yalnız
+  // nötr gri + tek mavi aksan (anlam yüklü renk yok), açık/koyu temada token'larla.
   return (
-    <div className="rounded-xl border bg-card">
-      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2.5">
-        <span className="text-sm font-semibold">Daire {index + 1}</span>
+    <section
+      aria-label={`Daire ${index + 1}`}
+      className="relative overflow-hidden rounded-xl border bg-card"
+    >
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-primary/70" />
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b bg-muted/70 py-2.5 pr-4 pl-5 dark:bg-muted/60">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground tabular-nums">
+            {index + 1}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm leading-tight font-semibold">Daire {index + 1}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {pickedApartment
+                ? `${pickedApartment.unitNo} · ${pickedApartment.type} · Kat ${pickedApartment.floor}`
+                : "Daire seçilmedi"}
+            </p>
+          </div>
+        </div>
         {canRemove && (
           <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
             <Trash2 className="h-4 w-4" />
@@ -125,7 +144,7 @@ export function DaireCard({
         )}
       </div>
 
-      <div className="grid gap-4 p-4 sm:grid-cols-2">
+      <div className="grid gap-4 p-4 pl-5 sm:grid-cols-2">
         <FormField
           control={control}
           name={`daires.${index}.projectId`}
@@ -311,7 +330,7 @@ export function DaireCard({
           />
         </PricingGroup>
       </div>
-    </div>
+    </section>
   );
 }
 

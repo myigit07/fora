@@ -286,7 +286,15 @@ export function PricingGroup({
       aria-label={title}
       className={cn(
         "rounded-lg border p-4",
-        computed ? "border-dashed bg-muted/20" : "bg-muted/40 dark:bg-muted/20",
+        computed
+          ? "border-dashed bg-muted/20"
+          : // Manuel gruplar: elle girilen alanlar açık temada BEYAZ (--card), koyu
+            // temada en koyu zemin (--background) — grubun gri zemininden ve
+            // gri/kesikli otomatik alanlardan net ayrılır. Seçici bilerek `input` +
+            // `[role=combobox]`: FormControl, içindeki kontrolün data-slot'unu
+            // "form-control" yapar (data-slot=input/select-trigger eşleşmez).
+            // Otomatik değerler <div> olduğu için etkilenmez.
+            "bg-muted/40 dark:bg-muted/20 [&_input]:bg-card [&_[role=combobox]]:bg-card dark:[&_input]:bg-background dark:[&_[role=combobox]]:bg-background",
         className
       )}
     >
@@ -322,8 +330,10 @@ function ReadOnlyValue({
   muted?: boolean;
 }) {
   return (
+    // Otomatik / salt-okunur değer: kesikli kenarlık + soluk gri zemin (manuel
+    // alanların beyaz zemininden ayrılır); yükseklik input ile aynı (h-8).
     <div
-      className={`flex h-8 items-center rounded-lg border bg-muted px-2.5 text-sm tabular-nums ${
+      className={`flex h-8 items-center rounded-lg border border-dashed bg-muted/40 px-2.5 text-sm tabular-nums ${
         strong ? "font-semibold" : ""
       } ${muted ? "text-muted-foreground" : ""}`}
     >

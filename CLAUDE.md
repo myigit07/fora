@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude Code in this repository. Keep it SHORT (hard ceiling 30k chars) — see
-"Keeping docs current" at the end.
+"CLAUDE.md maintenance" at the end.
 
 ## Project
 
@@ -237,16 +237,15 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
 - `docs/dev/claude-tooling.md` — codebase-memory hook, ECC reference rules.
 - `docs/backlog.md` — agreed-but-not-started work.
 
-## Keeping docs current
+## CLAUDE.md maintenance
 
-- **Update in place.** When behavior changes, rewrite the existing sentence in the file that owns
-  the area (this file, a `.claude/rules/*.md` file, or `docs/`). Do not append history: no phase
-  names, dates of fixes, "previously…", "fixed a bug where…", migration names — git log keeps that.
-  Removed features get at most one line ("X was removed — use Y") so they aren't reintroduced.
-- **Where things go:** CLAUDE.md = rules needed in every session (commands, invariants, safety,
-  conventions). Area-specific detail → the matching `.claude/rules/` file (create one with a `paths:`
-  frontmatter if none fits). Long reference/procedures → `docs/`, pointed to in plain text (no
-  `@import`). Column lists belong in `schema.prisma`, not here.
-- **Budget:** CLAUDE.md must stay under 30k characters; the post-commit hook warns above that.
-- The hook (`scripts/hooks/post-commit`, `npm run hooks:install`) is advisory: it flags commits that
-  touch significant areas without touching CLAUDE.md / `.claude/rules/` / `docs/`.
+- **Update in place.** Never append history, changelogs or "what we did" notes — git log covers that.
+- **Where:** area-specific detail → the matching `.claude/rules/*.md` (path-scoped) or `docs/*.md`.
+  CLAUDE.md keeps only always-needed rules, commands and critical pitfalls.
+- **Reference `docs/` with plain-text pointers**, never `@import`s.
+- **Stay under 30k chars** (`scripts/hooks/post-commit` warns above that). If a change would exceed
+  it, move content to rules/docs first.
+- **Stale rule?** When a feature change makes an existing rule stale, fix or delete it — never add a
+  contradicting one.
+- **New `.claude/rules` files need picomatch-safe `paths:`**: use `?` for `( ) [ ]` in route folders
+  (`src/app/?app?/satislar/?id?/…`, not `(app)` / `[id]`, which match nothing).

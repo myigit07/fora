@@ -111,9 +111,11 @@ export default async function YeniSatisPage() {
       <div className="relative z-10">
         <ContractForm
           projects={projects}
-          apartments={apartments.map((a) => ({
+          // listPrice (Prisma Decimal) yayılıma girmez: Client Component'e yalnız
+          // düz değerler geçebilir — sayıya çevrilmiş hali listPriceEur'dur.
+          apartments={apartments.map(({ listPrice, ...a }) => ({
             ...a,
-            listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
+            listPriceEur: listPrice == null ? null : Number(listPrice),
             listPriceCurrency: a.listPriceCurrency,
           }))}
           customers={customers}

@@ -104,9 +104,11 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
 
   return {
     projects,
-    apartments: apartments.map((a) => ({
+    // listPrice (Prisma Decimal) yayılıma girmez: server action dönüşü düz değer
+    // olmalı — sayıya çevrilmiş hali listPriceEur'dur.
+    apartments: apartments.map(({ listPrice, ...a }) => ({
       ...a,
-      listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
+      listPriceEur: listPrice == null ? null : Number(listPrice),
       listPriceCurrency: a.listPriceCurrency,
     })),
     customers,

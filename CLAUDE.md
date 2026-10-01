@@ -258,7 +258,13 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     dark: `--background`; selector `input`/`[role=combobox]` because `FormControl` rewrites `data-slot`).
     `DaireCard` has a numbered header strip + blue left accent. This grouped look applies EVERYWHERE the
     components are used — wizard, Hızlı Yeni Satış dialog, Sözleşme Kartı "Daire Ekle", Satış Kartı edit
-    form (one component, one look; no layout modes). **Deferred:** removing `overflow-y-auto` from the global
+    form (one component, one look; no layout modes). **Step strip:** a SEPARATE card above the form (and
+    above the summary panel), boxed-number style, shared by all 4 steps and the Hızlı Yeni Satış dialog
+    (completed steps clickable, future steps disabled). **Step 1 (Sözleşme Bilgileri) has its own
+    side-label layout** (`step-section.tsx`: title + description LEFT, fields RIGHT in a 6-col grid; Satış
+    Kanalı / Sözleşme / Alıcılar separated by a thin `Separator`; Firma Yetkilisi + İlk Satış Temsilcisi
+    full rows; manual controls white like the PricingGroup rule) — unlike steps 2–4, which use the
+    `PricingGroup` boxes / daire cards. **Deferred:** removing `overflow-y-auto` from the global
     `<main>` (which would fix sticky app-wide) is intentionally postponed — a separate decision. **Contract
     editing (Part C):** the Sözleşme Kartı hosts a FINANS-only **"Sözleşmeyi Düzenle"** dialog
     (`contract-edit-dialog.tsx`) to **manage the contract-level buyers** (`setContractBuyers` — add/remove/

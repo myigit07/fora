@@ -96,7 +96,14 @@ export default async function YeniSatisPage() {
   ]);
 
   return (
-    <div className="relative space-y-4">
+    // data-contract-wizard-page: layout'taki <main> "overflow-y-auto" taşır ama
+    // kaymaz (sayfa pencerede kayar); bu, main'i sticky'nin bağlandığı kaydırma
+    // kabı yapıp sağdaki Sözleşme Özeti'nin yapışmasını engeller. Aşağıdaki kural
+    // YALNIZ bu sayfa açıkken (işaret main içindeyken) main'in dikey overflow'unu
+    // kaldırır; x ekseni "clip" (kaydırma kabı oluşturmaz, yatay taşmayı keser).
+    // Küresel layout'a dokunmaz.
+    <div className="relative space-y-4" data-contract-wizard-page>
+      <style>{"main:has([data-contract-wizard-page]){overflow-y:visible;overflow-x:clip}"}</style>
       <Spotlight className="opacity-60" />
       <FadeIn className="relative z-10">
         <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı (sözleşme) oluşturun." />
@@ -115,6 +122,7 @@ export default async function YeniSatisPage() {
           companyAuthorities={companyAuthorities}
           apartmentFeatureOptions={featureOptions.map((o) => o.name)}
           currencyOptions={currencyOptions}
+          showSummary
         />
       </div>
     </div>

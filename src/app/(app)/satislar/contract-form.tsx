@@ -51,6 +51,7 @@ import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
 import { SalesManagerQuickDialog } from "./sales-manager-quick-dialog";
 import { SalesRepMultiSelect } from "./sales-rep-multi-select";
+import { ContractSummaryPanel, type ContractSummaryData } from "./contract-summary-panel";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -126,6 +127,7 @@ export function ContractForm({
   companyAuthorities,
   apartmentFeatureOptions,
   currencyOptions = [EUR],
+  showSummary = false,
   onCancel,
   onCreated,
 }: {
@@ -139,6 +141,9 @@ export function ContractForm({
   apartmentFeatureOptions: string[];
   /** Sözleşme para birimi seçenekleri (firma kataloğu ∩ TCMB, EUR dahil). */
   currencyOptions?: string[];
+  /** Sağda yapışkan "Sözleşme Özeti" paneli — yalnız /satislar/yeni sayfasında
+   *  (Hızlı Yeni Satış dialogunda gösterilmez). Yalnız gösterim. */
+  showSummary?: boolean;
   onCancel?: () => void;
   // Called after a successful create with the NEW contract's id (the primary
   // navigation target is the Sözleşme Kartı, not a Sale).
@@ -263,6 +268,52 @@ export function ContractForm({
   });
 
   const contractSalePriceTotal = livePlan.daires.reduce((s, d) => s + d.salePriceEur, 0);
+
+  // Sözleşme Özeti paneli (yalnız gösterim): mevcut watch'lar + livePlan'dan.
+  // Hiçbir alanı yazmaz ve validasyon tetiklemez.
+  const agentIdValue = useWatch({ control: form.control, name: "agentId" });
+  const buyersValue = useWatch({ control: form.control, name: "buyers" });
+  const summary: ContractSummaryData | null = showSummary
+    ? (() => {
+        const ccy = currency || EUR;
+        const agent = isAgentChannel ? agents.find((a) => a.id === agentIdValue) : undefined;
+        const sum = (rows: { amountEur: number }[]) => rows.reduce((s, r) => s + r.amountEur, 0);
+        const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
+        const ortak = effectiveMode === "ORTAK";
+        const installmentTotal = ortak
+          ? sum(livePlan.sharedInstallments)
+          : livePlan.daires.reduce((s, d) => s + sum(d.installments), 0);
+        const installmentCount = ortak
+          ? livePlan.sharedInstallments.length
+          : livePlan.daires.reduce((s, d) => s + d.installments.length, 0);
+        return {
+          channelLabel: salesChannel ? SALES_CHANNEL_LABELS[salesChannel] ?? salesChannel : null,
+          agentName: agent ? (agent.firmName ? `${agent.name} — ${agent.firmName}` : agent.name) : null,
+          contractDate: contractDate ?? null,
+          currency: ccy,
+          buyers: (buyersValue ?? []).map((b) => ({
+            name: customers.find((c) => c.id === b?.customerId)?.name ?? "—",
+            percent: b?.ownershipPercent ?? null,
+          })),
+          daires: livePlan.daires.map((d, i) => {
+            const apt = apartments.find((a) => a.id === daires?.[i]?.apartmentId);
+            return { label: apt ? `Daire ${apt.unitNo}` : `Daire ${i + 1}`, salePrice: d.salePriceEur };
+          }),
+          commissionTotal: isAgentChannel
+            ? livePlan.daires.reduce((s, d) => s + d.commissionAmountEur, 0)
+            : null,
+          contractTotal: contractSalePriceTotal,
+          manualEurTotal:
+            ccy !== EUR && rateMode === "MANUEL" && manualEurTotal != null ? manualEurTotal : null,
+          installmentTotal,
+          installmentCount,
+          installmentsMatch: ortak
+            ? near(installmentTotal, contractSalePriceTotal)
+            : livePlan.daires.every((d) => near(sum(d.installments), d.salePriceEur)),
+        };
+      })()
+    : null;
+
   const usedApartmentIds = (daires ?? []).map((d) => d?.apartmentId).filter(Boolean) as string[];
 
   async function onSubmit(values: ContractFormValues) {
@@ -360,229 +411,104 @@ export function ContractForm({
 
   return (
     <>
-      <Form {...form}>
-        <form
-          onSubmit={(e) => {
-            if (!isLastStep) {
-              e.preventDefault();
-              void goNext();
-              return;
-            }
-            form.handleSubmit(onSubmit, onInvalid)(e);
-          }}
-          className="space-y-4"
-        >
-          <div className="card-surface overflow-hidden">
-            <div className="flex items-center gap-3 border-b border-border bg-muted/50 px-4 py-5 sm:gap-4 sm:px-6">
-              {STEPS.map((step, index) => {
-                const isActive = step === activeStep;
-                const isCompleted = index < activeStepIndex;
-                return (
-                  <Fragment key={step}>
-                    {index > 0 && (
-                      <div
-                        className={`h-[2px] flex-1 ${
-                          index <= activeStepIndex ? "bg-primary/40" : "bg-border"
-                        }`}
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setActiveStep(step)}
-                      disabled={!isCompleted && !isActive}
-                      className="flex shrink-0 items-center gap-3 disabled:cursor-default"
-                    >
-                      <span
-                        className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
-                          isActive
-                            ? "border-primary bg-background text-primary"
-                            : isCompleted
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-muted text-muted-foreground opacity-60"
-                        }`}
+      {/* showSummary: iki sütun — solda sihirbaz, sağda yapışkan Sözleşme Özeti.
+          Sayfa pencerede kayar; üst bar (h-14 = 3.5rem) sticky → panel onun 1rem
+          altında sabitlenir, içerik uzunsa kendi içinde kayar. main'in
+          overflow'u yalnız /satislar/yeni'de kaldırılır (bkz. yeni/page.tsx). */}
+      <div
+        className={
+          summary ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]" : undefined
+        }
+      >
+        <Form {...form}>
+          <form
+            onSubmit={(e) => {
+              if (!isLastStep) {
+                e.preventDefault();
+                void goNext();
+                return;
+              }
+              form.handleSubmit(onSubmit, onInvalid)(e);
+            }}
+            className="space-y-4"
+          >
+            <div className="card-surface overflow-hidden">
+              <div className="flex items-center gap-3 border-b border-border bg-muted/50 px-4 py-5 sm:gap-4 sm:px-6">
+                {STEPS.map((step, index) => {
+                  const isActive = step === activeStep;
+                  const isCompleted = index < activeStepIndex;
+                  return (
+                    <Fragment key={step}>
+                      {index > 0 && (
+                        <div
+                          className={`h-[2px] flex-1 ${
+                            index <= activeStepIndex ? "bg-primary/40" : "bg-border"
+                          }`}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveStep(step)}
+                        disabled={!isCompleted && !isActive}
+                        className="flex shrink-0 items-center gap-3 disabled:cursor-default"
                       >
-                        {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
-                      </span>
-                      <span
-                        className={`text-sm font-medium ${
-                          isActive
-                            ? "text-foreground"
-                            : isCompleted
-                              ? "hidden text-foreground/80 sm:inline"
-                              : "hidden text-muted-foreground opacity-60 sm:inline"
-                        }`}
-                      >
-                        {STEP_LABELS[step]}
-                      </span>
-                    </button>
-                  </Fragment>
-                );
-              })}
-            </div>
-
-            <div className="p-4 sm:p-6">
-              {activeStep === "sozlesme" && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField
-                    control={form.control}
-                    name="salesChannel"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Satış Kanalı</FormLabel>
-                        <Select
-                          value={field.value ?? ""}
-                          onValueChange={(v) => field.onChange(v || undefined)}
+                        <span
+                          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
+                            isActive
+                              ? "border-primary bg-background text-primary"
+                              : isCompleted
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-muted text-muted-foreground opacity-60"
+                          }`}
                         >
-                          <FormControl>
-                            <SelectTrigger
-                              className="w-full"
-                              onClear={field.value ? () => field.onChange(undefined) : undefined}
-                            >
-                              <SelectValue placeholder="Satış kanalı seçin">
-                                {(v: string) =>
-                                  v ? SALES_CHANNEL_LABELS[v] ?? v : "Satış kanalı seçin"
-                                }
-                              </SelectValue>
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {SALES_CHANNELS.map((c) => (
-                              <SelectItem key={c} value={c}>
-                                {SALES_CHANNEL_LABELS[c]}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                          {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
+                        </span>
+                        <span
+                          className={`text-sm font-medium ${
+                            isActive
+                              ? "text-foreground"
+                              : isCompleted
+                                ? "hidden text-foreground/80 sm:inline"
+                                : "hidden text-muted-foreground opacity-60 sm:inline"
+                          }`}
+                        >
+                          {STEP_LABELS[step]}
+                        </span>
+                      </button>
+                    </Fragment>
+                  );
+                })}
+              </div>
 
-                  {isAgentChannel && (
-                    <>
-                      <FormField
-                        control={form.control}
-                        name="agentId"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Acente</FormLabel>
-                            <Combobox
-                              options={agents.map((a) => ({
-                                value: a.id,
-                                label: a.firmName ? `${a.name} — ${a.firmName}` : a.name,
-                              }))}
-                              value={field.value}
-                              onChange={field.onChange}
-                              placeholder="Acente seçin"
-                              searchPlaceholder="Acente ara..."
-                              createNewLabel="Yeni Acente Ekle"
-                              onCreateNew={() => setAgentDialogOpen(true)}
-                            />
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="agencyRepName"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Acente Temsilcisi (opsiyonel)</FormLabel>
-                            <FormControl>
-                              <Input
-                                placeholder="Acente tarafı yetkili kişi"
-                                {...field}
-                                value={field.value ?? ""}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </>
-                  )}
-
-                  <FormField
-                    control={form.control}
-                    name="initialSalesRepIds"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          İlk Satış Temsilcisi{" "}
-                          <span className="text-xs font-normal text-muted-foreground">
-                            (Sözleşmeyi yapan temsilci)
-                          </span>
-                        </FormLabel>
-                        <SalesRepMultiSelect
-                          options={salesReps}
-                          value={field.value ?? []}
-                          onChange={field.onChange}
-                          createNewLabel="Yeni Satış Temsilcisi Ekle"
-                          onCreateNew={() => setSalesManagerDialogOpen(true)}
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          Güncel Satış Temsilcisi bununla aynı başlar; sonradan Sözleşme
-                          Kartı&apos;ndan değiştirilebilir.
-                        </p>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="companyAuthorityId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Firma Yetkilisi</FormLabel>
-                        <Combobox
-                          options={companyAuthorities.map((u) => ({ value: u.id, label: u.name }))}
-                          value={field.value}
-                          onChange={field.onChange}
-                          placeholder="Firma yetkilisi seçin"
-                          searchPlaceholder="Kullanıcı ara..."
-                          emptyText="Firma Kartında 'Firma Yetkilileri' tanımlı değil."
-                        />
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="contractDate"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Sözleşme Tarihi</FormLabel>
-                        <DatePicker value={field.value} onChange={field.onChange} />
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {/* Çoklu para birimi: sözleşmenin TEK para birimi. Tüm fiyatlar,
-                      taksitler ve masraflar bu birimde girilir; EUR dışında kur
-                      "Daireler" adımındaki "Sözleşme Kuru" bölümünde belirlenir. */}
-                  {CONTRACT_CURRENCY_SELECTION_ENABLED && currencyOptions.length > 1 && (
+              <div className="p-4 sm:p-6">
+                {activeStep === "sozlesme" && (
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <FormField
                       control={form.control}
-                      name="currency"
+                      name="salesChannel"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Sözleşme Para Birimi</FormLabel>
+                          <FormLabel>Satış Kanalı</FormLabel>
                           <Select
-                            value={field.value || EUR}
-                            onValueChange={(v) => field.onChange(v || EUR)}
+                            value={field.value ?? ""}
+                            onValueChange={(v) => field.onChange(v || undefined)}
                           >
                             <FormControl>
-                              <SelectTrigger className="w-full">
-                                <SelectValue />
+                              <SelectTrigger
+                                className="w-full"
+                                onClear={field.value ? () => field.onChange(undefined) : undefined}
+                              >
+                                <SelectValue placeholder="Satış kanalı seçin">
+                                  {(v: string) =>
+                                    v ? SALES_CHANNEL_LABELS[v] ?? v : "Satış kanalı seçin"
+                                  }
+                                </SelectValue>
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {currencyOptions.map((c) => (
+                              {SALES_CHANNELS.map((c) => (
                                 <SelectItem key={c} value={c}>
-                                  {c}
+                                  {SALES_CHANNEL_LABELS[c]}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -591,267 +517,408 @@ export function ContractForm({
                         </FormItem>
                       )}
                     />
-                  )}
 
-                  <FormField
-                    control={form.control}
-                    name="buyers"
-                    render={({ field, fieldState }) => (
-                      <FormItem className="sm:col-span-2">
-                        <FormLabel>Alıcı(lar)</FormLabel>
-                        <p className="text-xs text-muted-foreground">
-                          Alıcılar sözleşme geneli içindir ve sözleşmedeki tüm dairelere
-                          uygulanır. Farklı bir alıcı grubu için ayrı sözleşme oluşturun.
-                        </p>
-                        <BuyersField
-                          value={field.value ?? []}
-                          onChange={field.onChange}
-                          customers={customers}
-                          onCreateNew={() => setCustomerDialogOpen(true)}
-                          invalid={!!fieldState.error}
+                    {isAgentChannel && (
+                      <>
+                        <FormField
+                          control={form.control}
+                          name="agentId"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Acente</FormLabel>
+                              <Combobox
+                                options={agents.map((a) => ({
+                                  value: a.id,
+                                  label: a.firmName ? `${a.name} — ${a.firmName}` : a.name,
+                                }))}
+                                value={field.value}
+                                onChange={field.onChange}
+                                placeholder="Acente seçin"
+                                searchPlaceholder="Acente ara..."
+                                createNewLabel="Yeni Acente Ekle"
+                                onCreateNew={() => setAgentDialogOpen(true)}
+                              />
+                              <FormMessage />
+                            </FormItem>
+                          )}
                         />
-                        <FormMessage />
-                      </FormItem>
+                        <FormField
+                          control={form.control}
+                          name="agencyRepName"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Acente Temsilcisi (opsiyonel)</FormLabel>
+                              <FormControl>
+                                <Input
+                                  placeholder="Acente tarafı yetkili kişi"
+                                  {...field}
+                                  value={field.value ?? ""}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </>
                     )}
-                  />
-                </div>
-              )}
 
-              {activeStep === "daireler" && (
-                <div className="space-y-4">
-                  {daireFields.map((f, index) => (
-                    <DaireCard
-                      key={f.id}
-                      index={index}
-                      control={form.control}
-                      projects={projects}
-                      apartments={apartments}
-                      apartmentFeatureOptions={apartmentFeatureOptions}
-                      isAgentChannel={isAgentChannel}
-                      excludeApartmentIds={usedApartmentIds.filter(
-                        (id) => id !== daires?.[index]?.apartmentId
-                      )}
-                      distributedCommissionEur={
-                        negotiated ? livePlan.daires[index]?.commissionAmountEur ?? 0 : null
-                      }
-                      canRemove={daireFields.length > 1}
-                      onRemove={() => removeDaire(index)}
-                    />
-                  ))}
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full border-dashed"
-                    onClick={() => appendDaire(emptyDaire())}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Başka Daire Ekle
-                  </Button>
-
-                  {isMulti && (
-                    <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-4 py-2.5 text-sm">
-                      <span className="text-muted-foreground">
-                        Toplam {daireCount} daire · Sözleşme Tutarı
-                      </span>
-                      <span className="font-semibold">
-                        <Money value={contractSalePriceTotal} currency={currency || "EUR"} />
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Sözleşme geneli komisyon override — tüm komisyon bilgisi bu adımda. */}
-                  {showNegotiated && (
                     <FormField
                       control={form.control}
-                      name="negotiatedCommissionTotalEur"
+                      name="initialSalesRepIds"
                       render={({ field }) => (
-                        <FormItem className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-                          <FormLabel>Toplam Komisyon Tutarı — Pazarlıklı (opsiyonel)</FormLabel>
-                          <FormControl>
-                            <NumberInput
-                              decimals={2}
-                              value={field.value ?? undefined}
-                              onChange={(v) => field.onChange(v)}
-                            />
-                          </FormControl>
+                        <FormItem>
+                          <FormLabel>
+                            İlk Satış Temsilcisi{" "}
+                            <span className="text-xs font-normal text-muted-foreground">
+                              (Sözleşmeyi yapan temsilci)
+                            </span>
+                          </FormLabel>
+                          <SalesRepMultiSelect
+                            options={salesReps}
+                            value={field.value ?? []}
+                            onChange={field.onChange}
+                            createNewLabel="Yeni Satış Temsilcisi Ekle"
+                            onCreateNew={() => setSalesManagerDialogOpen(true)}
+                          />
                           <p className="text-xs text-muted-foreground">
-                            Girilirse, bu toplam dairelere satış fiyatı oranında dağıtılır ve
-                            yukarıdaki her dairenin komisyonu buna göre güncellenir (boş bırakılırsa
-                            her dairenin kendi girilen komisyonu kullanılır).
+                            Güncel Satış Temsilcisi bununla aynı başlar; sonradan Sözleşme
+                            Kartı&apos;ndan değiştirilebilir.
                           </p>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                  )}
 
-                  {/* Sözleşme kuru — yalnız EUR dışı sözleşmede (kur sözleşmeye
-                      kilitlenir; daire payları kurdan largest-remainder ile). */}
-                  {currency && currency !== "EUR" && (
-                    <section className="rounded-lg border p-4">
-                      <h3 className="mb-3 text-sm font-semibold">Sözleşme Kuru ({currency})</h3>
-                      <ContractRateFields
-                        currency={currency}
-                        contractDate={contractDate}
-                        saleTotal={contractSalePriceTotal}
-                        mode={rateMode}
-                        manualEurTotal={manualEurTotal}
-                        onModeChange={(m) => form.setValue("rateMode", m, { shouldDirty: true })}
-                        onManualEurTotalChange={(v) =>
-                          form.setValue("manualEurTotal", v, { shouldDirty: true, shouldValidate: true })
-                        }
-                        manualError={form.formState.errors.manualEurTotal?.message}
-                      />
-                    </section>
-                  )}
-                </div>
-              )}
-
-              {activeStep === "odeme" && (
-                <div className="space-y-5">
-                  {isMulti && (
                     <FormField
                       control={form.control}
-                      name="paymentEntryMode"
+                      name="companyAuthorityId"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Ödeme Giriş Modu</FormLabel>
-                          <div className="flex flex-wrap gap-2">
-                            {(
-                              [
-                                ["DAIRE_BAZLI", "Daire Bazlı", "Her daireye ayrı taksit planı"],
-                                ["ORTAK", "Ortak", "Sözleşme geneli tek taksit planı (tüm daireler için)"],
-                              ] as const
-                            ).map(([val, label, hint]) => {
-                              const disabled = val === "ORTAK" && !ortakAllowed;
-                              return (
-                                <button
-                                  key={val}
-                                  type="button"
-                                  disabled={disabled}
-                                  onClick={() => field.onChange(val)}
-                                  className={`flex-1 rounded-lg border px-3 py-2 text-left text-sm ${
-                                    field.value === val
-                                      ? "border-primary bg-primary/5"
-                                      : "border-border bg-background hover:bg-muted/50"
-                                  } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
-                                >
-                                  <span className="block font-medium">{label}</span>
-                                  <span className="block text-xs text-muted-foreground">
-                                    {disabled ? "Yalnızca tüm daireler aynı projedeyse" : hint}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
+                          <FormLabel>Firma Yetkilisi</FormLabel>
+                          <Combobox
+                            options={companyAuthorities.map((u) => ({ value: u.id, label: u.name }))}
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Firma yetkilisi seçin"
+                            searchPlaceholder="Kullanıcı ara..."
+                            emptyText="Firma Kartında 'Firma Yetkilileri' tanımlı değil."
+                          />
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                  )}
 
-                  {effectiveMode === "ORTAK" ? (
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-sm font-medium">Ortak Taksit Planı</p>
-                        <p className="text-xs text-muted-foreground">
-                          Bu plan sözleşmenin tamamı için tek bir taksit planı olarak
-                          kaydedilir (dairelere bölünmez).
-                        </p>
-                      </div>
-                      <Controller
+                    <FormField
+                      control={form.control}
+                      name="contractDate"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Sözleşme Tarihi</FormLabel>
+                          <DatePicker value={field.value} onChange={field.onChange} />
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    {/* Çoklu para birimi: sözleşmenin TEK para birimi. Tüm fiyatlar,
+                        taksitler ve masraflar bu birimde girilir; EUR dışında kur
+                        "Daireler" adımındaki "Sözleşme Kuru" bölümünde belirlenir. */}
+                    {CONTRACT_CURRENCY_SELECTION_ENABLED && currencyOptions.length > 1 && (
+                      <FormField
                         control={form.control}
-                        name="sharedInstallments"
+                        name="currency"
                         render={({ field }) => (
-                          <InstallmentEditor
-                            value={field.value ?? []}
-                            onChange={field.onChange}
-                            matchTarget={contractSalePriceTotal}
-                            matchLabel="sözleşme tutarına"
-                            currency={currency || "EUR"}
-                          />
+                          <FormItem>
+                            <FormLabel>Sözleşme Para Birimi</FormLabel>
+                            <Select
+                              value={field.value || EUR}
+                              onValueChange={(v) => field.onChange(v || EUR)}
+                            >
+                              <FormControl>
+                                <SelectTrigger className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {currencyOptions.map((c) => (
+                                  <SelectItem key={c} value={c}>
+                                    {c}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
                         )}
                       />
-                    </div>
-                  ) : (
-                    <div className="space-y-6">
-                      {daireFields.map((f, index) => {
-                        const apt = apartments.find(
-                          (a) => a.id === daires?.[index]?.apartmentId
-                        );
-                        return (
-                          <div key={f.id} className="space-y-3">
-                            <p className="text-sm font-medium">
-                              {apt ? `Daire ${apt.unitNo}` : `Daire ${index + 1}`} — Taksit Planı
-                            </p>
-                            <Controller
-                              control={form.control}
-                              name={`daires.${index}.installments`}
-                              render={({ field }) => (
-                                <InstallmentEditor
-                                  value={field.value ?? []}
-                                  onChange={field.onChange}
-                                  matchTarget={livePlan.daires[index]?.salePriceEur}
-                                  currency={currency || "EUR"}
-                                />
-                              )}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+                    )}
 
-              {activeStep === "notlar" && (
-                <FormField
-                  control={form.control}
-                  name="notes"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Not</FormLabel>
-                      <FormControl>
-                        <Textarea rows={6} {...field} value={field.value ?? ""} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                    <FormField
+                      control={form.control}
+                      name="buyers"
+                      render={({ field, fieldState }) => (
+                        <FormItem className="sm:col-span-2">
+                          <FormLabel>Alıcı(lar)</FormLabel>
+                          <p className="text-xs text-muted-foreground">
+                            Alıcılar sözleşme geneli içindir ve sözleşmedeki tüm dairelere
+                            uygulanır. Farklı bir alıcı grubu için ayrı sözleşme oluşturun.
+                          </p>
+                          <BuyersField
+                            value={field.value ?? []}
+                            onChange={field.onChange}
+                            customers={customers}
+                            onCreateNew={() => setCustomerDialogOpen(true)}
+                            invalid={!!fieldState.error}
+                          />
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                )}
+
+                {activeStep === "daireler" && (
+                  <div className="space-y-4">
+                    {daireFields.map((f, index) => (
+                      <DaireCard
+                        key={f.id}
+                        index={index}
+                        control={form.control}
+                        projects={projects}
+                        apartments={apartments}
+                        apartmentFeatureOptions={apartmentFeatureOptions}
+                        isAgentChannel={isAgentChannel}
+                        excludeApartmentIds={usedApartmentIds.filter(
+                          (id) => id !== daires?.[index]?.apartmentId
+                        )}
+                        distributedCommissionEur={
+                          negotiated ? livePlan.daires[index]?.commissionAmountEur ?? 0 : null
+                        }
+                        canRemove={daireFields.length > 1}
+                        onRemove={() => removeDaire(index)}
+                      />
+                    ))}
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full border-dashed"
+                      onClick={() => appendDaire(emptyDaire())}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Başka Daire Ekle
+                    </Button>
+
+                    {isMulti && (
+                      <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-4 py-2.5 text-sm">
+                        <span className="text-muted-foreground">
+                          Toplam {daireCount} daire · Sözleşme Tutarı
+                        </span>
+                        <span className="font-semibold">
+                          <Money value={contractSalePriceTotal} currency={currency || "EUR"} />
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Sözleşme geneli komisyon override — tüm komisyon bilgisi bu adımda. */}
+                    {showNegotiated && (
+                      <FormField
+                        control={form.control}
+                        name="negotiatedCommissionTotalEur"
+                        render={({ field }) => (
+                          <FormItem className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                            <FormLabel>Toplam Komisyon Tutarı — Pazarlıklı (opsiyonel)</FormLabel>
+                            <FormControl>
+                              <NumberInput
+                                decimals={2}
+                                value={field.value ?? undefined}
+                                onChange={(v) => field.onChange(v)}
+                              />
+                            </FormControl>
+                            <p className="text-xs text-muted-foreground">
+                              Girilirse, bu toplam dairelere satış fiyatı oranında dağıtılır ve
+                              yukarıdaki her dairenin komisyonu buna göre güncellenir (boş bırakılırsa
+                              her dairenin kendi girilen komisyonu kullanılır).
+                            </p>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    {/* Sözleşme kuru — yalnız EUR dışı sözleşmede (kur sözleşmeye
+                        kilitlenir; daire payları kurdan largest-remainder ile). */}
+                    {currency && currency !== "EUR" && (
+                      <section className="rounded-lg border p-4">
+                        <h3 className="mb-3 text-sm font-semibold">Sözleşme Kuru ({currency})</h3>
+                        <ContractRateFields
+                          currency={currency}
+                          contractDate={contractDate}
+                          saleTotal={contractSalePriceTotal}
+                          mode={rateMode}
+                          manualEurTotal={manualEurTotal}
+                          onModeChange={(m) => form.setValue("rateMode", m, { shouldDirty: true })}
+                          onManualEurTotalChange={(v) =>
+                            form.setValue("manualEurTotal", v, { shouldDirty: true, shouldValidate: true })
+                          }
+                          manualError={form.formState.errors.manualEurTotal?.message}
+                        />
+                      </section>
+                    )}
+                  </div>
+                )}
+
+                {activeStep === "odeme" && (
+                  <div className="space-y-5">
+                    {isMulti && (
+                      <FormField
+                        control={form.control}
+                        name="paymentEntryMode"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Ödeme Giriş Modu</FormLabel>
+                            <div className="flex flex-wrap gap-2">
+                              {(
+                                [
+                                  ["DAIRE_BAZLI", "Daire Bazlı", "Her daireye ayrı taksit planı"],
+                                  ["ORTAK", "Ortak", "Sözleşme geneli tek taksit planı (tüm daireler için)"],
+                                ] as const
+                              ).map(([val, label, hint]) => {
+                                const disabled = val === "ORTAK" && !ortakAllowed;
+                                return (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={() => field.onChange(val)}
+                                    className={`flex-1 rounded-lg border px-3 py-2 text-left text-sm ${
+                                      field.value === val
+                                        ? "border-primary bg-primary/5"
+                                        : "border-border bg-background hover:bg-muted/50"
+                                    } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
+                                  >
+                                    <span className="block font-medium">{label}</span>
+                                    <span className="block text-xs text-muted-foreground">
+                                      {disabled ? "Yalnızca tüm daireler aynı projedeyse" : hint}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    {effectiveMode === "ORTAK" ? (
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-sm font-medium">Ortak Taksit Planı</p>
+                          <p className="text-xs text-muted-foreground">
+                            Bu plan sözleşmenin tamamı için tek bir taksit planı olarak
+                            kaydedilir (dairelere bölünmez).
+                          </p>
+                        </div>
+                        <Controller
+                          control={form.control}
+                          name="sharedInstallments"
+                          render={({ field }) => (
+                            <InstallmentEditor
+                              value={field.value ?? []}
+                              onChange={field.onChange}
+                              matchTarget={contractSalePriceTotal}
+                              matchLabel="sözleşme tutarına"
+                              currency={currency || "EUR"}
+                            />
+                          )}
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-6">
+                        {daireFields.map((f, index) => {
+                          const apt = apartments.find(
+                            (a) => a.id === daires?.[index]?.apartmentId
+                          );
+                          return (
+                            <div key={f.id} className="space-y-3">
+                              <p className="text-sm font-medium">
+                                {apt ? `Daire ${apt.unitNo}` : `Daire ${index + 1}`} — Taksit Planı
+                              </p>
+                              <Controller
+                                control={form.control}
+                                name={`daires.${index}.installments`}
+                                render={({ field }) => (
+                                  <InstallmentEditor
+                                    value={field.value ?? []}
+                                    onChange={field.onChange}
+                                    matchTarget={livePlan.daires[index]?.salePriceEur}
+                                    currency={currency || "EUR"}
+                                  />
+                                )}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activeStep === "notlar" && (
+                  <FormField
+                    control={form.control}
+                    name="notes"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Not</FormLabel>
+                        <FormControl>
+                          <Textarea rows={6} {...field} value={field.value ?? ""} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (onCancel) {
+                    onCancel();
+                    return;
+                  }
+                  router.push("/satislar");
+                }}
+              >
+                İptal
+              </Button>
+              {activeStepIndex > 0 && (
+                <Button type="button" variant="outline" onClick={goBack}>
+                  Geri
+                </Button>
+              )}
+              {isLastStep ? (
+                <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
+                  {isSubmitting ? "Kaydediliyor..." : "Sözleşmeyi Oluştur"}
+                </Button>
+              ) : (
+                <Button type="submit">Devam</Button>
               )}
             </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                if (onCancel) {
-                  onCancel();
-                  return;
-                }
-                router.push("/satislar");
-              }}
-            >
-              İptal
-            </Button>
-            {activeStepIndex > 0 && (
-              <Button type="button" variant="outline" onClick={goBack}>
-                Geri
-              </Button>
-            )}
-            {isLastStep ? (
-              <Button type="submit" disabled={isSubmitting} loading={isSubmitting}>
-                {isSubmitting ? "Kaydediliyor..." : "Sözleşmeyi Oluştur"}
-              </Button>
-            ) : (
-              <Button type="submit">Devam</Button>
-            )}
-          </div>
-        </form>
-      </Form>
+          </form>
+        </Form>
+        {summary && (
+          <ContractSummaryPanel
+            data={summary}
+            className="lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:overscroll-contain"
+          />
+        )}
+      </div>
 
       <CustomerQuickDialog
         open={customerDialogOpen}

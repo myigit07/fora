@@ -242,7 +242,24 @@ download, PDF/export download endpoints) — do not add a route.ts for something
     wizard + enforced server-side). **Negotiated commission** (ACENTE_ILE & 2+ daires, optional) distributes a
     single total by price ratio → each Sale's `commissionAmount` + `commissionSource = CONTRACT_DISTRIBUTED`
     (the ONLY remaining use of `distributeByPriceRatio`). All figures go through the pure, cent-exact planner
-    `src/lib/contract/plan.ts` (`planContract`), which also drives the form's live price display. **Contract
+    `src/lib/contract/plan.ts` (`planContract`), which also drives the form's live price display.
+    **Wizard layout (2026-10-01):** `/satislar/yeni` passes `showSummary` → a two-column layout with a
+    right **`ContractSummaryPanel`** (`contract-summary-panel.tsx`, DISPLAY-ONLY: channel/acente/date/currency/
+    buyers, per-daire sale price, commission, contract total, taksit total + match; EUR equivalent only in
+    MANUEL rate mode — values come from the form's existing watches + `livePlan`, it writes nothing and never
+    triggers validation). The panel is `sticky` under the header; because the app layout's `<main>` carries
+    `overflow-y-auto` (which makes `main` the sticky scroll container although the WINDOW scrolls), the page
+    adds a **page-scoped** rule `main:has([data-contract-wizard-page]){overflow-y:visible;overflow-x:clip}` —
+    no other page is affected. The **Hızlı Yeni Satış dialog has NO summary panel** (`showSummary` off).
+    **Pricing groups:** `SalePricingFields` renders `PricingGroup` boxes in a fixed order — Liste Fiyatı
+    (Brüt+Net) → Satış ve Komisyon → İndirimler (otomatik) → Baz Fiyat (otomatik, ALWAYS below the
+    discounts); the 5th group "Ek İşler, Ceza ve Masraflar" uses the same exported `PricingGroup`. Computed
+    groups: dashed border + "Otomatik" badge, read-only values gray/dashed; manual inputs white (`--card`,
+    dark: `--background`; selector `input`/`[role=combobox]` because `FormControl` rewrites `data-slot`).
+    `DaireCard` has a numbered header strip + blue left accent. This grouped look applies EVERYWHERE the
+    components are used — wizard, Hızlı Yeni Satış dialog, Sözleşme Kartı "Daire Ekle", Satış Kartı edit
+    form (one component, one look; no layout modes). **Deferred:** removing `overflow-y-auto` from the global
+    `<main>` (which would fix sticky app-wide) is intentionally postponed — a separate decision. **Contract
     editing (Part C):** the Sözleşme Kartı hosts a FINANS-only **"Sözleşmeyi Düzenle"** dialog
     (`contract-edit-dialog.tsx`) to **manage the contract-level buyers** (`setContractBuyers` — add/remove/
     reorder/ownership%, applied to every Sale), **add a daire** (`addApartmentToContract` — inherits the

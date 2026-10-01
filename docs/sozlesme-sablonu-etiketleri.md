@@ -5,12 +5,16 @@ kullanabileceğiniz etiketleri (placeholder) listeler. Etiketler
 [docxtemplater](https://docxtemplater.com/) sözdizimiyle yazılır: tekli alan
 `{etiket_adi}`, döngü `{#liste} ... {/liste}` şeklindedir.
 
-İki tür şablon vardır ve her firma her türden **bir adet aktif** şablon tutabilir:
+İki tür şablon vardır. Her tür üç dilde ayrı dosya olarak yüklenir: **Türkçe** (TR),
+**Türkçe-Rusça** (TR_RU), **Türkçe-İngilizce** (TR_EN). Böylece Firma Kartında **altı slot**
+vardır (TEKLI/TOPLU × 3 dil) ve her slotta **bir adet aktif** şablon bulunur. Yeni şablon
+yüklemek yalnız aynı slottaki eskisini pasifleştirir. Sözleşme dili her "Sözleşme Oluştur"da
+seçilir; aktif şablonu olmayan dil "şablon yüklenmemiş" olarak pasif görünür.
 
 | Tür | Nereden kullanılır | Kapsam |
 |---|---|---|
-| **TEKLI** — Tekli Sözleşme Şablonu | Satış Kartı → "Sözleşme Oluştur" | Tek daire / tek satış |
-| **TOPLU** — Toplu Sözleşme Şablonu | Müşteri Kartı → "Toplu Sözleşme Oluştur" | Bir müşterinin birden fazla dairesi tek sözleşmede |
+| **TEKLI** — Tekli Sözleşme Şablonu | Sözleşme Kartı → "Sözleşme Oluştur" (sözleşmede tek daire varsa) | Tek daire / tek satış |
+| **TOPLU** — Toplu Sözleşme Şablonu | Sözleşme Kartı → "Sözleşme Oluştur" (sözleşmede 2+ daire varsa) veya Müşteri Kartı → "Toplu Sözleşme Oluştur" | Birden fazla daire tek sözleşmede |
 
 > Boş bırakılan alanlar hata vermez — dolmayan etiket boş string olarak render
 > edilir (`nullGetter`), belgede elle doldurabilirsiniz. Bilinmeyen (listede
@@ -66,8 +70,10 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 
 **Fiyat / Teslim**
 ```
-{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
+{satis_fiyati} {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru} {masraf_kim_oder_en}
+{para_birimi}
 ```
+- `{para_birimi}` = sözleşmenin para birimi kodu (`EUR`, `USD`, `TRY` …).
 - `{gecikme_ceza_tutari}` = Satış Kartındaki "Teslim Gecikmesi Ceza Tutarı"
   (girilmemişse boş).
 - `{masraf_kim_oder}` (döngü DIŞINDA) = satışın **genel masraf ödeyeni**
@@ -75,19 +81,19 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
   gelir. ⚠️ Aynı ad `{#masraflar}` döngüsü İÇİNDE farklı anlama gelir (aşağıya
   bakın): döngü içinde satır bazlı ödeyeni verir, döngü dışında satış geneli
   atamayı verir.
-- `{masraf_kim_oder_ru}` = aynı değerin **Rusça** karşılığı (Alıcı→Покупатель,
-  Satıcı→Продавец) — çift dilli şablonun Rusça tarafı için. Girilmemişse boş.
-  Sabit 2 değerli çeviri (katalog değil).
+- `{masraf_kim_oder_ru}` / `{masraf_kim_oder_en}` = aynı değerin **Rusça** / **İngilizce**
+  karşılığı (Alıcı→Покупатель / Buyer, Satıcı→Продавец / Seller). Çift dilli şablonun ikinci
+  dil tarafı için kullanılır. Girilmemişse boş kalır. Sabit 2 değerli çeviridir (katalog değil).
 
 ### Döngüler
 
 ```
 {#alicilar}{ad_soyad} — {ulke} — {pasaport_no} — {anne_adi} — {baba_adi} — {adres} — {telefon} — {email}{/alicilar}
 {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}
-{#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
-{#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
-{#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
-{#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
+{#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_kim_oder_en} — {masraf_tutari}{/masraflar}
+{#esyalar}{esya_adi} — {esya_adi_ru} — {esya_adi_en}{/esyalar}
+{#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru} — {ozellik_adi_en}{/site_ozellikleri}
+{#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru} — {ozellik_adi_en}{/dukkan_ozellikleri}
 ```
 
 > **v2:** `{#alicilar}` = sözleşmenin **TÜM alıcıları**, her biri için **tam bilgi
@@ -102,14 +108,16 @@ Yetkilileri" havuzundan seçilir; Satış Temsilcisi'nden farklı bir alandır).
 > (her `SaleExpenseItem`'in kendi Alıcı/Satıcı değeri). Döngü dışındaki aynı
 > etiket ise satış geneli tek atamadır (yukarı bkz). İkisi çakışmaz — Word
 > döngü kapsamı içeride satır değerini, dışarıda satış değerini gösterir.
-> `{masraf_kim_oder_ru}` (döngü içinde) = o satır ödeyeninin **Rusça** karşılığı
-> (çift dilli masraf tablosu için; kullanılmıyorsa boş kalır, zararsızdır).
+> `{masraf_kim_oder_ru}` / `{masraf_kim_oder_en}` (döngü içinde) = o satır ödeyeninin
+> **Rusça** / **İngilizce** karşılığı (çift dilli masraf tablosu için; kullanılmıyorsa boş
+> kalır, zararsızdır).
 
-> `{esya_adi_ru}` = eşyanın **Rusça adı** (Daire Özellikleri kataloğundaki "Rusça
-> Adı" alanı, /admin'den girilir); `{ozellik_adi_ru}` = site/dükkan özelliğinin
-> **Rusça adı** (Site Özellikleri / Dükkan Özellikleri kataloğu). Hepsi opsiyoneldir —
-> girilmemişse boş kalır, şablonu bozmaz. Kullanmak istemiyorsanız etiketi hiç
-> koymayabilirsiniz.
+> `{esya_adi_ru}` / `{esya_adi_en}` = eşyanın **Rusça** / **İngilizce** adı (Daire Özellikleri
+> kataloğundaki "Rusça Adı" / "İngilizce Adı" alanları, /admin'den girilir).
+> `{ozellik_adi_ru}` / `{ozellik_adi_en}` = site/dükkan özelliğinin Rusça / İngilizce adı (Site
+> Özellikleri / Dükkan Özellikleri kataloğu). Hepsi opsiyoneldir; girilmemişse boş kalır ve
+> şablonu bozmaz. Motor `_ru` ve `_en` etiketlerinin ikisini de her zaman doldurur. TR-RU
+> şablonunda `_ru`, TR-EN şablonunda `_en` etiketlerini kullanın.
 
 > `{#dukkan_ozellikleri}` = projenin **Dükkan özellikleri** listesi (Proje
 > Kartında seçilir; kaynak = /admin'deki şirket "Dükkan Özellikleri" kataloğu).
@@ -251,7 +259,10 @@ Toplu şablonun "SATIŞ FİYATI VE ÖDEME PLANI" bölümü, sözleşmenin ödeme
 - **DAIRE_BAZLI dalı** (`{#daireler}` İÇİNDE, her daire için): `{satis_fiyati}` + o dairenin
   KENDİ `{#taksitler}`'i (per-Sale taksitler). ORTAK modda bunlar `{#daire_bazli_mi}` false
   olduğu için render edilmez.
-- `{fiyat}` ve `{toplam_satis_fiyati}` `{satis_fiyati}` ile aynı biçimdedir (`€ 460.000`).
+- `{fiyat}` ve `{toplam_satis_fiyati}` `{satis_fiyati}` ile aynı biçimdedir (sözleşme para
+  biriminde: `€ 460.000` ya da `120.000 USD`). Paketteki sözleşmeler farklı para birimindeyse
+  `{toplam_satis_fiyati}` birimleri toplamaz (`€ 250.000 + 120.000 USD`) ve üst seviye
+  `{para_birimi}` birimleri listeler (`EUR, USD`).
 
 ### `{#daireler}` döngüsü
 
@@ -262,17 +273,18 @@ Her daire elemanı aşağıdaki alanları ve iç içe döngüleri içerir:
   {daire_sira}                          → 1, 2, 3 ... (sıra numarası)
   {proje_adi} {daire_no} {kat} {daire_tipi} {cephe} {brut_alan}
   {il} {ilce} {mahalle} {ada} {parsel} {adres}
-  {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru}
+  {teslim_tarihi} {gecikme_ceza_tutari} {masraf_kim_oder} {masraf_kim_oder_ru} {masraf_kim_oder_en}
+  {para_birimi}                         → bu dairenin sözleşme para birimi
   {firma_yetkili}                       → bu satışın Firma Yetkilisi
 
   {#daire_bazli_mi}                      → yalnızca DAIRE_BAZLI modda (ORTAK'ta gizli)
     {satis_fiyati}
     {#taksitler}{taksit_tarihi} — {taksit_tutari}{/taksitler}   → bu dairenin KENDİ planı
   {/daire_bazli_mi}
-  {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_tutari}{/masraflar}
-  {#esyalar}{esya_adi} — {esya_adi_ru}{/esyalar}
-  {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/site_ozellikleri}
-  {#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru}{/dukkan_ozellikleri}
+  {#masraflar}{masraf_adi} — {masraf_kim_oder} — {masraf_kim_oder_ru} — {masraf_kim_oder_en} — {masraf_tutari}{/masraflar}
+  {#esyalar}{esya_adi} — {esya_adi_ru} — {esya_adi_en}{/esyalar}
+  {#site_ozellikleri}{ozellik_adi} — {ozellik_adi_ru} — {ozellik_adi_en}{/site_ozellikleri}
+  {#dukkan_ozellikleri}{ozellik_adi} — {ozellik_adi_ru} — {ozellik_adi_en}{/dukkan_ozellikleri}
 
   {#son_daire_degil}<<sayfa sonu>>{/son_daire_degil}   → son daire HARİÇ her dairede
 {/daireler}
@@ -356,12 +368,84 @@ yer alır (dairelerin arasına serpiştirilmez):
 | `firma_yetkili` | Satışın "Firma Yetkilisi" (Firma Kartı → Firma Yetkilileri havuzundan; TOPLU'da üst seviyede ilk satışın yetkilisi) |
 | `acente_*`, `acente_var` | Acente Kartı / Satış Kanalı (yalnız "Acente İle Satış") |
 | `satis_fiyati/gecikme_ceza_tutari/masraf_kim_oder` + `masraf_kim_oder_ru` (satış geneli), `{#taksitler}`, `{#masraflar}` ({masraf_kim_oder}/{masraf_kim_oder_ru} satır bazlı), `{#esyalar}` ({esya_adi}) | Satış Kartı |
-| `masraf_kim_oder_ru` (Rusça: Alıcı→Покупатель, Satıcı→Продавец) | Sabit çeviri (`EXPENSE_PAYER_RU_LABELS`, katalog değil) |
-| `{esya_adi_ru}` (eşyanın Rusça adı) | Daire Özellikleri kataloğu "Rusça Adı" (/admin) |
-| `{ozellik_adi_ru}` (site özelliğinin Rusça adı) | Site Özellikleri kataloğu "Rusça Adı" (/admin) |
-| `{ozellik_adi_ru}` (dükkan özelliğinin Rusça adı) | Dükkan Özellikleri kataloğu "Rusça Adı" (/admin) |
+| `masraf_kim_oder_ru` / `masraf_kim_oder_en` (Alıcı→Покупатель/Buyer, Satıcı→Продавец/Seller) | Sabit çeviri (`EXPENSE_PAYER_RU_LABELS` / `EXPENSE_PAYER_EN_LABELS`, katalog değil) |
+| `{esya_adi_ru}` / `{esya_adi_en}` | Daire Özellikleri kataloğu "Rusça Adı" / "İngilizce Adı" (/admin) |
+| `{ozellik_adi_ru}` / `{ozellik_adi_en}` (site özelliği) | Site Özellikleri kataloğu "Rusça Adı" / "İngilizce Adı" (/admin) |
+| `{ozellik_adi_ru}` / `{ozellik_adi_en}` (dükkan özelliği) | Dükkan Özellikleri kataloğu "Rusça Adı" / "İngilizce Adı" (/admin) |
+| `{para_birimi}` | Sözleşmenin para birimi (banka hesabı döngüsünde ise hesabın kendi para birimi) |
 | `{%kat_plani}` / `{#kat_plani_var}` / `{#kat_planlari}` (kat planı görseli) | Daire Kartı "Daire planı" (R2) — yalnız PNG/JPG gömülür, PDF gömülmez |
 | `{#firma_banka_hesaplari}` ({banka_adi}/{sube_adi}/{swift_kodu}/{hesap_adi}/{iban}/{banka_adres}/{para_birimi}) | Firma Kartı Banka Hesapları (`CompanyBankAccount`) — firma seviyesi |
 | `daire_adedi`, `toplam_satis_fiyati`, `daire_sira`, `son_daire_degil` | Toplu sözleşme türetilmiş alanları (`son_daire_degil` = son daire hariç `true`, daireler arası sayfa sonu için) |
 
-Tüm para alanları `€ 460.000` biçiminde (Türkçe binlik ayraç) yazılır.
+Tüm para alanları **sözleşmenin para biriminde** ve Türkçe binlik ayraçla yazılır: EUR
+sözleşmede `€ 460.000`, diğer para birimlerinde `120.000 USD` biçiminde. Tarih ve tutarlar her
+dil şablonunda Türkçe biçimlidir.
+
+---
+
+## Geliştirici notları — doldurma motoru (`src/lib/contract/fill.ts`)
+
+> Bu bölüm CLAUDE.md'den taşındı. Kod değişince **yerinde** güncelleyin; geçmiş yazmayın.
+
+### Motor
+- `fillContractTemplate(bytes, data)` (pizzip + MIT docxtemplater core, `paragraphLoop: true`,
+  `nullGetter` → ""): bilinmeyen etiket asla hata vermez. İç içe döngüler ücretli modül gerektirmez.
+  Saf modül, "use server" yok.
+- Görsel modülü (`docxtemplater-image-module-free`, MIT) her zaman eklenir.
+- `buildContractTemplateData(sale, …)` (TEKLI) ve `buildBundledContractTemplateData(customer,
+  sales[], …, agentChoice?)` (TOPLU) saf veri kurucularıdır. `collectMissingContractFields` /
+  `collectBundledMissingContractFields` yalnız uyarı listesi döndürür, engellemez.
+- Dil: `fill.ts` dilden bağımsızdır; `*_ru` ve `*_en` etiketlerinin HER İKİSİNİ de her zaman doldurur.
+  Tarih/tutar her dilde Türkçe biçimlidir. Dil yalnız hangi şablon slotunun yükleneceğini ve dosya
+  adı sonekini (`…-tr-en.docx`) belirler.
+- Para birimi: para etiketleri sözleşme para biriminde yazılır + `{para_birimi}`. TOPLU paket farklı
+  para birimli sözleşmeleri asla toplamaz (`{toplam_satis_fiyati}` = "€ 250.000 + 120.000 USD",
+  üst seviye `{para_birimi}` = "EUR, USD"). EUR sözleşmeler `€ 460.000` biçiminde kalır.
+
+### Alıcılar
+- Kaynak her zaman `Contract.customers` (sortOrder sırasıyla). Birincil-alıcı geri dönüşü YOK:
+  alıcı listesi boşsa generate action'ları hata döndürür.
+- Tekil `{alici_ad_soyad}` = tüm alıcı adları Türkçe birleştirilmiş (`formatBuyerNameList`:
+  1 → "A", 2 → "A ve B", 3+ → "A, B ve C"). Birleştirilemeyen tekil `alici_*` detay etiketleri
+  (uyruk/pasaport/anne-baba adı/adres/telefon/email) sözleşmenin İLK alıcısından
+  (`primaryBuyerDetail`, sortOrder 0) gelir.
+- v2 şablonları tekil `{alici_*}` kullanmaz; eski şablonlar için kurucular bunları hâlâ üretir.
+  `{#alicilar}` satırları ayrıca `{alici_ad_soyad}` + `{pay_yuzdesi}` taşır (geriye uyum;
+  `ownershipPercent`, boşsa eşit pay).
+- TOPLU: üst seviye `{#alicilar}` = tüm dairelerin alıcı BİRLEŞİMİ (customerId ile tekilleştirilmiş).
+  Daire başına `{#alicilar}` geriye uyum için hâlâ üretilir.
+
+### Acente / firma
+- Acente bloğu yalnız `salesChannel === "ACENTE_ILE"` iken açılır (`acente_var`). `{#acente_var}`
+  hem EMLAKÇI tablosunu hem İMZA 9.1/9.2 maddelerini sarar. `{acente_adi}` =
+  `firmName?.trim() || name`; `{acente_yetkili}` = `Agent.name` ("Sahibi") — `Sale.agencyRepName`
+  sözleşmeye BESLENMEZ.
+- TOPLU'da acente ÜST SEVİYEDEDİR (daire öğelerinden `acente_*` silinir). `resolveBundledAgent`
+  `agentId` kimliğiyle çözer: hepsi aynı → o acente; hiçbiri yok → `acente_var` false; farklı/eksik →
+  Müşteri Kartı uyarı gösterir ve `agentChoice` sorar: `"first"` (en erken contractDate'li acenteli
+  satış) veya `"empty"` (`acente_var` true ama alanlar boş). Acente → etiket eşlemesi:
+  `acenteFields(agent)`.
+- `{firma_yetkili}` = `Sale.companyAuthority.name` ("Firma Yetkilisi"); Satış Temsilcisi hiçbir
+  etikete bağlı değildir. TOPLU'da üst seviye `firma_yetkili` en erken satıştan alınır.
+- `{masraf_kim_oder}` (üst seviye, `Sale.masrafKimOder`) ile `{#masraflar}` içindeki satır bazlı
+  `{masraf_kim_oder}` (`SaleExpenseItem.payer`) çakışmaz (döngü kapsamı gölgeler). RU/EN karşılıkları
+  sabit `EXPENSE_PAYER_RU_LABELS` / `EXPENSE_PAYER_EN_LABELS` haritalarından gelir.
+
+### TOPLU: ORTAK vs DAIRE_BAZLI
+- Üst seviye `ortak_mi` / `daire_bazli_mi` (karşılıklı dışlayan), `daire_fiyatlari` (daire başına
+  `{daire_no}:{fiyat}`), ve ORTAK ise üst
+  seviye `taksitler` = sözleşme seviyesi paylaşılan plan. `ortak_mi` yalnız paket TEK bir ORTAK
+  sözleşme ise true; çok sözleşmeli Müşteri Kartı paketi her zaman `daire_bazli_mi`.
+- Include: `CONTRACT_SALE_INCLUDE` (`tanimlar/musteriler/actions.ts`) `contract.paymentEntryMode` +
+  `contract.installments` seçer.
+
+### Katalog adları, kat planı, banka hesapları
+- `{esya_adi_ru|en}`, `{ozellik_adi_ru|en}`: `getCatalogNameMaps` (`contract/feature-name-maps.ts`)
+  ile generate action'larında çekilir; boşsa boş string.
+- `{#dukkan_ozellikleri}` `Project.storeFeatures`'tan, `{#site_ozellikleri}` ile birebir aynı şekilde.
+- Kat planı (`{%kat_plani}`): `contract/floor-plan.ts` (`buildFloorPlanImages`) `Apartment.planKey`'i
+  R2'den okur, yalnız PNG/JPG gömer (magic-byte), `sharp` ile A4 sığacak boyuta küçültüp yeniden
+  kodlar (dosya 10 MB R2 sınırını aşmasın). PDF plan → engellemeyen uyarı. Plan yoksa sessizce
+  atlanır.
+- `{#firma_banka_hesaplari}`: firma seviyesi `CompanyBankAccount` satırları; `{banka_adi}` eski tek
+  satır için `bankNameBranch`'e düşer. Eski `{banka_adi_sube}` etiketi kaldırıldı.

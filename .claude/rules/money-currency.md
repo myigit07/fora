@@ -1,0 +1,132 @@
+---
+paths:
+  - "src/lib/money/**"
+  - "src/lib/tcmb.ts"
+  - "src/lib/tcmb-core.ts"
+  - "src/lib/payments.ts"
+  - "src/lib/contract-rate.ts"
+  - "src/lib/format.ts"
+  - "src/lib/date-range.ts"
+  - "src/components/ui/money.tsx"
+  - "src/app/?app?/satislar/?id?/payment-form-fields.tsx"
+  - "src/app/?app?/satislar/contract-rate-fields.tsx"
+  - "src/app/?app?/sozlesmeler/?id?/contract-rate-dialog.tsx"
+  - "src/app/?app?/sozlesmeler/?id?/contract-currency-dialog.tsx"
+---
+
+# Çoklu para birimi (multi-currency) — current behavior
+
+Update IN PLACE; no phase/commit history. Before the next production release, `TZ=Europe/Istanbul`
+must also be set on the production service.
+
+## Business rules
+- **Currency scope:** ONE currency per contract, chosen at creation; every daire uses it. Liste
+  Fiyatı (Brüt/Net), Satış, Komisyon (+ its payments), Baz, indirimler, ek işler, masraf and taksit
+  are all in the contract currency.
+- **"Eur" field names:** fields with "Eur" in their name may hold the contract currency.
+- **Daire Kartı list price:** carries its own `listPriceCurrency` (default EUR) and is never
+  auto-converted. A sold daire shows the sale's currency.
+- **Yellow warning** (`isListPriceManual`, enforced client AND server in createContract /
+  addApartmentToContract / updateSale): `listPriceGrossManual` = hand-edited OR contract currency ≠
+  `Apartment.listPriceCurrency`. The number is carried over unconverted and the EXISTING text "Liste
+  Fiyatı'nı (Brüt) manuel değiştiriyorsunuz." is shown. Never add a new warning text.
+- **Contract rate is LOCKED** on the contract (`src/lib/contract-rate.ts`,
+  `npm run test:contract-rate`).
+  - `resolveContractRate` sets the rate by mode: EUR → 1; MERKEZ_BANKASI → TCMB bulletin of the
+    contract date; MANUEL → the user enters the EUR equivalent of the TOTAL Satış Fiyatı and the rate
+    is derived (`deriveManualRate`, weight = all daires).
+  - Price edits and added daires keep the rate. Only "Kuru düzenle" (`updateContractRate`, non-EUR,
+    not cancelled, audit-logged) changes it, and that affects only unrealized amounts.
+  - EUR equivalents always come from the stored rate through the shared functions — never
+    re-implemented.
+- **Realized vs. unrealized:** realized amounts (tahsilat, komisyon payment) convert to EUR at THAT
+  DAY's rate. Unrealized amounts (sale, remaining, overdue) convert at the CONTRACT rate.
+- **Contract currency for calculations:** Tahsilat %, kalan, FIFO taksit and overpayment are always
+  computed in the contract currency (`Collection.contractAmount`).
+- **Kur farkı** = realized EUR − EUR at the contract rate, shown with a small green (gain) / red
+  (loss) marker (`FxDiffMark`).
+- **Test data:** existing test data migrated as EUR with rate 1.
+
+## Payment entry (tahsilat / komisyon ödemesi / ek iş tahsilatı)
+- **Shared form:** `satislar/[id]/payment-form-fields.tsx` (`PaymentFormFields` + `usePaymentForm`).
+- **One resolver:** all write actions (`createCollection`, `updateCollection`,
+  `createContractCollection`, `createCommissionPayment`, `createExtraWorksCollection`) call
+  `resolvePaymentForWrite` (`src/lib/payments.ts`) → `resolvePaymentAmounts` (`src/lib/money`).
+- **Live preview:** `previewPayment` runs the SAME resolver (shown = saved). Test:
+  `npm run test:payments`.
+- **No manual RATE field:**
+  - MANUEL mode (payment currency ≠ contract currency): the user types the contract-currency
+    equivalent (`manualContractAmount`). `amountEur` is always original × that day's TCMB rate.
+  - TCMB unreachable: the form opens a manual EUR field (`manualAmountEur`) and the record is saved as
+    MANUEL.
+- **Currency options:** company `CurrencyOption` ∩ `TCMB_CURRENCY_CODES`
+  (`getPaymentCurrencyOptions`). The contract currency and an edited record's own currency are always
+  kept. The server rejects other codes; the hard-coded `CURRENCY_OPTIONS` and free-text "Diğer" were
+  removed.
+
+## Stored FX direction (never change)
+- `Collection.exchangeRate` is stored **foreign→EUR** (e.g. 0,0284 for TRY) and `amountEur =
+  originalAmount × exchangeRate`. `getTcmbEurRate` returns the same direction.
+- Users read/enter the market convention "1 EUR = X" (35,20 TRY). Convert ONLY at the display/input
+  boundary: `formatMarketRate` (`format.ts`), used e.g. in `sale-financials.tsx` and
+  `audit-log-display.ts`.
+
+## Contract currency selection / change
+- **Switch:** `CONTRACT_CURRENCY_SELECTION_ENABLED = true` (`src/lib/money`).
+  - Wizard step 1 shows "Sözleşme Para Birimi" (options via
+    `getPaymentCurrencyOptions(companyId, ["EUR"])`, passed as `currencyOptions` by `/satislar/yeni`
+    and `getQuickSaleFormData`).
+  - Sözleşme Kartı shows "Para birimini değiştir" (`contract-currency-dialog.tsx` →
+    `getContractCurrencyChangeContext` / `changeContractCurrency`).
+  - `false` hides both, and `assertContractCurrencyAllowed` rejects non-EUR server-side.
+- **Shared UI:** `satislar/contract-rate-fields.tsx` (wizard "Sözleşme Kuru" + `contract-rate-dialog.tsx`).
+  Preview via `previewContractRate`.
+- **Changing currency:** free with no payments. Otherwise:
+  - A red warning — "Sözleşme para birimini değiştirirseniz, kayıtlı tüm tahsilatlar silinecektir." —
+    with per-type counts and a required "Kayıtların silineceğini anladım" checkbox (also enforced
+    server-side).
+  - One transaction deletes ALL collections (per-daire + ORTAK), ek iş tahsilatları and komisyon
+    payments, then updates currency + rate (re-entered). Price numbers stay the same.
+  - Audit CONTRACT UPDATE "para birimi değiştirildi" with old/new currency+rate + flat
+    `deleted…`/`…Items` summaries.
+  - Disabled on a cancelled contract. To be revisited once real data entry starts.
+
+## Display
+- **Cards / fişler / contract list:** contract amount + small muted EUR in parentheses — "125.000 USD
+  (€ 135.000)" (`MoneyWithEur`).
+- **Raporlar / Genel Bakış:** EUR + muted contract amount (`EurWithContract`, `stacked` for narrow
+  tables).
+- **Parentheses rules:** only for non-EUR contracts and only in row-level tables — never on totals or
+  summary cards. Rows must not shift.
+- **PDF / Excel:** PDF rows use `formatMoneyPairText`. Excel gets "Para Birimi" + "Sözleşme Para
+  Birimi Tutarı" columns (`ExportSheet.numberColumns`).
+- **Formatters:** `formatMoney(amount, currency)` (`src/lib/money`, EUR output identical to
+  `formatEUR`).
+- **WhatsApp:** templates show "120.000 USD (€ 105.483)".
+- **Audit:** `toAuditJsonWithCurrency` adds a hidden `_currency` so money fields render in that unit
+  (old logs stay EUR).
+- **Word:** money tags in the contract currency + `{para_birimi}`. A mixed-currency TOPLU bundle never
+  sums currencies ("€ 250.000 + 120.000 USD").
+- EUR contracts render exactly as before everywhere.
+- **MOST CRITICAL:** reports/Genel Bakış never sum raw amounts — EUR conversion happens only in
+  `loadSalesForReports` (see `raporlar.md`).
+
+## TCMB layer (`tcmb.ts` + pure `tcmb-core.ts`, `npm run test:tcmb`)
+- **Cross rates:** ForexBuying, X→EUR = (X_TRY/X_unit) ÷ (EUR_TRY/EUR_unit). `<Unit>` is honored
+  (JPY per 100).
+- **Calendar day:** ALWAYS the Europe/Istanbul day (`istanbulDateKey`). The DatePicker emits Turkish
+  local midnight (= previous day 21:00 UTC), so never use `getDate()`/`getFullYear()` for rate dates.
+- **Bulletin lookup:**
+  - Walks back up to 7 days (weekend/holiday 404).
+  - Today → `today.xml` (before 15:30 it returns the previous business day; the bulletin date is read
+    from the XML).
+  - Whole bulletins are cached in `TcmbRate` (global, not company-scoped).
+  - 5 s timeout per fetch. A network error stops the walk with `TcmbUnavailableError` → manual entry.
+- `getTcmbEurRate` returns `{rate, bulletinDate}`; the bulletin date is stored as `rateDate`.
+
+## Calendar-day rule (`src/lib/date-range.ts`, `APP_TIME_ZONE = "Europe/Istanbul"`, `npm run test:dates`)
+- A bare `YYYY-MM-DD` is a Turkish calendar day: `parseRangeStart/End` → 00:00–23:59:59.999
+  Istanbul (`istanbulDayStart/End`, Intl offset, not a hard-coded +3).
+- A full ISO instant from the browser is used verbatim. Never `new Date("YYYY-MM-DD")` for filters.
+- `toLocalDateParam` = local `YYYY-MM-DD` for date-only consumers (Log Kayıtları).
+- Tests must pass under TZ=UTC and TZ=Europe/Istanbul.

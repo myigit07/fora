@@ -1,0 +1,26 @@
+# Auth ayrıntıları
+
+Çekirdek kurallar CLAUDE.md'dedir. Burası uygulama ayrıntısıdır; **yerinde** güncelleyin.
+
+## NextAuth (`src/lib/auth.ts`)
+- NextAuth **v4**, `CredentialsProvider`, JWT strateji, 8 saat `maxAge`. `companyId` + `role`
+  callback'lerde JWT/session'a kopyalanır. v4'te `trustHost` yoktur (o Auth.js v5).
+- `NEXTAUTH_SECRET` yoksa açılışta THROW eder (güvensiz varsayılana düşmez).
+- Sabit `DUMMY_PASSWORD_HASH` bcrypt süresini eşitler → login e-posta keşfine kullanılamaz.
+- Login denemesi rate-limit: `src/lib/rate-limit.ts`, e-posta başına 5 deneme / 15 dk (bellek içi,
+  tek instance).
+- Her login/logout (başarılı + başarısız, nedeniyle) audit log'a yazılır.
+
+## Sayfa / layout korumaları
+- `src/app/(app)/layout.tsx` `getCurrentUser()` → yoksa `redirect("/login")` (tüm uygulama kabuğu).
+- `requireUserPage()` yalnız sayfalarda; `"use server"` action'da asla (action'ın `catch`'i redirect
+  sinyalini yutar — `guards.ts` yorumu).
+- `/login` zaten girişli kullanıcıyı `app/login/page.tsx` içinde `getCurrentUser` ile yönlendirir
+  (pasifleştirilmiş hesap null döner, döngü olmaz).
+- `proxy.ts` (Next 16'da `middleware.ts`'in yeni adı): yalnız JWT-şekli kapısı (`getToken`, jose,
+  edge): oturumsuz → `/login`; `SATIS` → `/musteri-fisi` (şu an `RESTRICT_SATIS_TO_MUSTERI_FISI`
+  ile kapalı); `/admin*`, `/api/admin*` ve `/api/health` doğrudan geçer. Prisma veya native
+  modül import ederse Turbopack "could not convert import.meta.url to filepath" ile çöker.
+
+## Admin paneli
+- Ayrıntı: `.claude/rules/admin.md`.

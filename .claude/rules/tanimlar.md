@@ -1,0 +1,114 @@
+---
+paths:
+  - "src/app/?app?/tanimlar/**"
+  - "src/app/?app?/log-kayitlari/**"
+  - "src/app/api/tanimlar/**"
+  - "src/app/api/log-kayitlari/**"
+  - "src/lib/pdf/acente-fisi-document.tsx"
+  - "src/lib/pdf/daireler-document.tsx"
+  - "src/lib/pdf/emlakcilar-document.tsx"
+  - "src/components/bank-account-dialog.tsx"
+  - "src/lib/bank-account-schema.ts"
+  - "src/lib/with-current.ts"
+---
+
+# Tanımlar (cards) & Log Kayıtları
+
+Update IN PLACE; no history.
+
+## Common
+- **Access:** financial cards (Müşteri, Proje, Daire, Acente, Firma) are FINANS read/write and
+  YONETICI read-only. SATIS was blocked by `redirect`; it is temporarily equal to FINANS (see Roles
+  in CLAUDE.md, `GEÇİCİ (2026-09-11)` markers).
+- **Append-only notes** (CustomerNote/ApartmentNote/AgentNote): an edit inserts a NEW row; the current
+  note = newest row. Each card has a "… Not Tarihçesi" modal.
+- **Catalog dropdowns** use `withCurrent` (`src/lib/with-current.ts`) so a deactivated stored value
+  never disappears from a controlled `<Select>`.
+- **User management is NOT here:** the in-app `kullanicilar` page was removed (404). The `kullanicilar/`
+  folder keeps only `createQuickSalesManager` (passive-user quick-add) + its schema; all user admin is
+  in `/admin`.
+
+## Müşteri Kartı (`musteriler`, `musteriler/[id]`)
+- **Uploads (R2):** photo (`MAX_PHOTO_SIZE_BYTES` 3 MB, `IMAGE_ONLY_TYPES`) + passport PDF.
+- **Detail:**
+  - **Satış Bilgileri** table (Proje / Daire No → Daire Kartı / Satış Fiyatı / Durum) + a "… Kartına
+    Git" button per distinct apartment.
+  - **Toplu Sözleşme Oluştur** (FINANS, 2+ sales): checkbox dialog (`bundled-contract-button.tsx`,
+    AKTIF pre-checked, İPTAL unchecked) → `generateBundledContract` with the active TOPLU template,
+    plus "Toplu Sözleşme Geçmişi".
+- **List:** client-side AND filters (unpaginated): Ad/Telefon text, Proje, Satın Alma Durumu, Ana
+  Uyruk, contractDate range. **Daire Bilgisi** column = one line per sale `Proje — Daire {unitNo}` →
+  `/sozlesmeler/[contractId]` (null-contract → `/satislar`), "(İptal)" tag. A customer can own many
+  apartments.
+- Customer → sales resolution uses `customerIsBuyer`.
+
+## Proje Kartı (`projeler`, `projeler/[id]`)
+- **Fields:** location/land/block fields, manual completion %, Site özellikleri + Dükkan özellikleri
+  checkboxes (from `SiteFeatureOption` / `StoreFeatureOption`).
+- **Stored as names:** both checkbox sets are stored as NAME arrays on `Project.siteFeatures` /
+  `storeFeatures`; `parseSiteFeatures` / `parseStoreFeatures` accept any name.
+- **Computed, never stored:** Toplam daire adedi (`_count`) and Daire tipi kırılımı (`groupBy type`).
+
+## Daire Kartı (`daireler`, `daireler/[id]`)
+- **List:** filterable, with quick inline add/edit + bulk add.
+- **Detail:**
+  - Ada/Parsel/Adres are read live from the Project.
+  - Tip/Cephe come from catalogs.
+  - Brüt/Net m², banyo/balkon, Liste fiyatı (+ `listPriceCurrency`, manual, independent of any sale).
+  - "Daire planı" R2 upload.
+  - Daire notları.
+- **Satış Bilgileri** section reads the ACTIVE sale (hidden when none). Link "Sözleşme Kartına Git".
+- **Plan upload rule:** the plan is REQUIRED only on single-add create — uploaded before the row,
+  with a best-effort R2 rollback on failure. Not on edit, bulk add or Excel import.
+- **Status is DERIVED for display** (`deriveDisplayStatus`): an AKTIF sale → "Satıldı", else stored
+  REZERVE → "Rezerve", else "Müsait".
+  - Edit dropdowns offer only Müsait/Rezerve, and are disabled while a sale is active.
+  - Writes enforce (`createApartment` / `updateApartment` / `updateApartmentCard`): active sale →
+    SATILDI; a stray SATILDI without a sale → MUSAIT.
+  - Repair script: `scripts/fix-stale-apartment-status.ts` (dry-run default, `--apply` only with
+    approval).
+- **Excel import** (`daireler/ice-aktar` + `api/tanimlar/daireler/sablon`):
+  - Mirrors the sales importer (`ImportClient` / `validateApartmentRows` / `importApartments`).
+  - Name-matched Proje / Tip / Cephe (a value not in the catalog rejects the row).
+  - Create-only (an existing unitNo rejects).
+  - Plan not required; status Müsait/Rezerve only.
+
+## Acente Kartı (`emlakcilar`, `emlakcilar/[id]`)
+- **Terminology:** always **"Acente"** in UI (never "Emlakçı"); the `Agent` model,
+  `emlakcilar` routes and `agent*` fields keep their names.
+- **Field labels:**
+  - Ünvan = `firmName`.
+  - **Sahibi** = `Agent.name` (also `{acente_yetkili}` and the `{acente_adi}` fallback).
+  - **Yetkili Personel** = `collectionAuthorizedPerson`, free text, an external person (not a User).
+  - Plus Vergi No / Telefon / E-posta / Yasal Adres / Komisyon Oranı Notu.
+- **Uploads / lists:** İmza Sirküleri (R2), Banka Hesapları (`AgentBankAccount`, shared
+  `BankAccountDialog` / `bankAccountSchema`), Ofis Adresleri (`AgentOfficeAddress`, separate from the
+  single `Agent.legalAddress`), Acente notları.
+- **"Satışlar ve Komisyonlar"** table comes from `getAgentSalesWithCommission`. The page is
+  `force-dynamic` and `createCommissionPayment` revalidates it, so a new payment shows without reload.
+- **Acente Fişi PDF** (FINANS/YONETICI; 403 for SATIS): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
+  `acente-fisi-document.tsx` (landscape A4, navy/gold, owns the shared `LogoImage` type), ORTAK-aware.
+
+## Firma Kartı (`firma-ayarlari`)
+- **Model:** enriches the tenant's own `Company` row.
+  - Unvan = `Company.name`.
+  - Adres; İletişim No / E-mail are JSON string arrays.
+  - **Firma Yetkilileri** (`CompanySalesContact`, users only) = the pool for the per-sale "Firma
+    Yetkilisi" dropdown.
+- **Banka Hesapları:**
+  - Edited in its OWN `CompanyBankAccountDialog` + `companyBankAccountSchema` (6 fields, deliberately
+    diverged from the shared agent dialog). IBAN/SWIFT are normalized.
+  - `bankNameBranch` is deprecated: kept only for the legacy row, never written.
+- **Logo:** stored as a base64 data URI on `Company.logoUrl` — deliberately not migrated to R2.
+- **Sözleşme Şablonları:** six slots (TEKLI/TOPLU × TR / TR_RU / TR_EN).
+  - Each slot is a separate `.docx` (`DOCX_ONLY_TYPES` + `MAX_DOCX_SIZE_BYTES` + a `word/document.xml`
+    pizzip check).
+  - Uploading deactivates only the same slot's active row; old rows and R2 objects are retained.
+- **Access:** FINANS r/w, YONETICI read-only.
+- **Log link:** "Log Kayıtları" is linked at the bottom (not in the sidebar).
+
+## Log Kayıtları (`log-kayitlari`)
+- Company-scoped audit viewer (YONETICI/FINANS) with filters + Excel export
+  (`api/log-kayitlari/disa-aktar`).
+- Rendering/filters: `audit-log-display.ts` / `audit-log-filters.ts`; the date filter uses
+  `toLocalDateParam`.

@@ -1,0 +1,83 @@
+---
+paths:
+  - "prisma/**"
+  - "src/lib/prisma.ts"
+  - "src/generated/**"
+---
+
+# Prisma schema — semantics not visible in `schema.prisma`
+
+Columns/types live in `prisma/schema.prisma`. This file records only invariants and meanings. Update
+IN PLACE; no migration history.
+
+## General
+- PostgreSQL via `@prisma/adapter-pg` (`src/lib/prisma.ts` singleton). Native enums; `Decimal` =
+  NUMERIC.
+- Everything is `@map`'ed to snake_case; code uses camelCase.
+- Migration history is a single Postgres baseline + later migrations. Never edit or delete an applied
+  migration folder.
+- **Enums:** Turkish-domain constants (Role, ApartmentStatus, SaleStatus, ExchangeRateType,
+  PaymentMethod, SalesChannel, ExpensePayer, ContractTemplateType, ContractLanguage,
+  SalesRepChangeAction, ContractPaymentEntryMode, CommissionSource, NotificationEventType,
+  AuditAction, AuditEntityType). Display them via the `*_LABELS` maps.
+- **Collation:** `contains` filters use `mode: "insensitive"`. Postgres sorts ç/ğ/ı/ö/ş/ü differently
+  from the old SQLite order — cosmetic, leave it. ILIKE doesn't fold Turkish İ/ı; accent-insensitive
+  search is out of scope.
+- **Tenancy:** no automatic tenant layer. Every query filters/verifies `companyId` by hand.
+
+## Invariants by model
+- **Sale**
+  - Belongs to a Contract (`contractId`, SetNull, nullable for safety).
+  - No buyer column and no rep columns (`customerId`, `salesRepId`, `salesManagerId` were dropped).
+  - `companyAuthorityId` ("Firma Yetkilisi") must come from the company's `CompanySalesContact` pool.
+  - Pricing columns: see `satislar-sozlesmeler.md`. Derived values are never columns.
+  - `commissionSource`: MANUAL vs CONTRACT_DISTRIBUTED.
+  - `masrafKimOder`: a sale-level payer, distinct from the per-line `SaleExpenseItem.payer`.
+  - `apartmentFeatures` = JSON array of selected option NAMES (`[]` = "Yok").
+  - Proje teslim tarihi / Site özellikleri are NOT stored on Sale (read from Project).
+- **Installment / Collection:** attach to EXACTLY ONE of `saleId` (DAIRE_BAZLI) or `contractId`
+  (ORTAK). There is no DB CHECK; the write paths enforce it.
+- **Collection / ExtraWorksCollection / CommissionPayment** (same payment shape):
+  - `contractAmount` = contract currency, reduces the debt.
+  - `amountEur` = real EUR at the payment-day rate.
+  - `exchangeRate` = original→EUR, `contractRate` = original→contract.
+  - `rateDate` = TCMB bulletin date.
+  - `CommissionPayment.companyId` is nullable (mirrors AuditLog).
+- **SaleExpenseItem:** `saleId` set = daire line; `saleId` null + `contractId` = "Ortak" line.
+- **Contract**
+  - `contractNumber` is unique per company.
+  - `paymentEntryMode` locks once installments exist.
+  - Currency fields: `currency` / `eurRate` (LOCKED) / `rateSource` / `rateDate`. `manualEurTotal` is a
+    trace only; math uses `eurRate`.
+  - `cancelledAt` is the sole cancel lock (no status enum).
+- **ContractCustomer:** the single uniform buyer set; sortOrder 0 = primary for singular tags.
+  `ownershipPercent` is display-only.
+- **Sales reps:** `ContractInitialSalesRep` is immutable. `ContractCurrentSalesRep` is ≥1, active
+  users only. `ContractSalesRepHistory` is append-only. User FKs use Restrict.
+- **ContractCounter:** gap-free `{companyId, year}` sequence.
+- **ContractTemplate:** one active row per company per (type, language). Old rows/objects are kept.
+- **GeneratedContract** (append-only):
+  - Single (TEKLI): `saleId` set.
+  - Bundled (TOPLU): `saleId` null + `customerId` always set + `contractId` when generated from a
+    Sözleşme Kartı. Apartments are listed in `GeneratedContractSale`.
+  - Every new row sets `contractId` when known.
+  - `language` is null on old rows.
+- **SignedContractUpload:** append-only, PDF.
+- **CustomerNote / ApartmentNote / AgentNote:** append-only; `createdByName` is a snapshot.
+- **Catalogs** (ExpenseItemType, ApartmentTypeOption, FacadeOption, CurrencyOption,
+  ApartmentFeatureOption, SiteFeatureOption, StoreFeatureOption): company-scoped, unique
+  `[companyId, name]`, never deleted (deactivate only). Values are stored on referencing rows as plain
+  strings/names, not FKs.
+- **Company:** `logoUrl` is a base64 data URI; `contactPhones` / `contactEmails` are JSON string
+  arrays.
+- **CompanyBankAccount:** `bankNameBranch` is deprecated and never written.
+- **Agent:** `name` = "Sahibi", `firmName` = "Ünvan"; `collectionAuthorizedPerson` is free text.
+- **Apartment:** `status` stores only MUSAIT↔REZERVE meaningfully (SATILDI is derived/enforced).
+  Ada/Parsel/Adres come from Project. `listPriceCurrency` defaults to EUR.
+- **Project:** `siteFeatures` / `storeFeatures` are JSON arrays of names. Toplam daire / tip kırılımı
+  are computed, not stored.
+- **AuditLog:** `companyId` / `userId` are nullable. `entityType` / `entityId` are loose (no FK). Never
+  store secrets (`passwordHash`).
+- **NotificationSetting:** a missing row = enabled.
+- **WhatsAppAuthorization:** `role` is FINANS/YONETICI only.
+- **TcmbRate:** a global (not company-scoped) bulletin cache with a `unit` column (JPY per 100).

@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/popover";
 import { useDropdownDensity } from "@/components/dropdown-density";
 import { useFormItemId } from "@/components/ui/form";
-import { useIsMobile } from "@/hooks/use-is-mobile";
 
 export type ComboboxOption = {
   value: string;
@@ -51,7 +50,6 @@ export function Combobox({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const density = useDropdownDensity();
-  const isMobile = useIsMobile();
   // Adopt the FormItem's id so a paired <FormLabel htmlFor=...> associates with
   // this trigger (undefined outside a form → no id rendered).
   const formItemId = useFormItemId();
@@ -133,11 +131,14 @@ export function Combobox({
         collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
       >
         <div className="p-1.5">
+          {/* Odak bilerek `autoFocus` İLE VERİLMEZ: React onu popup ilk takıldığı
+              anda (konumlandırıcı henüz `position:absolute; top:0; left:0` iken)
+              preventScroll'suz uygular → tarayıcı odaklanan kutuyu göstermek için
+              PENCEREYİ EN ÜSTE kaydırıyordu (kaydırılmış sayfada her açılışta).
+              Odağı Base UI'ın Popup'ı verir: bir sonraki karede, popup
+              konumlandıktan sonra ilk odaklanabilir öğeye (bu arama kutusu) —
+              dokunmayla açılışta ise popup'ın kendisine (mobilde klavye açılmaz). */}
           <Input
-            // Mobilde otomatik odaklanma kapalı: aksi halde liste açılır açılmaz
-            // klavye açılıp seçenekleri kapatıyordu. Kullanıcı arama kutusuna
-            // bilerek dokununca klavye yine açılır. Masaüstünde oto-odak korunur.
-            autoFocus={!isMobile}
             placeholder={searchPlaceholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}

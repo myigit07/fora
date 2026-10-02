@@ -166,6 +166,19 @@ export function SaleFinancials({
           : "neutral";
 
   const canEditCollections = canEdit && saleActive;
+  // "EUR Karşılığı" sütunu: EUR sözleşmede EUR ödenen satırda tutarın tekrarıdır.
+  // EUR sözleşmede tüm satırlar EUR ise sütun hiç gösterilmez; karışıksa EUR
+  // satırların hücresi boş kalır. EUR dışı sözleşmede sütun aynen kalır (kur
+  // farkı işareti orada).
+  const showEurColumn =
+    !isEurContract || sortedCollections.some((c) => c.originalCurrency !== "EUR");
+  const isRedundantEurCell = (originalCurrency: string) =>
+    isEurContract && originalCurrency === "EUR";
+  // "Sözleşme Karşılığı" sütunu (yalnız EUR dışı sözleşme): sözleşme biriminde
+  // ödenen satırda tutarın tekrarıdır → hücre boş; tüm satırlar öyleyse sütun
+  // gizli. Kur farkı işareti bu sütunda değil, "EUR Karşılığı"nda — etkilenmez.
+  const showContractColumn =
+    !isEurContract && sortedCollections.some((c) => c.originalCurrency !== currency);
 
   return (
     <>
@@ -327,8 +340,8 @@ export function SaleFinancials({
             <TableRow>
               <TableHead>Tarih</TableHead>
               <TableHead>Orijinal Tutar + Kur</TableHead>
-              {!isEurContract && <TableHead>Sözleşme Karşılığı</TableHead>}
-              <TableHead>EUR Karşılığı</TableHead>
+              {showContractColumn && <TableHead>Sözleşme Karşılığı</TableHead>}
+              {showEurColumn && <TableHead>EUR Karşılığı</TableHead>}
               <TableHead>Ödeme Yöntemi</TableHead>
               <TableHead>Not</TableHead>
               {canEditCollections && <TableHead className="w-20" />}
@@ -337,7 +350,9 @@ export function SaleFinancials({
           <TableBody>
             {sortedCollections.length === 0 && (
               <TableRow>
-                <TableCell colSpan={(canEditCollections ? 6 : 5) + (isEurContract ? 0 : 1)}>
+                <TableCell
+                  colSpan={(canEditCollections ? 5 : 4) + (showContractColumn ? 1 : 0) + (showEurColumn ? 1 : 0)}
+                >
                   <EmptyState
                     icon={Wallet}
                     title="Henüz tahsilat yok"
@@ -361,14 +376,24 @@ export function SaleFinancials({
                     </span>
                   )}
                 </TableCell>
-                {!isEurContract && (
-                  <TableCell><Money value={c.contractAmount} currency={currency} /></TableCell>
+                {showContractColumn && (
+                  <TableCell>
+                    {c.originalCurrency !== currency && (
+                      <Money value={c.contractAmount} currency={currency} />
+                    )}
+                  </TableCell>
                 )}
-                <TableCell className="whitespace-nowrap">
-                  <Money value={c.amountEur} />
-                  {/* Kur farkı = gerçek EUR − sözleşme kuruyla EUR (0 ise görünmez). */}
-                  <FxDiffMark value={fxDiff(c.amountEur, c.contractAmount, eurRate)} />
-                </TableCell>
+                {showEurColumn && (
+                  <TableCell className="whitespace-nowrap">
+                    {!isRedundantEurCell(c.originalCurrency) && (
+                      <>
+                        <Money value={c.amountEur} />
+                        {/* Kur farkı = gerçek EUR − sözleşme kuruyla EUR (0 ise görünmez). */}
+                        <FxDiffMark value={fxDiff(c.amountEur, c.contractAmount, eurRate)} />
+                      </>
+                    )}
+                  </TableCell>
+                )}
                 <TableCell>{PAYMENT_METHOD_LABELS[c.paymentMethod]}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {c.notes ?? "—"}

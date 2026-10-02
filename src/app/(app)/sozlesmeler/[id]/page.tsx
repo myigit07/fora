@@ -258,6 +258,15 @@ export default async function SozlesmeKartiPage({
   // sözleşmede soluk EUR parantezi (sözleşme kuruyla, daire payları kuruş-tam).
   const currency = contract.currency;
   const eurRate = Number(contract.eurRate);
+  // Ortak Tahsilat Listesi "EUR Karşılığı" sütunu: EUR sözleşmede tüm tahsilatlar
+  // EUR ise gösterilmez (tutarın tekrarı); EUR dışı sözleşmede her zaman var.
+  const showOrtakEurColumn =
+    currency !== "EUR" || contract.collections.some((c) => c.originalCurrency !== "EUR");
+  // "Sözleşme Karşılığı" sütunu (yalnız EUR dışı sözleşme): sözleşme biriminde
+  // ödenen satırda tekrar → hücre boş; hepsi öyleyse sütun gizli. Kur farkı
+  // işareti "EUR Karşılığı" sütunundadır, etkilenmez.
+  const showOrtakContractColumn =
+    currency !== "EUR" && contract.collections.some((c) => c.originalCurrency !== currency);
   const rateInfo = formatContractRateInfo(eurRate, currency, contract.rateSource, contract.rateDate);
   const saleEurById = new Map(
     contractEurShares(
@@ -737,10 +746,12 @@ export default async function SozlesmeKartiPage({
                   <TableHead>Tarih</TableHead>
                   <TableHead className="text-right">Tutar</TableHead>
                   <TableHead>Ödeme Yöntemi</TableHead>
-                  {currency !== "EUR" && (
+                  {showOrtakContractColumn && (
                     <TableHead className="text-right">Sözleşme Karşılığı</TableHead>
                   )}
-                  <TableHead className="text-right">EUR Karşılığı</TableHead>
+                  {showOrtakEurColumn && (
+                    <TableHead className="text-right">EUR Karşılığı</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -755,15 +766,24 @@ export default async function SozlesmeKartiPage({
                     <TableCell>
                       {PAYMENT_METHOD_LABELS[c.paymentMethod] ?? c.paymentMethod}
                     </TableCell>
-                    {currency !== "EUR" && (
+                    {showOrtakContractColumn && (
                       <TableCell className="text-right">
-                        <Money value={Number(c.contractAmount)} currency={currency} />
+                        {c.originalCurrency !== currency && (
+                          <Money value={Number(c.contractAmount)} currency={currency} />
+                        )}
                       </TableCell>
                     )}
-                    <TableCell className="whitespace-nowrap text-right">
-                      <Money value={Number(c.amountEur)} />
-                      <FxDiffMark value={fxDiff(Number(c.amountEur), Number(c.contractAmount), eurRate)} />
-                    </TableCell>
+                    {showOrtakEurColumn && (
+                      <TableCell className="whitespace-nowrap text-right">
+                        {/* EUR sözleşmede EUR ödenen satırda tutarın tekrarı — boş. */}
+                        {!(currency === "EUR" && c.originalCurrency === "EUR") && (
+                          <>
+                            <Money value={Number(c.amountEur)} />
+                            <FxDiffMark value={fxDiff(Number(c.amountEur), Number(c.contractAmount), eurRate)} />
+                          </>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>

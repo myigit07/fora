@@ -178,6 +178,15 @@ export function PaymentFormFields({
   // karşılığı zaten EUR'dur — tek alan yeter (resolvePaymentAmounts ikisini eşler).
   const needEur = !!O && O !== EUR && ctx.tcmbUnavailable && !(C === EUR && needContract);
   const p = ctx.preview;
+  // Önizleme kutusu — tutarın kendisini tekrar eden satır gösterilmez:
+  // "Sözleşme Karşılığı" yalnız EUR dışı sözleşmede VE ödeme sözleşme biriminden
+  // farklıyken; "EUR Karşılığı" yalnız ödeme EUR DEĞİLKEN. Gösterilecek satır/mesaj
+  // yoksa kutu hiç çizilmez.
+  const showContractRow = !!C && C !== EUR && O !== C;
+  const showEurRow = O !== EUR;
+  const showMissing = p.state === "missing" && !p.tcmbUnavailable;
+  const showPreviewBox =
+    showContractRow || showEurRow || ctx.tcmbUnavailable || showMissing || p.state === "error";
 
   return (
     <>
@@ -291,38 +300,40 @@ export function PaymentFormFields({
         />
       )}
 
-      <div className="rounded-lg border bg-muted px-3 py-2 text-sm">
-        {C && C !== EUR && (
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">Sözleşme Karşılığı ({C})</span>
-            <span className="font-semibold">
-              {p.state === "ok" ? <Money value={p.contractAmount} currency={C} /> : "—"}
-            </span>
-          </div>
-        )}
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">EUR Karşılığı</span>
-          {p.state === "loading" ? (
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Kur alınıyor...
-            </span>
-          ) : (
-            <span className="font-semibold">
-              {p.state === "ok" ? <Money value={p.amountEur} /> : "—"}
-            </span>
+      {showPreviewBox && (
+        <div className="rounded-lg border bg-muted px-3 py-2 text-sm">
+          {showContractRow && (
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Sözleşme Karşılığı ({C})</span>
+              <span className="font-semibold">
+                {p.state === "ok" ? <Money value={p.contractAmount} currency={C} /> : "—"}
+              </span>
+            </div>
           )}
+          {showEurRow && (
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">EUR Karşılığı</span>
+              {p.state === "loading" ? (
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Kur alınıyor...
+                </span>
+              ) : (
+                <span className="font-semibold">
+                  {p.state === "ok" ? <Money value={p.amountEur} /> : "—"}
+                </span>
+              )}
+            </div>
+          )}
+          {ctx.tcmbUnavailable && (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+              Merkez Bankası kuru alınamadı; karşılığı elle girin. Kayıt manuel olarak işaretlenir.
+            </p>
+          )}
+          {showMissing && <p className="mt-1 text-xs text-muted-foreground">{p.message}</p>}
+          {p.state === "error" && <p className="mt-1 text-xs text-destructive">{p.message}</p>}
         </div>
-        {ctx.tcmbUnavailable && (
-          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-            Merkez Bankası kuru alınamadı; karşılığı elle girin. Kayıt manuel olarak işaretlenir.
-          </p>
-        )}
-        {p.state === "missing" && !p.tcmbUnavailable && (
-          <p className="mt-1 text-xs text-muted-foreground">{p.message}</p>
-        )}
-        {p.state === "error" && <p className="mt-1 text-xs text-destructive">{p.message}</p>}
-      </div>
+      )}
 
       <FormField
         control={form.control}

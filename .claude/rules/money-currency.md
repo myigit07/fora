@@ -54,6 +54,12 @@ must also be set on the production service.
   `resolvePaymentForWrite` (`src/lib/payments.ts`) → `resolvePaymentAmounts` (`src/lib/money`).
 - **Live preview:** `previewPayment` runs the SAME resolver (shown = saved). Test:
   `npm run test:payments`.
+- **No redundant equivalent lines:** the form's preview shows "EUR Karşılığı" only when the payment
+  currency ≠ EUR, and "Sözleşme Karşılığı (X)" only for a non-EUR contract paid in a different
+  currency (no rows → no box). Collection lists (SaleCard, Ortak Tahsilat Listesi) follow the same
+  rule per column: a cell that would repeat the original amount is left empty and the column is
+  hidden when every row is like that. "EUR Karşılığı" is always kept in non-EUR contracts because it
+  carries `FxDiffMark` (kur farkı).
 - **No manual RATE field:**
   - MANUEL mode (payment currency ≠ contract currency): the user types the contract-currency
     equivalent (`manualContractAmount`). `amountEur` is always original × that day's TCMB rate.

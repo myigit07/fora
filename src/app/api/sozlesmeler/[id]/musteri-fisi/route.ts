@@ -45,7 +45,6 @@ export async function GET(
       customers: {
         orderBy: { sortOrder: "asc" },
         select: {
-          ownershipPercent: true,
           customer: { select: { name: true } },
         },
       },
@@ -183,10 +182,7 @@ export async function GET(
           contract.rateSource,
           contract.rateDate
         ),
-        buyers: contract.customers.map((c) => ({
-          name: c.customer.name,
-          ownershipPercent: c.ownershipPercent != null ? Number(c.ownershipPercent) : null,
-        })),
+        buyers: contract.customers.map((c) => ({ name: c.customer.name })),
         apartments,
         totals,
         sharedInstallments: contract.installments.map((inst) => ({

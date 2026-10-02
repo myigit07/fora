@@ -262,7 +262,7 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 ## Müşteri Fişi PDF
 - The ONLY Müşteri Fişi is the contract-level `src/lib/pdf/sozlesme-fisi-document.tsx` via
   `api/sozlesmeler/[id]/musteri-fisi`.
-- **Contents:** all buyers, one row per daire with price breakdown, collections, ek işler, taksit plan
+- **Contents:** all buyers (names only — never the ownership %), one row per daire with price breakdown, collections, ek işler, taksit plan
   (ORTAK → shared plan), Σ totals. Shows ONLY Satış Fiyatı — never list prices, Baz, discounts or
   commission.
 - The per-sale `musteri-fisi-document.tsx` + `api/satislar/[id]/musteri-fisi` were removed.

@@ -103,6 +103,8 @@ Update IN PLACE; no history.
   `force-dynamic` and `createCommissionPayment` revalidates it, so a new payment shows without reload.
 - **Acente Fişi PDF** (FINANS/YONETICI; 403 for SATIS): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
   `acente-fisi-document.tsx` (landscape A4, navy/gold, owns the shared `LogoImage` type), ORTAK-aware.
+  PDF title "ACENTE BİLGİLENDİRME FORMU" (button label / filename stay "Acente Fişi"); the logo is
+  drawn as-is with no background, same as the Müşteri Fişi.
 
 ## Firma Kartı (`firma-ayarlari`)
 - **Model:** enriches the tenant's own `Company` row.

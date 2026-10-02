@@ -57,16 +57,9 @@ const styles = StyleSheet.create({
     borderBottomColor: GOLD,
   },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logoWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 3,
-    backgroundColor: GOLD,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 5,
-  },
-  logo: { width: "100%", height: "100%", objectFit: "contain" },
+  // Logo olduğu gibi basılır (zemin/çerçeve yok; şeffaf PNG şeffaf kalır) —
+  // Müşteri Fişi ile aynı stil.
+  logo: { height: 26 },
   companyName: {
     fontFamily: "Zodiak",
     fontSize: 13,
@@ -374,10 +367,8 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
         <View style={styles.header} fixed>
           <View style={styles.headerLeft}>
             {data.company.logo && (
-              <View style={styles.logoWrap}>
-                {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf Image */}
-                <Image src={data.company.logo} style={styles.logo} />
-              </View>
+              // eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf Image
+              <Image src={data.company.logo} style={styles.logo} />
             )}
             <Text style={styles.companyName}>{trUp(data.company.name)}</Text>
           </View>
@@ -390,7 +381,7 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
         </View>
 
         <View style={styles.titleWrap}>
-          <Text style={styles.title}>{trUp("Acente Fişi")}</Text>
+          <Text style={styles.title}>{trUp("Acente Bilgilendirme Formu")}</Text>
         </View>
 
         <View style={styles.body}>

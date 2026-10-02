@@ -33,7 +33,6 @@ const SLATE_600 = "#475569";
 const SLATE_500 = "#64748b";
 const ROSE_600 = "#e11d48";
 // Alıcı pay rozeti için koyu altın mürekkep (açık zeminde okunur).
-const GOLD_INK = "#8a6a12";
 // Tahsilat bloğu yeşil ailesi (ALT 7 tasarımı).
 const GREEN_700 = "#15803d";
 const GREEN_INK = "#166534";
@@ -75,7 +74,9 @@ export type ContractFisiData = {
   currency: string;
   eurRate: number;
   rateInfo: string | null;
-  buyers: { name: string; ownershipPercent: number | null }[];
+  // Yalnız alıcı adları — sahiplik yüzdesi bu belgede gösterilmez (veri DB'de,
+  // Sözleşme Kartı'nda ve Word şablon verisinde durur).
+  buyers: { name: string }[];
   apartments: {
     projectName: string;
     unitNo: string;
@@ -158,8 +159,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   buyerRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 13 },
-  // ALT 7: alıcı çipi biraz daha belirgin — sol altın aksan, ad + Sözleşme Tarihi
-  // + sağda pay rozeti.
+  // ALT 7: alıcı çipi biraz daha belirgin — sol altın aksan, ad + Sözleşme Tarihi.
   buyerChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -175,15 +175,6 @@ const styles = StyleSheet.create({
   },
   buyerName: { fontSize: 10, fontWeight: 700, color: NAVY },
   buyerMeta: { fontSize: 7.5, color: SLATE_500, marginTop: 1 },
-  buyerPct: {
-    fontSize: 8,
-    fontWeight: 700,
-    color: GOLD_INK,
-    backgroundColor: "#fbf6e7",
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
   table: { borderWidth: 1, borderColor: BORDER, borderRadius: 4, marginBottom: 14 },
   tHead: { flexDirection: "row", backgroundColor: NAVY, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   th: { color: "#ffffff", fontSize: 7.5, fontWeight: 600, paddingHorizontal: 6, paddingVertical: 5 },
@@ -667,24 +658,17 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
         </View>
 
         <View style={styles.body}>
-          {/* Buyers — ALT 7: ad + Sözleşme Tarihi + sağda pay rozeti. Pay boşsa
-              eşit dağılım (100/n) gösterilir (görüntü amaçlı; toplam-100 zorunlu değil). */}
+          {/* Buyers — ALT 7: ad + Sözleşme Tarihi (sahiplik yüzdesi gösterilmez). */}
           <Text style={styles.sectionLabel}>Alıcı</Text>
           <View style={styles.buyerRow}>
-            {data.buyers.map((b, i) => {
-              const pct =
-                b.ownershipPercent ??
-                (data.buyers.length > 0 ? Math.round(100 / data.buyers.length) : 0);
-              return (
-                <View key={i} style={styles.buyerChip}>
-                  <View>
-                    <Text style={styles.buyerName}>{b.name}</Text>
-                    <Text style={styles.buyerMeta}>Sözleşme Tarihi: {fmtDate(data.contractDate)}</Text>
-                  </View>
-                  <Text style={styles.buyerPct}>%{pct}</Text>
+            {data.buyers.map((b, i) => (
+              <View key={i} style={styles.buyerChip}>
+                <View>
+                  <Text style={styles.buyerName}>{b.name}</Text>
+                  <Text style={styles.buyerMeta}>Sözleşme Tarihi: {fmtDate(data.contractDate)}</Text>
                 </View>
-              );
-            })}
+              </View>
+            ))}
           </View>
 
           {/* Multi-apartment overview + Genel Toplam. Skipped for a single

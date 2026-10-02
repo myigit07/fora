@@ -26,3 +26,5 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   `.claude/rules/satislar-sozlesmeler.md`'deki "null-contract" notlarını kaldır.
 - **Global `<main>`'den `overflow-y-auto` kaldırma** (sticky'yi uygulama genelinde düzeltir) — ayrı
   karar.
+- Daireler PDF 'Durum' kolonu ham status değerini basıyor; ekrandaki gibi aktif satıştan türetilmeli
+  (satılmış daire PDF'te 'Müsait' görünebiliyor).

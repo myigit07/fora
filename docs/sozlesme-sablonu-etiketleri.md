@@ -411,7 +411,8 @@ dil şablonunda Türkçe biçimlidir.
   (`primaryBuyerDetail`, sortOrder 0) gelir.
 - v2 şablonları tekil `{alici_*}` kullanmaz; eski şablonlar için kurucular bunları hâlâ üretir.
   `{#alicilar}` satırları ayrıca `{alici_ad_soyad}` + `{pay_yuzdesi}` taşır (geriye uyum;
-  `ownershipPercent`, boşsa eşit pay).
+  `ownershipPercent` — yeni sözleşmelerde girilen pay, 2+ alıcıda toplam %100; payı boş eski
+  kayıtlarda eşit pay).
 - TOPLU: üst seviye `{#alicilar}` = tüm dairelerin alıcı BİRLEŞİMİ (customerId ile tekilleştirilmiş).
   Daire başına `{#alicilar}` geriye uyum için hâlâ üretilir.
 

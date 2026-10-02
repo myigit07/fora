@@ -158,7 +158,8 @@ export async function importSales(formData: FormData) {
               contractNumber,
               contractDate: row.contractDate!,
               paymentEntryMode: "DAIRE_BAZLI",
-              customers: { create: { customerId: customer.id, sortOrder: 0 } },
+              // Tek alıcı → mülkiyet payı 100.
+              customers: { create: { customerId: customer.id, sortOrder: 0, ownershipPercent: 100 } },
             },
           });
 

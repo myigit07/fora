@@ -25,6 +25,7 @@
     "test:contract-rate": "tsx scripts/test-contract-rate.ts",
     "test:dates": "tsx scripts/test-dates.ts",
     "test:money": "tsx scripts/test-money.ts",
+    "test:ownership": "tsx scripts/test-ownership-split.ts",
     "test:payments": "tsx scripts/test-payments.ts",
     "test:phone": "tsx scripts/test-phone.ts",
     "test:pricing": "tsx scripts/test-pricing.ts",

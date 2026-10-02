@@ -11,6 +11,7 @@ import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { planContract, type PlanContractInput } from "@/lib/contract/plan";
 import { roundEur } from "@/lib/contract/pricing";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
+import { ownershipSharesError, ownershipSharesForWrite } from "@/lib/contract/ownership-split";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
 import { formatMoney, isListPriceManual, formatRate, toEur } from "@/lib/money";
@@ -32,15 +33,16 @@ import {
 import { z } from "zod";
 
 // Build ContractCustomer create rows from the contract-level buyer list.
-// sortOrder = add order (0 = the buyer mirrored onto every Sale.customerId).
-// ownershipPercent is display-only metadata (no sum-to-100 validation, v2).
+// sortOrder = add order. Mülkiyet payı bilgi amaçlıdır; şema 2+ alıcıda toplamı
+// %100'e zorlar (ownershipSharesError), tek alıcı her zaman 100 yazılır.
 function contractCustomerCreates(
   buyers: { customerId: string; ownershipPercent?: number }[],
 ) {
+  const shares = ownershipSharesForWrite(buyers.map((b) => b.ownershipPercent));
   return buyers.map((b, i) => ({
     customerId: b.customerId,
     sortOrder: i,
-    ownershipPercent: b.ownershipPercent ?? null,
+    ownershipPercent: shares[i],
   }));
 }
 
@@ -442,8 +444,14 @@ export async function getContractEditData(contractId: string): Promise<ContractE
 }
 
 // Replace the contract's buyer list (add/remove/reorder/percent in one call).
-// Applies uniformly to every Sale (via ContractCustomer + Sale.customerId sync).
-const setContractBuyersSchema = z.array(contractBuyerSchema).min(1, "En az bir alıcı seçiniz.");
+// Applies uniformly to every Sale. 2+ alıcıda paylar zorunlu ve toplam tam %100.
+const setContractBuyersSchema = z
+  .array(contractBuyerSchema)
+  .min(1, "En az bir alıcı seçiniz.")
+  .superRefine((buyers, ctx) => {
+    const err = ownershipSharesError(buyers.map((b) => b.ownershipPercent));
+    if (err) ctx.addIssue({ code: "custom", message: err });
+  });
 
 export async function setContractBuyers(
   contractId: string,
@@ -474,7 +482,12 @@ export async function setContractBuyers(
     if (found !== ids.length) return { error: "Alıcı (müşteri) bulunamadı." };
 
     await prisma.$transaction(async (tx) => {
-      await replaceContractBuyers(tx, contractId, parsed.data);
+      const shares = ownershipSharesForWrite(parsed.data.map((b) => b.ownershipPercent));
+      await replaceContractBuyers(
+        tx,
+        contractId,
+        parsed.data.map((b, i) => ({ customerId: b.customerId, ownershipPercent: shares[i] })),
+      );
     });
 
     revalidatePath(`/sozlesmeler/${contractId}`);
@@ -489,7 +502,7 @@ export async function setContractBuyers(
       entityType: "CONTRACT",
       entityId: contractId,
       entityName: `${contract.contractNumber} · alıcılar güncellendi`,
-      newValues: { buyerIds: ids },
+      newValues: { buyerIds: ids, ownershipPercents: ownershipSharesForWrite(parsed.data.map((b) => b.ownershipPercent)) },
     });
 
     return { success: true as const };

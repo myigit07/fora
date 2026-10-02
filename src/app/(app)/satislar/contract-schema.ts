@@ -7,6 +7,7 @@ import {
   refineCommissionChannel,
 } from "./sale-schema";
 import { isNegotiatedCommission } from "@/lib/contract/plan";
+import { ownershipSharesError } from "@/lib/contract/ownership-split";
 
 // Sözleşme (Contract) creation/edit form schema (v2). One Contract wraps 1..N
 // daire line items (each its own Sale). Buyers are entered ONCE at the contract
@@ -17,9 +18,10 @@ import { isNegotiatedCommission } from "@/lib/contract/plan";
 
 export const CONTRACT_PAYMENT_ENTRY_MODES = ["DAIRE_BAZLI", "ORTAK"] as const;
 
-// A contract-level buyer. ownershipPercent is optional legal/display metadata
-// (0-100) with NO forced sum-to-100 validation (product decision) — informational
-// only. The first buyer (index 0) is mirrored onto every Sale.customerId.
+// A contract-level buyer. ownershipPercent (mülkiyet payı) is display-only info —
+// never part of any financial calculation — but for 2+ buyers every share is
+// required (> 0, ≤ 100) and the total must be exactly 100 (`ownershipSharesError`,
+// enforced by the list-level refinements below + server actions). Single buyer = 100.
 export const contractBuyerSchema = z.object({
   customerId: z.string().min(1, "Müşteri seçiniz."),
   ownershipPercent: z.number().min(0).max(100).optional(),
@@ -123,6 +125,12 @@ export const contractFormSchema = z
         seenBuyer.add(b.customerId);
       }
     });
+
+    // Mülkiyet payları: 2+ alıcıda zorunlu, toplam tam %100.
+    const sharesError = ownershipSharesError(data.buyers.map((b) => b.ownershipPercent));
+    if (sharesError) {
+      ctx.addIssue({ code: "custom", message: sharesError, path: ["buyers"] });
+    }
 
     // ORTAK mode requires every daire to belong to the SAME project.
     if (data.paymentEntryMode === "ORTAK") {

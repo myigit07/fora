@@ -45,7 +45,7 @@ import { contractFormSchema, type ContractFormValues } from "./contract-schema";
 import { createContract } from "./contract-actions";
 import { DaireCard, emptyDaire } from "./daire-card";
 import { ContractRateFields } from "./contract-rate-fields";
-import { BuyersField } from "./buyers-field";
+import { BuyersField, withBuyerAdded } from "./buyers-field";
 import { InstallmentEditor } from "./installment-editor";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
@@ -678,7 +678,12 @@ export function ContractForm({
                                 <FormLabel>Alıcı(lar)</FormLabel>
                                 <BuyersField
                                   value={field.value ?? []}
-                                  onChange={field.onChange}
+                                  onChange={(next) => {
+                                    field.onChange(next);
+                                    // "Devam" sonrası kalan eski pay hatası silinir;
+                                    // BuyersField güncel hatayı canlı gösterir.
+                                    form.clearErrors("buyers");
+                                  }}
                                   customers={customers}
                                   onCreateNew={() => setCustomerDialogOpen(true)}
                                   invalid={!!fieldState.error}
@@ -945,7 +950,8 @@ export function ContractForm({
         onCreated={(customer) => {
           setCustomers((prev) => [...prev, customer]);
           const current = form.getValues("buyers") ?? [];
-          form.setValue("buyers", [...current, { customerId: customer.id }], {
+          // Aynı otomatik eşit bölüşüm kuralı (seçim kutusundan eklemeyle aynı).
+          form.setValue("buyers", withBuyerAdded(current, customer.id), {
             shouldValidate: true,
           });
           setCustomerDialogOpen(false);

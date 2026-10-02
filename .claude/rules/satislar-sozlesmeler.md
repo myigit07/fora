@@ -27,7 +27,15 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   group and links fall back to `/satislar` (none remain after the reseed).
 - **Buyers** = `ContractCustomer`, ONE ordered list applied uniformly to every Sale. No per-daire buyer
   subsets, no user-facing "primary"; sortOrder 0 feeds the singular contract-detail tags.
-  `ownershipPercent` is display-only (no sum-to-100 check; null for all → even split 100/n).
+  `ownershipPercent` (mülkiyet payı) is display-only info (not used in any financial calculation),
+  but it is entered with a default equal split (`equalOwnershipSplit`: 50/50, 33,33/33,33/33,34 —
+  remainder to the last buyer) and for 2+ buyers every share is required (> 0, ≤ 100, max 2
+  decimals) and the total must be exactly 100 (`ownershipSharesError`, compared in hundredths;
+  `src/lib/contract/ownership-split.ts`, `npm run test:ownership`). Enforced on screen (wizard,
+  Hızlı Yeni Satış, Sözleşmeyi Düzenle) AND server-side (`createContract`, `setContractBuyers`).
+  Single buyer = 100. Adding/removing a buyer re-splits equally unless a share was hand-edited;
+  "Eşit böl" resets. Old rows with null shares still DISPLAY as an even split and are pre-filled
+  equally in Sözleşmeyi Düzenle. Do not remove the input without asking the product owner.
   Read buyers via `customerIsBuyer` (`customer-sales-where.ts`, the Sale-where fragment
   `{ contract: { customers: { some: { customerId } } } }`) and `saleBuyerNames` /
   `saleBuyerDisplayName` / `SALE_BUYERS_SELECT` (`contract/buyer-names.ts`). Write via
@@ -156,7 +164,9 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **Sale role access** is `requireUserPage`; edits FINANS.
 
 ## Contract editing (`contract-edit-dialog.tsx`, FINANS)
-- `setContractBuyers`: add/remove/reorder/ownership%, applied to every Sale.
+- `setContractBuyers`: add/remove/reorder/ownership% (2+ buyers → total exactly 100), applied to
+  every Sale. `reconcileContractPrimaryBuyer` (single-sale edit) gives a swapped-in primary buyer
+  the replaced buyer's share, so the total stays 100.
 - `addApartmentToContract`: inherits buyers, own MANUAL commission. DAIRE_BAZLI → own installments;
   ORTAK → same project only, joins the shared plan.
 - `removeApartmentFromContract`: the Sale is never deleted; it moves to a new single-line Contract

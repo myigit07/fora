@@ -51,7 +51,9 @@ IN PLACE; no migration history.
     trace only; math uses `eurRate`.
   - `cancelledAt` is the sole cancel lock (no status enum).
 - **ContractCustomer:** the single uniform buyer set; sortOrder 0 = primary for singular tags.
-  `ownershipPercent` is display-only.
+  `ownershipPercent` is display-only info (no financial use); for 2+ buyers the shares must total
+  exactly 100 (enforced in app + server actions, not by a DB CHECK); single buyer = 100; legacy
+  rows may be null (shown as an even split).
 - **Sales reps:** `ContractInitialSalesRep` is immutable. `ContractCurrentSalesRep` is ≥1, active
   users only. `ContractSalesRepHistory` is append-only. User FKs use Restrict.
 - **ContractCounter:** gap-free `{companyId, year}` sequence.

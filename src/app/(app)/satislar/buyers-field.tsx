@@ -4,6 +4,11 @@ import { X } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
 import { Combobox, type ComboboxOption } from "@/components/combobox";
 import { formatPhoneForDisplay, phoneSearchDigits } from "@/lib/phone";
+import {
+  equalOwnershipSplit,
+  ownershipSharesError,
+  redistributeOwnership,
+} from "@/lib/contract/ownership-split";
 
 export type BuyerValue = { customerId: string; ownershipPercent?: number };
 export type CustomerOption = { id: string; name: string; phone: string | null };
@@ -22,16 +27,36 @@ export function customerComboboxOption(c: CustomerOption): ComboboxOption {
   };
 }
 
-// Even split shown when no explicit percentages are set (2 decimals for display).
-function evenSplit(count: number) {
-  return count > 0 ? Math.round((100 / count) * 100) / 100 : 0;
+/**
+ * Alıcı ekle — paylar otomatikse (eşit/boş) yeni sayıya göre yeniden eşit
+ * bölünür; kullanıcı elle değiştirdiyse korunur, yeni alıcı boş başlar.
+ * Seçim kutusu ve "Yeni Müşteri Ekle" hızlı ekleme aynı yardımcıyı kullanır.
+ */
+export function withBuyerAdded(current: BuyerValue[], customerId: string): BuyerValue[] {
+  if (!customerId || current.some((b) => b.customerId === customerId)) return current;
+  const next = [...current, { customerId }];
+  const shares = redistributeOwnership(
+    current.map((b) => b.ownershipPercent),
+    next.map((_, i) => (i < current.length ? i : -1))
+  );
+  return next.map((b, i) => ({ customerId: b.customerId, ownershipPercent: shares[i] }));
+}
+
+/** Alıcı çıkar — aynı otomatik/elle kuralıyla. */
+export function withBuyerRemoved(current: BuyerValue[], index: number): BuyerValue[] {
+  const keep = current.map((_, i) => i).filter((i) => i !== index);
+  const shares = redistributeOwnership(
+    current.map((b) => b.ownershipPercent),
+    keep
+  );
+  return keep.map((pi, i) => ({ customerId: current[pi].customerId, ownershipPercent: shares[i] }));
 }
 
 // Contract-level buyer selector (v2). The buyer list applies uniformly to every
 // daire in the contract and is a plain ordered list — there is NO user-facing
-// "primary" buyer. (Internally the first buyer is mirrored onto Sale.customerId as
-// a deprecated bridge, but that is never surfaced or chosen here.) ownershipPercent
-// is optional, display-only. Order is preserved (add order).
+// "primary" buyer. Mülkiyet payı yalnız bilgi amaçlıdır (finansal hesaba girmez)
+// ama 2+ alıcıda eşit bölüşümle ön-doldurulur ve toplam tam %100 olmalıdır
+// (src/lib/contract/ownership-split.ts; sunucu da doğrular). Order = add order.
 export function BuyersField({
   value,
   onChange,
@@ -49,29 +74,23 @@ export function BuyersField({
   const selectedIds = new Set(selected.map((b) => b.customerId));
   const nameOf = (id: string) => customers.find((c) => c.id === id)?.name ?? id;
 
-  function add(customerId: string) {
-    if (!customerId || selectedIds.has(customerId)) return;
-    onChange([...selected, { customerId }]);
-  }
-
-  function removeAt(index: number) {
-    onChange(selected.filter((_, i) => i !== index));
-  }
-
   function setPercent(index: number, pct: number | undefined) {
     onChange(selected.map((b, i) => (i === index ? { ...b, ownershipPercent: pct } : b)));
   }
 
-  function clearPercents() {
-    onChange(selected.map((b) => ({ customerId: b.customerId })));
+  function resetEqual() {
+    const eq = equalOwnershipSplit(selected.length);
+    onChange(selected.map((b, i) => ({ customerId: b.customerId, ownershipPercent: eq[i] })));
   }
 
   const available = customers.filter((c) => !selectedIds.has(c.id));
 
   const multi = selected.length >= 2;
-  const anyPct = selected.some((b) => b.ownershipPercent != null);
-  const pctSum = selected.reduce((s, b) => s + (b.ownershipPercent ?? 0), 0);
-  const even = evenSplit(selected.length);
+  const sharesError = multi ? ownershipSharesError(selected.map((b) => b.ownershipPercent)) : null;
+  const pctSum = selected.reduce(
+    (s, b) => s + (b.ownershipPercent != null && Number.isFinite(b.ownershipPercent) ? b.ownershipPercent : 0),
+    0
+  );
 
   return (
     <div className="space-y-2">
@@ -88,9 +107,10 @@ export function BuyersField({
                   <span className="w-16">
                     <NumberInput
                       decimals={2}
+                      emptyAsNaN
                       value={b.ownershipPercent}
-                      onChange={(v) => setPercent(i, v == null || Number.isNaN(v) ? undefined : v)}
-                      placeholder={String(even)}
+                      onChange={(v) => setPercent(i, Number.isFinite(v) ? v : undefined)}
+                      aria-label={`${nameOf(b.customerId)} mülkiyet payı (%)`}
                       className="h-6 px-1.5 text-right text-xs"
                     />
                   </span>
@@ -99,7 +119,7 @@ export function BuyersField({
               )}
               <button
                 type="button"
-                onClick={() => removeAt(i)}
+                onClick={() => onChange(withBuyerRemoved(selected, i))}
                 className="rounded-full p-0.5 text-muted-foreground hover:bg-background hover:text-danger-text"
                 aria-label="Alıcıyı kaldır"
               >
@@ -112,32 +132,28 @@ export function BuyersField({
 
       {multi && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          {anyPct ? (
-            <>
-              <span className="text-muted-foreground">
-                Pay toplamı: %{Math.round(pctSum * 100) / 100} (bilgilendirme amaçlı)
-              </span>
-              <button
-                type="button"
-                onClick={clearPercents}
-                className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
-                Eşit böl (%{even})
-              </button>
-            </>
-          ) : (
-            <span className="text-muted-foreground">
-              Pay yüzdesi girilmedi — eşit bölünecek (%{even} her alıcı). İsterseniz
-              tek tek girebilirsiniz (bilgilendirme amaçlı).
-            </span>
-          )}
+          <span className={sharesError ? "text-danger-text" : "text-muted-foreground"}>
+            Pay toplamı: %{(Math.round(pctSum * 100) / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (toplam %100 olmalı; bilgi amaçlı)
+          </span>
+          <button
+            type="button"
+            onClick={resetEqual}
+            className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Eşit böl
+          </button>
         </div>
+      )}
+      {/* Canlı pay hatası (her değişiklikte güncel). Form hatası (FormMessage)
+          gösterilirken tekrar etmesin diye yalnız `invalid` değilken. */}
+      {multi && sharesError && !invalid && (
+        <p className="text-xs text-danger-text">{sharesError}</p>
       )}
 
       <Combobox
         options={available.map(customerComboboxOption)}
         value=""
-        onChange={(v) => add(v)}
+        onChange={(v) => onChange(withBuyerAdded(selected, v))}
         placeholder={selected.length === 0 ? "Alıcı seçin" : "Alıcı ekle"}
         searchPlaceholder="Müşteri ara..."
         createNewLabel="Yeni Müşteri Ekle"

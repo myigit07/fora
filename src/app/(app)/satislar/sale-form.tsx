@@ -51,6 +51,7 @@ import { PricingGroup, SalePricingFields } from "./sale-pricing-fields";
 import { updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
+import { customerComboboxOption } from "./buyers-field";
 import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
@@ -513,10 +514,7 @@ export function SaleForm({
                     <FormItem>
                       <FormLabel>Müşteri</FormLabel>
                       <Combobox
-                        options={customers.map((c) => ({
-                          value: c.id,
-                          label: c.phone ? `${c.name} — ${c.phone}` : c.name,
-                        }))}
+                        options={customers.map(customerComboboxOption)}
                         value={field.value}
                         onChange={field.onChange}
                         placeholder="Müşteri seçin"
@@ -986,7 +984,7 @@ export function SaleForm({
         open={customerDialogOpen}
         onOpenChange={setCustomerDialogOpen}
         onCreated={(customer) => {
-          setCustomers((prev) => [...prev, { ...customer, phone: null }]);
+          setCustomers((prev) => [...prev, customer]);
           form.setValue("customerId", customer.id, { shouldValidate: true });
         }}
       />

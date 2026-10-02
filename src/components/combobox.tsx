@@ -17,6 +17,12 @@ export type ComboboxOption = {
   value: string;
   label: string;
   keywords?: string;
+  /**
+   * Rakam bazlı eşleşme anahtarları (ör. telefon — `phoneSearchDigits`). Arama
+   * metninde en az 3 rakam varsa yalnız rakamları bu anahtarlarda aranır; böylece
+   * "0532 123", "+90532123" ya da "532123" biçimli numarayı bulur.
+   */
+  digitKeywords?: string;
 };
 
 export function Combobox({
@@ -57,8 +63,11 @@ export function Combobox({
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr");
     if (!q) return options;
-    return options.filter((o) =>
-      `${o.label} ${o.keywords ?? ""}`.toLocaleLowerCase("tr").includes(q)
+    const qDigits = q.replace(/\D/g, "");
+    return options.filter(
+      (o) =>
+        `${o.label} ${o.keywords ?? ""}`.toLocaleLowerCase("tr").includes(q) ||
+        (qDigits.length >= 3 && !!o.digitKeywords && o.digitKeywords.includes(qDigits))
     );
   }, [options, query]);
 

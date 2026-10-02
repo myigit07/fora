@@ -2,10 +2,25 @@
 
 import { X } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
-import { Combobox } from "@/components/combobox";
+import { Combobox, type ComboboxOption } from "@/components/combobox";
+import { formatPhoneForDisplay, phoneSearchDigits } from "@/lib/phone";
 
 export type BuyerValue = { customerId: string; ownershipPercent?: number };
 export type CustomerOption = { id: string; name: string; phone: string | null };
+
+/**
+ * Alıcı seçim kutusu seçeneği: "Ad — telefon" (biçimli). Telefon rakamlarla da
+ * aranabilir (biçimden bağımsız). Sihirbaz, Daire Ekle/Satış düzenleme ve
+ * Sözleşmeyi Düzenle aynı yardımcıyı kullanır.
+ */
+export function customerComboboxOption(c: CustomerOption): ComboboxOption {
+  const phone = formatPhoneForDisplay(c.phone);
+  return {
+    value: c.id,
+    label: phone ? `${c.name} — ${phone}` : c.name,
+    digitKeywords: phoneSearchDigits(c.phone) || undefined,
+  };
+}
 
 // Even split shown when no explicit percentages are set (2 decimals for display).
 function evenSplit(count: number) {
@@ -120,10 +135,7 @@ export function BuyersField({
       )}
 
       <Combobox
-        options={available.map((c) => ({
-          value: c.id,
-          label: c.phone ? `${c.name} — ${c.phone}` : c.name,
-        }))}
+        options={available.map(customerComboboxOption)}
         value=""
         onChange={(v) => add(v)}
         placeholder={selected.length === 0 ? "Alıcı seçin" : "Alıcı ekle"}

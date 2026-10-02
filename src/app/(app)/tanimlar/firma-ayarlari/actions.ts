@@ -10,7 +10,8 @@ import {
   DOCX_ONLY_TYPES,
   MAX_DOCX_SIZE_BYTES,
 } from "@/lib/storage";
-import { companyCardSchema, type CompanyCardValues } from "./schema";
+import { companyCardSchema, parseStringArray, type CompanyCardValues } from "./schema";
+import { normalizePhoneInput } from "@/lib/phone-validation";
 import { parseContractLanguage } from "@/lib/contract/language";
 import {
   companyBankAccountSchema,
@@ -51,7 +52,7 @@ export async function updateCompanyCard(input: CompanyCardValues) {
     }
     const d = parsed.data;
 
-    const phones = (d.contactPhones ?? []).map((p) => p.trim()).filter(Boolean);
+    const inputPhones = (d.contactPhones ?? []).map((p) => p.trim()).filter(Boolean);
     const emails = (d.contactEmails ?? []).map((e) => e.trim()).filter(Boolean);
     const userIds = Array.from(new Set(d.salesContactUserIds ?? []));
 
@@ -67,8 +68,23 @@ export async function updateCompanyCard(input: CompanyCardValues) {
 
     const existing = await prisma.company.findUnique({
       where: { id: user.companyId },
-      select: { name: true, address: true },
+      select: { name: true, address: true, contactPhones: true },
     });
+
+    // Firma telefonları: ülke kodu zorunlu. Kayıtlı listede aynen bulunan
+    // (değiştirilmemiş) numara doğrulanmadan korunur; yeni/değişen numara
+    // doğrulanıp uluslararası biçimde saklanır.
+    const storedPhones = new Set(parseStringArray(existing?.contactPhones).map((p) => p.trim()));
+    const phones: string[] = [];
+    for (const [i, raw] of inputPhones.entries()) {
+      if (storedPhones.has(raw)) {
+        phones.push(raw);
+        continue;
+      }
+      const phone = normalizePhoneInput(raw, "COUNTRY_CODE_REQUIRED", `İletişim No ${i + 1}`);
+      if (!phone.ok) return { error: phone.error };
+      if (phone.value) phones.push(phone.value);
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.company.update({

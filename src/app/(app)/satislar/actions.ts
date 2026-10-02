@@ -10,6 +10,7 @@ import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/ca
 import { planContract, type CommissionSource } from "@/lib/contract/plan";
 import { roundEur } from "@/lib/contract/pricing";
 import { EUR, isListPriceManual } from "@/lib/money";
+import { normalizePhoneInput } from "@/lib/phone-validation";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
@@ -26,13 +27,17 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
 
+    // Müşteri telefonu: girilirse ülke kodu zorunlu (Müşteri Kartı ile aynı kural).
+    const phone = normalizePhoneInput(parsed.data.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
+
     const initialNote = parsed.data.notes?.trim();
     const customer = await prisma.customer.create({
       data: {
         companyId: user.companyId,
         name: parsed.data.name,
         nationality: parsed.data.nationality || null,
-        phone: parsed.data.phone || null,
+        phone: phone.value,
         email: parsed.data.email || null,
         // The note is history-tracked (CustomerNote), so persist any initial
         // note as the first history entry rather than a scalar column.
@@ -50,7 +55,7 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
 
     return {
       success: true as const,
-      customer: { id: customer.id, name: customer.name },
+      customer: { id: customer.id, name: customer.name, phone: customer.phone },
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

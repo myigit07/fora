@@ -17,6 +17,7 @@ import {
   EXPENSE_PAYER_RU_LABELS,
 } from "@/lib/labels";
 import { formatBuyerNameList } from "./buyer-names";
+import { formatPhoneForDisplay } from "@/lib/phone";
 
 // Re-exported so existing importers of the contract-fill module keep working.
 export { formatBuyerNameList };
@@ -181,7 +182,7 @@ function buyerLoopRow(
     anne_adi: c.motherName ?? "",
     baba_adi: c.fatherName ?? "",
     adres: c.address ?? "",
-    telefon: c.phone ?? "",
+    telefon: formatPhoneForDisplay(c.phone),
     email: c.email ?? "",
     // Backward-compat with pre-v2 uploaded templates.
     alici_ad_soyad: c.name,
@@ -287,7 +288,7 @@ function acenteFields(agent: ContractAgent): Record<string, unknown> {
     acente_adi: agent ? agent.firmName?.trim() || agent.name : "",
     acente_yetkili: agent ? agent.name : "",
     acente_adres: agent ? agent.legalAddress ?? "" : "",
-    acente_telefon: agent ? agent.phone ?? "" : "",
+    acente_telefon: agent ? formatPhoneForDisplay(agent.phone) : "",
   };
 }
 
@@ -368,7 +369,7 @@ export function buildContractTemplateData(
     alici_anne_adi: buyer?.motherName ?? "",
     alici_baba_adi: buyer?.fatherName ?? "",
     alici_adres: buyer?.address ?? "",
-    alici_telefon: buyer?.phone ?? "",
+    alici_telefon: formatPhoneForDisplay(buyer?.phone),
     alici_email: buyer?.email ?? "",
 
     // Acente (only for Acente İle Satış; blank otherwise, never an error).
@@ -381,7 +382,7 @@ export function buildContractTemplateData(
     acente_adi: agency ? agency.firmName?.trim() || agency.name : "",
     acente_yetkili: agency ? agency.name : "",
     acente_adres: agency ? agency.legalAddress ?? "" : "",
-    acente_telefon: agency ? agency.phone ?? "" : "",
+    acente_telefon: agency ? formatPhoneForDisplay(agency.phone) : "",
 
     // Satıcı (Firma). firma_yetkili = the sale's "Firma Yetkilisi"
     // (companyAuthority), chosen from the company's Firma Yetkilileri pool — NOT
@@ -389,7 +390,7 @@ export function buildContractTemplateData(
     firma_adi: sale.company.name,
     firma_yetkili: sale.companyAuthority?.name ?? "",
     firma_adres: sale.company.address ?? "",
-    firma_telefon: firstString(sale.company.contactPhones),
+    firma_telefon: formatPhoneForDisplay(firstString(sale.company.contactPhones)),
     firma_email: firstString(sale.company.contactEmails),
 
     // Fiyat / teslim (Step 7 fields).
@@ -629,7 +630,7 @@ export function buildBundledContractTemplateData(
     alici_anne_adi: customer.motherName ?? "",
     alici_baba_adi: customer.fatherName ?? "",
     alici_adres: customer.address ?? "",
-    alici_telefon: customer.phone ?? "",
+    alici_telefon: formatPhoneForDisplay(customer.phone),
     alici_email: customer.email ?? "",
 
     // Satıcı/Firma (company-level, singular — same company for every sale).

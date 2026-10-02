@@ -24,6 +24,14 @@ Update IN PLACE; no history.
   note = newest row. Each card has a "… Not Tarihçesi" modal.
 - **Catalog dropdowns** use `withCurrent` (`src/lib/with-current.ts`) so a deactivated stored value
   never disappears from a controlled `<Select>`.
+- **Telefon** (`src/lib/phone.ts` display/search, `src/lib/phone-validation.ts` server write rules,
+  `npm run test:phone`): optional everywhere. Müşteri (incl. wizard quick-add) and Firma İletişim No
+  → country code required, stored international ("+90 532 123 45 67"). Acente → country code
+  optional; **a number without a code is ASSUMED Turkish** and stored national ("0532 123 45 67").
+  Only a changed value is validated (an unchanged stored value passes as-is); no data migration —
+  display/Word/PDF format via `formatPhoneForDisplay`, unparseable legacy text shown raw. Search is
+  digit-based (`phoneMatchesQuery`, Combobox `digitKeywords`). WhatsApp authorization numbers
+  (admin panel) are out of scope.
 - **User management is NOT here:** the in-app `kullanicilar` page was removed (404). The `kullanicilar/`
   folder keeps only `createQuickSalesManager` (passive-user quick-add) + its schema; all user admin is
   in `/admin`.

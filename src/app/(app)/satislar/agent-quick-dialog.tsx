@@ -109,7 +109,7 @@ export function AgentQuickDialog({
                 <FormItem>
                   <FormLabel>Telefon</FormLabel>
                   <FormControl>
-                    <Input {...field} />
+                    <Input placeholder="0532 123 45 67 veya +90 532 123 45 67" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

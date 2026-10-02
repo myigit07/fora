@@ -50,6 +50,7 @@ import {
   uploadContractTemplate,
 } from "./actions";
 import { CompanyBankAccountDialog } from "@/components/company-bank-account-dialog";
+import { formatPhoneForDisplay } from "@/lib/phone";
 
 type BankAccount = {
   id: string;
@@ -199,6 +200,7 @@ function RepeatableInputs({
   type = "text",
   addLabel,
   canEdit,
+  formatDisplay,
 }: {
   label: string;
   values: string[];
@@ -207,6 +209,8 @@ function RepeatableInputs({
   type?: string;
   addLabel: string;
   canEdit: boolean;
+  /** Salt-okunur görünümde değerin gösterim biçimi (ör. telefon). */
+  formatDisplay?: (value: string) => string;
 }) {
   if (!canEdit) {
     const filled = values.filter((v) => v.trim());
@@ -216,7 +220,7 @@ function RepeatableInputs({
         {filled.length ? (
           <ul className="space-y-1 text-sm">
             {filled.map((v, i) => (
-              <li key={i}>{v}</li>
+              <li key={i}>{formatDisplay ? formatDisplay(v) : v}</li>
             ))}
           </ul>
         ) : (
@@ -495,6 +499,7 @@ export function FirmaAyarlariClient({
             placeholder="Örn. +90 212 000 00 00"
             addLabel="Numara Ekle"
             canEdit={canEdit}
+            formatDisplay={formatPhoneForDisplay}
           />
 
           <RepeatableInputs

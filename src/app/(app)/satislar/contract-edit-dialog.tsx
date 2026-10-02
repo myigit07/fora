@@ -22,6 +22,7 @@ import {
   type ContractEditData,
 } from "./contract-actions";
 import { AddDaireForm } from "./add-daire-form";
+import { customerComboboxOption } from "./buyers-field";
 
 type BuyerDraft = { customerId: string; name: string; ownershipPercent: number | undefined };
 
@@ -210,10 +211,7 @@ export function ContractEditDialog({
               )}
 
               <Combobox
-                options={buyerCandidates.map((c) => ({
-                  value: c.id,
-                  label: c.phone ? `${c.name} — ${c.phone}` : c.name,
-                }))}
+                options={buyerCandidates.map(customerComboboxOption)}
                 value=""
                 onChange={(v) => v && addBuyer(v)}
                 placeholder="Alıcı ekle"

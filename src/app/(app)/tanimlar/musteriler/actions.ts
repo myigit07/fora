@@ -28,6 +28,7 @@ import {
 import type { ContractLanguage } from "@/generated/prisma/client";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
+import { normalizePhoneInput, resolvePhoneForWrite } from "@/lib/phone-validation";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import {
   customerSchema,
@@ -130,6 +131,9 @@ export async function createCustomer(input: CustomerFormValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const d = parsed.data;
+    // Müşteri telefonu: girilirse ülke kodu zorunlu (uluslararası biçimde saklanır).
+    const phone = normalizePhoneInput(d.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     const customer = await prisma.customer.create({
       data: {
@@ -142,7 +146,7 @@ export async function createCustomer(input: CustomerFormValues) {
         passportNo: d.passportNo || null,
         passportCountry: d.passportCountry || null,
         address: d.address || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
       },
     });
@@ -178,6 +182,9 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
       return { error: "Müşteri bulunamadı." };
     }
     const d = parsed.data;
+    // Değişmeyen kayıtlı telefon doğrulanmadan korunur; değiştiyse ülke kodu zorunlu.
+    const phone = resolvePhoneForWrite(d.phone, existing.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     await prisma.customer.update({
       where: { id },
@@ -190,7 +197,7 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
         passportNo: d.passportNo || null,
         passportCountry: d.passportCountry || null,
         address: d.address || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
       },
     });
@@ -226,7 +233,7 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
         passportNo: d.passportNo || null,
         passportCountry: d.passportCountry || null,
         address: d.address || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
       },
     });

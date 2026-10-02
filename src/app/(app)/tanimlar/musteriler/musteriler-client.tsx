@@ -45,6 +45,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { customerSchema, type CustomerFormValues } from "./schema";
+import { formatPhoneForDisplay, phoneMatchesQuery } from "@/lib/phone";
 import { createCustomer } from "./actions";
 
 type CustomerSale = {
@@ -113,10 +114,11 @@ export function MusterilerClient({
     const toTime = to ? new Date(to).setHours(23, 59, 59, 999) : null;
 
     return customers.filter((c) => {
-      // Free-text: name and/or phone.
+      // Free-text: name and/or phone. Telefon rakam bazlı eşleşir (biçimden
+      // bağımsız: "05321234567" kayıtlı "+90 532 123 45 67"yi bulur).
       if (q) {
         const hay = `${c.name} ${c.phone ?? ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!hay.includes(q) && !phoneMatchesQuery(c.phone, q)) return false;
       }
       // Proje: any of the customer's sales is in this project.
       if (projectId && !c.sales.some((s) => s.projectId === projectId)) {
@@ -388,7 +390,7 @@ export function MusterilerClient({
                   {customer.passportNo || "—"}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {customer.phone || "—"}
+                  {formatPhoneForDisplay(customer.phone) || "—"}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {customer.email || "—"}

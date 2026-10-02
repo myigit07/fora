@@ -943,7 +943,7 @@ export function ContractForm({
         open={customerDialogOpen}
         onOpenChange={setCustomerDialogOpen}
         onCreated={(customer) => {
-          setCustomers((prev) => [...prev, { ...customer, phone: null }]);
+          setCustomers((prev) => [...prev, customer]);
           const current = form.getValues("buyers") ?? [];
           form.setValue("buyers", [...current, { customerId: customer.id }], {
             shouldValidate: true,

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireFinans } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { uploadFile, deleteFile } from "@/lib/storage";
+import { normalizePhoneInput, resolvePhoneForWrite } from "@/lib/phone-validation";
 import {
   bankAccountSchema,
   normalizeBankCode,
@@ -36,13 +37,16 @@ export async function createAgent(input: AgentFormValues) {
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
+    // Acente telefonu: ülke kodu zorunlu değil; kodsuz numara TR varsayılır.
+    const phone = normalizePhoneInput(parsed.data.phone, "TR_DEFAULT");
+    if (!phone.ok) return { error: phone.error };
 
     const agent = await prisma.agent.create({
       data: {
         companyId: user.companyId,
         name: parsed.data.name,
         firmName: parsed.data.firmName || null,
-        phone: parsed.data.phone || null,
+        phone: phone.value,
         email: parsed.data.email || null,
       },
     });
@@ -85,13 +89,16 @@ export async function updateAgent(id: string, input: AgentFormValues) {
     if (!existing || existing.companyId !== user.companyId) {
       return { error: "Acente bulunamadı." };
     }
+    // Değişmeyen kayıtlı telefon doğrulanmadan korunur.
+    const phone = resolvePhoneForWrite(parsed.data.phone, existing.phone, "TR_DEFAULT");
+    if (!phone.ok) return { error: phone.error };
 
     const updated = await prisma.agent.update({
       where: { id },
       data: {
         name: parsed.data.name,
         firmName: parsed.data.firmName || null,
-        phone: parsed.data.phone || null,
+        phone: phone.value,
         email: parsed.data.email || null,
       },
     });
@@ -168,13 +175,16 @@ export async function updateAgentCard(id: string, input: AgentCardValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const d = parsed.data;
+    // Değişmeyen kayıtlı telefon doğrulanmadan korunur.
+    const phone = resolvePhoneForWrite(d.phone, existing.phone, "TR_DEFAULT");
+    if (!phone.ok) return { error: phone.error };
 
     const updated = await prisma.agent.update({
       where: { id },
       data: {
         name: d.name,
         firmName: d.firmName || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
         taxNo: d.taxNo || null,
         legalAddress: d.legalAddress || null,

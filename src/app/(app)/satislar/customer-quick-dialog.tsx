@@ -32,7 +32,7 @@ export function CustomerQuickDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: (customer: { id: string; name: string }) => void;
+  onCreated: (customer: { id: string; name: string; phone: string | null }) => void;
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const form = useForm<CustomerQuickValues>({
@@ -96,7 +96,8 @@ export function CustomerQuickDialog({
                 <FormItem>
                   <FormLabel>Telefon</FormLabel>
                   <FormControl>
-                    <Input {...field} />
+                    {/* Girilirse ülke kodu zorunlu (sunucuda doğrulanır). */}
+                    <Input placeholder="+90 532 123 45 67" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

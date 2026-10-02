@@ -478,7 +478,7 @@ export function MusteriKartiClient({
                   <FormItem>
                     <FormLabel>Telefon</FormLabel>
                     <FormControl>
-                      <Input {...field} disabled={!canEdit} />
+                      <Input placeholder="+90 532 123 45 67" {...field} disabled={!canEdit} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

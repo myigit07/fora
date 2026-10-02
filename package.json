@@ -25,6 +25,7 @@
     "test:dates": "tsx scripts/test-dates.ts",
     "test:money": "tsx scripts/test-money.ts",
     "test:payments": "tsx scripts/test-payments.ts",
+    "test:phone": "tsx scripts/test-phone.ts",
     "test:pricing": "tsx scripts/test-pricing.ts",
     "test:tcmb": "tsx scripts/test-tcmb.ts"
   },
@@ -55,6 +56,7 @@
     "docxtemplater": "^3.69.3",
     "docxtemplater-image-module-free": "^1.1.1",
     "framer-motion": "^12.42.2",
+    "libphonenumber-js": "^1.13.14",
     "lucide-react": "^1.22.0",
     "next": "^16.2.10",
     "next-auth": "^4.24.14",

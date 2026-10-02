@@ -8,6 +8,7 @@ import {
 } from "@react-pdf/renderer";
 import { formatEUR } from "@/lib/format";
 import { EUR, formatMoney } from "@/lib/money";
+import { formatPhoneForDisplay } from "@/lib/phone";
 import { registerPdfFonts } from "./fonts";
 
 registerPdfFonts();
@@ -362,7 +363,7 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
     ["Acente Ünvanı", data.agent.firmName || "—"],
     ["Acente Sahibi", data.agent.name],
     ["Vergi No", data.agent.taxNo || "—"],
-    ["Telefon", data.agent.phone || "—"],
+    ["Telefon", formatPhoneForDisplay(data.agent.phone) || "—"],
     ["E-posta", data.agent.email || "—"],
     ["Adres", data.agent.legalAddress || "—"],
   ];

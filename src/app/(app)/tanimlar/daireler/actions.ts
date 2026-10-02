@@ -49,12 +49,16 @@ export async function createApartment(projectId: string, formData: FormData) {
 
     const rawArea = formData.get("areaM2");
     const rawFloor = formData.get("floor");
+    const rawListPrice = formData.get("listPriceEur");
     const parsed = apartmentSchema.safeParse({
       unitNo: String(formData.get("unitNo") ?? ""),
       floor: rawFloor === null || rawFloor === "" ? NaN : Number(rawFloor),
       type: String(formData.get("type") ?? ""),
       orientation: String(formData.get("orientation") ?? ""),
       areaM2: rawArea === null || rawArea === "" ? NaN : Number(rawArea),
+      // Boş = fiyat yok (null); dolu değer sayıya çevrilip şemada doğrulanır.
+      listPriceEur:
+        rawListPrice === null || rawListPrice === "" ? undefined : Number(rawListPrice),
       status: String(formData.get("status") ?? ""),
     });
     if (!parsed.success) {
@@ -93,6 +97,7 @@ export async function createApartment(projectId: string, formData: FormData) {
           type: parsed.data.type,
           orientation: parsed.data.orientation || null,
           areaM2: parsed.data.areaM2,
+          listPrice: parsed.data.listPriceEur ?? null,
           // Yeni dairenin aktif satışı olamaz → "Satıldı" seçilemez (elle
           // işaretlenemez); güvenlik için MUSAIT'e indiriyoruz.
           status: parsed.data.status === "SATILDI" ? "MUSAIT" : parsed.data.status,
@@ -175,6 +180,7 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
         type: parsed.data.type,
         orientation: parsed.data.orientation || null,
         areaM2: parsed.data.areaM2,
+        listPrice: parsed.data.listPriceEur ?? null,
         status: statusToWrite,
       },
     });

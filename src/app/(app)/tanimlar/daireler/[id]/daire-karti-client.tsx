@@ -579,7 +579,7 @@ export function DaireKartiClient({
                 name="listPriceEur"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Liste Fiyatı ({currencySymbol(apartment.listPriceCurrency)})</FormLabel>
+                    <FormLabel>Liste Fiyatı (Brüt) ({currencySymbol(apartment.listPriceCurrency)})</FormLabel>
                     <FormControl>
                       <Input
                         type="number"

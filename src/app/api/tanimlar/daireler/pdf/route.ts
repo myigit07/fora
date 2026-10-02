@@ -26,6 +26,8 @@ export async function GET(req: NextRequest) {
         type: true,
         orientation: true,
         areaM2: true,
+        listPrice: true,
+        listPriceCurrency: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -45,6 +47,7 @@ export async function GET(req: NextRequest) {
         apartments: apartments.map((a) => ({
           ...a,
           areaM2: a.areaM2.toString(),
+          listPrice: a.listPrice !== null ? Number(a.listPrice) : null,
         })),
       },
     })

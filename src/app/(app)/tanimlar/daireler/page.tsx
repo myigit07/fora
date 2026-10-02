@@ -60,6 +60,10 @@ export default async function DairelerPage() {
       type: true,
       orientation: true,
       areaM2: true,
+      // Liste Fiyatı (Brüt) = Daire Kartı fiyatı (kendi para biriminde); Liste
+      // Fiyatı (Net) istemcide calcListPriceNet ile türetilir (saklanmaz).
+      listPrice: true,
+      listPriceCurrency: true,
       status: true,
       // Gösterilen durum, ham status alanından DEĞİL, gerçek aktif satış
       // varlığından türetilir (bkz. daireler-client deriveDisplayStatus). Böylece
@@ -89,6 +93,8 @@ export default async function DairelerPage() {
           type: a.type,
           orientation: a.orientation,
           areaM2: a.areaM2.toString(),
+          listPrice: a.listPrice !== null ? Number(a.listPrice) : null,
+          listPriceCurrency: a.listPriceCurrency,
           status: a.status,
           hasActiveSale: a.sales.length > 0,
           projectId: a.projectId,

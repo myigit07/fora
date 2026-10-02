@@ -50,11 +50,17 @@ Update IN PLACE; no history.
 - **Computed, never stored:** Toplam daire adedi (`_count`) and Daire tipi kırılımı (`groupBy type`).
 
 ## Daire Kartı (`daireler`, `daireler/[id]`)
-- **List:** filterable, with quick inline add/edit + bulk add.
+- **List:** filterable (no sorting), with quick inline add/edit + bulk add. Columns include
+  Liste Fiyatı (Brüt) (= `Apartment.listPrice`, in `listPriceCurrency`, "—" when empty) and Liste
+  Fiyatı (Net) (derived via `calcListPriceNet`, never stored); same columns in the Excel export (+ "Para
+  Birimi") and the project PDF.
+- **Yeni Daire Ekle / quick edit dialog** has an optional Liste Fiyatı (Brüt) field (empty = null);
+  `createApartment` / `updateApartment` write it. Bulk add has no price field.
 - **Detail:**
   - Ada/Parsel/Adres are read live from the Project.
   - Tip/Cephe come from catalogs.
-  - Brüt/Net m², banyo/balkon, Liste fiyatı (+ `listPriceCurrency`, manual, independent of any sale).
+  - Brüt/Net m², banyo/balkon, Liste Fiyatı (Brüt) (+ `listPriceCurrency`, manual, independent of
+    any sale).
   - "Daire planı" R2 upload.
   - Daire notları.
 - **Satış Bilgileri** section reads the ACTIVE sale (hidden when none). Link "Sözleşme Kartına Git".
@@ -72,6 +78,7 @@ Update IN PLACE; no history.
   - Name-matched Proje / Tip / Cephe (a value not in the catalog rejects the row).
   - Create-only (an existing unitNo rejects).
   - Plan not required; status Müsait/Rezerve only.
+  - Price column "Liste Fiyatı (Brüt) (EUR)"; the old header "Liste Fiyatı (EUR)" is still accepted.
 
 ## Acente Kartı (`emlakcilar`, `emlakcilar/[id]`)
 - **Terminology:** always **"Acente"** in UI (never "Emlakçı"); the `Agent` model,

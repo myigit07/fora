@@ -47,6 +47,9 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
+import { Money } from "@/components/ui/money";
+import { currencySymbol } from "@/lib/money";
+import { calcListPriceNet } from "@/lib/contract/pricing";
 import {
   endListRestore,
   readListFilters,
@@ -74,6 +77,10 @@ type ApartmentRow = {
   type: string;
   orientation: string | null;
   areaM2: string;
+  // Liste Fiyatı (Brüt) = Daire Kartı fiyatı (Apartment.listPrice), kendi para
+  // biriminde; boşsa null. Liste Fiyatı (Net) calcListPriceNet ile türetilir.
+  listPrice: number | null;
+  listPriceCurrency: string;
   // Ham saklanan durum — yalnız MUSAIT/REZERVE ayrımı (düzenleme + rezerve
   // işareti) için anlamlı. "Satıldı" ekranda buradan OKUNMAZ.
   status: ApartmentStatus;
@@ -211,6 +218,7 @@ function ApartmentFormDialog({
           type: editing.type,
           orientation: editing.orientation ?? "",
           areaM2: Number(editing.areaM2),
+          listPriceEur: editing.listPrice ?? undefined,
           // Aktif satışı olan daire "Satıldı" (alan devre dışı); aksi hâlde stale
           // SATILDI'yı Müsait'e indir, REZERVE'i koru.
           status: deriveDisplayStatus(editing),
@@ -221,6 +229,7 @@ function ApartmentFormDialog({
           type: "",
           orientation: "",
           areaM2: 0,
+          listPriceEur: undefined,
           status: "MUSAIT",
         },
   });
@@ -269,6 +278,7 @@ function ApartmentFormDialog({
     formData.set("type", values.type);
     formData.set("orientation", values.orientation ?? "");
     formData.set("areaM2", String(values.areaM2));
+    formData.set("listPriceEur", values.listPriceEur === undefined ? "" : String(values.listPriceEur));
     formData.set("status", values.status);
     formData.set("plan", planFile);
 
@@ -399,6 +409,31 @@ function ApartmentFormDialog({
                         decimals={1}
                         value={field.value}
                         onChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="listPriceEur"
+                render={({ field }) => (
+                  <FormItem>
+                    {/* Daire Kartı alanıyla aynı: isteğe bağlı, boş = fiyat yok
+                        (NumberInput boşu 0 yapar; burada boş ≠ 0). */}
+                    <FormLabel>
+                      Liste Fiyatı (Brüt) ({currencySymbol(editing?.listPriceCurrency ?? "EUR")})
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={field.value ?? ""}
+                        onChange={(e) =>
+                          field.onChange(e.target.value === "" ? undefined : Number(e.target.value))
+                        }
                       />
                     </FormControl>
                     <FormMessage />
@@ -821,8 +856,13 @@ export function DairelerClient({
             Tip: a.type,
             Cephe: a.orientation ?? "",
             "Brüt m²": a.areaM2,
+            "Liste Fiyatı (Brüt)": a.listPrice ?? "",
+            "Liste Fiyatı (Net)": a.listPrice !== null ? calcListPriceNet(a.listPrice) : "",
+            "Para Birimi": a.listPrice !== null ? a.listPriceCurrency : "",
             Durum: APARTMENT_STATUS_LABELS[deriveDisplayStatus(a)],
           })),
+          // Birim aynı satırdaki "Para Birimi" sütununda (€ eki yok).
+          numberColumns: ["Liste Fiyatı (Brüt)", "Liste Fiyatı (Net)"],
         },
       ],
       "daireler.xlsx"
@@ -981,6 +1021,8 @@ export function DairelerClient({
               <TableHead>Tip</TableHead>
               <TableHead>Cephe</TableHead>
               <TableHead>Brüt m²</TableHead>
+              <TableHead className="text-right">Liste Fiyatı (Brüt)</TableHead>
+              <TableHead className="text-right">Liste Fiyatı (Net)</TableHead>
               <TableHead>Durum</TableHead>
               {canEdit && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
@@ -991,7 +1033,7 @@ export function DairelerClient({
           <TableBody>
             {filteredApartments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? (isAllProjects ? 9 : 8) : (isAllProjects ? 8 : 7)}>
+                <TableCell colSpan={canEdit ? (isAllProjects ? 11 : 10) : (isAllProjects ? 10 : 9)}>
                   <EmptyState
                     icon={Home}
                     title="Daire bulunamadı"
@@ -1026,6 +1068,23 @@ export function DairelerClient({
                   {apartment.orientation || "—"}
                 </TableCell>
                 <TableCell>{apartment.areaM2}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  {apartment.listPrice !== null ? (
+                    <Money value={apartment.listPrice} currency={apartment.listPriceCurrency} />
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  {apartment.listPrice !== null ? (
+                    <Money
+                      value={calcListPriceNet(apartment.listPrice)}
+                      currency={apartment.listPriceCurrency}
+                    />
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <Badge variant={statusBadgeVariant(deriveDisplayStatus(apartment))}>
                     {APARTMENT_STATUS_LABELS[deriveDisplayStatus(apartment)]}

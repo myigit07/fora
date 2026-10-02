@@ -1,4 +1,7 @@
-import { APARTMENT_COLUMNS } from "@/lib/excel/apartment-import-columns";
+import {
+  APARTMENT_COLUMNS,
+  LEGACY_APARTMENT_LIST_PRICE_HEADER,
+} from "@/lib/excel/apartment-import-columns";
 
 export type ReferenceProject = {
   id: string;
@@ -160,10 +163,11 @@ export function validateApartmentRows(
     }
 
     let listPriceEur: number | null = null;
-    const priceRaw = raw[APARTMENT_COLUMNS.listPriceEur];
+    const priceRaw =
+      raw[APARTMENT_COLUMNS.listPriceEur] ?? raw[LEGACY_APARTMENT_LIST_PRICE_HEADER];
     if (norm(priceRaw) !== "") {
       const n = parseNumber(priceRaw);
-      if (n === null || n < 0) errors.push("Liste Fiyatı negatif olamaz.");
+      if (n === null || n < 0) errors.push("Liste Fiyatı (Brüt) negatif olamaz.");
       else listPriceEur = n;
     }
 

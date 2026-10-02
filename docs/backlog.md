@@ -28,3 +28,5 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   karar.
 - Daireler PDF 'Durum' kolonu ham status değerini basıyor; ekrandaki gibi aktif satıştan türetilmeli
   (satılmış daire PDF'te 'Müsait' görünebiliyor).
+- İzlenmeyen `brag-output-*/render.cjs` dosyası `npm run lint`'te hata veriyor; `brag-output*` klasörleri
+  lint'ten hariç tutulmalı (eslint ignores) ya da klasörler silinmeli.

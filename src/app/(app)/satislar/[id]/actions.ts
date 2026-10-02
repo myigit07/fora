@@ -569,6 +569,111 @@ export async function createCommissionPayment(
   }
 }
 
+// Komisyon ödemesini düzenleme/silme — tahsilat düzenleme/silme ile BİREBİR aynı
+// kurallar: requireFinans (YONETICI yazamaz), firma izolasyonu (satış + ödemenin
+// o satışa ait olması), iptal edilmiş sözleşme kilidi, kalıcı silme, denetim
+// kaydı (UPDATE / DELETE). Satış kanalı kontrolü yok (kanal sonradan değişse de
+// eski kayıt düzeltilebilir/temizlenebilir). Ödemenin acentesi (agentId)
+// değişmez; satışın Komisyon tutarı / commissionSource'a dokunulmaz.
+async function getOwnedCommissionPayment(saleId: string, paymentId: string, companyId: string) {
+  const sale = await getOwnedSale(saleId, companyId);
+  if (!sale) return null;
+  const payment = await prisma.commissionPayment.findUnique({ where: { id: paymentId } });
+  if (!payment || payment.saleId !== saleId) return null;
+  return { sale, payment };
+}
+
+function revalidateCommissionViews(sale: { contractId: string | null }, agentId: string) {
+  revalidatePath("/satislar");
+  if (sale.contractId) revalidatePath(`/sozlesmeler/${sale.contractId}`);
+  revalidatePath(`/tanimlar/emlakcilar/${agentId}`);
+}
+
+export async function updateCommissionPayment(
+  saleId: string,
+  paymentId: string,
+  input: CommissionPaymentFormValues
+) {
+  try {
+    const user = await requireFinans();
+    const owned = await getOwnedCommissionPayment(saleId, paymentId, user.companyId);
+    if (!owned) return { error: "Komisyon ödemesi bulunamadı." };
+    const { sale, payment: existing } = owned;
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
+
+    const parsed = commissionPaymentSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const data = parsed.data;
+    const contractCurrency = sale.contract?.currency ?? "EUR";
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [
+      contractCurrency,
+      existing.originalCurrency,
+    ]);
+    const payment = await resolvePaymentForWrite(data, contractCurrency);
+
+    const updated = await prisma.commissionPayment.update({
+      where: { id: paymentId },
+      data: {
+        paymentDate: data.date,
+        ...paymentDbFields(payment),
+        paymentMethod: data.paymentMethod,
+        notes: data.notes || null,
+      },
+    });
+
+    revalidateCommissionViews(sale, existing.agentId);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "COMMISSION",
+      entityId: paymentId,
+      entityName: saleAuditLabel(sale),
+      oldValues: toAuditJsonWithCurrency(existing, contractCurrency),
+      newValues: toAuditJsonWithCurrency(updated, contractCurrency),
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function deleteCommissionPayment(saleId: string, paymentId: string) {
+  try {
+    const user = await requireFinans();
+    const owned = await getOwnedCommissionPayment(saleId, paymentId, user.companyId);
+    if (!owned) return { error: "Komisyon ödemesi bulunamadı." };
+    const { sale, payment: existing } = owned;
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
+
+    await prisma.commissionPayment.delete({ where: { id: paymentId } });
+
+    revalidateCommissionViews(sale, existing.agentId);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "DELETE",
+      entityType: "COMMISSION",
+      entityId: paymentId,
+      entityName: saleAuditLabel(sale),
+      oldValues: toAuditJsonWithCurrency(existing, sale.contract?.currency ?? "EUR"),
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
 // ── Satış Kartı: Masraf kalemleri (repeatable) ───────────────────────────────
 
 export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemValues) {

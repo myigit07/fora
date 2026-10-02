@@ -99,12 +99,21 @@ Update IN PLACE; no history.
 - **Uploads / lists:** İmza Sirküleri (R2), Banka Hesapları (`AgentBankAccount`, shared
   `BankAccountDialog` / `bankAccountSchema`), Ofis Adresleri (`AgentOfficeAddress`, separate from the
   single `Agent.legalAddress`), Acente notları.
-- **"Satışlar ve Komisyonlar"** table comes from `getAgentSalesWithCommission`. The page is
-  `force-dynamic` and `createCommissionPayment` revalidates it, so a new payment shows without reload.
+- **"Satışlar ve Komisyonlar"** table comes from `getAgentSalesWithCommission` (AKTIF + ACENTE_ILE;
+  per-sale totals). The page is `force-dynamic` and every commission-payment write revalidates it.
+- **"Komisyon Ödemeleri"** table (below it; `commission-payments-section.tsx`) lists EVERY payment
+  to the agent (`loadAgentCommissionPayments`: payment.agentId + ACENTE_ILE sales), INCLUDING
+  cancelled contracts ("İptal edilmiş sözleşme" tag, edit/delete hidden). No total row (the table
+  above keeps its own scope). Amount = what was actually paid, "8.642 USD (€ 7.650)". Filters Tarih
+  range / Proje / Daire (narrowed by Proje) / Müşteri search affect ONLY this table; they live in
+  component state and are passed as query params to the Acente Fişi PDF. Filtering + the PDF filter
+  note come from ONE pure module (`src/lib/commission-payment-list.ts`,
+  `npm run test:commission-payments`).
 - **Acente Fişi PDF** (FINANS/YONETICI; 403 for SATIS): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
   `acente-fisi-document.tsx` (landscape A4, navy/gold, owns the shared `LogoImage` type), ORTAK-aware.
   PDF title "ACENTE BİLGİLENDİRME FORMU" (button label / filename stay "Acente Fişi"); the logo is
-  drawn as-is with no background, same as the Müşteri Fişi.
+  drawn as-is with no background, same as the Müşteri Fişi. It also prints the "Komisyon Ödemeleri"
+  table with the on-screen filters applied + a small "Filtre — …" note (no note without filters).
 
 ## Firma Kartı (`firma-ayarlari`)
 - **Model:** enriches the tenant's own `Company` row.

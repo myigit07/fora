@@ -1,4 +1,8 @@
+import { prisma } from "@/lib/prisma";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
+import { SALE_BUYERS_SELECT, saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { isContractCancelled } from "@/lib/contract/cancellation";
+import type { CommissionPaymentListRow } from "@/lib/commission-payment-list";
 
 // One AKTIF sale made through an agent, with its running commission totals.
 // Shared by the agent drill-down report (raporlar/emlakcilar/[agentId]) and the
@@ -68,5 +72,73 @@ export async function getAgentSalesWithCommission(
     commissionAmount: s.commissionAmount,
     commissionPaid: s.commissionPaid,
     commissionRemaining: s.commissionRemaining,
+  }));
+}
+
+// Acente Kartı + Acente Fişi "Komisyon Ödemeleri" tablosu: bu acenteye yapılan
+// TÜM komisyon ödemeleri (ödeme kaydının acentesi = bu acente), iptal edilmiş
+// sözleşmelerinkiler DAHİL (`cancelled` etiketi — para gerçekten ödenmiştir).
+// Yine de komisyon kapısı korunur: yalnız "Acente İle Satış" kanalındaki
+// satışların ödemeleri. Firma izolasyonu satış üzerinden yeniden doğrulanır.
+// En yeni ödeme en üstte. Filtre: `filterCommissionPayments` (saf, ortak).
+export async function loadAgentCommissionPayments(
+  agentId: string,
+  companyId: string
+): Promise<CommissionPaymentListRow[]> {
+  const payments = await prisma.commissionPayment.findMany({
+    where: { agentId, sale: { companyId, salesChannel: "ACENTE_ILE" } },
+    orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
+    select: {
+      id: true,
+      paymentDate: true,
+      originalAmount: true,
+      originalCurrency: true,
+      amountEur: true,
+      contractAmount: true,
+      exchangeRateType: true,
+      exchangeRate: true,
+      paymentMethod: true,
+      notes: true,
+      sale: {
+        select: {
+          id: true,
+          status: true,
+          contractId: true,
+          project: { select: { id: true, name: true } },
+          apartment: { select: { id: true, unitNo: true } },
+          contract: {
+            select: {
+              contractNumber: true,
+              currency: true,
+              cancelledAt: true,
+              customers: SALE_BUYERS_SELECT.contract.select.customers,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return payments.map((p) => ({
+    id: p.id,
+    saleId: p.sale.id,
+    contractId: p.sale.contractId,
+    contractNumber: p.sale.contract?.contractNumber ?? null,
+    paymentDate: p.paymentDate,
+    projectId: p.sale.project.id,
+    projectName: p.sale.project.name,
+    apartmentId: p.sale.apartment.id,
+    unitNo: p.sale.apartment.unitNo,
+    customerName: saleBuyerDisplayName(p.sale),
+    originalAmount: Number(p.originalAmount),
+    originalCurrency: p.originalCurrency,
+    amountEur: Number(p.amountEur),
+    contractAmount: Number(p.contractAmount),
+    contractCurrency: p.sale.contract?.currency ?? "EUR",
+    exchangeRateType: p.exchangeRateType,
+    exchangeRate: p.exchangeRate === null ? null : Number(p.exchangeRate),
+    paymentMethod: p.paymentMethod,
+    notes: p.notes,
+    cancelled: isContractCancelled(p.sale.contract) || p.sale.status === "IPTAL",
   }));
 }

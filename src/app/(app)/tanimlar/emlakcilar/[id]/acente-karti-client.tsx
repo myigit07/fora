@@ -64,6 +64,12 @@ import {
   deleteAgentOfficeAddress,
 } from "../actions";
 import { NoteHistoryDialog, type AgentNoteEntry } from "./note-history-dialog";
+import { CommissionPaymentsSection } from "./commission-payments-section";
+import {
+  commissionPaymentFiltersToQuery,
+  type CommissionPaymentFilters,
+  type CommissionPaymentListRow,
+} from "@/lib/commission-payment-list";
 
 type BankAccount = {
   id: string;
@@ -120,6 +126,7 @@ export function AcenteKartiClient({
   currencyOptions,
   canEdit,
   salesCommissions,
+  commissionPayments,
 }: {
   agent: AgentCard;
   signatureUrl: string | null;
@@ -129,6 +136,7 @@ export function AcenteKartiClient({
   currencyOptions: string[];
   canEdit: boolean;
   salesCommissions: SaleCommissionRow[];
+  commissionPayments: CommissionPaymentListRow[];
 }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -147,6 +155,10 @@ export function AcenteKartiClient({
   const [isAddingOffice, setIsAddingOffice] = useState(false);
 
   const currentNote = notes[0] ?? null;
+
+  // "Komisyon Ödemeleri" filtreleri — yalnız o tabloyu etkiler; Acente Fişi PDF
+  // bağlantısına da aynen geçer (PDF ekranda görüleni basar + filtre notu).
+  const [paymentFilters, setPaymentFilters] = useState<CommissionPaymentFilters>({});
 
   const commissionTotals = salesCommissions.reduce(
     (acc, s) => ({
@@ -294,7 +306,9 @@ export function AcenteKartiClient({
           title={agent.firmName || agent.name}
           description="Acente Kartı — genel bilgiler, banka hesapları, ofis adresleri ve not tarihçesi."
           actions={
-            <a href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi`}>
+            <a
+              href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi${commissionPaymentFiltersToQuery(paymentFilters)}`}
+            >
               <Button variant="outline">
                 <Download className="h-4 w-4" />
                 Acente Fişi PDF İndir
@@ -539,6 +553,13 @@ export function AcenteKartiClient({
           </Table>
         </div>
       </div>
+
+      <CommissionPaymentsSection
+        rows={commissionPayments}
+        filters={paymentFilters}
+        onFiltersChange={setPaymentFilters}
+        canEdit={canEdit}
+      />
 
       {/* Banka hesapları */}
       <div className="card-surface p-4">

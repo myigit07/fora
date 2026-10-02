@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,52 +19,100 @@ import {
   commissionPaymentSchema,
   type CommissionPaymentFormValues,
 } from "./schema";
-import { createCommissionPayment } from "./actions";
+import { createCommissionPayment, updateCommissionPayment } from "./actions";
 import { PaymentFormFields, emptyPaymentValues, usePaymentForm } from "./payment-form-fields";
 
-// Komisyon ödemesi — tahsilatla aynı form ve çözücü (çoklu para birimi, Karar 2):
-// varsayılan sözleşme para biriminde; farklı birimde ödenirse sözleşme birimine
-// çevrilerek komisyondan düşer, gerçek EUR ödeme günü kuruyla.
-export function CommissionPaymentDialog({ saleId }: { saleId: string }) {
+/** Düzenlenecek komisyon ödemesinin forma geri yüklenen alanları. */
+export type EditableCommissionPayment = {
+  id: string;
+  paymentDate: Date;
+  originalAmount: number;
+  originalCurrency: string;
+  exchangeRateType: "MERKEZ_BANKASI" | "MANUEL";
+  contractAmount: number;
+  amountEur: number;
+  paymentMethod: "BANKA" | "NAKIT";
+  notes: string | null;
+};
+
+function defaultFormValues(payment?: EditableCommissionPayment): CommissionPaymentFormValues {
+  if (!payment) return emptyPaymentValues();
+  const isManual = payment.exchangeRateType === "MANUEL";
+  return {
+    date: payment.paymentDate,
+    originalCurrency: payment.originalCurrency,
+    originalAmount: payment.originalAmount,
+    exchangeRateType: payment.exchangeRateType,
+    // Tahsilat düzenleme ile aynı: MANUEL kayıtta elle girilmiş karşılıklar geri
+    // yüklenir; MERKEZ_BANKASI TCMB'den yeniden hesaplanır.
+    manualContractAmount: isManual ? payment.contractAmount : undefined,
+    manualAmountEur: isManual ? payment.amountEur : undefined,
+    paymentMethod: payment.paymentMethod,
+    notes: payment.notes ?? "",
+  };
+}
+
+// Komisyon ödemesi ekle / düzenle — tahsilatla aynı form ve çözücü (çoklu para
+// birimi): varsayılan sözleşme para biriminde; farklı birimde ödenirse sözleşme
+// birimine çevrilerek komisyondan düşer, gerçek EUR ödeme günü kuruyla.
+// `payment` verilirse düzenleme modu (`trigger` ile açılır).
+export function CommissionPaymentDialog({
+  saleId,
+  payment,
+  trigger,
+}: {
+  saleId: string;
+  payment?: EditableCommissionPayment;
+  trigger?: ReactNode;
+}) {
   const router = useRouter();
+  const isEditMode = !!payment;
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm<CommissionPaymentFormValues>({
     resolver: zodResolver(commissionPaymentSchema),
-    defaultValues: emptyPaymentValues(),
+    defaultValues: defaultFormValues(payment),
   });
-  const paymentCtx = usePaymentForm(form, { saleId }, open);
+  const paymentCtx = usePaymentForm(form, { saleId }, open, payment?.originalCurrency);
 
   useEffect(() => {
-    if (open) form.reset(emptyPaymentValues());
+    if (open) form.reset(defaultFormValues(payment));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   async function onSubmit(values: CommissionPaymentFormValues) {
     setIsSubmitting(true);
-    const result = await createCommissionPayment(saleId, values);
+    const result = isEditMode
+      ? await updateCommissionPayment(saleId, payment!.id, values)
+      : await createCommissionPayment(saleId, values);
     setIsSubmitting(false);
 
     if (result.error) {
       toast.error(result.error);
       return;
     }
-    toast.success("Komisyon ödemesi eklendi.");
+    toast.success(isEditMode ? "Komisyon ödemesi güncellendi." : "Komisyon ödemesi eklendi.");
     setOpen(false);
     router.refresh();
   }
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
-        <Plus className="h-4 w-4" />
-        Komisyon Ödemesi Ekle
-      </Button>
+      {trigger ? (
+        <span onClick={() => setOpen(true)}>{trigger}</span>
+      ) : (
+        <Button onClick={() => setOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Komisyon Ödemesi Ekle
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Komisyon Ödemesi Ekle</DialogTitle>
+            <DialogTitle>
+              {isEditMode ? "Komisyon Ödemesini Düzenle" : "Komisyon Ödemesi Ekle"}
+            </DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">

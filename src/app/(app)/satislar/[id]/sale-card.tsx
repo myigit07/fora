@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Building2, Landmark, User } from "lucide-react";
+import { Building2, Landmark, Pencil, User } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
@@ -37,6 +37,7 @@ import { SaleApartmentFeatures } from "./sale-apartment-features";
 import { SaleFinancials } from "./sale-financials";
 import { ExtraWorksDialog } from "./extra-works-dialog";
 import { CommissionPaymentDialog } from "./commission-payment-dialog";
+import { DeleteCommissionPaymentDialog } from "./delete-commission-payment-dialog";
 import { TotalField } from "./total-field";
 
 function Field({
@@ -174,6 +175,14 @@ export async function SaleCard({
     0
   );
   const commissionRemaining = commissionAmount - commissionPaid;
+  // Komisyon ödemesi düzenle/sil: tahsilatla aynı kapı (rol + aktif satış;
+  // iptal edilmiş sözleşmenin satışları İPTAL olduğundan kapalı). Sunucu ayrıca
+  // iptal kilidini uygular.
+  const canEditCommissionPayments = canEdit && sale.status === "AKTIF";
+  // "Sözleşme Karşılığı" sütunu yalnız EUR dışı sözleşmede ve en az bir ödeme
+  // sözleşme biriminden farklıysa (tahsilat listeleriyle aynı kural).
+  const showCommissionContractColumn =
+    currency !== EUR && sale.commissionPayments.some((p) => p.originalCurrency !== currency);
 
   return (
     <div className="space-y-4">
@@ -361,14 +370,18 @@ export async function SaleCard({
               <TableRow>
                 <TableHead>Tarih</TableHead>
                 <TableHead>Tutar</TableHead>
+                {showCommissionContractColumn && <TableHead>Sözleşme Karşılığı</TableHead>}
                 <TableHead>Ödeme Yöntemi</TableHead>
                 <TableHead>Not</TableHead>
+                {canEditCommissionPayments && <TableHead className="w-20" />}
               </TableRow>
             </TableHeader>
             <TableBody>
               {sale.commissionPayments.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4}>
+                  <TableCell
+                    colSpan={4 + (showCommissionContractColumn ? 1 : 0) + (canEditCommissionPayments ? 1 : 0)}
+                  >
                     <EmptyState
                       icon={Landmark}
                       title="Henüz komisyon ödemesi yok"
@@ -381,17 +394,51 @@ export async function SaleCard({
                 <TableRow key={p.id}>
                   <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {/* Sözleşme biriminde (komisyondan düşen) + EUR dışıysa soluk EUR;
-                        kur farkı işareti. */}
+                    {/* Gerçekte ödenen tutar + birim; EUR dışıysa soluk "(€ …)".
+                        Kur farkı işareti (EUR dışı sözleşmede). */}
                     <MoneyWithEur
-                      value={Number(p.contractAmount)}
-                      currency={currency}
+                      value={Number(p.originalAmount)}
+                      currency={p.originalCurrency}
                       eur={Number(p.amountEur)}
                     />
                     <FxDiffMark value={fxDiff(Number(p.amountEur), Number(p.contractAmount), eurRate)} />
                   </TableCell>
+                  {showCommissionContractColumn && (
+                    <TableCell className="whitespace-nowrap">
+                      {p.originalCurrency !== currency && (
+                        <Money value={Number(p.contractAmount)} currency={currency} />
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
                   <TableCell className="text-muted-foreground">{p.notes ?? "—"}</TableCell>
+                  {canEditCommissionPayments && (
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <CommissionPaymentDialog
+                          saleId={sale.id}
+                          payment={{
+                            id: p.id,
+                            paymentDate: p.paymentDate,
+                            originalAmount: Number(p.originalAmount),
+                            originalCurrency: p.originalCurrency,
+                            exchangeRateType: p.exchangeRateType,
+                            contractAmount: Number(p.contractAmount),
+                            amountEur: Number(p.amountEur),
+                            paymentMethod: p.paymentMethod,
+                            notes: p.notes,
+                          }}
+                          trigger={
+                            <Button type="button" variant="ghost" size="icon-sm">
+                              <Pencil className="h-4 w-4" />
+                              <span className="sr-only">Düzenle</span>
+                            </Button>
+                          }
+                        />
+                        <DeleteCommissionPaymentDialog saleId={sale.id} paymentId={p.id} />
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

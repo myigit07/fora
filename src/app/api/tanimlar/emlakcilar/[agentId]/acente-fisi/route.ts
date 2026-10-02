@@ -6,6 +6,12 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { calcCommissionRate } from "@/lib/contract/pricing";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
+import { loadAgentCommissionPayments } from "@/lib/agent-commissions";
+import {
+  describeCommissionPaymentFilters,
+  filterCommissionPayments,
+  parseCommissionPaymentFilters,
+} from "@/lib/commission-payment-list";
 import { saleOverdueAmount, saleOverdueContract } from "@/app/(app)/raporlar/aggregations";
 import {
   AcenteFisiDocument,
@@ -28,7 +34,7 @@ async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
 }
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
   const user = await getCurrentUser();
@@ -92,6 +98,14 @@ export async function GET(
     commissionRemaining: s.commissionRemaining,
   }));
 
+  // "Komisyon Ödemeleri": Acente Kartı'ndaki tabloyla AYNI kapsam ve AYNI filtre
+  // fonksiyonu — PDF ekranda görüleni basar; filtre varsa küçük not eklenir.
+  const searchParams = new URL(req.url).searchParams;
+  const paymentFilters = parseCommissionPaymentFilters((k) => searchParams.get(k));
+  const allPayments = await loadAgentCommissionPayments(agent.id, user.companyId);
+  const payments = filterCommissionPayments(allPayments, paymentFilters);
+  const paymentFilterNote = describeCommissionPaymentFilters(paymentFilters, allPayments);
+
   const logo = await loadLogo(agent.company.logoUrl);
 
   const buffer = await renderToBuffer(
@@ -112,6 +126,18 @@ export async function GET(
         firmaSignatureName: agent.company.name,
         acenteSignatureName: agent.name,
         sales: fisiSales,
+        payments: payments.map((p) => ({
+          paymentDate: p.paymentDate,
+          projectName: p.projectName,
+          unitNo: p.unitNo,
+          customerName: p.customerName,
+          originalAmount: p.originalAmount,
+          originalCurrency: p.originalCurrency,
+          amountEur: p.amountEur,
+          paymentMethod: p.paymentMethod,
+          cancelled: p.cancelled,
+        })),
+        paymentFilterNote,
         generatedAt: new Date(),
       },
     })

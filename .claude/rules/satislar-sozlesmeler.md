@@ -136,6 +136,14 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **ORTAK:** the embedded SaleCard hides per-sale Taksit/Tahsilat + the Fiyat Özeti progress bar
   (`SaleFinancials.showInstallmentsAndCollections=false`). The card adds an "Ortak Tahsilat Listesi" +
   a display-only "Daire Bazlı Tahsilat (Tahmini)" price-ratio card.
+- **Komisyon payments** (SaleCard "Komisyon" section): each row shows the amount actually paid
+  ("8.642 USD (€ 7.650)" via `MoneyWithEur`) + `FxDiffMark`; a non-EUR contract adds a "Sözleşme
+  Karşılığı" column only for rows paid in another currency. Edit/delete (`updateCommissionPayment` /
+  `deleteCommissionPayment`, `commission-payment-dialog.tsx` edit mode +
+  `delete-commission-payment-dialog.tsx`) mirror collection edit/delete exactly: `requireFinans`,
+  company check + payment.saleId match, cancelled-contract lock, HARD delete, audit UPDATE / DELETE
+  (create = COMMISSION_PAID), no salesChannel check; agentId and the sale's Komisyon /
+  commissionSource are never touched. UI gate = `canEdit && sale.status === "AKTIF"`.
 - **SaleCard** = per-apartment body only:
   - Temel Bilgiler, `SaleFinancials`, ek işler, komisyon, Daire Özellikleri editor
     (`sale-apartment-features.tsx`, from the `ApartmentFeatureOption` catalog), Masraf Kalemleri

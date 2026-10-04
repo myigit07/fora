@@ -115,8 +115,8 @@ Update IN PLACE; no history.
   `npm run test:commission-payments`).
 - **Acente Fişi PDF** (FINANS/YONETICI; 403 for SATIS): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
   `acente-fisi-document.tsx` (landscape A4, navy/gold, owns the shared `LogoImage` type), ORTAK-aware.
-  PDF title "ACENTE BİLGİLENDİRME FORMU" (button label / filename stay "Acente Fişi"); the logo is
-  drawn as-is with no background, same as the Müşteri Fişi. It also prints the "Komisyon Ödemeleri"
+  PDF title "ACENTE BİLGİLENDİRME FORMU" (button label / filename stay "Acente Fişi"); the logo sits on
+  a small gold square (`logoWrap`) — unlike the Müşteri Fişi, which draws it with no background. It also prints the "Komisyon Ödemeleri"
   table with the on-screen filters applied + a small "Filtre — …" note (no note without filters).
 
 ## Firma Kartı (`firma-ayarlari`)

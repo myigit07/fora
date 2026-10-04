@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import * as XLSX from "xlsx";
 import { getCurrentUser } from "@/lib/session";
 import { fetchFilteredSales } from "@/lib/sale-filters";
@@ -76,7 +77,7 @@ export async function GET(req: NextRequest) {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="satislar.xlsx"`,
+      "Content-Disposition": contentDisposition("satislar.xlsx"),
     },
   });
 }

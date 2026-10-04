@@ -21,6 +21,7 @@
     "reconcile:reports": "tsx --env-file=.env scripts/reconcile-reports.ts",
     "smoke:docx": "tsx scripts/docx-smoke-test.ts",
     "test:commission-payments": "tsx scripts/test-commission-payment-list.ts",
+    "test:content-disposition": "tsx scripts/test-content-disposition.ts",
     "test:contract": "tsx scripts/test-contract.ts",
     "test:contract-rate": "tsx scripts/test-contract-rate.ts",
     "test:dates": "tsx scripts/test-dates.ts",

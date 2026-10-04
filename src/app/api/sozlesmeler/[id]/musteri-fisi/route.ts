@@ -1,6 +1,7 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
@@ -214,7 +215,7 @@ export async function GET(
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="musteri-fisi-${contract.contractNumber}.pdf"`,
+      "Content-Disposition": contentDisposition(`musteri-fisi-${contract.contractNumber}.pdf`),
     },
   });
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import * as XLSX from "xlsx";
 import { getCurrentUser } from "@/lib/session";
 import {
@@ -30,7 +31,7 @@ export async function GET() {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="satis-sablonu.xlsx"`,
+      "Content-Disposition": contentDisposition("satis-sablonu.xlsx"),
     },
   });
 }

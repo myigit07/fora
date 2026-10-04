@@ -40,7 +40,8 @@ must also be set on the production service.
   - EUR equivalents always come from the stored rate through the shared functions — never
     re-implemented.
 - **Realized vs. unrealized:** realized amounts (tahsilat, komisyon payment) convert to EUR at THAT
-  DAY's rate. Unrealized amounts (sale, remaining, overdue) convert at the CONTRACT rate.
+  DAY's rate (except "Manuel Karşılık" records, see below). Unrealized amounts (sale, remaining,
+  overdue) convert at the CONTRACT rate.
 - **Contract currency for calculations:** Tahsilat %, kalan, FIFO taksit and overpayment are always
   computed in the contract currency (`Collection.contractAmount`).
 - **Kur farkı** = realized EUR − EUR at the contract rate, shown with a small green (gain) / red
@@ -56,15 +57,31 @@ must also be set on the production service.
   `npm run test:payments`.
 - **No redundant equivalent lines:** the form's preview shows "EUR Karşılığı" only when the payment
   currency ≠ EUR, and "Sözleşme Karşılığı (X)" only for a non-EUR contract paid in a different
-  currency (no rows → no box). Collection lists (SaleCard, Ortak Tahsilat Listesi) follow the same
+  currency (no rows → no box); in Manuel Karşılık mode NEITHER line is shown. Collection lists (SaleCard, Ortak Tahsilat Listesi) follow the same
   rule per column: a cell that would repeat the original amount is left empty and the column is
   hidden when every row is like that. "EUR Karşılığı" is always kept in non-EUR contracts because it
   carries `FxDiffMark` (kur farkı).
-- **No manual RATE field:**
-  - MANUEL mode (payment currency ≠ contract currency): the user types the contract-currency
-    equivalent (`manualContractAmount`). `amountEur` is always original × that day's TCMB rate.
-  - TCMB unreachable: the form opens a manual EUR field (`manualAmountEur`) and the record is saved as
-    MANUEL.
+- **"Manuel Karşılık" (MANUEL, payment currency ≠ contract currency) — AMOUNT-based, no rate field:**
+  - The user types the equivalent AMOUNT in the contract currency ("Manuel Karşılık (EUR)",
+    `manualContractAmount`, any positive amount) → `contractAmount` (deducted from the debt).
+  - `amountEur`: EUR payment → the paid amount; EUR contract → = the manual amount (kur farkı 0);
+    non-EUR contract → manual amount × the payment day's TCMB contract→EUR rate, or the contract's
+    LOCKED rate when TCMB is unreachable (`eurFromContractRate`: form warning "Merkez Bankası kuruna
+    ulaşılamadı; EUR değeri sözleşme kuruyla hesaplandı" + audit note "EUR değeri kaynağı"). The EUR
+    value is for reports only, never shown in the form, never changes the debt.
+  - Labels: payment-form-only `PAYMENT_RATE_MODE_LABELS` ("Manuel Karşılık"); the wizard's Sözleşme
+    Kuru and Log Kayıtları keep `EXCHANGE_RATE_TYPE_LABELS`.
+  - Lists (Satış Kartı tahsilat + komisyon, Ortak Tahsilat Listesi, Acente Kartı Komisyon Ödemeleri)
+    and the Müşteri Fişi show `paymentRateNote` (`format.ts`): "Manuel karşılık (≈ 1 EUR = 55 TRY)"
+    — implied rate from the two AMOUNTS, 4-decimal rounding (never 54,9999); Merkez Bankası rows
+    show the used rate "Kur: 1 EUR = 55,0826 TRY".
+  - Editing a manual record pre-fills Manuel Karşılık with the stored `contractAmount`.
+  - Merkez Bankası mode is unchanged; TCMB unreachable there: the form opens a manual EUR field
+    (`manualAmountEur`) and the record is saved as MANUEL.
+- **Kur farkı display:** `FxDiffMark` renders BELOW the amount, small and labeled ("Kur farkı +€ 1,20"),
+  hidden when |fark| < 0,005. After the Manuel Karşılık rule it can only appear for Merkez Bankası
+  rows (and manual rows of non-EUR contracts), i.e. when the day's EUR value differs from the
+  contract-rate EUR value.
 - **Currency options:** company `CurrencyOption` ∩ `TCMB_CURRENCY_CODES`
   (`getPaymentCurrencyOptions`). The contract currency and an edited record's own currency are always
   kept. The server rejects other codes; the hard-coded `CURRENCY_OPTIONS` and free-text "Diğer" were

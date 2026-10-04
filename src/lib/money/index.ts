@@ -128,30 +128,41 @@ export interface PaymentAmountsInput {
   originalAmount: number;
   originalCurrency: string;
   contractCurrency: string;
-  /** Kullanıcının seçtiği mod. */
+  /** Kullanıcının seçtiği mod: Merkez Bankası ya da Manuel Karşılık. */
   mode: RateMode;
   /**
    * Ödeme günü TCMB kurları (X→EUR). null = TCMB'ye ulaşılamadı / kod yok.
    * EUR için verilmesi gerekmez (her zaman 1).
    */
   dailyEurRates: { original: number | null; contract: number | null };
-  /** MANUEL modda (ödeme ≠ sözleşme birimi) kullanıcının girdiği sözleşme karşılığı. */
+  /** Manuel Karşılık: kullanıcının sözleşme para biriminde girdiği tutar. */
   manualContractAmount?: number | null;
-  /** TCMB yokken (ödeme ≠ EUR) kullanıcının elle girdiği EUR karşılığı. */
+  /** Merkez Bankası modunda TCMB yokken (ödeme ≠ EUR) elle girilen EUR karşılığı. */
   manualAmountEur?: number | null;
+  /**
+   * Sözleşmenin KİLİTLİ kuru (sözleşme birimi→EUR). Yalnız EUR dışı sözleşmede
+   * Manuel Karşılık kaydında ödeme günü TCMB kuru alınamazsa EUR değeri (yalnız
+   * raporlar için) bununla hesaplanır.
+   */
+  contractLockedEurRate?: number | null;
 }
 
 export interface PaymentAmounts {
   /** Borçtan (sözleşme para birimindeki taksit/kalan) düşen tutar. */
   contractAmount: number;
-  /** Gerçek EUR — ödeme günü kuruyla (orijinal→EUR). */
+  /** EUR değeri — raporlar ve kur farkı için (kaynağı moda göre, bkz. resolvePaymentAmounts). */
   amountEur: number;
-  /** Kullanılan orijinal→EUR kuru (orijinal EUR ise 1). */
+  /** Kullanılan orijinal→EUR kuru (orijinal EUR ise 1; Manuel Karşılıkta türetilen). */
   exchangeRate: number;
   /** Kullanılan orijinal→sözleşme kuru (aynı birimse 1). */
   contractRate: number;
-  /** Elle girilen herhangi bir değer (sözleşme karşılığı ya da EUR) varsa MANUEL. */
+  /** Elle girilen herhangi bir değer (Manuel Karşılık ya da EUR) varsa MANUEL. */
   exchangeRateType: RateMode;
+  /**
+   * EUR dışı sözleşmede Manuel Karşılık kaydının EUR değeri TCMB yerine
+   * sözleşmenin kilitli kuruyla hesaplandı (TCMB'ye ulaşılamadı). Uyarı + denetim.
+   */
+  eurFromContractRate: boolean;
 }
 
 function rateOf(currency: string, rate: number | null): number | null {
@@ -165,67 +176,102 @@ function positive(value: number | null | undefined, message: string): number {
 }
 
 /**
- * Bir tahsilatın / komisyon ödemesinin / ek iş tahsilatının tutarlarını çözer
- * (CLAUDE.md kuralları, Karar 2 ve 4):
- *   • amountEur = orijinal × o günün TCMB kuru (orijinal→EUR); orijinal EUR ise
- *     tam tutar. TCMB yoksa kullanıcının girdiği EUR karşılığı (MANUEL).
- *   • contractAmount: aynı birimse orijinal tutar; OTOMATİK modda TCMB çapraz
- *     kuru (orijinal→EUR ÷ sözleşme→EUR); MANUEL modda kullanıcının girdiği
- *     sözleşme karşılığı.
+ * Bir tahsilatın / komisyon ödemesinin / ek iş tahsilatının tutarlarını çözer.
+ *
+ * MERKEZ_BANKASI (değişmedi):
+ *   • contractAmount: aynı birimse orijinal; değilse TCMB çapraz kuru
+ *     (orijinal→EUR ÷ sözleşme→EUR). TCMB yoksa elle girilen sözleşme karşılığı.
+ *   • amountEur = orijinal × o günün TCMB kuru; orijinal EUR ise tam tutar; TCMB
+ *     yoksa elle girilen EUR karşılığı.
+ *
+ * MANUEL ("Manuel Karşılık", ödeme birimi ≠ sözleşme birimi) — kur alanı yok:
+ *   • contractAmount = kullanıcının sözleşme biriminde girdiği tutar (borçtan düşen).
+ *   • amountEur: ödeme EUR ise ödenen tutar; EUR sözleşmede = girilen tutar (kur
+ *     farkı 0); EUR dışı sözleşmede = girilen tutar × ödeme günü TCMB kuru
+ *     (sözleşme→EUR), TCMB yoksa sözleşmenin kilitli kuru (eurFromContractRate).
+ *     EUR değeri borcu ASLA etkilemez; formda gösterilmez.
+ *
  * Tutarlar kuruşa yuvarlanır. Eksik girdi → açıklayıcı Türkçe hata.
  */
 export function resolvePaymentAmounts(input: PaymentAmountsInput): PaymentAmounts {
   const original = positive(input.originalAmount, "Tutar pozitif olmalıdır.");
   const origRate = rateOf(input.originalCurrency, input.dailyEurRates.original);
   const contractEurRate = rateOf(input.contractCurrency, input.dailyEurRates.contract);
-  let manual = false;
-  // EUR sözleşmede sözleşme karşılığı zaten EUR'dur: elle girilen tek değer iki
-  // alanı da besler (kullanıcıya aynı tutar iki kez sorulmaz).
+  const sameCurrency = input.originalCurrency === input.contractCurrency;
   const contractIsEur = input.contractCurrency === EUR;
-  const manualEur =
-    input.manualAmountEur ?? (contractIsEur ? input.manualContractAmount : null);
-  const manualContract =
-    input.manualContractAmount ?? (contractIsEur ? input.manualAmountEur : null);
+  const manualKarsilik = input.mode === "MANUEL" && !sameCurrency;
+  let manual = false;
+  let eurFromContractRate = false;
 
-  // ── EUR karşılığı ──────────────────────────────────────────────────────────
-  let amountEur: number;
-  let exchangeRate: number;
-  if (input.originalCurrency === EUR) {
-    amountEur = roundMoney(original);
-    exchangeRate = 1;
-  } else if (origRate != null) {
-    amountEur = roundMoney(original * origRate);
-    exchangeRate = origRate;
-  } else {
-    amountEur = roundMoney(
-      positive(
-        manualEur,
-        "Merkez Bankası kuru alınamadı. Lütfen EUR karşılığını elle girin."
-      )
-    );
-    exchangeRate = amountEur / original;
-    manual = true;
+  // Merkez Bankası modu, TCMB yok: mesaj sırası/metni eskisiyle aynı — önce EUR
+  // karşılığı istenir (EUR sözleşmede tek elle giriş iki alanı da besler).
+  if (
+    !manualKarsilik &&
+    input.originalCurrency !== EUR &&
+    origRate == null &&
+    input.manualAmountEur == null &&
+    !(contractIsEur && input.manualContractAmount != null)
+  ) {
+    throw new Error("Merkez Bankası kuru alınamadı. Lütfen EUR karşılığını elle girin.");
   }
 
   // ── Sözleşme para birimi karşılığı (borçtan düşen) ─────────────────────────
   let contractAmount: number;
   let contractRate: number;
-  if (input.originalCurrency === input.contractCurrency) {
+  if (sameCurrency) {
     contractAmount = roundMoney(original);
     contractRate = 1;
-  } else if (input.mode === "MERKEZ_BANKASI" && origRate != null && contractEurRate != null) {
+  } else if (!manualKarsilik && origRate != null && contractEurRate != null) {
     contractRate = origRate / contractEurRate;
     contractAmount = roundMoney(original * contractRate);
   } else {
     contractAmount = roundMoney(
       positive(
-        manualContract,
-        `Sözleşme para birimindeki (${input.contractCurrency}) karşılığı girin.`
+        input.manualContractAmount ?? (contractIsEur ? input.manualAmountEur : null),
+        manualKarsilik
+          ? `Manuel karşılığı sözleşme para biriminde (${input.contractCurrency}) girin.`
+          : `Sözleşme para birimindeki (${input.contractCurrency}) karşılığı girin.`
       )
     );
     contractRate = contractAmount / original;
     manual = true;
   }
+
+  // ── EUR değeri ─────────────────────────────────────────────────────────────
+  let amountEur: number;
+  if (input.originalCurrency === EUR) {
+    amountEur = roundMoney(original);
+  } else if (manualKarsilik) {
+    if (contractIsEur) {
+      amountEur = contractAmount;
+    } else if (contractEurRate != null) {
+      amountEur = roundMoney(contractAmount * contractEurRate);
+    } else {
+      const locked = positive(
+        input.contractLockedEurRate,
+        "Merkez Bankası kuru alınamadı ve sözleşme kuru bulunamadı."
+      );
+      amountEur = roundMoney(contractAmount * locked);
+      eurFromContractRate = true;
+    }
+  } else if (origRate != null) {
+    amountEur = roundMoney(original * origRate);
+  } else {
+    amountEur = roundMoney(
+      positive(
+        input.manualAmountEur ?? (contractIsEur ? input.manualContractAmount : null),
+        "Merkez Bankası kuru alınamadı. Lütfen EUR karşılığını elle girin."
+      )
+    );
+    manual = true;
+  }
+  // Kullanılan orijinal→EUR kuru: TCMB'den geldiyse o kur, aksi hâlde tutarlardan.
+  const exchangeRate =
+    input.originalCurrency === EUR
+      ? 1
+      : !manualKarsilik && origRate != null
+        ? origRate
+        : amountEur / original;
 
   return {
     contractAmount,
@@ -235,6 +281,7 @@ export function resolvePaymentAmounts(input: PaymentAmountsInput): PaymentAmount
     // Yalnız gerçekten elle girilmiş bir değer varsa MANUEL — aynı birimli bir
     // ödemede MANUEL seçmek girilecek bir şey bırakmaz, EUR yine TCMB'dendir.
     exchangeRateType: manual ? "MANUEL" : "MERKEZ_BANKASI",
+    eurFromContractRate,
   };
 }
 

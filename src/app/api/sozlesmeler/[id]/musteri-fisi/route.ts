@@ -146,6 +146,7 @@ export async function GET(
         originalAmount: Number(c.originalAmount),
         originalCurrency: c.originalCurrency,
         exchangeRate: c.exchangeRate != null ? Number(c.exchangeRate) : null,
+        exchangeRateType: c.exchangeRateType,
         paymentMethod: c.paymentMethod as "BANKA" | "NAKIT",
       })),
     };
@@ -200,6 +201,7 @@ export async function GET(
           originalAmount: Number(c.originalAmount),
           originalCurrency: c.originalCurrency,
           exchangeRate: c.exchangeRate != null ? Number(c.exchangeRate) : null,
+        exchangeRateType: c.exchangeRateType,
           paymentMethod: c.paymentMethod as "BANKA" | "NAKIT",
         })),
         generatedAt: new Date(),

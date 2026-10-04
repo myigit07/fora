@@ -6,6 +6,7 @@ import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
 import { EUR, fxDiff } from "@/lib/money";
+import { paymentRateNote } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -401,6 +402,22 @@ export async function SaleCard({
                       currency={p.originalCurrency}
                       eur={Number(p.amountEur)}
                     />
+                    {(() => {
+                      const note = paymentRateNote(
+                        {
+                          originalAmount: Number(p.originalAmount),
+                          originalCurrency: p.originalCurrency,
+                          contractAmount: Number(p.contractAmount),
+                          exchangeRate: p.exchangeRate == null ? null : Number(p.exchangeRate),
+                          exchangeRateType: p.exchangeRateType,
+                        },
+                        currency
+                      );
+                      // Manuel karşılıkta not gösterilir (Merkez Bankası kuru zaten "(€ …)" ile belli).
+                      return note && p.exchangeRateType === "MANUEL" ? (
+                        <span className="block text-xs text-muted-foreground">{note}</span>
+                      ) : null;
+                    })()}
                     <FxDiffMark value={fxDiff(Number(p.amountEur), Number(p.contractAmount), eurRate)} />
                   </TableCell>
                   {showCommissionContractColumn && (

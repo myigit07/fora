@@ -27,7 +27,7 @@ import {
 import { DatePicker } from "@/components/ui/date-picker";
 import { Money } from "@/components/ui/money";
 import { EUR } from "@/lib/money";
-import { PAYMENT_METHOD_LABELS, EXCHANGE_RATE_TYPE_LABELS } from "@/lib/labels";
+import { PAYMENT_METHOD_LABELS, PAYMENT_RATE_MODE_LABELS } from "@/lib/labels";
 import { getPaymentFormContext, previewPayment, type PaymentTarget } from "./actions";
 import type { PaymentFormValues } from "./schema";
 
@@ -53,6 +53,8 @@ type Preview =
       contractAmount: number;
       amountEur: number;
       tcmbStatus: "not-needed" | "ok" | "unavailable";
+      /** Manuel Karşılık + EUR dışı sözleşme + TCMB yok → EUR değeri sözleşme kuruyla. */
+      eurFromContractRate: boolean;
     }
   | { state: "missing"; message: string; tcmbUnavailable: boolean }
   | { state: "error"; message: string };
@@ -141,6 +143,7 @@ export function usePaymentForm(
             contractAmount: r.contractAmount,
             amountEur: r.amountEur,
             tcmbStatus: r.tcmbStatus,
+            eurFromContractRate: r.eurFromContractRate,
           });
         } else if ("missing" in r && r.missing) {
           const unavailable = r.tcmbStatus === "unavailable";
@@ -172,21 +175,33 @@ export function PaymentFormFields({
   const C = ctx.contractCurrency;
   const O = originalCurrency;
   const differs = !!C && !!O && O !== C;
-  // Sözleşme karşılığı elle: farklı birimde MANUEL mod ya da TCMB yok.
-  const needContract = differs && (exchangeRateType === "MANUEL" || ctx.tcmbUnavailable);
-  // EUR karşılığı elle: TCMB yok ve ödeme EUR değil. EUR sözleşmede sözleşme
-  // karşılığı zaten EUR'dur — tek alan yeter (resolvePaymentAmounts ikisini eşler).
-  const needEur = !!O && O !== EUR && ctx.tcmbUnavailable && !(C === EUR && needContract);
+  // Manuel Karşılık: kullanıcı sözleşme para birimindeki karşılık TUTARINI girer
+  // (kur alanı yok). Bu modda formda hiçbir EUR satırı gösterilmez.
+  const manualKarsilik = differs && exchangeRateType === "MANUEL";
+  // Sözleşme karşılığı elle: Manuel Karşılık ya da (Merkez Bankası modunda) TCMB yok.
+  const needContract = differs && (manualKarsilik || ctx.tcmbUnavailable);
+  // EUR karşılığı elle: yalnız Merkez Bankası modunda, TCMB yok ve ödeme EUR değil.
+  // EUR sözleşmede sözleşme karşılığı zaten EUR'dur — tek alan yeter.
+  const needEur =
+    !manualKarsilik && !!O && O !== EUR && ctx.tcmbUnavailable && !(C === EUR && needContract);
   const p = ctx.preview;
   // Önizleme kutusu — tutarın kendisini tekrar eden satır gösterilmez:
   // "Sözleşme Karşılığı" yalnız EUR dışı sözleşmede VE ödeme sözleşme biriminden
-  // farklıyken; "EUR Karşılığı" yalnız ödeme EUR DEĞİLKEN. Gösterilecek satır/mesaj
-  // yoksa kutu hiç çizilmez.
-  const showContractRow = !!C && C !== EUR && O !== C;
-  const showEurRow = O !== EUR;
+  // farklıyken; "EUR Karşılığı" yalnız ödeme EUR DEĞİLKEN. Manuel Karşılıkta ikisi de
+  // yok (girilen tutar zaten sözleşme karşılığıdır; EUR formda gösterilmez).
+  // Gösterilecek satır/mesaj yoksa kutu hiç çizilmez.
+  const showContractRow = !manualKarsilik && !!C && C !== EUR && O !== C;
+  const showEurRow = !manualKarsilik && O !== EUR;
   const showMissing = p.state === "missing" && !p.tcmbUnavailable;
+  const eurFromContractRate = manualKarsilik && p.state === "ok" && p.eurFromContractRate;
+  const showTcmbWarning = ctx.tcmbUnavailable && !manualKarsilik;
   const showPreviewBox =
-    showContractRow || showEurRow || ctx.tcmbUnavailable || showMissing || p.state === "error";
+    showContractRow ||
+    showEurRow ||
+    showTcmbWarning ||
+    eurFromContractRate ||
+    showMissing ||
+    p.state === "error";
 
   return (
     <>
@@ -254,12 +269,12 @@ export function PaymentFormFields({
               <Select value={field.value} onValueChange={field.onChange}>
                 <FormControl>
                   <SelectTrigger className="w-full">
-                    <SelectValue>{(v: string) => EXCHANGE_RATE_TYPE_LABELS[v] ?? v}</SelectValue>
+                    <SelectValue>{(v: string) => PAYMENT_RATE_MODE_LABELS[v] ?? v}</SelectValue>
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
                   <SelectItem value="MERKEZ_BANKASI">Merkez Bankası Kuru</SelectItem>
-                  <SelectItem value="MANUEL">Manuel Kur</SelectItem>
+                  <SelectItem value="MANUEL">Manuel Karşılık</SelectItem>
                 </SelectContent>
               </Select>
               <FormMessage />
@@ -274,7 +289,9 @@ export function PaymentFormFields({
           name="manualContractAmount"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Sözleşme Para Birimi Karşılığı ({C})</FormLabel>
+              <FormLabel>
+                {manualKarsilik ? `Manuel Karşılık (${C})` : `Sözleşme Para Birimi Karşılığı (${C})`}
+              </FormLabel>
               <FormControl>
                 <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
               </FormControl>
@@ -325,9 +342,14 @@ export function PaymentFormFields({
               )}
             </div>
           )}
-          {ctx.tcmbUnavailable && (
+          {showTcmbWarning && (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
               Merkez Bankası kuru alınamadı; karşılığı elle girin. Kayıt manuel olarak işaretlenir.
+            </p>
+          )}
+          {eurFromContractRate && (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+              Merkez Bankası kuruna ulaşılamadı; EUR değeri sözleşme kuruyla hesaplandı.
             </p>
           )}
           {showMissing && <p className="mt-1 text-xs text-muted-foreground">{p.message}</p>}

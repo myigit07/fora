@@ -52,7 +52,7 @@ import {
   toSalesRepPeople,
 } from "@/lib/contract/sales-reps";
 import { aggregatePricing, toPricingSource } from "@/lib/contract/pricing";
-import { formatOriginalAmount } from "@/lib/format";
+import { formatOriginalAmount, paymentRateNote } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -182,6 +182,8 @@ export default async function SozlesmeKartiPage({
           contractAmount: true,
           originalAmount: true,
           originalCurrency: true,
+          exchangeRate: true,
+          exchangeRateType: true,
           paymentMethod: true,
         },
       },
@@ -762,6 +764,19 @@ export default async function SozlesmeKartiPage({
                       <span className="font-money">
                         {formatOriginalAmount(Number(c.originalAmount), c.originalCurrency)}
                       </span>
+                      {(() => {
+                        const note = paymentRateNote(
+                          {
+                            originalAmount: Number(c.originalAmount),
+                            originalCurrency: c.originalCurrency,
+                            contractAmount: Number(c.contractAmount),
+                            exchangeRate: c.exchangeRate == null ? null : Number(c.exchangeRate),
+                            exchangeRateType: c.exchangeRateType,
+                          },
+                          currency
+                        );
+                        return note ? <span className="block text-xs text-muted-foreground">{note}</span> : null;
+                      })()}
                     </TableCell>
                     <TableCell>
                       {PAYMENT_METHOD_LABELS[c.paymentMethod] ?? c.paymentMethod}

@@ -6,7 +6,7 @@ import {
   Image,
   StyleSheet,
 } from "@react-pdf/renderer";
-import { formatEUR, formatMarketRate } from "@/lib/format";
+import { formatEUR, formatMarketRate, paymentRateNote } from "@/lib/format";
 import { EUR, formatMoney, toEur } from "@/lib/money";
 import { isOverdueStatus, type InstallmentStatus } from "@/lib/installment-status";
 import { registerPdfFonts } from "./fonts";
@@ -51,6 +51,8 @@ type CollectionLine = {
   // Foreign→EUR stored rate (null for EUR collections). Shown inline, in the
   // market convention "1 EUR = X {cur}", next to non-EUR amounts (task 5).
   exchangeRate: number | null;
+  /** MANUEL = Manuel Karşılık (sözleşme biriminde elle girilen tutar). */
+  exchangeRateType: string;
   paymentMethod: "BANKA" | "NAKIT";
 };
 
@@ -388,7 +390,13 @@ function collectionAmountLabel(c: CollectionLine, fx: Fx): string {
 
 // The FX rate used, in the market convention "1 EUR = X {cur}" (display-only
 // reciprocal of the stored foreign→EUR rate). Null for EUR / missing rate.
-function collectionRateLabel(c: CollectionLine): string | null {
+// Manuel Karşılık kaydı: ekranla aynı not — "Manuel karşılık (≈ 1 EUR = 55 TRY)".
+function collectionRateLabel(c: CollectionLine, contractCurrency: string): string | null {
+  if (c.exchangeRateType === "MANUEL" && c.originalCurrency !== contractCurrency) {
+    // Ekranla aynı not; birim kodları bu belgenin gösterimine çevrilir (TRY → TL).
+    const note = paymentRateNote(c, contractCurrency);
+    return note?.replace(/\b[A-Z]{3}\b/g, (code) => CURRENCY_DISPLAY[code] ?? code) ?? null;
+  }
   if (c.originalCurrency === "EUR" || c.exchangeRate == null) return null;
   const cur = CURRENCY_DISPLAY[c.originalCurrency] ?? c.originalCurrency;
   return `1 EUR = ${formatMarketRate(c.exchangeRate)} ${cur}`;
@@ -411,7 +419,7 @@ function CollectionAmountCell({
   paddingHorizontal: number;
   paddingVertical: number;
 }) {
-  const rate = collectionRateLabel(c);
+  const rate = collectionRateLabel(c, fx.currency);
   return (
     <View style={{ width, paddingHorizontal, paddingVertical }}>
       <Text style={{ fontSize }}>{collectionAmountLabel(c, fx)}</Text>

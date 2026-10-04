@@ -5,6 +5,7 @@
 // Every expected value below was computed BY HAND (shown in the comments), not
 // by re-running the formula under test.
 import assert from "node:assert/strict";
+import { paymentRateNote } from "../src/lib/format";
 import {
   toEur,
   contractEurShares,
@@ -185,6 +186,7 @@ test("EUR ödeme, EUR sözleşme → her şey 1:1 (eski davranış)", () => {
       exchangeRate: 1,
       contractRate: 1,
       exchangeRateType: "MERKEZ_BANKASI",
+      eurFromContractRate: false,
     }
   );
 });
@@ -205,7 +207,38 @@ test("TRY ödeme, USD sözleşme, OTOMATİK: 45.000 TRY → 1.250 USD, 1.125 EUR
   assert.equal(r.exchangeRateType, "MERKEZ_BANKASI");
 });
 
-test("TRY ödeme, USD sözleşme, MANUEL: sözleşme karşılığı elle 1.260 USD, EUR yine TCMB'den 1.125", () => {
+test("Manuel Karşılık, EUR sözleşme: 55.000 TRY, karşılık 1.000 → borçtan 1.000 €, EUR 1.000 (kur farkı 0)", () => {
+  const r = resolvePaymentAmounts({
+    originalAmount: 55_000,
+    originalCurrency: "TRY",
+    contractCurrency: "EUR",
+    mode: "MANUEL",
+    dailyEurRates: { original: 0.0181546, contract: 1 }, // TCMB kuru KULLANILMAZ
+    manualContractAmount: 1000,
+  });
+  assert.equal(r.contractAmount, 1000);
+  assert.equal(r.amountEur, 1000);
+  assert.equal(r.exchangeRate, 1000 / 55_000);
+  assert.equal(r.contractRate, 1000 / 55_000);
+  assert.equal(r.exchangeRateType, "MANUEL");
+  assert.equal(r.eurFromContractRate, false);
+  assert.equal(fxDiff(r.amountEur, r.contractAmount, 1), 0);
+});
+
+test("Manuel Karşılık, EUR sözleşme: TCMB yokken de çalışır (EUR değeri girilen tutar)", () => {
+  const r = resolvePaymentAmounts({
+    originalAmount: 55_000,
+    originalCurrency: "TRY",
+    contractCurrency: "EUR",
+    mode: "MANUEL",
+    dailyEurRates: { original: null, contract: null },
+    manualContractAmount: 1000,
+  });
+  assert.equal(r.amountEur, 1000);
+  assert.equal(r.eurFromContractRate, false);
+});
+
+test("Manuel Karşılık, USD sözleşme: karşılık 1.260 USD borçtan düşer; EUR = 1.260 × günün USD kuru 0,9 = 1.134", () => {
   const r = resolvePaymentAmounts({
     originalAmount: 45_000,
     originalCurrency: "TRY",
@@ -215,9 +248,67 @@ test("TRY ödeme, USD sözleşme, MANUEL: sözleşme karşılığı elle 1.260 U
     manualContractAmount: 1260,
   });
   assert.equal(r.contractAmount, 1260);
-  assert.equal(r.amountEur, 1125);
+  assert.equal(r.amountEur, 1134);
   assert.equal(r.contractRate, 1260 / 45_000);
+  assert.equal(r.exchangeRate, 1134 / 45_000);
   assert.equal(r.exchangeRateType, "MANUEL");
+  assert.equal(r.eurFromContractRate, false);
+});
+
+test("Manuel Karşılık, USD sözleşme, TCMB yok: EUR sözleşmenin kilitli kuruyla (0,92), borç değişmez", () => {
+  const r = resolvePaymentAmounts({
+    originalAmount: 45_000,
+    originalCurrency: "TRY",
+    contractCurrency: "USD",
+    mode: "MANUEL",
+    dailyEurRates: { original: null, contract: null },
+    manualContractAmount: 1260,
+    contractLockedEurRate: 0.92,
+  });
+  assert.equal(r.contractAmount, 1260);
+  assert.equal(r.amountEur, 1159.2);
+  assert.equal(r.eurFromContractRate, true);
+  // kilitli kur da yoksa açıklayıcı hata
+  assert.throws(
+    () =>
+      resolvePaymentAmounts({
+        originalAmount: 45_000,
+        originalCurrency: "TRY",
+        contractCurrency: "USD",
+        mode: "MANUEL",
+        dailyEurRates: { original: null, contract: null },
+        manualContractAmount: 1260,
+      }),
+    /sözleşme kuru bulunamadı/
+  );
+});
+
+test("Manuel Karşılık, EUR ödeme + USD sözleşme: EUR ödenen tutarın kendisi", () => {
+  const r = resolvePaymentAmounts({
+    originalAmount: 1000,
+    originalCurrency: "EUR",
+    contractCurrency: "USD",
+    mode: "MANUEL",
+    dailyEurRates: { original: 1, contract: 0.9 },
+    manualContractAmount: 1150,
+  });
+  assert.equal(r.contractAmount, 1150);
+  assert.equal(r.amountEur, 1000);
+  assert.equal(r.exchangeRate, 1);
+});
+
+test("Manuel Karşılık: karşılık girilmezse sözleşme birimini söyleyen hata", () => {
+  assert.throws(
+    () =>
+      resolvePaymentAmounts({
+        originalAmount: 55_000,
+        originalCurrency: "TRY",
+        contractCurrency: "EUR",
+        mode: "MANUEL",
+        dailyEurRates: { original: 0.0181546, contract: 1 },
+      }),
+    /Manuel karşılığı sözleşme para biriminde \(EUR\)/
+  );
 });
 
 test("USD ödeme, USD sözleşme → sözleşme karşılığı = tutar; EUR TCMB'den", () => {
@@ -494,6 +585,34 @@ test("Audit: para birimi değişikliği — EUR'a dönüşte kur '—', silinen 
   );
   const meta = computeAuditChanges(null, { deletedCollections: "1 kayıt · 5.000,00 USD (€ 4.395,13)" });
   assert.equal(meta[0].label, "Silinen Tahsilatlar");
+});
+
+console.log("ödeme kur notu (paymentRateNote):");
+
+test("Manuel karşılık: örtük kur tutarlardan, 54,9999 değil 55", () => {
+  const base = { originalAmount: 55_000, originalCurrency: "TRY", contractAmount: 1000, exchangeRateType: "MANUEL" };
+  assert.equal(paymentRateNote({ ...base, exchangeRate: 1000 / 55_000 }, "EUR"), "Manuel karşılık (≈ 1 EUR = 55 TRY)");
+  // saklanan kur ne olursa olsun not iki tutardan hesaplanır
+  assert.equal(paymentRateNote({ ...base, exchangeRate: 0.0181818181 }, "EUR"), "Manuel karşılık (≈ 1 EUR = 55 TRY)");
+  assert.equal(
+    paymentRateNote({ originalAmount: 30_000, originalCurrency: "TRY", contractAmount: 620, exchangeRate: null, exchangeRateType: "MANUEL" }, "USD"),
+    "Manuel karşılık (≈ 1 USD = 48,3871 TRY)"
+  );
+  assert.equal(
+    paymentRateNote({ originalAmount: 1000, originalCurrency: "EUR", contractAmount: 1150, exchangeRate: 1, exchangeRateType: "MANUEL" }, "USD"),
+    "Manuel karşılık (≈ 1 EUR = 1,15 USD)"
+  );
+});
+
+test("Merkez Bankası: kullanılan kur; EUR ödeme → not yok", () => {
+  assert.equal(
+    paymentRateNote({ originalAmount: 55_000, originalCurrency: "TRY", contractAmount: 998.5, exchangeRate: 0.0181546, exchangeRateType: "MERKEZ_BANKASI" }, "EUR"),
+    "Kur: 1 EUR = 55,0825 TRY"
+  );
+  assert.equal(
+    paymentRateNote({ originalAmount: 1000, originalCurrency: "EUR", contractAmount: 1000, exchangeRate: 1, exchangeRateType: "MERKEZ_BANKASI" }, "EUR"),
+    null
+  );
 });
 
 console.log(`\n${passed} test geçti.`);

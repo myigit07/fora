@@ -55,6 +55,15 @@ export const EXPENSE_PAYER_EN_LABELS: Record<string, string> = {
 
 export const EXPENSE_PAYERS = ["ALICI", "SATICI"] as const;
 
+// YALNIZ ödeme formu ve ödeme listeleri (tahsilat / komisyon ödemesi / ek iş
+// tahsilatı): elle girilen değer bir KUR değil, sözleşme para birimindeki
+// karşılık TUTARIdır. Sözleşme Kuru (sihirbaz) ve Log Kayıtları bu etiketleri
+// değil EXCHANGE_RATE_TYPE_LABELS'ı kullanır.
+export const PAYMENT_RATE_MODE_LABELS: Record<string, string> = {
+  MERKEZ_BANKASI: "Merkez Bankası Kuru",
+  MANUEL: "Manuel Karşılık",
+};
+
 export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {
   MERKEZ_BANKASI: "Merkez Bankası Kuru",
   MANUEL: "Manuel Kur",

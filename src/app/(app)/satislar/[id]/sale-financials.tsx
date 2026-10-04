@@ -11,7 +11,7 @@ import {
   type InstallmentStatus,
 } from "@/lib/installment-status";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
-import { formatMarketRate, formatOriginalAmount, formatPercent } from "@/lib/format";
+import { formatOriginalAmount, formatPercent, paymentRateNote } from "@/lib/format";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -368,13 +368,13 @@ export function SaleFinancials({
                   <span className="font-money">
                     {formatOriginalAmount(c.originalAmount, c.originalCurrency)}
                   </span>
-                  {c.originalCurrency !== "EUR" && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      (Kur: 1 EUR = {formatMarketRate(c.exchangeRate)}{" "}
-                      {c.originalCurrency})
-                    </span>
-                  )}
+                  {/* Manuel karşılık (≈ örtük kur) ya da kullanılan Merkez Bankası kuru. */}
+                  {(() => {
+                    const note = paymentRateNote(c, currency);
+                    return note ? (
+                      <span className="block text-xs text-muted-foreground">{note}</span>
+                    ) : null;
+                  })()}
                 </TableCell>
                 {showContractColumn && (
                   <TableCell>

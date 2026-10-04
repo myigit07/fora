@@ -68,23 +68,23 @@ function MoneyPair({
 }
 
 /**
- * Kur farkı işareti (tahsilat / komisyon ödemesi satırları): + kazanç yeşil,
- * − zarar kırmızı, küçük. |fark| < 0,005 → hiçbir şey gösterilmez (EUR ödemeler).
+ * Kur farkı (tahsilat / komisyon ödemesi satırları): tutarın ALTINDA, küçük ve
+ * etiketli — "Kur farkı +€ 1,20"; + kazanç yeşil, − zarar kırmızı. |fark| < 0,005 →
+ * hiçbir şey gösterilmez (EUR ödemeler, EUR sözleşmede Manuel Karşılık kayıtları).
  */
 export function FxDiffMark({ value, className }: { value: number; className?: string }) {
   if (!Number.isFinite(value) || Math.abs(value) < 0.005) return null;
   const positive = value > 0;
   return (
     <span
-      className={cn(
-        "ml-1 whitespace-nowrap font-money text-[0.8em] tabular-nums",
-        positive ? "text-success-text" : "text-danger-text",
-        className
-      )}
+      className={cn("block whitespace-nowrap text-[0.8em] tabular-nums", className)}
       title={positive ? "Kur farkı (kazanç)" : "Kur farkı (zarar)"}
     >
-      {positive ? "+" : "−"}
-      {formatMoney(Math.abs(value), EUR, 2)}
+      <span className="text-muted-foreground">Kur farkı </span>
+      <span className={cn("font-money", positive ? "text-success-text" : "text-danger-text")}>
+        {positive ? "+" : "−"}
+        {formatMoney(Math.abs(value), EUR, 2)}
+      </span>
     </span>
   );
 }

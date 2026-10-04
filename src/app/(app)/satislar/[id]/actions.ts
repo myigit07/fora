@@ -7,6 +7,7 @@ import {
   assertPaymentCurrencyAllowed,
   getDailyRates,
   getPaymentCurrencyOptions,
+  eurSourceAuditNote,
   paymentDbFields,
   resolvePaymentForWrite,
 } from "@/lib/payments";
@@ -61,6 +62,8 @@ async function getOwnedSale(saleId: string, companyId: string) {
           paymentEntryMode: true,
           // Sözleşme para birimi — ödemeler bu birime çevrilerek borçtan düşer.
           currency: true,
+          // Kilitli kur: Manuel Karşılıkta TCMB yoksa EUR değeri için yedek.
+          eurRate: true,
           // Faz 5c read-only lock — every mutation on this sale checks it.
           cancelledAt: true,
           customers: {
@@ -78,6 +81,20 @@ async function getOwnedSale(saleId: string, companyId: string) {
     return null;
   }
   return sale;
+}
+
+/** Denetim kaydına, EUR değeri sözleşme kuruyla hesaplandıysa not ekler. */
+function withEurNote(
+  json: ReturnType<typeof toAuditJsonWithCurrency>,
+  payment: { eurFromContractRate: boolean }
+) {
+  if (!payment.eurFromContractRate || !json || typeof json !== "object" || Array.isArray(json)) return json;
+  return { ...json, ...eurSourceAuditNote(payment) };
+}
+
+/** Satışın sözleşmesinin kilitli kuru (sözleşme→EUR); sözleşmesiz satış → 1 (EUR). */
+function lockedRate(sale: { contract: { eurRate: unknown } | null }): number {
+  return sale.contract ? Number(sale.contract.eurRate) : 1;
 }
 
 function saleAuditLabel(sale: SaleBuyersShape & { apartment: { unitNo: string } }) {
@@ -139,13 +156,16 @@ async function targetContract(target: PaymentTarget, companyId: string) {
   if ("contractId" in target) {
     const c = await prisma.contract.findFirst({
       where: { id: target.contractId, companyId },
-      select: { currency: true },
+      select: { currency: true, eurRate: true },
     });
-    return c ? { currency: c.currency } : null;
+    return c ? { currency: c.currency, eurRate: Number(c.eurRate) } : null;
   }
   const sale = await getOwnedSale(target.saleId, companyId);
   if (!sale) return null;
-  return { currency: sale.contract?.currency ?? "EUR" };
+  return {
+    currency: sale.contract?.currency ?? "EUR",
+    eurRate: sale.contract ? Number(sale.contract.eurRate) : 1,
+  };
 }
 
 /**
@@ -181,7 +201,7 @@ export async function previewPayment(target: PaymentTarget, input: PaymentFormVa
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     const rates = await getDailyRates(parsed.data.date, parsed.data.originalCurrency, contract.currency);
     try {
-      const r = await resolvePaymentForWrite(parsed.data, contract.currency, rates);
+      const r = await resolvePaymentForWrite(parsed.data, contract.currency, rates, contract.eurRate);
       return {
         success: true as const,
         contractCurrency: contract.currency,
@@ -190,6 +210,7 @@ export async function previewPayment(target: PaymentTarget, input: PaymentFormVa
         exchangeRateType: r.exchangeRateType,
         tcmbStatus: r.tcmbStatus,
         rateDate: r.rateDate,
+        eurFromContractRate: r.eurFromContractRate,
       };
     } catch (e) {
       // resolvePaymentAmounts'un "karşılığı girin" hataları: eksik elle giriş.
@@ -232,7 +253,7 @@ export async function createCollection(
     const data = parsed.data;
     const contractCurrency = sale.contract?.currency ?? "EUR";
     await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
-    const payment = await resolvePaymentForWrite(data, contractCurrency);
+    const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
 
     const created = await prisma.collection.create({
       data: {
@@ -255,7 +276,7 @@ export async function createCollection(
       entityType: "COLLECTION",
       entityId: created.id,
       entityName: saleAuditLabel(sale),
-      newValues: toAuditJsonWithCurrency(created, contractCurrency),
+      newValues: withEurNote(toAuditJsonWithCurrency(created, contractCurrency), payment),
     });
 
     await sendWhatsAppNotification(
@@ -301,7 +322,7 @@ export async function updateCollection(
       contractCurrency,
       existing.originalCurrency,
     ]);
-    const payment = await resolvePaymentForWrite(data, contractCurrency);
+    const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
 
     const updated = await prisma.collection.update({
       where: { id: collectionId },
@@ -325,7 +346,7 @@ export async function updateCollection(
       entityId: collectionId,
       entityName: saleAuditLabel(sale),
       oldValues: toAuditJsonWithCurrency(existing, contractCurrency),
-      newValues: toAuditJsonWithCurrency(updated, contractCurrency),
+      newValues: withEurNote(toAuditJsonWithCurrency(updated, contractCurrency), payment),
     });
 
     return { success: true as const, collection: serializeCollection(updated) };
@@ -380,6 +401,7 @@ export async function createContractCollection(
         contractNumber: true,
         currency: true,
         cancelledAt: true,
+        eurRate: true,
         customers: {
           orderBy: { sortOrder: "asc" },
           select: { customer: { select: { name: true } } },
@@ -400,7 +422,7 @@ export async function createContractCollection(
     }
     const data = parsed.data;
     await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contract.currency]);
-    const payment = await resolvePaymentForWrite(data, contract.currency);
+    const payment = await resolvePaymentForWrite(data, contract.currency, undefined, Number(contract.eurRate));
 
     const created = await prisma.collection.create({
       data: {
@@ -426,7 +448,7 @@ export async function createContractCollection(
       entityType: "COLLECTION",
       entityId: created.id,
       entityName: `Sözleşme ${contract.contractNumber}`,
-      newValues: toAuditJsonWithCurrency(created, contract.currency),
+      newValues: withEurNote(toAuditJsonWithCurrency(created, contract.currency), payment),
     });
 
     await sendWhatsAppNotification(
@@ -467,7 +489,7 @@ export async function createExtraWorksCollection(
     const data = parsed.data;
     const contractCurrency = sale.contract?.currency ?? "EUR";
     await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
-    const payment = await resolvePaymentForWrite(data, contractCurrency);
+    const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
 
     const created = await prisma.extraWorksCollection.create({
       data: {
@@ -490,7 +512,7 @@ export async function createExtraWorksCollection(
       entityType: "EXTRA_WORKS",
       entityId: created.id,
       entityName: saleAuditLabel(sale),
-      newValues: toAuditJsonWithCurrency(created, contractCurrency),
+      newValues: withEurNote(toAuditJsonWithCurrency(created, contractCurrency), payment),
     });
 
     return { success: true as const };
@@ -519,7 +541,7 @@ export async function createCommissionPayment(
     await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
     // Komisyon ödemesi tahsilatla aynı mantık: sözleşme biriminde komisyondan
     // düşer (contractAmount), gerçek EUR ödeme günü kuruyla (Karar 2).
-    const payment = await resolvePaymentForWrite(data, contractCurrency);
+    const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
 
     const created = await prisma.commissionPayment.create({
       data: {
@@ -546,7 +568,7 @@ export async function createCommissionPayment(
       entityType: "COMMISSION",
       entityId: created.id,
       entityName: saleAuditLabel(sale),
-      newValues: toAuditJsonWithCurrency(created, contractCurrency),
+      newValues: withEurNote(toAuditJsonWithCurrency(created, contractCurrency), payment),
     });
 
     await sendWhatsAppNotification(
@@ -611,7 +633,7 @@ export async function updateCommissionPayment(
       contractCurrency,
       existing.originalCurrency,
     ]);
-    const payment = await resolvePaymentForWrite(data, contractCurrency);
+    const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
 
     const updated = await prisma.commissionPayment.update({
       where: { id: paymentId },
@@ -635,7 +657,7 @@ export async function updateCommissionPayment(
       entityId: paymentId,
       entityName: saleAuditLabel(sale),
       oldValues: toAuditJsonWithCurrency(existing, contractCurrency),
-      newValues: toAuditJsonWithCurrency(updated, contractCurrency),
+      newValues: withEurNote(toAuditJsonWithCurrency(updated, contractCurrency), payment),
     });
 
     return { success: true as const };

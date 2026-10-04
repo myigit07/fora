@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { toLocalDateParam } from "@/lib/date-range";
+import { paymentRateNote } from "@/lib/format";
 import {
   filterCommissionPayments,
   type CommissionPaymentFilters,
@@ -226,6 +227,11 @@ export function CommissionPaymentsSection({
                   <TableCell className="whitespace-nowrap">
                     {/* Gerçekte ödenen tutar + birim; EUR dışıysa soluk "(€ …)". */}
                     <MoneyWithEur value={p.originalAmount} currency={p.originalCurrency} eur={p.amountEur} />
+                    {p.exchangeRateType === "MANUEL" && (
+                      <span className="block text-xs text-muted-foreground">
+                        {paymentRateNote(p, p.contractCurrency)}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
                   {canEdit && (

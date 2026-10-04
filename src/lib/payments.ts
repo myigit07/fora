@@ -85,7 +85,9 @@ export async function getDailyRates(
 export async function resolvePaymentForWrite(
   values: PaymentFormValues,
   contractCurrency: string,
-  rates?: DailyRates
+  rates?: DailyRates,
+  /** Sözleşmenin kilitli kuru (sözleşme→EUR) — Manuel Karşılıkta TCMB yoksa yedek. */
+  contractLockedEurRate?: number | null
 ): Promise<ResolvedPayment> {
   const { original, contract, rateDate, tcmbStatus } =
     rates ?? (await getDailyRates(values.date, values.originalCurrency, contractCurrency));
@@ -98,6 +100,7 @@ export async function resolvePaymentForWrite(
     dailyEurRates: { original, contract },
     manualContractAmount: values.manualContractAmount ?? null,
     manualAmountEur: values.manualAmountEur ?? null,
+    contractLockedEurRate: contractLockedEurRate ?? null,
   });
 
   return {
@@ -107,6 +110,16 @@ export async function resolvePaymentForWrite(
     rateDate,
     tcmbStatus,
   };
+}
+
+/**
+ * Denetim kaydına eklenecek not: EUR dışı sözleşmede Manuel Karşılık kaydının EUR
+ * değeri TCMB yerine sözleşme kuruyla hesaplandıysa (yalnız raporları etkiler).
+ */
+export function eurSourceAuditNote(p: Pick<ResolvedPayment, "eurFromContractRate">) {
+  return p.eurFromContractRate
+    ? { "EUR değeri kaynağı": "Sözleşme kuru (Merkez Bankası kuruna ulaşılamadı)" }
+    : {};
 }
 
 /** Prisma'ya yazılacak ortak ödeme alanları. */

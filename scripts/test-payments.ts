@@ -50,13 +50,24 @@ async function main() {
     assert.ok(Math.abs(r.amountEur - oldFormula) <= 0.005, `fark ${r.amountEur - oldFormula}`);
   });
 
-  await test("TRY ödeme, MANUEL: pazarlık karşılığı 1.800 € borçtan düşer; gerçek EUR TCMB'den 1.798,96", async () => {
+  await test("TRY ödeme, Manuel Karşılık 1.800 €: borçtan 1.800 €, EUR değeri de 1.800 (TCMB kullanılmaz, kur farkı 0)", async () => {
     const r = await resolvePaymentForWrite(
       { date: D, originalCurrency: "TRY", originalAmount: 100_000, exchangeRateType: "MANUEL", manualContractAmount: 1800 },
       "EUR", ok(TRY_EUR, 1));
     assert.equal(r.contractAmount, 1800);
-    assert.equal(r.amountEur, 1798.96);
+    assert.equal(r.amountEur, 1800);
+    assert.equal(r.exchangeRate, 1800 / 100_000);
     assert.equal(r.exchangeRateType, "MANUEL");
+    assert.equal(r.eurFromContractRate, false);
+  });
+
+  await test("Merkez Bankası modu değişmedi: aynı ödeme TCMB'den 1.798,96 €", async () => {
+    const r = await resolvePaymentForWrite(
+      { date: D, originalCurrency: "TRY", originalAmount: 100_000, exchangeRateType: "MERKEZ_BANKASI", manualContractAmount: 1800 },
+      "EUR", ok(TRY_EUR, 1));
+    assert.equal(r.contractAmount, 1798.96);
+    assert.equal(r.amountEur, 1798.96);
+    assert.equal(r.exchangeRateType, "MERKEZ_BANKASI");
   });
 
   await test("TCMB yok, TRY ödeme: tek elle giriş (EUR) iki alanı da doldurur, MANUEL, bülten yok", async () => {
@@ -93,6 +104,25 @@ async function main() {
     // 1.000 × 55,5878 / 48,79 = 1.139,3277… → 1.139,33
     assert.equal(r.amountEur, 1000);
     assert.equal(r.contractAmount, 1139.33);
+  });
+
+  await test("Manuel Karşılık, USD sözleşme: 620 USD borçtan; EUR (raporlar) = 620 × günün USD kuru", async () => {
+    const r = await resolvePaymentForWrite(
+      { date: D, originalCurrency: "TRY", originalAmount: 30_000, exchangeRateType: "MANUEL", manualContractAmount: 620 },
+      "USD", ok(TRY_EUR, USD_EUR));
+    // 620 × 48,79 / 55,5878 = 30.249,8 / 55,5878 = 544,1813… → 544,18
+    assert.equal(r.contractAmount, 620);
+    assert.equal(r.amountEur, 544.18);
+    assert.equal(r.eurFromContractRate, false);
+  });
+
+  await test("Manuel Karşılık, USD sözleşme, TCMB yok: EUR sözleşmenin kilitli kuruyla (uyarı bayrağı)", async () => {
+    const r = await resolvePaymentForWrite(
+      { date: D, originalCurrency: "TRY", originalAmount: 30_000, exchangeRateType: "MANUEL", manualContractAmount: 620 },
+      "USD", down, 0.9);
+    assert.equal(r.contractAmount, 620); // borç DEĞİŞMEZ
+    assert.equal(r.amountEur, 558);
+    assert.equal(r.eurFromContractRate, true);
   });
 
   await test("TCMB yok, EUR ödeme, TRY sözleşme: sözleşme karşılığı istenir (EUR tam)", async () => {

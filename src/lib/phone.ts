@@ -88,3 +88,61 @@ export function phoneMatchesQuery(value: string | null | undefined, query: strin
   if (q.length < 3) return false;
   return phoneSearchDigits(value).includes(q);
 }
+
+// ── İki kutulu telefon girişi (PhoneInput) için saf yardımcılar ───────────────
+// Ülke kodu kutusu ("+90" varsayılan) + numara kutusu (yalnız rakam, yazarken
+// boşluklu). +90'da "XXX XXX XX XX" ve tam 10 rakam sınırı; diğer kodlarda ülke
+// kodu dahil en fazla 15 rakam (E.164), 3'erli gruplar, son grup 4'e kadar.
+
+export const DEFAULT_COUNTRY_CODE = "90";
+const E164_MAX_DIGITS = 15;
+
+/** Ülke kodu kutusu: yalnız rakam, en fazla 3. */
+export function sanitizeCountryCode(raw: string): string {
+  return digitsOf(raw).slice(0, 3);
+}
+
+/** Ülke koduna göre numara kutusunun en fazla rakam sayısı. */
+export function maxNationalDigits(countryCode: string): number {
+  if (countryCode === "90") return 10;
+  return Math.max(1, E164_MAX_DIGITS - (countryCode.length || 1));
+}
+
+/** Numara rakamlarını (fazlası kesilerek) yazarken gösterilen biçime çevirir. */
+export function formatNationalDigits(countryCode: string, raw: string): string {
+  const d = digitsOf(raw).slice(0, maxNationalDigits(countryCode));
+  if (countryCode === "90") {
+    return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 8), d.slice(8, 10)].filter(Boolean).join(" ");
+  }
+  // 3'erli gruplar; kalan 4 rakam ya da daha azsa son grupta birleşir.
+  const groups: string[] = [];
+  let rest = d;
+  while (rest.length > 4) {
+    groups.push(rest.slice(0, 3));
+    rest = rest.slice(3);
+  }
+  if (rest) groups.push(rest);
+  return groups.join(" ");
+}
+
+/** İki kutudan saklanacak tek değeri üretir; numara boşsa "" (telefon yok). */
+export function composePhone(countryCode: string, nationalRaw: string): string {
+  const national = formatNationalDigits(countryCode, nationalRaw);
+  if (!national) return "";
+  return `+${countryCode} ${national}`;
+}
+
+/**
+ * Kayıtlı değeri iki kutuya böler. Boş → "+90" + boş numara. Ayrıştırılamayan
+ * (eski serbest metin) değer → null: kutular onu olduğu gibi gösterir ve
+ * kullanıcı dokunmazsa aynen geri gönderilir (sunucu değişmeyeni doğrulamaz).
+ */
+export function splitPhoneForInput(
+  value: string | null | undefined
+): { countryCode: string; national: string } | null {
+  const v = (value ?? "").trim();
+  if (!v) return { countryCode: DEFAULT_COUNTRY_CODE, national: "" };
+  const parsed = parseForDisplay(v);
+  if (!parsed || !parsed.isPossible()) return null;
+  return { countryCode: String(parsed.countryCallingCode), national: String(parsed.nationalNumber) };
+}

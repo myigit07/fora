@@ -4,10 +4,15 @@
 // non-zero. Expected strings are written BY HAND.
 import assert from "node:assert/strict";
 import {
+  composePhone,
+  formatNationalDigits,
   formatPhoneForDisplay,
   hasCountryCode,
+  maxNationalDigits,
   phoneMatchesQuery,
   phoneSearchDigits,
+  sanitizeCountryCode,
+  splitPhoneForInput,
 } from "../src/lib/phone";
 import { normalizePhoneInput, resolvePhoneForWrite } from "../src/lib/phone-validation";
 
@@ -59,30 +64,58 @@ test("hata mesajına bağlam eklenir (Firma: hangi numara)", () => {
   fails(normalizePhoneInput("0212 555 44 33", "COUNTRY_CODE_REQUIRED", "İletişim No 2"), "İletişim No 2: ");
 });
 
-console.log("Acente (ülke kodu zorunlu değil, kodsuz = TR):");
+console.log("Acente (artık müşteriyle aynı kural):");
 
-test("kodsuz TR cep → ulusal biçim 0532 123 45 67", () => {
-  assert.equal(ok(normalizePhoneInput("05321234567", "TR_DEFAULT")), "0532 123 45 67");
-  assert.equal(ok(normalizePhoneInput("5321234567", "TR_DEFAULT")), "0532 123 45 67");
+test("acentede de ülke kodu zorunlu; kodsuz numara reddedilir", () => {
+  fails(normalizePhoneInput("05321234567", "COUNTRY_CODE_REQUIRED"), "ülke koduyla");
+  assert.equal(ok(normalizePhoneInput("+90 532 123 45 67", "COUNTRY_CODE_REQUIRED")), "+90 532 123 45 67");
 });
 
-test("kodsuz TR sabit hat → ulusal biçim", () => {
-  assert.equal(ok(normalizePhoneInput("02125554433", "TR_DEFAULT")), "(0212) 555 44 33");
-});
+console.log("İki kutulu giriş (PhoneInput yardımcıları):");
 
-test("ülke kodlu numara → uluslararası biçim", () => {
-  assert.equal(ok(normalizePhoneInput("+90 532 123 45 67", "TR_DEFAULT")), "+90 532 123 45 67");
-  assert.equal(ok(normalizePhoneInput("+44 20 7946 0958", "TR_DEFAULT")), "+44 20 7946 0958");
+test("+90: XXX XXX XX XX ve 10 rakam sınırı", () => {
+  assert.equal(maxNationalDigits("90"), 10);
+  assert.equal(formatNationalDigits("90", "532"), "532");
+  assert.equal(formatNationalDigits("90", "5321234"), "532 123 4");
+  assert.equal(formatNationalDigits("90", "5321234567"), "532 123 45 67");
+  assert.equal(formatNationalDigits("90", "53212345678999"), "532 123 45 67");
+  assert.equal(formatNationalDigits("90", "532-12a3 45"), "532 123 45");
 });
-
-test("geçersiz numara reddedilir", () => {
-  fails(normalizePhoneInput("0111 111 11 11", "TR_DEFAULT"), "Geçerli bir telefon");
+test("diğer kodlar: ülke kodu dahil en fazla 15 rakam, 3'erli gruplar (son grup ≤ 4)", () => {
+  assert.equal(maxNationalDigits("44"), 13);
+  assert.equal(maxNationalDigits("7"), 14);
+  assert.equal(formatNationalDigits("44", "2079460958"), "207 946 0958");
+  assert.equal(formatNationalDigits("49", "1234567"), "123 4567");
+  assert.equal(formatNationalDigits("44", "12345678901234567").replace(/ /g, "").length, 13);
+});
+test("ülke kodu kutusu yalnız rakam, en fazla 3", () => {
+  assert.equal(sanitizeCountryCode("+9a0"), "90");
+  assert.equal(sanitizeCountryCode("12345"), "123");
+});
+test("birleştirme: boş numara → boş değer; aksi hâlde +kod numara", () => {
+  assert.equal(composePhone("90", ""), "");
+  assert.equal(composePhone("90", "5321234567"), "+90 532 123 45 67");
+  assert.equal(composePhone("44", "2079460958"), "+44 207 946 0958");
+});
+test("kayıtlı değeri kutulara bölme", () => {
+  assert.deepEqual(splitPhoneForInput(""), { countryCode: "90", national: "" });
+  assert.deepEqual(splitPhoneForInput("+90 532 123 45 67"), { countryCode: "90", national: "5321234567" });
+  // Kodsuz eski acente kaydı → +90 olarak bölünür.
+  assert.deepEqual(splitPhoneForInput("0532 111 22 33"), { countryCode: "90", national: "5321112233" });
+  assert.deepEqual(splitPhoneForInput("+44 20 7946 0958"), { countryCode: "44", national: "2079460958" });
+  // Ayrıştırılamayan eski değer → null (olduğu gibi gösterilir).
+  assert.equal(splitPhoneForInput("dahili 12"), null);
+});
+test("+90 birleşik değer sunucunun kaydettiği biçimle aynı (değişmemiş sayılır)", () => {
+  const stored = ok(normalizePhoneInput("+905321234567", "COUNTRY_CODE_REQUIRED"));
+  const parts = splitPhoneForInput(stored)!;
+  assert.equal(composePhone(parts.countryCode, parts.national), stored);
 });
 
 console.log("Güncelleme — değişmeyen kayıtlı değer doğrulanmaz:");
 
 test("aynı (eski, geçersiz) değer aynen korunur", () => {
-  assert.equal(ok(resolvePhoneForWrite("0111 111 11 11", "0111 111 11 11", "TR_DEFAULT")), "0111 111 11 11");
+  assert.equal(ok(resolvePhoneForWrite("0111 111 11 11", "0111 111 11 11", "COUNTRY_CODE_REQUIRED")), "0111 111 11 11");
   assert.equal(ok(resolvePhoneForWrite("0555 555 55 55", "0555 555 55 55", "COUNTRY_CODE_REQUIRED")), "0555 555 55 55");
 });
 

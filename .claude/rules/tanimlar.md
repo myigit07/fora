@@ -24,10 +24,14 @@ Update IN PLACE; no history.
   note = newest row. Each card has a "… Not Tarihçesi" modal.
 - **Catalog dropdowns** use `withCurrent` (`src/lib/with-current.ts`) so a deactivated stored value
   never disappears from a controlled `<Select>`.
-- **Telefon** (`src/lib/phone.ts` display/search, `src/lib/phone-validation.ts` server write rules,
-  `npm run test:phone`): optional everywhere. Müşteri (incl. wizard quick-add) and Firma İletişim No
-  → country code required, stored international ("+90 532 123 45 67"). Acente → country code
-  optional; **a number without a code is ASSUMED Turkish** and stored national ("0532 123 45 67").
+- **Telefon** (`src/lib/phone.ts` display/search/input helpers, `src/lib/phone-validation.ts` server
+  write rules, `npm run test:phone`): optional everywhere. ONE shared input
+  `src/components/phone-input.tsx` (country-code box, default "+90" + number box, digits only,
+  auto-spaced; +90 → "XXX XXX XX XX" / 10 digits, other codes → ≤ 15 digits incl. the code, groups of
+  3) in Müşteri Kartı, wizard/Hızlı Satış "Yeni Müşteri Ekle", Yeni Acente + list quick edit, Acente
+  Kartı, wizard quick agent and every Firma İletişim No row. Müşteri, Acente and Firma → country code
+  required, stored international ("+90 532 123 45 67"); the old "agent without code = TR" rule is
+  gone. An unparseable legacy value is shown as-is and sent back untouched unless the user retypes it.
   Only a changed value is validated (an unchanged stored value passes as-is); no data migration —
   display/Word/PDF format via `formatPhoneForDisplay`, unparseable legacy text shown raw. Search is
   digit-based (`phoneMatchesQuery`, Combobox `digitKeywords`). WhatsApp authorization numbers

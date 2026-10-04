@@ -63,6 +63,7 @@ import {
   addCustomerNote,
 } from "../actions";
 import { NoteHistoryDialog, type CustomerNoteEntry } from "./note-history-dialog";
+import { PhoneInput } from "@/components/phone-input";
 
 type CustomerCard = {
   id: string;
@@ -478,7 +479,7 @@ export function MusteriKartiClient({
                   <FormItem>
                     <FormLabel>Telefon</FormLabel>
                     <FormControl>
-                      <Input placeholder="+90 532 123 45 67" {...field} disabled={!canEdit} />
+                      <PhoneInput value={field.value} onChange={field.onChange} disabled={!canEdit} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

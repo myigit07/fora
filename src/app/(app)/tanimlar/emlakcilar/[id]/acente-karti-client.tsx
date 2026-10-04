@@ -70,6 +70,7 @@ import {
   type CommissionPaymentFilters,
   type CommissionPaymentListRow,
 } from "@/lib/commission-payment-list";
+import { PhoneInput } from "@/components/phone-input";
 
 type BankAccount = {
   id: string;
@@ -372,7 +373,7 @@ export function AcenteKartiClient({
                   <FormItem>
                     <FormLabel>Telefon</FormLabel>
                     <FormControl>
-                      <Input placeholder="0532 123 45 67 veya +90 532 123 45 67" {...field} disabled={!canEdit} />
+                      <PhoneInput value={field.value} onChange={field.onChange} disabled={!canEdit} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

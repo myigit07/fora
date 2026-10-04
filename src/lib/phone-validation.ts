@@ -7,21 +7,18 @@ const MAX_METADATA = unwrapPhoneMetadata(maxMetadata);
 // Telefon KAYIT kuralları (sunucu tarafı; tam "max" metadata ile gerçek
 // geçerlilik kontrolü — isValid). Gösterim/arama: `phone.ts`.
 //
-// - COUNTRY_CODE_REQUIRED (Müşteri, Firma Kartı): boş bırakılabilir; girilirse
-//   ülke kodu zorunlu, uluslararası biçimde saklanır ("+90 532 123 45 67").
-// - TR_DEFAULT (Acente): ülke kodu zorunlu değil; kodsuz numara Türkiye
-//   numarası VARSAYILIR ve ulusal biçimde saklanır ("0532 123 45 67"); kodlu
-//   numara uluslararası biçimde saklanır.
+// - COUNTRY_CODE_REQUIRED (Müşteri, Acente, Firma Kartı): boş bırakılabilir;
+//   girilirse ülke kodu zorunlu, uluslararası biçimde saklanır
+//   ("+90 532 123 45 67"). Ekranda iki kutulu PhoneInput (+90 varsayılan).
 // Kayıtlı bir değer DEĞİŞTİRİLMEDEN geri gelirse doğrulanmaz, aynen korunur
 // (eski serbest metin kayıtlar kartın başka alanı düzenlenirken engel olmaz).
 
-export type PhoneRule = "COUNTRY_CODE_REQUIRED" | "TR_DEFAULT";
+export type PhoneRule = "COUNTRY_CODE_REQUIRED";
 
 export type PhoneWriteResult = { ok: true; value: string | null } | { ok: false; error: string };
 
 const EXAMPLE: Record<PhoneRule, string> = {
   COUNTRY_CODE_REQUIRED: "+90 532 123 45 67",
-  TR_DEFAULT: "0532 123 45 67",
 };
 
 /**
@@ -37,24 +34,21 @@ export function normalizePhoneInput(
   if (!v) return { ok: true, value: null };
   const prefix = context ? `${context}: ` : "";
 
-  const withCode = hasCountryCode(v);
-  if (rule === "COUNTRY_CODE_REQUIRED" && !withCode) {
+  if (!hasCountryCode(v)) {
     return {
       ok: false,
       error: `${prefix}Telefon numarası ülke koduyla girilmelidir (ör. ${EXAMPLE[rule]}).`,
     };
   }
 
-  const parsed = withCode
-    ? parseWithMetadata(v.replace(/^00/, "+"), MAX_METADATA)
-    : parseWithMetadata(v, "TR", MAX_METADATA);
+  const parsed = parseWithMetadata(v.replace(/^00/, "+"), MAX_METADATA);
   if (!parsed || !parsed.isValid()) {
     return {
       ok: false,
       error: `${prefix}Geçerli bir telefon numarası girin (ör. ${EXAMPLE[rule]}).`,
     };
   }
-  return { ok: true, value: withCode ? parsed.formatInternational() : parsed.formatNational() };
+  return { ok: true, value: parsed.formatInternational() };
 }
 
 /**

@@ -49,6 +49,7 @@ import {
 import { agentSchema, type AgentFormValues } from "./schema";
 import { formatPhoneForDisplay } from "@/lib/phone";
 import { createAgent, updateAgent, deleteAgent } from "./actions";
+import { PhoneInput } from "@/components/phone-input";
 
 type AgentRow = {
   id: string;
@@ -352,7 +353,7 @@ export function EmlakcilarClient({
                   <FormItem>
                     <FormLabel>Telefon</FormLabel>
                     <FormControl>
-                      <Input placeholder="0532 123 45 67 veya +90 532 123 45 67" {...field} />
+                      <PhoneInput value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

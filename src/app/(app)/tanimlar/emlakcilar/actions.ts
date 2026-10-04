@@ -37,8 +37,8 @@ export async function createAgent(input: AgentFormValues) {
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
-    // Acente telefonu: ülke kodu zorunlu değil; kodsuz numara TR varsayılır.
-    const phone = normalizePhoneInput(parsed.data.phone, "TR_DEFAULT");
+    // Acente telefonu: müşteriyle aynı kural — girilirse ülke kodu zorunlu.
+    const phone = normalizePhoneInput(parsed.data.phone, "COUNTRY_CODE_REQUIRED");
     if (!phone.ok) return { error: phone.error };
 
     const agent = await prisma.agent.create({
@@ -90,7 +90,7 @@ export async function updateAgent(id: string, input: AgentFormValues) {
       return { error: "Acente bulunamadı." };
     }
     // Değişmeyen kayıtlı telefon doğrulanmadan korunur.
-    const phone = resolvePhoneForWrite(parsed.data.phone, existing.phone, "TR_DEFAULT");
+    const phone = resolvePhoneForWrite(parsed.data.phone, existing.phone, "COUNTRY_CODE_REQUIRED");
     if (!phone.ok) return { error: phone.error };
 
     const updated = await prisma.agent.update({
@@ -176,7 +176,7 @@ export async function updateAgentCard(id: string, input: AgentCardValues) {
     }
     const d = parsed.data;
     // Değişmeyen kayıtlı telefon doğrulanmadan korunur.
-    const phone = resolvePhoneForWrite(d.phone, existing.phone, "TR_DEFAULT");
+    const phone = resolvePhoneForWrite(d.phone, existing.phone, "COUNTRY_CODE_REQUIRED");
     if (!phone.ok) return { error: phone.error };
 
     const updated = await prisma.agent.update({

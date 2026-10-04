@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -51,6 +51,7 @@ import {
 } from "./actions";
 import { CompanyBankAccountDialog } from "@/components/company-bank-account-dialog";
 import { formatPhoneForDisplay } from "@/lib/phone";
+import { PhoneInput } from "@/components/phone-input";
 
 type BankAccount = {
   id: string;
@@ -201,6 +202,7 @@ function RepeatableInputs({
   addLabel,
   canEdit,
   formatDisplay,
+  renderInput,
 }: {
   label: string;
   values: string[];
@@ -211,6 +213,8 @@ function RepeatableInputs({
   canEdit: boolean;
   /** Salt-okunur görünümde değerin gösterim biçimi (ör. telefon). */
   formatDisplay?: (value: string) => string;
+  /** Satır girişi yerine özel bileşen (ör. PhoneInput); verilmezse düz Input. */
+  renderInput?: (value: string, onChange: (next: string) => void) => ReactNode;
 }) {
   if (!canEdit) {
     const filled = values.filter((v) => v.trim());
@@ -235,16 +239,26 @@ function RepeatableInputs({
       <span className="block text-sm font-medium">{label}</span>
       {values.map((v, i) => (
         <div key={i} className="flex items-center gap-2">
-          <Input
-            type={type}
-            value={v}
-            placeholder={placeholder}
-            onChange={(e) => {
-              const next = [...values];
-              next[i] = e.target.value;
-              onChange(next);
-            }}
-          />
+          {renderInput ? (
+            <div className="min-w-0 flex-1">
+              {renderInput(v, (nv) => {
+                const next = [...values];
+                next[i] = nv;
+                onChange(next);
+              })}
+            </div>
+          ) : (
+            <Input
+              type={type}
+              value={v}
+              placeholder={placeholder}
+              onChange={(e) => {
+                const next = [...values];
+                next[i] = e.target.value;
+                onChange(next);
+              }}
+            />
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -500,6 +514,7 @@ export function FirmaAyarlariClient({
             addLabel="Numara Ekle"
             canEdit={canEdit}
             formatDisplay={formatPhoneForDisplay}
+            renderInput={(v, onValue) => <PhoneInput value={v} onChange={onValue} aria-label="İletişim No" />}
           />
 
           <RepeatableInputs

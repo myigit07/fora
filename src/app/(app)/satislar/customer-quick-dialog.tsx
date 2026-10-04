@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/form";
 import { customerQuickSchema, type CustomerQuickValues } from "./sale-schema";
 import { createCustomerQuick } from "./actions";
+import { PhoneInput } from "@/components/phone-input";
 
 export function CustomerQuickDialog({
   open,
@@ -97,7 +98,7 @@ export function CustomerQuickDialog({
                   <FormLabel>Telefon</FormLabel>
                   <FormControl>
                     {/* Girilirse ülke kodu zorunlu (sunucuda doğrulanır). */}
-                    <Input placeholder="+90 532 123 45 67" {...field} />
+                    <PhoneInput value={field.value} onChange={field.onChange} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

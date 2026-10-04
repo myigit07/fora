@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { calcCommissionRate } from "@/lib/contract/pricing";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { loadAgentCommissionPayments } from "@/lib/agent-commissions";
@@ -108,6 +109,7 @@ export async function GET(
 
   const logo = await loadLogo(agent.company.logoUrl);
 
+  await ensurePdfFontsReady();
   const buffer = await renderToBuffer(
     AcenteFisiDocument({
       data: {

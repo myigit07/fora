@@ -25,6 +25,7 @@ npm run smoke:docx         # docxtemplater smoke test
 npm run generate:favicon
 # Pure tsx + node:assert tests (non-zero exit on failure):
 npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates
+npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
 No test framework (no jest/vitest, no `test` script); `playwright` is installed but not wired.
@@ -202,6 +203,9 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   `[data-list-skeleton]` shown (`listRestoreScript`); stale saved values are dropped silently.
 - **Enum values** stay Turkish-domain constants (`YONETICI`, `MUSAIT`, `GECIKMIS`) and are displayed
   only through the `*_LABELS` maps (`src/lib/labels.ts`, `installment-status.ts`).
+- **PDF routes** must `await ensurePdfFontsReady()` (`src/lib/pdf/fonts.ts`) before `renderToBuffer`:
+  fontkit's process-wide glyph cache otherwise drops letters (S/G/F/N…) depending on render order.
+  Never reset the font cache per render (not concurrency-safe). Check with `npm run test:pdf-text`.
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in
   `firma-ayarlari/actions.ts`, `.xlsx` in `ice-aktar/actions.ts`); sanitize Excel cells against
   formula injection (`src/lib/excel/sanitize-cell.ts`).

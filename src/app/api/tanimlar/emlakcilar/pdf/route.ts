@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { EmlakciListDocument } from "@/lib/pdf/emlakcilar-document";
 
 export async function GET() {
@@ -23,6 +24,7 @@ export async function GET() {
     return new NextResponse("Not found", { status: 404 });
   }
 
+  await ensurePdfFontsReady();
   const buffer = await renderToBuffer(
     EmlakciListDocument({
       data: {

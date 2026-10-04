@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import { registerPdfFonts } from "@/lib/pdf/fonts";
+import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { ReportPdfDocument } from "@/lib/pdf/report-pdf-document";
 import type { LogoImage } from "@/lib/pdf/sozlesme-fisi-document";
 import {
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
   });
   const logo = await loadLogo(company?.logoUrl ?? null);
 
-  registerPdfFonts();
+  await ensurePdfFontsReady();
   const buffer = await renderToBuffer(
     ReportPdfDocument({ model, company: { name: company?.name ?? "", logo } })
   );

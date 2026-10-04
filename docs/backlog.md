@@ -2,6 +2,8 @@
 
 Tamamlanan maddeyi silin; geçmiş tutmayın.
 
+- **Her production merge öncesi (kalıcı kontrol):** PDF metin katmanını doğrula —
+  `npm run test:pdf-text` (pdftotext gerekir) geçmeli.
 - **"Toplam Gelir" → "Toplam Satış Fiyatı" adlandırması, kalan yerler.** Genel Bakış özet kartı
   değişti; kalan: `app/(app)/dashboard-client.tsx` "Proje Bazlı Özet" tablo başlığı ve varsa rapor
   etiketleri (`grep -rn "Toplam Gelir" src`). Yalnız etiket — `totalRevenueEur` ve hesabı aynı

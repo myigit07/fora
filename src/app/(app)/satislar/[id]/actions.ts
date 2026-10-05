@@ -391,6 +391,9 @@ export async function deleteCollection(saleId: string, collectionId: string) {
 // Sözleşme (contract-level) tahsilatı — ORTAK modda tahsilat tek bir daireye
 // değil Contract'a bağlanır (saleId null, contractId set). createCollection'ın
 // (sale-düzeyi) contract-düzeyi ikizidir; aynı şema + kur-çevirme mantığını kullanır.
+// YALNIZ ORTAK sözleşmede: Daire Bazlı sözleşmenin tahsilatı daire seviyesindedir;
+// orada sözleşme-seviyesi bir kayıt hiçbir tabloda görünmez ve Kalan/rapor
+// toplamlarını bozar (createCollection'daki ORTAK reddinin aynası).
 export async function createContractCollection(
   contractId: string,
   input: CollectionFormValues
@@ -405,6 +408,7 @@ export async function createContractCollection(
         currency: true,
         cancelledAt: true,
         eurRate: true,
+        paymentEntryMode: true,
         customers: {
           orderBy: { sortOrder: "asc" },
           select: { customer: { select: { name: true } } },
@@ -418,6 +422,12 @@ export async function createContractCollection(
     });
     if (!contract) return { error: "Sözleşme bulunamadı." };
     if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
+    if (contract.paymentEntryMode !== "ORTAK") {
+      return {
+        error:
+          "Bu sözleşme Daire Bazlı ödeme planlı. Tahsilat sözleşme seviyesinde değil, daire bazında girilir — lütfen ilgili dairenin Tahsilatlar tablosundaki \"Tahsilat Ekle\" butonunu kullanın.",
+      };
+    }
 
     const parsed = collectionSchema.safeParse(input);
     if (!parsed.success) {

@@ -129,8 +129,8 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
     `generateBundledContract` + contractId.
   - **Müşteri Fişi İndir** (`/api/sozlesmeler/[id]/musteri-fisi`).
   - **Sözleşmeyi Düzenle** (`ContractEditDialog`, FINANS).
-  - **Tahsilat Ekle** (`contract-collection-button.tsx` → `createContractCollection`): single/ORTAK
-    direct; multi DAIRE_BAZLI via a daire picker.
+  - **Tahsilat Ekle** (`contract-collection-button.tsx`): ORTAK → `createContractCollection`;
+    DAIRE_BAZLI → `createCollection` (single daire direct, multi via a daire picker).
   - **Sözleşmeyi İptal Et**.
   - **Kuru düzenle** / **Para birimini değiştir** (see `money-currency.md`).
 - **Body:**
@@ -158,6 +158,8 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   - **Sözleşme Geçmişi**: `GeneratedContract` by `contractId`, "Toplu Sözleşme" badge for bundled rows.
   - **İmzalı Sözleşme** upload (bottom).
 - **ORTAK:** no per-daire Taksit/Tahsilat anywhere (the daire Fiyat Özeti hides its progress bar).
+  Mirror rule: `createContractCollection` rejects a non-ORTAK contract (a DAIRE_BAZLI contract never
+  gets a contract-level collection), just as `createCollection` rejects an ORTAK daire.
   Ortak tahsilat edit/delete = `updateContractCollection` / `deleteContractCollection`: same guards
   as daire collections (`requireFinans`, company check, row must have `contractId` = this contract
   AND `saleId` null, cancelled-contract lock, currency check, audit UPDATE / DELETE, HARD delete).

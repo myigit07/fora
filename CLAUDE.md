@@ -24,7 +24,7 @@ npm run reconcile:reports  # read-only: SQL totals = Genel Bakış = report rows
 npm run smoke:docx         # docxtemplater smoke test
 npm run generate:favicon
 # Pure tsx + node:assert tests (non-zero exit on failure):
-npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition
+npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition | test:apartment-status
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 

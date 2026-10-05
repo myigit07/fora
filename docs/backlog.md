@@ -29,7 +29,5 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - **Global `<main>`'den `overflow-y-auto` kaldırma** (sticky'yi uygulama genelinde düzeltir) — ayrı
   karar.
 - Komisyon ödemesi toplamı Komisyon tutarını aşabiliyor (Kalan eksiye düşüyor); Sözleşme Kartı ve Acente Kartı'nda engellemeyen bir uyarı eklenmeli.
-- Daireler PDF 'Durum' kolonu ham status değerini basıyor; ekrandaki gibi aktif satıştan türetilmeli
-  (satılmış daire PDF'te 'Müsait' görünebiliyor).
 - İzlenmeyen `brag-output-*/render.cjs` dosyası `npm run lint`'te hata veriyor; `brag-output*` klasörleri
   lint'ten hariç tutulmalı (eslint ignores) ya da klasörler silinmeli.

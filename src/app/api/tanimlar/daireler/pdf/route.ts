@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { DaireListDocument } from "@/lib/pdf/daireler-document";
+import { deriveDisplayStatus } from "@/lib/apartment-status";
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -31,6 +32,9 @@ export async function GET(req: NextRequest) {
         listPrice: true,
         listPriceCurrency: true,
         status: true,
+        // "Durum" ham status'tan DEĞİL, aktif satış varlığından türetilir —
+        // ekran listesi (daireler/page.tsx) ile aynı sorgu + deriveDisplayStatus.
+        sales: { where: { status: "AKTIF" }, select: { id: true }, take: 1 },
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
     }),
@@ -47,10 +51,11 @@ export async function GET(req: NextRequest) {
         companyName: company.name,
         projectName: project.name,
         generatedAt: new Date(),
-        apartments: apartments.map((a) => ({
+        apartments: apartments.map(({ sales, ...a }) => ({
           ...a,
           areaM2: a.areaM2.toString(),
           listPrice: a.listPrice !== null ? Number(a.listPrice) : null,
+          status: deriveDisplayStatus({ status: a.status, hasActiveSale: sales.length > 0 }),
         })),
       },
     })

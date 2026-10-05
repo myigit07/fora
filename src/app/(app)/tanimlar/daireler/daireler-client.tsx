@@ -67,8 +67,7 @@ import {
   deleteApartment,
   bulkCreateApartments,
 } from "./actions";
-
-type ApartmentStatus = "MUSAIT" | "SATILDI" | "REZERVE";
+import { deriveDisplayStatus, type ApartmentStatus } from "@/lib/apartment-status";
 
 type ApartmentRow = {
   id: string;
@@ -93,16 +92,8 @@ type ApartmentRow = {
 
 type ProjectOption = { id: string; name: string };
 
-// Gösterilen durum: aktif satış varsa daima "Satıldı"; yoksa saklanan REZERVE
-// işareti "Rezerve", değilse "Müsait". Böylece stale SATILDI verisi asla yanlış
-// "satıldı" göstermez ve rezerve = "hâlâ müsait ama işaretli" anlamı korunur.
-function deriveDisplayStatus(row: {
-  status: ApartmentStatus;
-  hasActiveSale: boolean;
-}): ApartmentStatus {
-  if (row.hasActiveSale) return "SATILDI";
-  return row.status === "REZERVE" ? "REZERVE" : "MUSAIT";
-}
+// Gösterilen durum (liste, durum filtresi, Excel): deriveDisplayStatus
+// (src/lib/apartment-status.ts) — Daireler PDF'i ve Daire Kartı ile aynı kaynak.
 
 // Filtre tüm durumları listeler (Müsait/Satıldı/Rezerve — gösterilen duruma göre).
 const STATUS_OPTIONS: ApartmentStatus[] = ["MUSAIT", "SATILDI", "REZERVE"];

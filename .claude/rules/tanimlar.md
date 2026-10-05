@@ -78,8 +78,10 @@ Update IN PLACE; no history.
 - **Satış Bilgileri** section reads the ACTIVE sale (hidden when none). Link "Sözleşme Kartına Git".
 - **Plan upload rule:** the plan is REQUIRED only on single-add create — uploaded before the row,
   with a best-effort R2 rollback on failure. Not on edit, bulk add or Excel import.
-- **Status is DERIVED for display** (`deriveDisplayStatus`): an AKTIF sale → "Satıldı", else stored
-  REZERVE → "Rezerve", else "Müsait".
+- **Status is DERIVED for display** (ONE helper `deriveDisplayStatus`, `src/lib/apartment-status.ts`,
+  `npm run test:apartment-status`): an AKTIF sale → "Satıldı", else stored REZERVE → "Rezerve", else
+  "Müsait". Used by the list, status filter, Excel export, Daire Kartı AND the Daireler PDF (the PDF
+  route queries active-sale existence like `daireler/page.tsx`) — never print the raw stored status.
   - Edit dropdowns offer only Müsait/Rezerve, and are disabled while a sale is active.
   - Writes enforce (`createApartment` / `updateApartment` / `updateApartmentCard`): active sale →
     SATILDI; a stray SATILDI without a sale → MUSAIT.

@@ -33,6 +33,7 @@ import {
 import { Money } from "@/components/ui/money";
 import { currencySymbol } from "@/lib/money";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
+import { deriveDisplayStatus } from "@/lib/apartment-status";
 import { apartmentCardSchema, type ApartmentCardFormValues } from "../schema";
 import {
   updateApartmentCard,
@@ -90,13 +91,12 @@ type SaleInfo = {
 const EDIT_STATUS_OPTIONS: ApartmentCard["status"][] = ["MUSAIT", "REZERVE"];
 
 // Aktif satış varsa daima SATILDI; yoksa saklanan REZERVE işaretini koru, stale
-// SATILDI'yı Müsait'e indir.
+// SATILDI'yı Müsait'e indir — ortak deriveDisplayStatus (src/lib/apartment-status.ts).
 function deriveEditableStatus(
   status: ApartmentCard["status"],
   hasActiveSale: boolean
 ): ApartmentCard["status"] {
-  if (hasActiveSale) return "SATILDI";
-  return status === "REZERVE" ? "REZERVE" : "MUSAIT";
+  return deriveDisplayStatus({ status, hasActiveSale });
 }
 
 // Merges active catalog options with the record's current value so a later

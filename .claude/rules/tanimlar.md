@@ -113,6 +113,14 @@ Update IN PLACE; no history.
   component state and are passed as query params to the Acente Fişi PDF. Filtering + the PDF filter
   note come from ONE pure module (`src/lib/commission-payment-list.ts`,
   `npm run test:commission-payments`).
+- **"Komisyon Ödemesi Ekle"** (FINANS/SATIS; hidden for YONETICI): two buttons — next to "Acente Fişi
+  PDF İndir" and top right of "Komisyon Ödemeleri" — open `agent-commission-payment-dialog.tsx`
+  (Hızlı Tahsilat style: Proje → Daire, then the shared payment form). Options =
+  `loadAgentCommissionTargets` (this agent's AKTIF, ACENTE_ILE sales on non-cancelled contracts;
+  ORTAK daireler listed one by one with an "Ortak · 2026-00xx" tag — the payment still attaches to
+  the Sale). Server: `createAgentCommissionPayment` re-checks sale ∈ this company AND this agent,
+  AKTIF, ACENTE_ILE, not cancelled, then the same write path as the Sözleşme Kartı
+  (`writeCommissionPayment`: currency/Manuel Karşılık, audit COMMISSION_PAID, notification).
 - **Acente Fişi PDF** (FINANS/YONETICI; 403 for SATIS): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
   `acente-fisi-document.tsx` (landscape A4, navy/gold, owns the shared `LogoImage` type), ORTAK-aware.
   PDF title "ACENTE BİLGİLENDİRME FORMU" (button label / filename stay "Acente Fişi"); the logo sits on

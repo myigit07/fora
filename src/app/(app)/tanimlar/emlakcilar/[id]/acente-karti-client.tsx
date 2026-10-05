@@ -65,6 +65,8 @@ import {
 } from "../actions";
 import { NoteHistoryDialog, type AgentNoteEntry } from "./note-history-dialog";
 import { CommissionPaymentsSection } from "./commission-payments-section";
+import { AgentCommissionPaymentDialog } from "./agent-commission-payment-dialog";
+import type { AgentCommissionTarget } from "@/lib/agent-commissions";
 import {
   commissionPaymentFiltersToQuery,
   type CommissionPaymentFilters,
@@ -128,6 +130,7 @@ export function AcenteKartiClient({
   canEdit,
   salesCommissions,
   commissionPayments,
+  commissionTargets,
 }: {
   agent: AgentCard;
   signatureUrl: string | null;
@@ -138,6 +141,8 @@ export function AcenteKartiClient({
   canEdit: boolean;
   salesCommissions: SaleCommissionRow[];
   commissionPayments: CommissionPaymentListRow[];
+  /** "Komisyon Ödemesi Ekle" seçicisi (aktif, Acente İle, iptal edilmemiş satışlar). */
+  commissionTargets: AgentCommissionTarget[];
 }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -307,14 +312,19 @@ export function AcenteKartiClient({
           title={agent.firmName || agent.name}
           description="Acente Kartı — genel bilgiler, banka hesapları, ofis adresleri ve not tarihçesi."
           actions={
-            <a
-              href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi${commissionPaymentFiltersToQuery(paymentFilters)}`}
-            >
-              <Button variant="outline">
-                <Download className="h-4 w-4" />
-                Acente Fişi PDF İndir
-              </Button>
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi${commissionPaymentFiltersToQuery(paymentFilters)}`}
+              >
+                <Button variant="outline">
+                  <Download className="h-4 w-4" />
+                  Acente Fişi PDF İndir
+                </Button>
+              </a>
+              {canEdit && (
+                <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} variant="outline" />
+              )}
+            </div>
           }
         />
       </FadeIn>
@@ -560,6 +570,9 @@ export function AcenteKartiClient({
         filters={paymentFilters}
         onFiltersChange={setPaymentFilters}
         canEdit={canEdit}
+        action={
+          canEdit ? <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} /> : undefined
+        }
       />
 
       {/* Banka hesapları */}

@@ -649,65 +649,105 @@ export async function createCommissionPayment(
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
-    if (!sale.agentId) return { error: "Bu satışa bağlı bir acente yok." };
-
-    const parsed = commissionPaymentSchema.safeParse(input);
-    if (!parsed.success) {
-      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
-    }
-    const data = parsed.data;
-    const contractCurrency = sale.contract?.currency ?? "EUR";
-    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
-    // Komisyon ödemesi tahsilatla aynı mantık: sözleşme biriminde komisyondan
-    // düşer (contractAmount), gerçek EUR ödeme günü kuruyla (Karar 2).
-    const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
-
-    const created = await prisma.commissionPayment.create({
-      data: {
-        saleId,
-        agentId: sale.agentId,
-        companyId: user.companyId,
-        paymentDate: data.date,
-        ...paymentDbFields(payment),
-        paymentMethod: data.paymentMethod,
-        notes: data.notes || null,
-      },
-    });
-
-    revalidatePath("/satislar");
-    // Keep the agent's "Satışlar ve Komisyonlar" table (Acente Kartı) fresh.
-    revalidatePath(`/tanimlar/emlakcilar/${sale.agentId}`);
-
-    await createAuditLog({
-      companyId: user.companyId,
-      userId: user.id,
-      userEmail: user.email,
-      userRole: user.role,
-      action: "COMMISSION_PAID",
-      entityType: "COMMISSION",
-      entityId: created.id,
-      entityName: saleAuditLabel(sale),
-      newValues: withEurNote(toAuditJsonWithCurrency(created, contractCurrency), payment),
-    });
-
-    await sendWhatsAppNotification(
-      user.companyId,
-      "KOMISYON_ODENDI",
-      komisyonOdendi({
-        agent: sale.agent?.name ?? "-",
-        amount: payment.contractAmount,
-        currency: contractCurrency,
-        amountEur: payment.amountEur,
-        unit: sale.apartment.unitNo,
-        customer: saleBuyerDisplayName(sale),
-        date: data.date,
-      })
-    );
-
-    return { success: true as const };
+    return await writeCommissionPayment(user, sale, input);
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
+}
+
+// Acente Kartı "Komisyon Ödemesi Ekle": daire, kartın acentesinin satışlarından
+// seçilir. Sunucu yine doğrular: satış BU firmaya ve BU acenteye ait, AKTİF, kanalı
+// ACENTE_ILE, sözleşmesi iptal edilmemiş olmalı. Sonra Satış Kartı ile aynı yazma
+// yolu (writeCommissionPayment: para birimi/kur çözümü, denetim kaydı, bildirim).
+// ORTAK sözleşmede de ödeme daireye (Sale) bağlanır — komisyon her zaman daire bazlı.
+export async function createAgentCommissionPayment(
+  agentId: string,
+  saleId: string,
+  input: CommissionPaymentFormValues
+) {
+  try {
+    const user = await requireFinans();
+    const sale = await getOwnedSale(saleId, user.companyId);
+    if (!sale || sale.agentId !== agentId) return { error: "Bu acenteye ait bir satış bulunamadı." };
+    if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
+    if (sale.status !== "AKTIF") return { error: "Bu satış aktif değil; komisyon ödemesi girilemez." };
+    if (sale.salesChannel !== "ACENTE_ILE") {
+      return { error: "Komisyon ödemesi yalnız Acente İle Satış kanalındaki satışlara girilebilir." };
+    }
+    return await writeCommissionPayment(user, sale, input);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+type OwnedSale = NonNullable<Awaited<ReturnType<typeof getOwnedSale>>>;
+type FinansUser = Awaited<ReturnType<typeof requireFinans>>;
+
+// Komisyon ödemesi oluşturmanın TEK yazma yolu (Satış/Sözleşme Kartı ve Acente
+// Kartı). Çağıran yetki + sahiplik + iptal kilidini zaten doğrulamıştır.
+async function writeCommissionPayment(
+  user: FinansUser,
+  sale: OwnedSale,
+  input: CommissionPaymentFormValues
+) {
+  const saleId = sale.id;
+  if (!sale.agentId) return { error: "Bu satışa bağlı bir acente yok." };
+
+  const parsed = commissionPaymentSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+  }
+  const data = parsed.data;
+  const contractCurrency = sale.contract?.currency ?? "EUR";
+  await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [contractCurrency]);
+  // Komisyon ödemesi tahsilatla aynı mantık: sözleşme biriminde komisyondan
+  // düşer (contractAmount), gerçek EUR ödeme günü kuruyla (Karar 2).
+  const payment = await resolvePaymentForWrite(data, contractCurrency, undefined, lockedRate(sale));
+
+  const created = await prisma.commissionPayment.create({
+    data: {
+      saleId,
+      agentId: sale.agentId,
+      companyId: user.companyId,
+      paymentDate: data.date,
+      ...paymentDbFields(payment),
+      paymentMethod: data.paymentMethod,
+      notes: data.notes || null,
+    },
+  });
+
+  revalidatePath("/satislar");
+  if (sale.contractId) revalidatePath(`/sozlesmeler/${sale.contractId}`);
+  // Keep the agent's "Satışlar ve Komisyonlar" table (Acente Kartı) fresh.
+  revalidatePath(`/tanimlar/emlakcilar/${sale.agentId}`);
+
+  await createAuditLog({
+    companyId: user.companyId,
+    userId: user.id,
+    userEmail: user.email,
+    userRole: user.role,
+    action: "COMMISSION_PAID",
+    entityType: "COMMISSION",
+    entityId: created.id,
+    entityName: saleAuditLabel(sale),
+    newValues: withEurNote(toAuditJsonWithCurrency(created, contractCurrency), payment),
+  });
+
+  await sendWhatsAppNotification(
+    user.companyId,
+    "KOMISYON_ODENDI",
+    komisyonOdendi({
+      agent: sale.agent?.name ?? "-",
+      amount: payment.contractAmount,
+      currency: contractCurrency,
+      amountEur: payment.amountEur,
+      unit: sale.apartment.unitNo,
+      customer: saleBuyerDisplayName(sale),
+      date: data.date,
+    })
+  );
+
+  return { success: true as const };
 }
 
 // Komisyon ödemesini düzenleme/silme — tahsilat düzenleme/silme ile BİREBİR aynı

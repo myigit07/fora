@@ -142,3 +142,59 @@ export async function loadAgentCommissionPayments(
     cancelled: isContractCancelled(p.sale.contract) || p.sale.status === "IPTAL",
   }));
 }
+
+// Acente Kartı "Komisyon Ödemesi Ekle" seçicisi (Proje → Daire): bu acentenin
+// AKTİF, "Acente İle Satış" kanalındaki, sözleşmesi iptal EDİLMEMİŞ satışları.
+// ORTAK sözleşmenin daireleri tek tek listelenir (ödeme daireye bağlanır);
+// `ortakContractNumber` seçicide "Ortak · 2026-00xx" etiketi için. Sunucu işlemi
+// (createAgentCommissionPayment) aynı kuralları yeniden doğrular.
+export type AgentCommissionTarget = {
+  saleId: string;
+  projectId: string;
+  projectName: string;
+  unitNo: string;
+  customerName: string;
+  ortakContractNumber: string | null;
+};
+
+export async function loadAgentCommissionTargets(
+  agentId: string,
+  companyId: string
+): Promise<AgentCommissionTarget[]> {
+  const sales = await prisma.sale.findMany({
+    where: {
+      agentId,
+      companyId,
+      status: "AKTIF",
+      salesChannel: "ACENTE_ILE",
+      contract: { cancelledAt: null },
+    },
+    select: {
+      id: true,
+      project: { select: { id: true, name: true } },
+      apartment: { select: { unitNo: true } },
+      contract: {
+        select: {
+          contractNumber: true,
+          paymentEntryMode: true,
+          customers: SALE_BUYERS_SELECT.contract.select.customers,
+        },
+      },
+    },
+  });
+  return sales
+    .map((s) => ({
+      saleId: s.id,
+      projectId: s.project.id,
+      projectName: s.project.name,
+      unitNo: s.apartment.unitNo,
+      customerName: saleBuyerDisplayName(s),
+      ortakContractNumber:
+        s.contract?.paymentEntryMode === "ORTAK" ? s.contract.contractNumber : null,
+    }))
+    .sort(
+      (a, b) =>
+        a.projectName.localeCompare(b.projectName, "tr") ||
+        a.unitNo.localeCompare(b.unitNo, "tr", { numeric: true })
+    );
+}

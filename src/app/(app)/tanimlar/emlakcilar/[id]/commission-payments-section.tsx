@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { Pencil, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,11 +54,14 @@ export function CommissionPaymentsSection({
   filters,
   onFiltersChange,
   canEdit,
+  action,
 }: {
   rows: CommissionPaymentListRow[];
   filters: CommissionPaymentFilters;
   onFiltersChange: (next: CommissionPaymentFilters) => void;
   canEdit: boolean;
+  /** Başlığın sağ üstü — "Komisyon Ödemesi Ekle". */
+  action?: ReactNode;
 }) {
   const projects = useMemo(() => {
     const map = new Map<string, string>();
@@ -87,10 +90,13 @@ export function CommissionPaymentsSection({
 
   return (
     <div className="card-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-        <Wallet className="h-4 w-4" />
-        Komisyon Ödemeleri
-      </h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Wallet className="h-4 w-4" />
+          Komisyon Ödemeleri
+        </h2>
+        {action}
+      </div>
 
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -184,7 +190,7 @@ export function CommissionPaymentsSection({
               <TableHead>Tarih</TableHead>
               <TableHead>Proje / Daire</TableHead>
               <TableHead>Müşteri</TableHead>
-              <TableHead>Tutar</TableHead>
+              <TableHead className="text-right">Tutar</TableHead>
               <TableHead>Ödeme Yöntemi</TableHead>
               {canEdit && <TableHead className="w-20" />}
             </TableRow>
@@ -224,7 +230,7 @@ export function CommissionPaymentsSection({
                     )}
                   </TableCell>
                   <TableCell>{p.customerName}</TableCell>
-                  <TableCell className="whitespace-nowrap">
+                  <TableCell className="whitespace-nowrap text-right">
                     {/* Gerçekte ödenen tutar + birim; EUR dışıysa soluk "(€ …)". */}
                     <MoneyWithEur value={p.originalAmount} currency={p.originalCurrency} eur={p.amountEur} />
                     {p.exchangeRateType === "MANUEL" && (

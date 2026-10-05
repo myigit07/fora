@@ -5,6 +5,7 @@ import { getPresignedDownloadUrl } from "@/lib/storage";
 import {
   getAgentSalesWithCommission,
   loadAgentCommissionPayments,
+  loadAgentCommissionTargets,
 } from "@/lib/agent-commissions";
 import { AcenteKartiClient } from "./acente-karti-client";
 
@@ -63,15 +64,20 @@ export default async function AcenteKartiPage({
     notFound();
   }
 
-  const [signatureUrl, salesCommissions, commissionPayments] = await Promise.all([
+  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir; YONETICI salt-okunur (rol mantığı aynen).
+  const canEdit = user.role !== "YONETICI";
+  const [signatureUrl, salesCommissions, commissionPayments, commissionTargets] = await Promise.all([
     safePresign(agent.signatureCircularKey),
     getAgentSalesWithCommission(agent.id, user.companyId),
     loadAgentCommissionPayments(agent.id, user.companyId),
+    // "Komisyon Ödemesi Ekle" seçicisi — yalnız yazabilen kullanıcıya.
+    canEdit ? loadAgentCommissionTargets(agent.id, user.companyId) : Promise.resolve([]),
   ]);
 
   return (
     <AcenteKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={canEdit}
+      commissionTargets={commissionTargets}
       currencyOptions={currencyOptions.map((c) => c.name)}
       commissionPayments={commissionPayments}
       salesCommissions={salesCommissions.map((s) => ({

@@ -74,7 +74,8 @@ must also be set on the production service.
   - Lists (Satış Kartı tahsilat + komisyon, Ortak Tahsilat Listesi, Acente Kartı Komisyon Ödemeleri)
     and the Müşteri Fişi show `paymentRateNote` (`format.ts`): "Manuel karşılık (≈ 1 EUR = 55 TRY)"
     — implied rate from the two AMOUNTS, 4-decimal rounding (never 54,9999); Merkez Bankası rows
-    show the used rate "Kur: 1 EUR = 55,0826 TRY".
+    show the used rate "Kur: 1 EUR = 55,0826 TRY" (the Müşteri Fişi omits that Merkez Bankası line on
+    non-EUR contracts).
   - Editing a manual record pre-fills Manuel Karşılık with the stored `contractAmount`.
   - Merkez Bankası mode is unchanged; TCMB unreachable there: the form opens a manual EUR field
     (`manualAmountEur`) and the record is saved as MANUEL.

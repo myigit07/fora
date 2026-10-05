@@ -85,7 +85,7 @@ const DOCS: Record<string, Doc> = {
     el: () => ContractFisiDocument({ data: ortakFis }),
     expect: ["Gökhan Fırat Şahin", "Ayşe Çiğdem Öztürk", "Deniz Manzara Residence — Daire A1", "Güney", "Kuzey",
       "€ 185.000", "€ 278.000", "€ 463.000", "€ 250.000", "€ 213.000", "Kısmi/Gecikmiş", "Sözleşme No: 2026-0001",
-      "DAİRELER — GENEL BAKIŞ", "ORTAK ÖDEME PLANI", "ORTAK TAHSİLATLAR", "FİYAT BİLGİLERİ"],
+      "DAİRELER — GENEL BAKIŞ", "ÖDEME PLANI", "TAHSİLATLAR", "FİYAT BİLGİLERİ"],
   },
   // Acente Fişi
   A: {

@@ -304,6 +304,14 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **Contents:** all buyers (names only — never the ownership %), one row per daire with price breakdown, collections, ek işler, taksit plan
   (ORTAK → shared plan), Σ totals. Shows ONLY Satış Fiyatı — never list prices, Baz, discounts or
   commission.
+- **Layout:** the whole document is drawn at 80% (`SCALE` / `scaleStyles` / `z()` in the file; other
+  PDFs unscaled). ORTAK headings are "Ödeme Planı" / "Tahsilatlar" (no "Ortak" wording in the PDF).
+  Multi-daire "Daire Detayları": cards two per row (odd last half width); a card taller than a page
+  (`fitsOnPage` estimate) goes full width alone and splits across pages — react-pdf silently CUTS a
+  `wrap={false}` block taller than a page, so never force one.
+- **Collection rate line:** EUR contract → "1 EUR = X {cur}" under foreign payments (and the Manuel
+  Karşılık note); non-EUR contract → only "orijinal = sözleşme tutarı" + "(€ …)", NO Merkez Bankası
+  rate line (Manuel Karşılık note kept).
 - The per-sale `musteri-fisi-document.tsx` + `api/satislar/[id]/musteri-fisi` were removed.
 
 ## Excel import (`satislar/ice-aktar`, template `api/satislar/sablon`)

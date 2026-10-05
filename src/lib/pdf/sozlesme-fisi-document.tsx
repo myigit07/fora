@@ -42,6 +42,22 @@ const GREEN_BORDER = "#bbf7d0";
 
 export type LogoImage = { data: Buffer; format: "png" | "jpg" } | null;
 
+// Tüm belge %80 ölçekte (yazı, boşluk, başlık, logo, tablo) — daha ince görünüm.
+// Ölçek YALNIZ bu belgede; diğer PDF'ler değişmez. Kenarlık kalınlıkları ve
+// yüzde genişlikler ölçeklenmez.
+const SCALE = 0.8;
+const z = (n: number) => n * SCALE;
+const SCALED_KEY = /^(fontSize|letterSpacing|gap|height|padding\w*|margin\w*|border\w*Radius)$/;
+function scaleStyles<T extends Record<string, Record<string, unknown>>>(sheet: T): T {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const [name, style] of Object.entries(sheet)) {
+    out[name] = Object.fromEntries(
+      Object.entries(style).map(([k, v]) => [k, typeof v === "number" && SCALED_KEY.test(k) ? z(v) : v])
+    );
+  }
+  return out as T;
+}
+
 type CollectionLine = {
   collectionDate: Date;
   amountEur: number;
@@ -119,7 +135,7 @@ export type ContractFisiData = {
   generatedAt: Date;
 };
 
-const styles = StyleSheet.create({
+const styles = scaleStyles(StyleSheet.create({
   page: {
     fontFamily: "Jakarta",
     fontSize: 9,
@@ -295,6 +311,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 8,
   },
+  // Yarım genişlik kartta iki kart alt alta: `flex: 1` YOK (kolon ekseninde
+  // yüksekliği sıfıra çökertir — tahBlock notu ile aynı sebep).
+  planCardStacked: {
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+  },
   // Bu iki tablonun veri satırları 7,5 px (kullanıcı isteği).
   miniTdSm: { fontSize: 7.5, paddingHorizontal: 4, paddingVertical: 2.5 },
   footer: {
@@ -318,7 +343,10 @@ const styles = StyleSheet.create({
   },
   footerRow: { flexDirection: "row", justifyContent: "space-between" },
   footerText: { fontSize: 7, color: SLATE_500 },
-});
+  // Çok daireli fişte "Daire Detayları": iki kart yan yana (tek kalan yarım genişlik).
+  aptPairRow: { flexDirection: "row", gap: 11 },
+  aptPairCell: { flex: 1 },
+}));
 
 function fmtDate(d: Date): string {
   return d.toLocaleDateString("tr-TR");
@@ -358,7 +386,7 @@ function RowMoney({
   return (
     <View style={{ width }}>
       <Text style={[cellStyle, styles.right, { paddingBottom: 0 }]}>{text}</Text>
-      <Text style={[styles.rateNote, styles.right, { paddingHorizontal: padX, paddingBottom: 2 }]}>
+      <Text style={[styles.rateNote, styles.right, { paddingHorizontal: padX, paddingBottom: z(2) }]}>
         ({formatEUR(toEur(value, fx.eurRate))})
       </Text>
     </View>
@@ -389,12 +417,15 @@ function collectionAmountLabel(c: CollectionLine, fx: Fx): string {
 // The FX rate used, in the market convention "1 EUR = X {cur}" (display-only
 // reciprocal of the stored foreign→EUR rate). Null for EUR / missing rate.
 // Manuel Karşılık kaydı: ekranla aynı not — "Manuel karşılık (≈ 1 EUR = 55 TRY)".
+// EUR dışı sözleşmede Merkez Bankası kuru satırı ("1 EUR = 1,1203 USD") yazılmaz:
+// tutar zaten sözleşme biriminde + altında (€ …) karşılığı var.
 function collectionRateLabel(c: CollectionLine, contractCurrency: string): string | null {
   if (c.exchangeRateType === "MANUEL" && c.originalCurrency !== contractCurrency) {
     // Ekranla aynı not; birim kodları bu belgenin gösterimine çevrilir (TRY → TL).
     const note = paymentRateNote(c, contractCurrency);
     return note?.replace(/\b[A-Z]{3}\b/g, (code) => CURRENCY_DISPLAY[code] ?? code) ?? null;
   }
+  if (contractCurrency !== EUR) return null;
   if (c.originalCurrency === "EUR" || c.exchangeRate == null) return null;
   const cur = CURRENCY_DISPLAY[c.originalCurrency] ?? c.originalCurrency;
   return `1 EUR = ${formatMarketRate(c.exchangeRate)} ${cur}`;
@@ -511,9 +542,9 @@ function ExtraWorksCard({ a, fx }: { a: ContractFisiData["apartments"][number]; 
 }
 
 // ALT 7 — sol kart: Taksit Planı (No / Vade / Tutar / Durum — Kalan sütunu yok).
-function PlanCard({ installments, fx }: { installments: InstallmentLine[]; fx: Fx }) {
+function PlanCard({ installments, fx, stacked }: { installments: InstallmentLine[]; fx: Fx; stacked: boolean }) {
   return (
-    <View style={styles.planCard}>
+    <View style={stacked ? styles.planCardStacked : styles.planCard}>
       <Text style={styles.subLabel}>{trUp("Taksit Planı")}</Text>
       <View style={styles.miniTableHead}>
         <Text style={[styles.miniTh, { width: "12%" }]}>{trUp("No")}</Text>
@@ -525,10 +556,10 @@ function PlanCard({ installments, fx }: { installments: InstallmentLine[]; fx: F
         <Text style={styles.emptyNote}>Taksit tanımlanmamış.</Text>
       ) : (
         installments.map((inst) => (
-          <View key={inst.installmentNo} style={styles.miniRow}>
+          <View key={inst.installmentNo} style={styles.miniRow} wrap={false}>
             <Text style={[styles.miniTdSm, { width: "12%" }]}>{inst.installmentNo}</Text>
             <Text style={[styles.miniTdSm, { width: "38%" }]}>{fmtDate(inst.dueDate)}</Text>
-            <RowMoney fx={fx} value={inst.amountEur} cellStyle={styles.miniTdSm} width="28%" padX={4} />
+            <RowMoney fx={fx} value={inst.amountEur} cellStyle={styles.miniTdSm} width="28%" padX={z(4)} />
             <Text
               style={[
                 styles.miniTdSm,
@@ -546,9 +577,9 @@ function PlanCard({ installments, fx }: { installments: InstallmentLine[]; fx: F
 }
 
 // ALT 7 — sağ kart: Tahsilat (Tarih / Tutar[+kur notu] / Tür).
-function CollectionsCard({ collections, fx }: { collections: CollectionLine[]; fx: Fx }) {
+function CollectionsCard({ collections, fx, stacked }: { collections: CollectionLine[]; fx: Fx; stacked: boolean }) {
   return (
-    <View style={styles.planCard}>
+    <View style={stacked ? styles.planCardStacked : styles.planCard}>
       <Text style={styles.subLabel}>{trUp("Tahsilat")}</Text>
       <View style={styles.miniTableHead}>
         <Text style={[styles.miniTh, { width: "26%" }]}>{trUp("Tarih")}</Text>
@@ -559,9 +590,9 @@ function CollectionsCard({ collections, fx }: { collections: CollectionLine[]; f
         <Text style={styles.emptyNote}>Henüz tahsilat yok.</Text>
       ) : (
         collections.map((c, i) => (
-          <View key={i} style={styles.miniRow}>
+          <View key={i} style={styles.miniRow} wrap={false}>
             <Text style={[styles.miniTdSm, { width: "26%" }]}>{fmtDate(c.collectionDate)}</Text>
-            <CollectionAmountCell c={c} fx={fx} width="52%" fontSize={7.5} paddingHorizontal={4} paddingVertical={2.5} />
+            <CollectionAmountCell c={c} fx={fx} width="52%" fontSize={z(7.5)} paddingHorizontal={z(4)} paddingVertical={z(2.5)} />
             <Text style={[styles.miniTdSm, styles.right, { width: "22%", color: SLATE_500 }]}>
               {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
             </Text>
@@ -576,11 +607,15 @@ function ApartmentBlock({
   a,
   isOrtak,
   fx,
+  half = false,
 }: {
   a: ContractFisiData["apartments"][number];
   isOrtak: boolean;
   fx: Fx;
+  /** Yarım genişlik kart (çok daireli fiş): Taksit Planı ve Tahsilat alt alta. */
+  half?: boolean;
 }) {
+  const keepTogether = fitsOnPage(a, half, isOrtak, fx);
   const subParts = [
     a.type,
     `Kat ${a.floor}`,
@@ -594,8 +629,9 @@ function ApartmentBlock({
   );
   const hasExtra = a.extraWorksAmountEur > 0;
   return (
-    <View style={styles.aptBlock} wrap={false}>
-      <View style={styles.aptHead}>
+    <View style={styles.aptBlock} wrap={!keepTogether}>
+      {/* Başlık sayfa dibinde tek başına kalmaz (ardından en az birkaç satır gelir). */}
+      <View style={styles.aptHead} wrap={false} minPresenceAhead={z(120)}>
         <View>
           <Text style={styles.aptTitle}>
             {a.projectName} — Daire {a.unitNo}
@@ -615,7 +651,7 @@ function ApartmentBlock({
           <View style={styles.col}>
             {!isOrtak && <TahsilatBlock a={a} overdue={overdue} fx={fx} />}
             {hasExtra && (
-              <View style={{ marginTop: !isOrtak ? 9 : 0 }}>
+              <View style={{ marginTop: !isOrtak ? z(9) : 0 }}>
                 <ExtraWorksCard a={a} fx={fx} />
               </View>
             )}
@@ -624,14 +660,61 @@ function ApartmentBlock({
 
         {/* Alt: iki kart (sol Taksit Planı | sağ Tahsilat) — DAIRE_BAZLI only. */}
         {!isOrtak && (
-          <View style={styles.cards2}>
-            <PlanCard installments={a.installments} fx={fx} />
-            <CollectionsCard collections={a.collections} fx={fx} />
+          <View style={half ? [styles.cards2, { flexDirection: "column" }] : styles.cards2}>
+            <PlanCard installments={a.installments} fx={fx} stacked={half} />
+            <CollectionsCard collections={a.collections} fx={fx} stacked={half} />
           </View>
         )}
       </View>
     </View>
   );
+}
+
+// Kart bir sayfaya sığar mı (kaba üst sınır, ölçeksiz pt)? Sığan kart wrap={false}
+// ile bütün kalır; sığmayan kart bölünür — react-pdf sayfadan uzun bölünmez bir
+// bloğu sessizce KESER, bu yüzden tahmin bilerek cömert.
+const PAGE_BODY_PT = (842 - (74 + 52) * SCALE) / SCALE; // başlık + altlık hariç
+function fitsOnPage(
+  a: ContractFisiData["apartments"][number],
+  half: boolean,
+  isOrtak: boolean,
+  fx: Fx
+): boolean {
+  const extra = a.extraWorksAmountEur > 0 ? 70 : 0;
+  let h = 50 + Math.max(60, (isOrtak ? 0 : 90) + extra);
+  if (!isOrtak) {
+    const instRow = fx.currency === EUR ? 16 : 24;
+    const plan = 40 + Math.max(1, a.installments.length) * instRow;
+    const coll = 40 + Math.max(1, a.collections.length) * 26;
+    h += 14 + (half ? plan + 14 + coll : Math.max(plan, coll));
+  }
+  return h <= PAGE_BODY_PT * 0.8;
+}
+
+// Çok daireli fişte "Daire Detayları" satırları: sayfaya sığan kartlar sırayla
+// ikişer; sığmayan kart kendi satırında (tam genişlik). Daire sırası korunur.
+function groupDetailRows(
+  apartments: ContractFisiData["apartments"],
+  isOrtak: boolean,
+  fx: Fx
+): ContractFisiData["apartments"][] {
+  const rows: ContractFisiData["apartments"][] = [];
+  let pending: ContractFisiData["apartments"] = [];
+  for (const a of apartments) {
+    if (!fitsOnPage(a, true, isOrtak, fx)) {
+      if (pending.length) rows.push(pending);
+      pending = [];
+      rows.push([a]);
+      continue;
+    }
+    pending.push(a);
+    if (pending.length === 2) {
+      rows.push(pending);
+      pending = [];
+    }
+  }
+  if (pending.length) rows.push(pending);
+  return rows;
 }
 
 // Column widths for the multi-apartment overview table.
@@ -641,6 +724,11 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
   const isOrtak = data.paymentEntryMode === "ORTAK";
   const isMulti = data.apartments.length > 1;
   const fx: Fx = { currency: data.currency, eurRate: data.eurRate };
+  // "Daire Detayları" satırları: tek dairede tek tam genişlik kart; çok dairede
+  // sığan kartlar ikişer, sayfadan uzun kart tek başına tam genişlik.
+  const detailRows = isMulti ? groupDetailRows(data.apartments, isOrtak, fx) : [data.apartments];
+  const isWideRow = (row: ContractFisiData["apartments"]) =>
+    !isMulti || (row.length === 1 && !fitsOnPage(row[0], true, isOrtak, fx));
 
   return (
     <Document>
@@ -703,11 +791,11 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                       {a.status === "IPTAL" ? " (İptal)" : ""}
                     </Text>
                     <Text style={[styles.td, { width: OV.tip }]}>{a.type}</Text>
-                    <RowMoney fx={fx} value={a.salePriceEur} cellStyle={styles.td} width={OV.fiyat} padX={6} />
+                    <RowMoney fx={fx} value={a.salePriceEur} cellStyle={styles.td} width={OV.fiyat} padX={z(6)} />
                     {!isOrtak && (
                       <>
-                        <RowMoney fx={fx} value={a.collected} cellStyle={styles.td} width={OV.tahsilat} padX={6} />
-                        <RowMoney fx={fx} value={a.remaining} cellStyle={styles.td} width={OV.kalan} padX={6} />
+                        <RowMoney fx={fx} value={a.collected} cellStyle={styles.td} width={OV.tahsilat} padX={z(6)} />
+                        <RowMoney fx={fx} value={a.remaining} cellStyle={styles.td} width={OV.kalan} padX={z(6)} />
                       </>
                     )}
                   </View>
@@ -757,15 +845,36 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
 
           {/* Per-apartment detail blocks (attributes + price breakdown + —for
               DAIRE_BAZLI— collections + plan + extra works). */}
-          <Text style={styles.sectionLabel}>{trUp("Daire Detayları")}</Text>
-          {data.apartments.map((a, i) => (
-            <ApartmentBlock key={i} a={a} isOrtak={isOrtak} fx={fx} />
-          ))}
+          {/* Başlık ilk kart satırıyla aynı kutuda: sayfa dibinde yalnız kalmaz. */}
+          {detailRows.map((row, i) => {
+            const content = isWideRow(row) ? (
+              // Tek daire ya da sayfadan uzun kart: tam genişlik (uzunsa sayfalar arasında bölünür).
+              <ApartmentBlock a={row[0]} isOrtak={isOrtak} fx={fx} />
+            ) : (
+              // Sığan kartlar ikişer yan yana; satır bölünmez (birlikte sonraki
+              // sayfaya geçer). Tek kalan yarım genişlikte.
+              <View style={styles.aptPairRow} wrap={false}>
+                {row.map((a, j) => (
+                  <View key={j} style={styles.aptPairCell}>
+                    <ApartmentBlock a={a} isOrtak={isOrtak} fx={fx} half />
+                  </View>
+                ))}
+                {row.length === 1 && <View style={styles.aptPairCell} />}
+              </View>
+            );
+            if (i > 0) return <View key={i}>{content}</View>;
+            return (
+              <View key={i} wrap={isWideRow(row) && !fitsOnPage(row[0], false, isOrtak, fx)}>
+                <Text style={styles.sectionLabel}>{trUp("Daire Detayları")}</Text>
+                {content}
+              </View>
+            );
+          })}
 
           {/* ORTAK shared plan + shared collections (one for the whole contract). */}
           {isOrtak && (
             <>
-              <Text style={styles.sectionLabel}>{trUp("Ortak Ödeme Planı")}</Text>
+              <Text style={styles.sectionLabel} minPresenceAhead={z(80)}>{trUp("Ödeme Planı")}</Text>
               <View style={styles.table}>
                 <View style={styles.tHead}>
                   <Text style={[styles.th, { width: "10%" }]}>No</Text>
@@ -783,11 +892,11 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                     <View key={inst.no} style={styles.tRow}>
                       <Text style={[styles.td, { width: "10%" }]}>{inst.no}</Text>
                       <Text style={[styles.td, { width: "34%" }]}>{fmtDate(inst.dueDate)}</Text>
-                      <RowMoney fx={fx} value={inst.amountEur} cellStyle={styles.td} width="20%" padX={6} />
+                      <RowMoney fx={fx} value={inst.amountEur} cellStyle={styles.td} width="20%" padX={z(6)} />
                       {inst.remaining <= 0 ? (
                         <Text style={[styles.td, styles.right, { width: "18%" }]}>—</Text>
                       ) : (
-                        <RowMoney fx={fx} value={inst.remaining} cellStyle={styles.td} width="18%" padX={6} />
+                        <RowMoney fx={fx} value={inst.remaining} cellStyle={styles.td} width="18%" padX={z(6)} />
                       )}
                       <Text
                         style={[
@@ -803,7 +912,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                 )}
               </View>
 
-              <Text style={styles.sectionLabel}>{trUp("Ortak Tahsilatlar")}</Text>
+              <Text style={styles.sectionLabel} minPresenceAhead={z(80)}>{trUp("Tahsilatlar")}</Text>
               <View style={styles.table}>
                 <View style={styles.tHead}>
                   <Text style={[styles.th, { width: "26%" }]}>Tarih</Text>
@@ -818,7 +927,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                   data.sharedCollections.map((c, i) => (
                     <View key={i} style={styles.tRow}>
                       <Text style={[styles.td, { width: "26%" }]}>{fmtDate(c.collectionDate)}</Text>
-                      <CollectionAmountCell c={c} fx={fx} width="54%" fontSize={8.5} paddingHorizontal={6} paddingVertical={4} />
+                      <CollectionAmountCell c={c} fx={fx} width="54%" fontSize={z(8.5)} paddingHorizontal={z(6)} paddingVertical={z(4)} />
                       <Text style={[styles.td, styles.right, { width: "20%", color: SLATE_500 }]}>
                         {c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}
                       </Text>

@@ -20,6 +20,7 @@ import {
   createCollection,
   updateCollection,
   createContractCollection,
+  updateContractCollection,
   type SerializedCollection,
 } from "./actions";
 import { PaymentFormFields, emptyPaymentValues, usePaymentForm } from "./payment-form-fields";
@@ -51,11 +52,12 @@ export function CollectionDialog({
   onOpenChange: controlledOnOpenChange,
 }: {
   // Exactly one target: a Sale (sale-level, default) OR a Contract (ORTAK
-  // contract-level). `contractId` only supports CREATE (no ORTAK edit here yet).
+  // contract-level). Both support create + edit (`collection` → edit mode).
   saleId?: string;
   contractId?: string;
   collection?: SerializedCollection;
-  onSaved: (collection: SerializedCollection) => void;
+  // Liste sunucudan gelir (router.refresh); yerel güncelleme isteyen çağıran için.
+  onSaved?: (collection: SerializedCollection) => void;
   trigger?: ReactNode;
   // Optional controlled-open (e.g. opened from a contract-level picker). When
   // provided, no internal trigger/button is rendered — the parent controls it.
@@ -95,7 +97,9 @@ export function CollectionDialog({
   async function onSubmit(values: CollectionFormValues) {
     setIsSubmitting(true);
     const result = isEditMode
-      ? await updateCollection(saleId!, collection!.id, values)
+      ? contractId
+        ? await updateContractCollection(contractId, collection!.id, values)
+        : await updateCollection(saleId!, collection!.id, values)
       : contractId
         ? await createContractCollection(contractId, values)
         : await createCollection(saleId!, values);
@@ -106,7 +110,7 @@ export function CollectionDialog({
       return;
     }
     toast.success(isEditMode ? "Tahsilat güncellendi." : "Tahsilat eklendi.");
-    onSaved(result.collection);
+    onSaved?.(result.collection);
     if (!isEditMode) {
       form.reset(defaultFormValues());
     }

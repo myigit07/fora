@@ -266,6 +266,7 @@ export async function createCollection(
     });
 
     revalidatePath("/satislar");
+    if (sale.contractId) revalidatePath(`/sozlesmeler/${sale.contractId}`);
 
     await createAuditLog({
       companyId: user.companyId,
@@ -335,6 +336,7 @@ export async function updateCollection(
     });
 
     revalidatePath("/satislar");
+    if (sale.contractId) revalidatePath(`/sozlesmeler/${sale.contractId}`);
 
     await createAuditLog({
       companyId: user.companyId,
@@ -366,6 +368,7 @@ export async function deleteCollection(saleId: string, collectionId: string) {
     await prisma.collection.delete({ where: { id: collectionId } });
 
     revalidatePath("/satislar");
+    if (sale.contractId) revalidatePath(`/sozlesmeler/${sale.contractId}`);
 
     await createAuditLog({
       companyId: user.companyId,
@@ -467,6 +470,112 @@ export async function createContractCollection(
     );
 
     return { success: true as const, collection: serializeCollection(created) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ORTAK (sözleşme seviyesi) tahsilatı düzenle / sil. Yalnız O TEK satır yazılır:
+// daire payları hiçbir yerde saklanmaz (ekranda/raporda okunurken hesaplanır),
+// dolayısıyla burada dağıtım ya da daire-düzeyi yazma YOKTUR. Kayıt bu
+// sözleşmeye ait (contractId eşleşir) ve hiçbir daireye bağlı değil (saleId
+// null) olmalı — bu yol bir daire tahsilatına dokunamaz.
+async function getOwnedContractCollection(
+  contractId: string,
+  collectionId: string,
+  companyId: string
+) {
+  const contract = await prisma.contract.findFirst({
+    where: { id: contractId, companyId },
+    select: { id: true, contractNumber: true, currency: true, eurRate: true, cancelledAt: true },
+  });
+  if (!contract) return null;
+  const collection = await prisma.collection.findUnique({ where: { id: collectionId } });
+  if (!collection || collection.contractId !== contractId || collection.saleId !== null) return null;
+  return { contract, collection };
+}
+
+export async function updateContractCollection(
+  contractId: string,
+  collectionId: string,
+  input: CollectionFormValues
+) {
+  try {
+    const user = await requireFinans();
+    const owned = await getOwnedContractCollection(contractId, collectionId, user.companyId);
+    if (!owned) return { error: "Tahsilat bulunamadı." };
+    const { contract, collection: existing } = owned;
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
+
+    const parsed = collectionSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+    }
+    const data = parsed.data;
+    await assertPaymentCurrencyAllowed(user.companyId, data.originalCurrency, [
+      contract.currency,
+      existing.originalCurrency,
+    ]);
+    const payment = await resolvePaymentForWrite(data, contract.currency, undefined, Number(contract.eurRate));
+
+    const updated = await prisma.collection.update({
+      where: { id: collectionId },
+      data: {
+        collectionDate: data.date,
+        ...paymentDbFields(payment),
+        paymentMethod: data.paymentMethod,
+        notes: data.notes || null,
+      },
+    });
+
+    revalidatePath(`/sozlesmeler/${contractId}`);
+    revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "COLLECTION",
+      entityId: collectionId,
+      entityName: `Sözleşme ${contract.contractNumber}`,
+      oldValues: toAuditJsonWithCurrency(existing, contract.currency),
+      newValues: withEurNote(toAuditJsonWithCurrency(updated, contract.currency), payment),
+    });
+
+    return { success: true as const, collection: serializeCollection(updated) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+export async function deleteContractCollection(contractId: string, collectionId: string) {
+  try {
+    const user = await requireFinans();
+    const owned = await getOwnedContractCollection(contractId, collectionId, user.companyId);
+    if (!owned) return { error: "Tahsilat bulunamadı." };
+    const { contract, collection: existing } = owned;
+    if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
+
+    await prisma.collection.delete({ where: { id: collectionId } });
+
+    revalidatePath(`/sozlesmeler/${contractId}`);
+    revalidatePath("/satislar");
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "DELETE",
+      entityType: "COLLECTION",
+      entityId: collectionId,
+      entityName: `Sözleşme ${contract.contractNumber}`,
+      oldValues: toAuditJsonWithCurrency(existing, contract.currency),
+    });
+
+    return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }

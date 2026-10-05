@@ -136,15 +136,34 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **Body:**
   - Buyer union.
   - Every daire is a full-width accordion card (`apartment-accordion.tsx`, grid-rows animation)
-    embedding the full interactive `SaleCard` on expand.
-  - **Genel Toplam** box (multi-daire only): vertical waterfall + collection ring + green panel,
+    embedding the `SaleCard` on expand (single daire: open by default).
+  - **Fiyat Özeti / Genel Toplam** box (D2): vertical waterfall + collection ring + green panel,
     totals via `aggregatePricing`.
+  - **Payment tables ON THE PAGE, never inside the accordion** — ONE shared set in
+    `sozlesmeler/[id]/payment-tables/` (same columns/alignment/empty state/footer everywhere,
+    money columns right-aligned):
+    - `InstallmentPlanTable`: No / Vade Tarihi / Tutar / Kalan / Durum (FIFO via
+      `computeInstallmentAllocations`); no actions.
+    - `CollectionsTable`: Tarih / Tutar (+ Manuel karşılık / Kur note) / Sözleşme Karşılığı
+      (conditional) / EUR Karşılığı (conditional, + "Kur farkı") / Ödeme Yöntemi / Not / edit-delete;
+      header "Tahsilat Ekle"; footer Toplam Tahsilat · Kalan Borç · Vadesi Geçmiş Tutar (+ Fazla Ödeme).
+    - `CommissionPaymentsTable` (ACENTE_ILE daire only): Tarih / Tutar ("8.642 USD (€ 7.650)" +
+      Manuel note + `FxDiffMark`) / Sözleşme Karşılığı (conditional) / Ödeme Yöntemi / Not /
+      edit-delete; header "Komisyon Ödemesi Ekle"; footer Toplam Komisyon · Ödenen · Kalan.
+    - Rows come from the server; dialogs `router.refresh()` → header, D2, tables, footers refresh together.
+    - Layout: single daire → the three tables directly; multi DAIRE_BAZLI → per-daire heading
+      ("Proje · Daire X") with its three tables; ORTAK → Ortak Taksit Planı + Ortak Tahsilatlar,
+      the display-only "Daire Bazlı Tahsilat (Tahmini)" card, then per-daire Komisyon tables.
+    - Write buttons: `canWrite` (not YONETICI, not cancelled) && daire AKTIF; ORTAK table: `canWrite`.
   - **Sözleşme Geçmişi**: `GeneratedContract` by `contractId`, "Toplu Sözleşme" badge for bundled rows.
   - **İmzalı Sözleşme** upload (bottom).
-- **ORTAK:** the embedded SaleCard hides per-sale Taksit/Tahsilat + the Fiyat Özeti progress bar
-  (`SaleFinancials.showInstallmentsAndCollections=false`). The card adds an "Ortak Tahsilat Listesi" +
-  a display-only "Daire Bazlı Tahsilat (Tahmini)" price-ratio card.
-- **Komisyon payments** (SaleCard "Komisyon" section): each row shows the amount actually paid
+- **ORTAK:** no per-daire Taksit/Tahsilat anywhere (the daire Fiyat Özeti hides its progress bar).
+  Ortak tahsilat edit/delete = `updateContractCollection` / `deleteContractCollection`: same guards
+  as daire collections (`requireFinans`, company check, row must have `contractId` = this contract
+  AND `saleId` null, cancelled-contract lock, currency check, audit UPDATE / DELETE, HARD delete).
+  They write ONLY that single contract-level row — no `distributeByPriceRatio`, no per-Sale writes;
+  daire shares stay display-only and recompute on read.
+- **Komisyon payments** (page Komisyon table): each row shows the amount actually paid
   ("8.642 USD (€ 7.650)" via `MoneyWithEur`) + `FxDiffMark`; a non-EUR contract adds a "Sözleşme
   Karşılığı" column only for rows paid in another currency. Edit/delete (`updateCommissionPayment` /
   `deleteCommissionPayment`, `commission-payment-dialog.tsx` edit mode +
@@ -152,8 +171,8 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   company check + payment.saleId match, cancelled-contract lock, HARD delete, audit UPDATE / DELETE
   (create = COMMISSION_PAID), no salesChannel check; agentId and the sale's Komisyon /
   commissionSource are never touched. UI gate = `canEdit && sale.status === "AKTIF"`.
-- **SaleCard** = per-apartment body only:
-  - Temel Bilgiler, `SaleFinancials`, ek işler, komisyon, Daire Özellikleri editor
+- **SaleCard** = per-apartment body only (the accordion content):
+  - Temel Bilgiler, `SaleFinancials` (= daire Fiyat Özeti, multi-daire only), ek işler, Daire Özellikleri editor
     (`sale-apartment-features.tsx`, from the `ApartmentFeatureOption` catalog), Masraf Kalemleri
     (`sale-expense-items.tsx`), read-only Site Özellikleri / Proje Teslim Tarihi (from
     `Project.siteFeatures` / `plannedCompletionDate`), Satış Kanalı, Acente Temsilcisi, Teslim

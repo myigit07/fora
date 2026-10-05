@@ -2,12 +2,12 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { CONTRACT_LANGUAGE_LABELS, languageAvailability } from "@/lib/contract/language";
-import { Ban, Building2, Download, FileCheck, FileText, Layers, Users, Wallet } from "lucide-react";
+import { Ban, Building2, Download, FileCheck, FileText, Layers, Users } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
-import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
+import { Money, MoneyWithEur } from "@/components/ui/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -20,12 +20,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CONTRACT_PAYMENT_MODE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/labels";
-import {
-  computeInstallmentAllocations,
-  INSTALLMENT_STATUS_LABELS,
-  type InstallmentStatus,
-} from "@/lib/installment-status";
+import { CONTRACT_PAYMENT_MODE_LABELS } from "@/lib/labels";
+import { computeInstallmentAllocations, isOverdueStatus } from "@/lib/installment-status";
 import { SaleCard } from "../../satislar/[id]/sale-card";
 import { GenerateContractButton } from "../../satislar/[id]/generate-contract-button";
 import { ContractEditDialog } from "../../satislar/contract-edit-dialog";
@@ -36,7 +32,6 @@ import {
   contractEurShares,
   formatContractRateInfo,
   formatRate,
-  fxDiff,
   toEur,
 } from "@/lib/money";
 import { BundledContractButton } from "../../tanimlar/musteriler/[id]/bundled-contract-button";
@@ -52,9 +47,78 @@ import {
   toSalesRepPeople,
 } from "@/lib/contract/sales-reps";
 import { aggregatePricing, toPricingSource } from "@/lib/contract/pricing";
-import { formatOriginalAmount, paymentRateNote } from "@/lib/format";
+import { InstallmentPlanTable, type InstallmentPlanRow } from "./payment-tables/installment-plan-table";
+import { CollectionsTable, type CollectionTotals } from "./payment-tables/collections-table";
+import {
+  CommissionPaymentsTable,
+  type CommissionPaymentRow,
+} from "./payment-tables/commission-payments-table";
+import type { SerializedCollection } from "../../satislar/[id]/actions";
 
 export const dynamic = "force-dynamic";
+
+// Tahsilat satırı alanları — daire (Sale) ve ORTAK (Contract) tahsilatları için aynı
+// seçim; ortak Tahsilatlar tablosu (payment-tables/collections-table) bunu gösterir.
+const COLLECTION_ROW_SELECT = {
+  id: true,
+  saleId: true,
+  collectionDate: true,
+  amountEur: true,
+  contractAmount: true,
+  originalAmount: true,
+  originalCurrency: true,
+  exchangeRateType: true,
+  exchangeRate: true,
+  contractRate: true,
+  paymentMethod: true,
+  notes: true,
+} satisfies Prisma.CollectionSelect;
+
+function toCollectionRow(c: Prisma.CollectionGetPayload<{ select: typeof COLLECTION_ROW_SELECT }>): SerializedCollection {
+  return {
+    id: c.id,
+    saleId: c.saleId,
+    collectionDate: c.collectionDate,
+    amountEur: Number(c.amountEur),
+    contractAmount: Number(c.contractAmount),
+    originalAmount: Number(c.originalAmount),
+    originalCurrency: c.originalCurrency,
+    exchangeRateType: c.exchangeRateType,
+    exchangeRate: c.exchangeRate === null ? null : Number(c.exchangeRate),
+    contractRate: c.contractRate === null ? null : Number(c.contractRate),
+    paymentMethod: c.paymentMethod,
+    notes: c.notes,
+  };
+}
+
+// FIFO taksit satırları + vadesi geçmiş kalan (computeInstallmentAllocations tek kaynak).
+function installmentRows(
+  installments: { id: string; installmentNo: number; dueDate: Date; amount: Prisma.Decimal }[],
+  collected: number
+) {
+  const allocation = computeInstallmentAllocations(
+    installments.map((i) => ({
+      id: i.id,
+      dueDate: i.dueDate,
+      amountEur: Number(i.amount),
+      installmentNo: i.installmentNo,
+    })),
+    collected
+  );
+  const rows: InstallmentPlanRow[] = installments.map((i) => {
+    const a = allocation.byId[i.id];
+    return {
+      id: i.id,
+      installmentNo: i.installmentNo,
+      dueDate: i.dueDate,
+      amount: Number(i.amount),
+      remaining: a?.remaining ?? Number(i.amount),
+      status: a?.status ?? "BEKLIYOR",
+    };
+  });
+  const overdue = rows.reduce((sum, r) => (isOverdueStatus(r.status) ? sum + r.remaining : sum), 0);
+  return { rows, overdue, overpayment: allocation.totalOverpayment };
+}
 
 // Full ContractSaleInput shape (for the missing-field warnings + generation).
 const CONTRACT_SALE_INCLUDE = {
@@ -84,8 +148,11 @@ const CONTRACT_SALE_INCLUDE = {
   agent: true,
   companyAuthority: { select: { name: true } },
   installments: { orderBy: { installmentNo: "asc" } },
-  // Borçtan düşen tutar (sözleşme para birimi) — daire tahsilat/kalan/FIFO.
-  collections: { select: { contractAmount: true } },
+  // Daire tahsilatları (Daire Bazlı) — sayfadaki Tahsilatlar tablosu + kalan/FIFO.
+  // contractAmount = borçtan düşen tutar (sözleşme para birimi). ORTAK'ta boş.
+  collections: { orderBy: { collectionDate: "desc" }, select: COLLECTION_ROW_SELECT },
+  // Komisyon ödemeleri — sayfadaki Komisyon tablosu (yalnız ACENTE_İLE daire).
+  commissionPayments: { orderBy: { paymentDate: "desc" } },
   expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
   // v2: the missing-field check + generation read the singular alici_* detail tags
   // from the contract's FIRST buyer, so each nested sale needs its buyer list.
@@ -172,21 +239,8 @@ export default async function SozlesmeKartiPage({
       // ORTAK-mode shared collections (attached to the Contract, not a Sale).
       // Empty for DAIRE_BAZLI (those live per-sale). Drives the ORTAK
       // contract-level tahsilat/kalan figures + the price-ratio info card, and is
-      // listed in the "Ortak Tahsilat Listesi" section below.
-      collections: {
-        orderBy: { collectionDate: "desc" },
-        select: {
-          id: true,
-          collectionDate: true,
-          amountEur: true,
-          contractAmount: true,
-          originalAmount: true,
-          originalCurrency: true,
-          exchangeRate: true,
-          exchangeRateType: true,
-          paymentMethod: true,
-        },
-      },
+      // listed in the "Ortak Tahsilatlar" table below.
+      collections: { orderBy: { collectionDate: "desc" }, select: COLLECTION_ROW_SELECT },
       sales: { orderBy: { createdAt: "asc" }, include: CONTRACT_SALE_INCLUDE },
     },
   });
@@ -260,15 +314,6 @@ export default async function SozlesmeKartiPage({
   // sözleşmede soluk EUR parantezi (sözleşme kuruyla, daire payları kuruş-tam).
   const currency = contract.currency;
   const eurRate = Number(contract.eurRate);
-  // Ortak Tahsilat Listesi "EUR Karşılığı" sütunu: EUR sözleşmede tüm tahsilatlar
-  // EUR ise gösterilmez (tutarın tekrarı); EUR dışı sözleşmede her zaman var.
-  const showOrtakEurColumn =
-    currency !== "EUR" || contract.collections.some((c) => c.originalCurrency !== "EUR");
-  // "Sözleşme Karşılığı" sütunu (yalnız EUR dışı sözleşme): sözleşme biriminde
-  // ödenen satırda tekrar → hücre boş; hepsi öyleyse sütun gizli. Kur farkı
-  // işareti "EUR Karşılığı" sütunundadır, etkilenmez.
-  const showOrtakContractColumn =
-    currency !== "EUR" && contract.collections.some((c) => c.originalCurrency !== currency);
   const rateInfo = formatContractRateInfo(eurRate, currency, contract.rateSource, contract.rateDate);
   const saleEurById = new Map(
     contractEurShares(
@@ -303,41 +348,60 @@ export default async function SozlesmeKartiPage({
   const collectedPercent =
     totalSale > 0 ? Math.min(100, Math.round((contractCollected / totalSale) * 100)) : 0;
 
-  // FIFO taksit dağıtımı (compute-on-read). ORTAK'ta tek paylaşımlı plan +
-  // paylaşımlı tahsilat; DAIRE_BAZLI'de her satışın kendi planı. Buradan
-  // taksit-başına durum/kalan + sözleşme seviyesi Fazla Ödeme çıkar.
-  const sharedAllocation = computeInstallmentAllocations(
-    contract.installments.map((i) => ({
-      id: i.id,
-      dueDate: i.dueDate,
-      amountEur: Number(i.amount),
-      installmentNo: i.installmentNo,
-    })),
-    sharedCollected
-  );
+  // Ödeme tabloları (Taksit Planı / Tahsilatlar / Komisyon) — FIFO dağıtım
+  // compute-on-read. ORTAK'ta tek paylaşımlı plan + paylaşımlı tahsilat (sözleşme
+  // seviyesi); Daire Bazlı'da her dairenin kendi planı ve tahsilatı. Yazma
+  // düğmeleri: düzenleme yetkisi + iptal edilmemiş sözleşme + AKTİF daire.
+  const shared = installmentRows(contract.installments, sharedCollected);
+  const sharedTotals: CollectionTotals = {
+    collected: sharedCollected,
+    remaining: totalSale - sharedCollected,
+    overdue: shared.overdue,
+    overpayment: shared.overpayment,
+  };
+  const salePayments = sales.map((s) => {
+    const collectionRows = s.collections.map(toCollectionRow);
+    const collected = collectionRows.reduce((sum, c) => sum + c.contractAmount, 0);
+    const plan = installmentRows(s.installments, collected);
+    const commissionAmount = Number(s.commissionAmount);
+    const commissionRows: CommissionPaymentRow[] = s.commissionPayments.map((p) => ({
+      id: p.id,
+      paymentDate: p.paymentDate,
+      originalAmount: Number(p.originalAmount),
+      originalCurrency: p.originalCurrency,
+      exchangeRateType: p.exchangeRateType,
+      exchangeRate: p.exchangeRate == null ? null : Number(p.exchangeRate),
+      contractAmount: Number(p.contractAmount),
+      amountEur: Number(p.amountEur),
+      paymentMethod: p.paymentMethod,
+      notes: p.notes,
+    }));
+    const commissionPaid = commissionRows.reduce((sum, p) => sum + p.contractAmount, 0);
+    return {
+      saleId: s.id,
+      heading: `${s.project.name} · Daire ${s.apartment.unitNo}`,
+      cancelled: s.status !== "AKTIF",
+      isAgent: s.salesChannel === "ACENTE_ILE",
+      canEdit: canWrite && s.status === "AKTIF",
+      installments: plan.rows,
+      collections: collectionRows,
+      collectionTotals: {
+        collected,
+        remaining: Number(s.salePrice) - collected,
+        overdue: plan.overdue,
+        overpayment: plan.overpayment,
+      } satisfies CollectionTotals,
+      commissions: commissionRows,
+      commissionTotals: {
+        amount: commissionAmount,
+        paid: commissionPaid,
+        remaining: commissionAmount - commissionPaid,
+      },
+    };
+  });
   const contractOverpayment = isOrtak
-    ? sharedAllocation.totalOverpayment
-    : sales.reduce((sum, s) => {
-        const collected = s.collections.reduce((x, c) => x + Number(c.contractAmount), 0);
-        const alloc = computeInstallmentAllocations(
-          s.installments.map((i) => ({
-            id: i.id,
-            dueDate: i.dueDate,
-            amountEur: Number(i.amount),
-            installmentNo: i.installmentNo,
-          })),
-          collected
-        );
-        return sum + alloc.totalOverpayment;
-      }, 0);
-  const ortakBadgeVariant = (status: InstallmentStatus) =>
-    status === "ODENDI"
-      ? "success"
-      : status === "KISMI_ODENDI"
-        ? "warning"
-        : status === "GECIKMIS" || status === "KISMI_ODENDI_GECIKMIS"
-          ? "danger"
-          : "neutral";
+    ? shared.overpayment
+    : salePayments.reduce((sum, p) => sum + p.collectionTotals.overpayment, 0);
 
   // Apartments offered by the contract-level "Tahsilat Ekle" picker (AKTIF only —
   // a cancelled sale takes no new collection).
@@ -616,9 +680,11 @@ export default async function SozlesmeKartiPage({
       {/* Daireler — UNIFORM full-width accordion list for every contract (1 or
           many daireler look structurally identical: same card, same collapse/
           expand). Collapsed shows only Proje · Daire No · Satış Fiyatı + status;
-          expanded reveals the full interactive SaleCard (tahsilat, komisyon,
-          ek-iş, masraf, Daire Özellikleri, Site Özellikleri, Düzenle, İptal). A
-          single-apartment contract defaults to expanded (nothing else to browse). */}
+          expanded reveals the SaleCard (Temel Bilgiler + Satış Kanalı/Acente, çok
+          dairelide daire Fiyat Özeti, Ek İşler, Daire Özellikleri, Site
+          Özellikleri, Masraf Kalemleri, Düzenle). Taksit Planı / Tahsilatlar /
+          Komisyon tabloları bu bölümde DEĞİL — aşağıda, sayfada. A single-apartment
+          contract defaults to expanded. */}
       <section className="card-surface p-4">
         <h2 className="mb-3 text-sm font-semibold text-foreground">
           Daireler ({saleViews.length})
@@ -676,188 +742,144 @@ export default async function SozlesmeKartiPage({
         currency={currency}
       />
 
-      {/* Ortak Taksit Planı — ORTAK-mode contracts only (one shared schedule on the
-          Contract). DAIRE_BAZLI plans live per apartment on each Satış Kartı. */}
-      {contract.paymentEntryMode === "ORTAK" && contract.installments.length > 0 && (
-        <section className="card-surface p-4">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Layers className="h-4 w-4" />
-            Ortak Taksit Planı
-          </h2>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-16">No</TableHead>
-                  <TableHead>Vade Tarihi</TableHead>
-                  <TableHead className="text-right">Tutar</TableHead>
-                  <TableHead className="text-right">Kalan</TableHead>
-                  <TableHead>Durum</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {contract.installments.map((inst) => {
-                  const a = sharedAllocation.byId[inst.id];
-                  const status = a?.status ?? "BEKLIYOR";
-                  const remaining = a?.remaining ?? Number(inst.amount);
-                  return (
-                    <TableRow key={inst.id}>
-                      <TableCell className="text-muted-foreground">{inst.installmentNo}</TableCell>
-                      <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
-                      <TableCell className="text-right">
-                        <MoneyWithEur
-                          value={Number(inst.amount)}
-                          currency={currency}
-                          eur={toEur(Number(inst.amount), eurRate)}
-                        />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {remaining <= 0 ? (
-                          <span className="text-muted-foreground">—</span>
-                        ) : (
-                          <MoneyWithEur value={remaining} currency={currency} eur={toEur(remaining, eurRate)} />
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={ortakBadgeVariant(status)}>
-                          {INSTALLMENT_STATUS_LABELS[status]}
-                        </Badge>
-                      </TableCell>
+      {/* Ödeme tabloları — ortak bileşenler (payment-tables/), her sözleşme
+          türünde aynı kolonlar/hizalama/boş durum/alt özet:
+          - ORTAK: Ortak Taksit Planı + Ortak Tahsilatlar (sözleşme seviyesi; daire
+            tahsilatı YOK), Daire Bazlı Tahsilat (Tahmini), sonra acenteli
+            dairelerin Komisyon tabloları.
+          - Daire Bazlı tek daire: üç tablo doğrudan sayfada.
+          - Daire Bazlı çok daire: her daire başlığı altında üç tablo. */}
+      {isOrtak ? (
+        <>
+          <InstallmentPlanTable
+            title="Ortak Taksit Planı"
+            rows={shared.rows}
+            currency={currency}
+            eurRate={eurRate}
+            emptyDescription="Bu sözleşme için ortak taksit planı tanımlanmamış."
+          />
+          <CollectionsTable
+            title="Ortak Tahsilatlar"
+            target={{ contractId: contract.id }}
+            rows={contract.collections.map(toCollectionRow)}
+            currency={currency}
+            eurRate={eurRate}
+            canEdit={canWrite}
+            totals={sharedTotals}
+            emptyDescription="Bu sözleşme için kaydedilmiş bir ortak tahsilat bulunmuyor."
+          />
+          {/* ORTAK — daire bazlı tahsilat dağılımı (SALT BİLGİ, hesaplanan). Ortak
+              tahsilat tek listede tutulur; burada dairelerin satış fiyatı oranına
+              göre TAHMİNİ dağıtım gösterilir. Hiçbir DB alanı oluşturulmaz. */}
+          {sales.length > 1 && (
+            <section className="card-surface p-4">
+              <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Layers className="h-4 w-4" />
+                Daire Bazlı Tahsilat (Tahmini)
+              </h2>
+              <p className="mb-3 text-xs text-muted-foreground">
+                Ortak tahsilat, dairelerin satış fiyatı oranına göre hesaplanmıştır —
+                yalnızca bilgi amaçlıdır, resmi bir dağıtım değildir.
+              </p>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Daire</TableHead>
+                      <TableHead className="text-right">Satış Fiyatı</TableHead>
+                      <TableHead className="text-right">Pay</TableHead>
+                      <TableHead className="text-right">Tahmini Tahsilat</TableHead>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </section>
-      )}
-
-      {/* Ortak Tahsilat Listesi — ORTAK sözleşmenin gerçek contract.collections
-          kayıtları (tek liste). Ortak Taksit Planı ile daire-bazlı tahmini dağıtım
-          kartı arasında konumlanır. */}
-      {isOrtak && contract.collections.length > 0 && (
-        <section className="card-surface p-4">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Wallet className="h-4 w-4" />
-            Ortak Tahsilat Listesi
-          </h2>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tarih</TableHead>
-                  <TableHead className="text-right">Tutar</TableHead>
-                  <TableHead>Ödeme Yöntemi</TableHead>
-                  {showOrtakContractColumn && (
-                    <TableHead className="text-right">Sözleşme Karşılığı</TableHead>
-                  )}
-                  {showOrtakEurColumn && (
-                    <TableHead className="text-right">EUR Karşılığı</TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {contract.collections.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>{c.collectionDate.toLocaleDateString("tr-TR")}</TableCell>
-                    <TableCell className="text-right">
-                      <span className="font-money">
-                        {formatOriginalAmount(Number(c.originalAmount), c.originalCurrency)}
-                      </span>
-                      {(() => {
-                        const note = paymentRateNote(
-                          {
-                            originalAmount: Number(c.originalAmount),
-                            originalCurrency: c.originalCurrency,
-                            contractAmount: Number(c.contractAmount),
-                            exchangeRate: c.exchangeRate == null ? null : Number(c.exchangeRate),
-                            exchangeRateType: c.exchangeRateType,
-                          },
-                          currency
-                        );
-                        return note ? <span className="block text-xs text-muted-foreground">{note}</span> : null;
-                      })()}
-                    </TableCell>
-                    <TableCell>
-                      {PAYMENT_METHOD_LABELS[c.paymentMethod] ?? c.paymentMethod}
-                    </TableCell>
-                    {showOrtakContractColumn && (
-                      <TableCell className="text-right">
-                        {c.originalCurrency !== currency && (
-                          <Money value={Number(c.contractAmount)} currency={currency} />
-                        )}
-                      </TableCell>
-                    )}
-                    {showOrtakEurColumn && (
-                      <TableCell className="whitespace-nowrap text-right">
-                        {/* EUR sözleşmede EUR ödenen satırda tutarın tekrarı — boş. */}
-                        {!(currency === "EUR" && c.originalCurrency === "EUR") && (
-                          <>
-                            <Money value={Number(c.amountEur)} />
-                            <FxDiffMark value={fxDiff(Number(c.amountEur), Number(c.contractAmount), eurRate)} />
-                          </>
-                        )}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </section>
-      )}
-
-      {/* ORTAK — daire bazlı tahsilat dağılımı (SALT BİLGİ, hesaplanan). Ortak
-          tahsilat tek listede tutulur; burada dairelerin satış fiyatı oranına
-          göre TAHMİNİ dağıtım gösterilir. Hiçbir DB alanı oluşturulmaz. */}
-      {isOrtak && sales.length > 1 && (
-        <section className="card-surface p-4">
-          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Layers className="h-4 w-4" />
-            Daire Bazlı Tahsilat (Tahmini)
-          </h2>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Ortak tahsilat, dairelerin satış fiyatı oranına göre hesaplanmıştır —
-            yalnızca bilgi amaçlıdır, resmi bir dağıtım değildir.
-          </p>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Daire</TableHead>
-                  <TableHead className="text-right">Satış Fiyatı</TableHead>
-                  <TableHead className="text-right">Pay</TableHead>
-                  <TableHead className="text-right">Tahmini Tahsilat</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {saleViews.map((v) => {
-                  const ratio = totalSale > 0 ? v.salePrice / totalSale : 0;
-                  return (
-                    <TableRow key={v.id}>
-                      <TableCell>
-                        {v.projectName} · {v.unitNo}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <MoneyWithEur value={v.salePrice} currency={currency} eur={saleEurById.get(v.id)} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        %{(ratio * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <MoneyWithEur
-                          value={ratio * contractCollected}
-                          currency={currency}
-                          eur={toEur(ratio * contractCollected, eurRate)}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </section>
+                  </TableHeader>
+                  <TableBody>
+                    {saleViews.map((v) => {
+                      const ratio = totalSale > 0 ? v.salePrice / totalSale : 0;
+                      return (
+                        <TableRow key={v.id}>
+                          <TableCell>
+                            {v.projectName} · {v.unitNo}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <MoneyWithEur value={v.salePrice} currency={currency} eur={saleEurById.get(v.id)} />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            %{(ratio * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <MoneyWithEur
+                              value={ratio * contractCollected}
+                              currency={currency}
+                              eur={toEur(ratio * contractCollected, eurRate)}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </section>
+          )}
+          {salePayments
+            .filter((p) => p.isAgent)
+            .map((p) => (
+              <CommissionPaymentsTable
+                key={p.saleId}
+                title={isSingle ? "Komisyon" : `Komisyon — ${p.heading}`}
+                saleId={p.saleId}
+                rows={p.commissions}
+                currency={currency}
+                eurRate={eurRate}
+                canEdit={p.canEdit}
+                totals={p.commissionTotals}
+              />
+            ))}
+        </>
+      ) : (
+        salePayments.map((p) => {
+          const tables = (
+            <>
+              <InstallmentPlanTable
+                rows={p.installments}
+                currency={currency}
+                eurRate={eurRate}
+                emptyDescription="Bu daire için taksit planı tanımlanmamış."
+              />
+              <CollectionsTable
+                target={{ saleId: p.saleId }}
+                rows={p.collections}
+                currency={currency}
+                eurRate={eurRate}
+                canEdit={p.canEdit}
+                totals={p.collectionTotals}
+                emptyDescription="Bu daire için kaydedilmiş bir tahsilat bulunmuyor."
+              />
+              {p.isAgent && (
+                <CommissionPaymentsTable
+                  saleId={p.saleId}
+                  rows={p.commissions}
+                  currency={currency}
+                  eurRate={eurRate}
+                  canEdit={p.canEdit}
+                  totals={p.commissionTotals}
+                />
+              )}
+            </>
+          );
+          if (isSingle) return <div key={p.saleId} className="space-y-4">{tables}</div>;
+          return (
+            <section key={p.saleId} className="space-y-3">
+              <h2 className="flex items-center gap-2 pt-2 font-heading text-base font-semibold tracking-[-0.01em] text-foreground">
+                <span className="icon-chip">
+                  <Building2 className="h-4 w-4 text-muted-foreground" />
+                </span>
+                {p.heading}
+                {p.cancelled && <Badge variant="danger">İptal</Badge>}
+              </h2>
+              {tables}
+            </section>
+          );
+        })
       )}
 
       {/* Sözleşme Geçmişi */}

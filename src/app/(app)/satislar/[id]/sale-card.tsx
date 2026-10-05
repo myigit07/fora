@@ -1,29 +1,15 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Building2, Landmark, Pencil, User } from "lucide-react";
+import { Building2, User } from "lucide-react";
 import { requireUserPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
-import { FxDiffMark, Money, MoneyWithEur } from "@/components/ui/money";
-import { EUR, fxDiff } from "@/lib/money";
-import { paymentRateNote } from "@/lib/format";
+import { Money } from "@/components/ui/money";
+import { EUR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  SALES_CHANNEL_LABELS,
-  EXPENSE_PAYER_LABELS,
-  PAYMENT_METHOD_LABELS,
-} from "@/lib/labels";
+import { SALES_CHANNEL_LABELS, EXPENSE_PAYER_LABELS } from "@/lib/labels";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import {
   CURRENT_SALES_REPS_SELECT,
@@ -37,8 +23,6 @@ import { SaleExpenseItems } from "./sale-expense-items";
 import { SaleApartmentFeatures } from "./sale-apartment-features";
 import { SaleFinancials } from "./sale-financials";
 import { ExtraWorksDialog } from "./extra-works-dialog";
-import { CommissionPaymentDialog } from "./commission-payment-dialog";
-import { DeleteCommissionPaymentDialog } from "./delete-commission-payment-dialog";
 import { TotalField } from "./total-field";
 
 function Field({
@@ -80,6 +64,12 @@ function Field({
  * removed (Faz 5b), this is rendered ONLY by /sozlesmeler/[id] — inline for a
  * single-apartment contract, and inside each apartment accordion for a
  * multi-apartment one. Loads its own data so callers stay thin.
+ *
+ * Taksit Planı / Tahsilatlar / Komisyon tabloları BURADA DEĞİL — Sözleşme
+ * Kartı sayfasında, daire başlıkları altında (sozlesmeler/[id]/payment-tables/).
+ * Kayan bölümde kalanlar: başlık, Temel Bilgiler (Satış Kanalı/Acente dahil),
+ * çok dairelide daire Fiyat Özeti, Ek İşler, Daire Özellikleri, Site
+ * Özellikleri, Masraf Kalemleri, Notlar.
  */
 export async function SaleCard({
   saleId,
@@ -98,14 +88,12 @@ export async function SaleCard({
       project: true,
       apartment: true,
       // v2: buyer name(s) + link target from the contract's uniform buyer list.
-      // paymentEntryMode drives ORTAK-specific rendering (taksit/tahsilat live on
-      // the Contract for ORTAK, so they're hidden in the per-apartment card).
+      // paymentEntryMode: ORTAK'ta daire Tahsilat Durumu çubuğu gizlenir.
       contract: {
         select: {
           paymentEntryMode: true,
-          // Çoklu para birimi: tüm tutarlar sözleşme biriminde; EUR parantezi kurla.
+          // Çoklu para birimi: tüm tutarlar sözleşme biriminde.
           currency: true,
-          eurRate: true,
           // Satış temsilcileri Sözleşme seviyesinde (İlk + Güncel, çoklu).
           initialSalesReps: INITIAL_SALES_REPS_SELECT,
           currentSalesReps: CURRENT_SALES_REPS_SELECT,
@@ -117,10 +105,9 @@ export async function SaleCard({
       },
       agent: true,
       companyAuthority: true,
-      installments: { orderBy: { installmentNo: "asc" } },
-      collections: { orderBy: { collectionDate: "desc" } },
+      // Yalnız toplam (daire Fiyat Özeti'ndeki Tahsilat Durumu çubuğu).
+      collections: { select: { contractAmount: true } },
       extraWorksCollections: { orderBy: { collectionDate: "desc" } },
-      commissionPayments: { orderBy: { paymentDate: "desc" } },
       expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
     },
   });
@@ -153,7 +140,6 @@ export async function SaleCard({
   const deliveryDelayPenalty =
     sale.deliveryDelayPenalty !== null ? Number(sale.deliveryDelayPenalty) : 0;
   const currency = sale.contract?.currency ?? EUR;
-  const eurRate = sale.contract ? Number(sale.contract.eurRate) : 1;
   const salePriceEur = Number(sale.salePrice);
   const listPriceGrossEur = Number(sale.listPriceGross);
 
@@ -164,26 +150,11 @@ export async function SaleCard({
   );
   const extraWorksRemaining = extraWorksAmount - extraWorksCollected;
 
-  // ORTAK contracts keep the installment plan + collections at the CONTRACT level
-  // (Sözleşme Kartı), so the per-apartment card hides those two sections — showing
-  // them per daire would be misleading (per-sale collections are always empty in
-  // ORTAK). DAIRE_BAZLI keeps them per apartment as before.
+  // ORTAK'ta daire tahsilatı yoktur (tahsilat sözleşme seviyesinde) → daire Fiyat
+  // Özeti'ndeki Tahsilat Durumu çubuğu gizlenir.
   const isOrtakContract = sale.contract?.paymentEntryMode === "ORTAK";
   const isAgentSale = sale.salesChannel === "ACENTE_ILE";
-  const commissionAmount = Number(sale.commissionAmount);
-  const commissionPaid = sale.commissionPayments.reduce(
-    (sum, c) => sum + Number(c.contractAmount),
-    0
-  );
-  const commissionRemaining = commissionAmount - commissionPaid;
-  // Komisyon ödemesi düzenle/sil: tahsilatla aynı kapı (rol + aktif satış;
-  // iptal edilmiş sözleşmenin satışları İPTAL olduğundan kapalı). Sunucu ayrıca
-  // iptal kilidini uygular.
-  const canEditCommissionPayments = canEdit && sale.status === "AKTIF";
-  // "Sözleşme Karşılığı" sütunu yalnız EUR dışı sözleşmede ve en az bir ödeme
-  // sözleşme biriminden farklıysa (tahsilat listeleriyle aynı kural).
-  const showCommissionContractColumn =
-    currency !== EUR && sale.commissionPayments.some((p) => p.originalCurrency !== currency);
+  const totalCollected = sale.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
 
   return (
     <div className="space-y-4">
@@ -304,42 +275,20 @@ export async function SaleCard({
         </dl>
       </section>
 
-      <SaleFinancials
-        saleId={sale.id}
-        canEdit={canEdit}
-        saleActive={sale.status === "AKTIF"}
-        showPriceSummary={showPriceSummary}
-        showInstallmentsAndCollections={!isOrtakContract}
-        isAgentSale={isAgentSale}
-        listPriceGrossEur={listPriceGrossEur}
-        listPriceGrossManual={sale.listPriceGrossManual}
-        listPriceNetEur={Number(sale.listPriceNet)}
-        listPriceNetManual={sale.listPriceNetManual}
-        salePriceEur={salePriceEur}
-        commissionAmountEur={Number(sale.commissionAmount)}
-        currency={currency}
-        eurRate={eurRate}
-        installments={sale.installments.map((i) => ({
-          id: i.id,
-          installmentNo: i.installmentNo,
-          dueDate: i.dueDate,
-          amountEur: Number(i.amount),
-        }))}
-        initialCollections={sale.collections.map((c) => ({
-          id: c.id,
-          saleId: c.saleId,
-          collectionDate: c.collectionDate,
-          amountEur: Number(c.amountEur),
-          contractAmount: Number(c.contractAmount),
-          originalAmount: Number(c.originalAmount),
-          originalCurrency: c.originalCurrency,
-          exchangeRateType: c.exchangeRateType,
-          exchangeRate: c.exchangeRate === null ? null : Number(c.exchangeRate),
-          contractRate: c.contractRate === null ? null : Number(c.contractRate),
-          paymentMethod: c.paymentMethod,
-          notes: c.notes,
-        }))}
-      />
+      {showPriceSummary && (
+        <SaleFinancials
+          isAgentSale={isAgentSale}
+          showCollectionProgress={!isOrtakContract}
+          listPriceGrossEur={listPriceGrossEur}
+          listPriceGrossManual={sale.listPriceGrossManual}
+          listPriceNetEur={Number(sale.listPriceNet)}
+          listPriceNetManual={sale.listPriceNetManual}
+          salePriceEur={salePriceEur}
+          commissionAmountEur={Number(sale.commissionAmount)}
+          totalCollected={totalCollected}
+          currency={currency}
+        />
+      )}
 
       {extraWorksAmount > 0 && (
         <section className="card-surface p-4">
@@ -352,114 +301,6 @@ export async function SaleCard({
             <TotalField label="Tahsil Edilen" value={<Money value={extraWorksCollected} currency={currency} />} />
             <TotalField label="Kalan" value={<Money value={extraWorksRemaining} currency={currency} />} />
           </dl>
-        </section>
-      )}
-
-      {isAgentSale && (
-        <section className="card-surface p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">Komisyon</h2>
-            {canEdit && sale.status === "AKTIF" && <CommissionPaymentDialog saleId={sale.id} />}
-          </div>
-          <dl className="mb-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
-            <TotalField label="Toplam Komisyon" value={<Money value={commissionAmount} currency={currency} />} />
-            <TotalField label="Ödenen" value={<Money value={commissionPaid} currency={currency} />} />
-            <TotalField label="Kalan" value={<Money value={commissionRemaining} currency={currency} />} />
-          </dl>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tarih</TableHead>
-                <TableHead>Tutar</TableHead>
-                {showCommissionContractColumn && <TableHead>Sözleşme Karşılığı</TableHead>}
-                <TableHead>Ödeme Yöntemi</TableHead>
-                <TableHead>Not</TableHead>
-                {canEditCommissionPayments && <TableHead className="w-20" />}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sale.commissionPayments.length === 0 && (
-                <TableRow>
-                  <TableCell
-                    colSpan={4 + (showCommissionContractColumn ? 1 : 0) + (canEditCommissionPayments ? 1 : 0)}
-                  >
-                    <EmptyState
-                      icon={Landmark}
-                      title="Henüz komisyon ödemesi yok"
-                      description="Bu satış için kaydedilmiş bir komisyon ödemesi bulunmuyor."
-                    />
-                  </TableCell>
-                </TableRow>
-              )}
-              {sale.commissionPayments.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {/* Gerçekte ödenen tutar + birim; EUR dışıysa soluk "(€ …)".
-                        Kur farkı işareti (EUR dışı sözleşmede). */}
-                    <MoneyWithEur
-                      value={Number(p.originalAmount)}
-                      currency={p.originalCurrency}
-                      eur={Number(p.amountEur)}
-                    />
-                    {(() => {
-                      const note = paymentRateNote(
-                        {
-                          originalAmount: Number(p.originalAmount),
-                          originalCurrency: p.originalCurrency,
-                          contractAmount: Number(p.contractAmount),
-                          exchangeRate: p.exchangeRate == null ? null : Number(p.exchangeRate),
-                          exchangeRateType: p.exchangeRateType,
-                        },
-                        currency
-                      );
-                      // Manuel karşılıkta not gösterilir (Merkez Bankası kuru zaten "(€ …)" ile belli).
-                      return note && p.exchangeRateType === "MANUEL" ? (
-                        <span className="block text-xs text-muted-foreground">{note}</span>
-                      ) : null;
-                    })()}
-                    <FxDiffMark value={fxDiff(Number(p.amountEur), Number(p.contractAmount), eurRate)} />
-                  </TableCell>
-                  {showCommissionContractColumn && (
-                    <TableCell className="whitespace-nowrap">
-                      {p.originalCurrency !== currency && (
-                        <Money value={Number(p.contractAmount)} currency={currency} />
-                      )}
-                    </TableCell>
-                  )}
-                  <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
-                  <TableCell className="text-muted-foreground">{p.notes ?? "—"}</TableCell>
-                  {canEditCommissionPayments && (
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <CommissionPaymentDialog
-                          saleId={sale.id}
-                          payment={{
-                            id: p.id,
-                            paymentDate: p.paymentDate,
-                            originalAmount: Number(p.originalAmount),
-                            originalCurrency: p.originalCurrency,
-                            exchangeRateType: p.exchangeRateType,
-                            contractAmount: Number(p.contractAmount),
-                            amountEur: Number(p.amountEur),
-                            paymentMethod: p.paymentMethod,
-                            notes: p.notes,
-                          }}
-                          trigger={
-                            <Button type="button" variant="ghost" size="icon-sm">
-                              <Pencil className="h-4 w-4" />
-                              <span className="sr-only">Düzenle</span>
-                            </Button>
-                          }
-                        />
-                        <DeleteCommissionPaymentDialog saleId={sale.id} paymentId={p.id} />
-                      </div>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
         </section>
       )}
 

@@ -13,16 +13,19 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { deleteCollection } from "./actions";
+import { deleteCollection, deleteContractCollection } from "./actions";
 
+// Hedef: bir dairenin tahsilatı (saleId) YA DA ORTAK sözleşme tahsilatı (contractId).
 export function DeleteCollectionDialog({
   saleId,
+  contractId,
   collectionId,
   onDeleted,
 }: {
-  saleId: string;
+  saleId?: string;
+  contractId?: string;
   collectionId: string;
-  onDeleted: (collectionId: string) => void;
+  onDeleted?: (collectionId: string) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -30,7 +33,9 @@ export function DeleteCollectionDialog({
 
   async function handleDelete() {
     setIsDeleting(true);
-    const result = await deleteCollection(saleId, collectionId);
+    const result = contractId
+      ? await deleteContractCollection(contractId, collectionId)
+      : await deleteCollection(saleId!, collectionId);
     setIsDeleting(false);
 
     if (result.error) {
@@ -38,7 +43,7 @@ export function DeleteCollectionDialog({
       return;
     }
     toast.success("Tahsilat silindi.");
-    onDeleted(collectionId);
+    onDeleted?.(collectionId);
     setOpen(false);
     router.refresh();
   }

@@ -206,6 +206,8 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
 - **PDF routes** must `await ensurePdfFontsReady()` (`src/lib/pdf/fonts.ts`) before `renderToBuffer`:
   fontkit's process-wide glyph cache otherwise drops letters (S/G/F/N…) depending on render order.
   Never reset the font cache per render (not concurrency-safe). Check with `npm run test:pdf-text`.
+  Uppercase PDF text only via `trUp` (`src/lib/pdf/text.ts`, tr-TR) — never `textTransform: "uppercase"`
+  (locale-less: "Fiyat" → "FIYAT" instead of "FİYAT").
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in
   `firma-ayarlari/actions.ts`, `.xlsx` in `ice-aktar/actions.ts`); sanitize Excel cells against
   formula injection (`src/lib/excel/sanitize-cell.ts`).

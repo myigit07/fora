@@ -10,6 +10,7 @@ import { formatEUR, formatMarketRate, paymentRateNote } from "@/lib/format";
 import { EUR, formatMoney, toEur } from "@/lib/money";
 import { isOverdueStatus, type InstallmentStatus } from "@/lib/installment-status";
 import { registerPdfFonts } from "./fonts";
+import { trUp } from "./text";
 
 registerPdfFonts();
 
@@ -158,7 +159,6 @@ const styles = StyleSheet.create({
     color: AMBER_700,
     fontWeight: 600,
     marginBottom: 6,
-    textTransform: "uppercase",
   },
   buyerRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 13 },
   // ALT 7: alıcı çipi biraz daha belirgin — sol altın aksan, ad + Sözleşme Tarihi.
@@ -218,7 +218,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: SLATE_600,
     fontWeight: 700,
-    textTransform: "uppercase",
     marginBottom: 4,
   },
   kv: {
@@ -237,7 +236,7 @@ const styles = StyleSheet.create({
     borderBottomColor: GOLD,
     marginTop: 2,
   },
-  miniTh: { fontSize: 7, fontWeight: 700, color: NAVY, paddingHorizontal: 4, paddingVertical: 3, textTransform: "uppercase" },
+  miniTh: { fontSize: 7, fontWeight: 700, color: NAVY, paddingHorizontal: 4, paddingVertical: 3 },
   miniRow: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: ROW_LINE },
   miniTd: { fontSize: 8, paddingHorizontal: 4, paddingVertical: 2.5 },
   emptyNote: { fontSize: 8, color: SLATE_500, paddingVertical: 3 },
@@ -256,7 +255,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: AMBER_700,
     fontWeight: 700,
-    textTransform: "uppercase",
     marginBottom: 4,
   },
   ekIsMetrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -451,7 +449,7 @@ function statusLabel(s: InstallmentStatus): string {
 function PriceBlock({ a, fx }: { a: ContractFisiData["apartments"][number]; fx: Fx }) {
   return (
     <View style={styles.fiyBlock}>
-      <Text style={styles.subLabel}>Fiyat Bilgileri</Text>
+      <Text style={styles.subLabel}>{trUp("Fiyat Bilgileri")}</Text>
       <View style={[styles.kv, { borderBottomWidth: 0 }]}>
         <Text style={styles.kvLabel}>Satış Fiyatı</Text>
         <Text style={styles.kvStrong}>{m(fx, a.salePriceEur)}</Text>
@@ -473,7 +471,7 @@ function TahsilatBlock({
 }) {
   return (
     <View style={styles.tahBlock}>
-      <Text style={[styles.subLabel, { color: GREEN_INK }]}>Tahsilat</Text>
+      <Text style={[styles.subLabel, { color: GREEN_INK }]}>{trUp("Tahsilat")}</Text>
       <View style={styles.kv}>
         <Text style={styles.kvLabel}>Tahsil Edilen</Text>
         <Text style={[styles.kvValue, { color: GREEN_700 }]}>{m(fx, a.collected)}</Text>
@@ -502,7 +500,7 @@ function TahsilatBlock({
 function ExtraWorksCard({ a, fx }: { a: ContractFisiData["apartments"][number]; fx: Fx }) {
   return (
     <View style={styles.ekIsCard}>
-      <Text style={styles.ekIsTitle}>Ek İşler</Text>
+      <Text style={styles.ekIsTitle}>{trUp("Ek İşler")}</Text>
       <View style={styles.ekIsMetrics}>
         <Text style={styles.ekIsMetric}>Tutar: {m(fx, a.extraWorksAmountEur)}</Text>
         <Text style={styles.ekIsMetricDim}>Tahsil Edilen: {m(fx, a.extraWorksCollected)}</Text>
@@ -516,12 +514,12 @@ function ExtraWorksCard({ a, fx }: { a: ContractFisiData["apartments"][number]; 
 function PlanCard({ installments, fx }: { installments: InstallmentLine[]; fx: Fx }) {
   return (
     <View style={styles.planCard}>
-      <Text style={styles.subLabel}>Taksit Planı</Text>
+      <Text style={styles.subLabel}>{trUp("Taksit Planı")}</Text>
       <View style={styles.miniTableHead}>
-        <Text style={[styles.miniTh, { width: "12%" }]}>No</Text>
-        <Text style={[styles.miniTh, { width: "38%" }]}>Vade</Text>
-        <Text style={[styles.miniTh, styles.right, { width: "28%" }]}>Tutar</Text>
-        <Text style={[styles.miniTh, { width: "22%", textAlign: "right" }]}>Durum</Text>
+        <Text style={[styles.miniTh, { width: "12%" }]}>{trUp("No")}</Text>
+        <Text style={[styles.miniTh, { width: "38%" }]}>{trUp("Vade")}</Text>
+        <Text style={[styles.miniTh, styles.right, { width: "28%" }]}>{trUp("Tutar")}</Text>
+        <Text style={[styles.miniTh, { width: "22%", textAlign: "right" }]}>{trUp("Durum")}</Text>
       </View>
       {installments.length === 0 ? (
         <Text style={styles.emptyNote}>Taksit tanımlanmamış.</Text>
@@ -551,11 +549,11 @@ function PlanCard({ installments, fx }: { installments: InstallmentLine[]; fx: F
 function CollectionsCard({ collections, fx }: { collections: CollectionLine[]; fx: Fx }) {
   return (
     <View style={styles.planCard}>
-      <Text style={styles.subLabel}>Tahsilat</Text>
+      <Text style={styles.subLabel}>{trUp("Tahsilat")}</Text>
       <View style={styles.miniTableHead}>
-        <Text style={[styles.miniTh, { width: "26%" }]}>Tarih</Text>
-        <Text style={[styles.miniTh, { width: "52%" }]}>Tutar</Text>
-        <Text style={[styles.miniTh, { width: "22%", textAlign: "right" }]}>Tür</Text>
+        <Text style={[styles.miniTh, { width: "26%" }]}>{trUp("Tarih")}</Text>
+        <Text style={[styles.miniTh, { width: "52%" }]}>{trUp("Tutar")}</Text>
+        <Text style={[styles.miniTh, { width: "22%", textAlign: "right" }]}>{trUp("Tür")}</Text>
       </View>
       {collections.length === 0 ? (
         <Text style={styles.emptyNote}>Henüz tahsilat yok.</Text>
@@ -667,7 +665,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
 
         <View style={styles.body}>
           {/* Buyers — ALT 7: ad + Sözleşme Tarihi (sahiplik yüzdesi gösterilmez). */}
-          <Text style={styles.sectionLabel}>Alıcı</Text>
+          <Text style={styles.sectionLabel}>{trUp("Alıcı")}</Text>
           <View style={styles.buyerRow}>
             {data.buyers.map((b, i) => (
               <View key={i} style={styles.buyerChip}>
@@ -683,7 +681,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
               apartment (its full detail block below already says everything). */}
           {isMulti && (
             <>
-              <Text style={styles.sectionLabel}>Daireler — Genel Bakış</Text>
+              <Text style={styles.sectionLabel}>{trUp("Daireler — Genel Bakış")}</Text>
               <View style={styles.table}>
                 <View style={styles.tHead}>
                   <Text style={[styles.th, { width: OV.proje }]}>Proje</Text>
@@ -759,7 +757,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
 
           {/* Per-apartment detail blocks (attributes + price breakdown + —for
               DAIRE_BAZLI— collections + plan + extra works). */}
-          <Text style={styles.sectionLabel}>Daire Detayları</Text>
+          <Text style={styles.sectionLabel}>{trUp("Daire Detayları")}</Text>
           {data.apartments.map((a, i) => (
             <ApartmentBlock key={i} a={a} isOrtak={isOrtak} fx={fx} />
           ))}
@@ -767,7 +765,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
           {/* ORTAK shared plan + shared collections (one for the whole contract). */}
           {isOrtak && (
             <>
-              <Text style={styles.sectionLabel}>Ortak Ödeme Planı</Text>
+              <Text style={styles.sectionLabel}>{trUp("Ortak Ödeme Planı")}</Text>
               <View style={styles.table}>
                 <View style={styles.tHead}>
                   <Text style={[styles.th, { width: "10%" }]}>No</Text>
@@ -805,7 +803,7 @@ export function ContractFisiDocument({ data }: { data: ContractFisiData }) {
                 )}
               </View>
 
-              <Text style={styles.sectionLabel}>Ortak Tahsilatlar</Text>
+              <Text style={styles.sectionLabel}>{trUp("Ortak Tahsilatlar")}</Text>
               <View style={styles.table}>
                 <View style={styles.tHead}>
                   <Text style={[styles.th, { width: "26%" }]}>Tarih</Text>

@@ -1,7 +1,8 @@
 // PDF metin katmanı testi: beş PDF türünü (Müşteri Fişi, Acente Fişi, Daireler,
 // Acenteler, rapor PDF'i) gerçek belge bileşenleriyle üretir ve `pdftotext -enc
 // UTF-8` çıktısında beklenen metinleri (Türkçe adlar, tutarlar, sözleşme no,
-// "Gecikmiş Borç", "Müsait" …) arar. Run with `npm run test:pdf-text` (tsx).
+// "Gecikmiş Borç", "Müsait", "FİYAT BİLGİLERİ" …) arar; noktasız büyük harf
+// başlıklar ("FIYAT", "KOMISYON" …) yasaktır. Run with `npm run test:pdf-text` (tsx).
 //
 // Neden birden çok SIRA ve her sıra AYRI süreçte: fontkit glif önbelleği süreç
 // boyunca paylaşılır; harf kaybı belgelerin üretim sırasına bağlıydı (örn.
@@ -75,13 +76,16 @@ const DOCS: Record<string, Doc> = {
   F: {
     el: () => ContractFisiDocument({ data: singleFis("Mehmethan YİĞİT", "Yiğit Suites", "2026-0004") }),
     expect: ["Mehmethan YİĞİT", "Yiğit Suites — Daire A-1", "Kuzey", "Satış Fiyatı", "€ 76.500", "Tahsil Edilen",
-      "€ 23.500", "Kalan Borç", "€ 53.000", "Gecikmiş Borç", "NO", "VADE", "Sözleşme No: 2026-0004", "Örnek İnşaat A.Ş."],
+      "€ 23.500", "Kalan Borç", "€ 53.000", "Gecikmiş Borç", "NO", "VADE", "Sözleşme No: 2026-0004", "Örnek İnşaat A.Ş.",
+      // Büyük harf başlıklar (trUp — i → İ)
+      "ALICI", "DAİRE DETAYLARI", "FİYAT BİLGİLERİ", "TAHSİLAT", "TAKSİT PLANI", "TARİH", "TUTAR", "TÜR"],
   },
   // Müşteri Fişi — ORTAK, iki daire
   O: {
     el: () => ContractFisiDocument({ data: ortakFis }),
     expect: ["Gökhan Fırat Şahin", "Ayşe Çiğdem Öztürk", "Deniz Manzara Residence — Daire A1", "Güney", "Kuzey",
-      "€ 185.000", "€ 278.000", "€ 463.000", "€ 250.000", "€ 213.000", "Kısmi/Gecikmiş", "Sözleşme No: 2026-0001"],
+      "€ 185.000", "€ 278.000", "€ 463.000", "€ 250.000", "€ 213.000", "Kısmi/Gecikmiş", "Sözleşme No: 2026-0001",
+      "DAİRELER — GENEL BAKIŞ", "ORTAK ÖDEME PLANI", "ORTAK TAHSİLATLAR", "FİYAT BİLGİLERİ"],
   },
   // Acente Fişi
   A: {
@@ -101,7 +105,8 @@ const DOCS: Record<string, Doc> = {
       }],
       paymentFilterNote: null,
     } }),
-    expect: ["Cemal Yılmaz", "YLMZ Emlak", "Gökhan Fırat Şahin", "Deniz Manzara Residence", "€ 280.000", "€ 20.000", "€ 7.650", "€ 12.350"],
+    expect: ["Cemal Yılmaz", "YLMZ Emlak", "Gökhan Fırat Şahin", "Deniz Manzara Residence", "€ 280.000", "€ 20.000", "€ 7.650", "€ 12.350",
+      "ACENTE BİLGİLENDİRME FORMU", "ACENTE BİLGİLERİ", "SATIŞ BİLGİLERİ", "KOMİSYON ÖDEMELERİ"],
   },
   // Daireler (proje listesi)
   D: {
@@ -138,13 +143,18 @@ const DOCS: Record<string, Doc> = {
         },
       }],
     } }),
-    expect: ["Acente Bazlı Komisyon", "€ 7.650", "€ 12.350", "Cemal Yılmaz", "Gökhan Fırat Şahin", "Ayşe Çiğdem Öztürk", "€ 20.000"],
+    expect: ["Acente Bazlı Komisyon", "€ 7.650", "€ 12.350", "Cemal Yılmaz", "Gökhan Fırat Şahin", "Ayşe Çiğdem Öztürk", "€ 20.000",
+      "ACENTE RAPORU", "ÖDENEN KOMİSYON", "KALAN KOMİSYON"],
   },
 };
 
 // Üretim sıraları. İlk ikisi düzeltme öncesi hatayı üreten sıralar
 // (fiş ilk belge → S kaybı; Acenteler → Daireler → "Müsait" kaybı).
 const ORDERS = ["F,O", "E,D", "A,F,O", "O,F,E,D,A,R,F,O,D", "R,A,E,D,O,F,F,O"];
+
+// Yerel ayarsız büyük harf (textTransform: "uppercase") izleri: i → I. Hiçbir
+// PDF'te bulunmamalı (doğrusu FİYAT, BİLGİLERİ, TAKSİT, TAHSİLAT, DAİRE, KOMİSYON …).
+const FORBIDDEN = ["FIYAT", "BILGI", "TAKSIT", "TAHSILAT", "DAIRE", "KOMISYON", "TARIH"];
 
 function textOf(file: string): string {
   return execFileSync("pdftotext", ["-enc", "UTF-8", "-layout", file, "-"], { encoding: "utf8" });
@@ -161,6 +171,8 @@ async function runOrder(order: string) {
       writeFileSync(file, await renderToBuffer(DOCS[key].el()));
       const text = textOf(file);
       const missing = DOCS[key].expect.filter((e) => !text.includes(e));
+      const forbidden = FORBIDDEN.filter((f) => text.includes(f));
+      if (forbidden.length) failures.push(`${i + 1}. ${key}: noktasız büyük harf ${JSON.stringify(forbidden)}`);
       if (missing.length) failures.push(`${i + 1}. ${key}: eksik ${JSON.stringify(missing)}`);
     }
   } finally {

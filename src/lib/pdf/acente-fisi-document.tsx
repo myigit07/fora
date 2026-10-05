@@ -11,6 +11,7 @@ import { EUR, formatMoney, formatMoneyPairText } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { formatPhoneForDisplay } from "@/lib/phone";
 import { registerPdfFonts } from "./fonts";
+import { trUp } from "./text";
 
 registerPdfFonts();
 
@@ -241,10 +242,6 @@ const styles = StyleSheet.create({
     paddingTop: 7,
   },
 });
-
-function trUp(s: string) {
-  return s.toLocaleUpperCase("tr-TR");
-}
 
 function fmtDate(d: Date) {
   return d.toLocaleDateString("tr-TR");

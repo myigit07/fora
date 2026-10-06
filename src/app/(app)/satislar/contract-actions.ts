@@ -9,7 +9,9 @@ import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import { planContract, type PlanContractInput } from "@/lib/contract/plan";
-import { roundEur } from "@/lib/contract/pricing";
+import { roundEur, resolveListPriceNet } from "@/lib/contract/pricing";
+import { distributeByPriceRatio } from "@/lib/contract/distribute";
+import { validateCurrencyChange, type CurrencyChangeShape } from "@/lib/contract/currency-change";
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { ownershipSharesError, ownershipSharesForWrite } from "@/lib/contract/ownership-split";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -870,10 +872,13 @@ export async function updateContractRate(
 // ---------------------------------------------------------------------------
 // Kural (CLAUDE.md "Changing the contract currency"): tahsilat/komisyon ödemesi
 // yoksa serbest; varsa tüm tahsilatlar (daire + ORTAK sözleşme seviyesi), ek iş
-// tahsilatları ve komisyon ödemeleri SİLİNİR, özetleri audit log'a yazılır. Fiyat
-// tutarları (satış, liste, komisyon, ek işler, masraflar, taksitler) AYNI
-// rakamlarla kalır; yalnız birim ve kilitli kur değişir (kur yeniden girilir).
-// İptal edilmiş sözleşmede kapalı.
+// tahsilatları ve komisyon ödemeleri SİLİNİR (diyalogda tek tek listelenir),
+// özetleri audit log'a yazılır. Tutarlar ASLA kurla çevrilmez ve aynı rakamla da
+// taşınmaz: kullanıcı yeni birimde daire başına Satış Fiyatı + Liste Fiyatı (Brüt)
+// (+ manuelse Net, Komisyon / pazarlıklı toplam, ek işler, ceza, masraf kalemleri)
+// ve önizlemesi oranla ölçeklenmiş taksitleri girer; sunucu hepsini
+// `validateCurrencyChange` (src/lib/contract/currency-change.ts) ile yeniden
+// doğrular. Daire Kartı liste fiyatı (EUR) dokunulmaz. İptal edilmiş sözleşmede kapalı.
 
 // Sözleşmenin silinecek ödeme kayıtları: daire tahsilatları + ORTAK (sözleşme
 // seviyesi) tahsilatlar, ek iş tahsilatları, komisyon ödemeleri.
@@ -889,50 +894,216 @@ function contractPaymentWhere(contractId: string): {
   };
 }
 
-/** "Para birimini değiştir" diyaloğu: seçenekler + silinecek kayıt sayıları. */
+// Para birimi değişikliği için sözleşmenin okunan yapısı (diyalog + sunucu
+// doğrulaması aynı sorguyu kullanır).
+async function loadCurrencyChangeContract(contractId: string, companyId: string) {
+  return prisma.contract.findFirst({
+    where: { id: contractId, companyId },
+    select: {
+      id: true,
+      contractNumber: true,
+      contractDate: true,
+      currency: true,
+      eurRate: true,
+      rateSource: true,
+      rateDate: true,
+      manualEurTotal: true,
+      cancelledAt: true,
+      paymentEntryMode: true,
+      negotiatedCommissionTotal: true,
+      installments: { orderBy: { installmentNo: "asc" }, select: { id: true, installmentNo: true, dueDate: true, amount: true } },
+      expenseItems: {
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, expenseItem: true, amount: true, saleId: true },
+      },
+      // Kur türetme ağırlığı + düzenleme: iptaller dahil TÜM daireler.
+      sales: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          salePrice: true,
+          listPriceGross: true,
+          listPriceNet: true,
+          listPriceNetManual: true,
+          commissionAmount: true,
+          commissionSource: true,
+          extraWorksAmount: true,
+          deliveryDelayPenalty: true,
+          salesChannel: true,
+          project: { select: { name: true } },
+          apartment: { select: { unitNo: true, listPrice: true, listPriceCurrency: true } },
+          installments: {
+            orderBy: { installmentNo: "asc" },
+            select: { id: true, installmentNo: true, dueDate: true, amount: true },
+          },
+          expenseItems: {
+            where: { contractId: null },
+            orderBy: { sortOrder: "asc" },
+            select: { id: true, expenseItem: true, amount: true, saleId: true },
+          },
+        },
+      },
+    },
+  });
+}
+
+type CurrencyChangeContract = NonNullable<Awaited<ReturnType<typeof loadCurrencyChangeContract>>>;
+
+const saleLabel = (s: { project: { name: string }; apartment: { unitNo: string } }) =>
+  `${s.project.name} · ${s.apartment.unitNo}`;
+
+// Yeniden girilecek masraf kalemleri: sözleşme satırları + (eski) yalnız satışa
+// bağlı satırlar; tutarı 0 olanlar sorulmaz, aynen kalır.
+function currencyChangeExpenseItems(c: CurrencyChangeContract) {
+  const labelBySale = new Map(c.sales.map((s) => [s.id, s.apartment.unitNo]));
+  return [...c.expenseItems, ...c.sales.flatMap((s) => s.expenseItems)]
+    .filter((e) => Number(e.amount) !== 0)
+    .map((e) => ({
+      id: e.id,
+      label: `${e.expenseItem} — ${e.saleId ? `Daire ${labelBySale.get(e.saleId) ?? "?"}` : "Ortak"}`,
+      amount: Number(e.amount),
+    }));
+}
+
+function currencyChangeShape(c: CurrencyChangeContract): CurrencyChangeShape {
+  return {
+    paymentEntryMode: c.paymentEntryMode,
+    negotiated: c.negotiatedCommissionTotal != null && c.sales.some((s) => s.commissionSource === "CONTRACT_DISTRIBUTED"),
+    sales: c.sales.map((s) => ({
+      saleId: s.id,
+      label: s.apartment.unitNo,
+      isAgentChannel: s.salesChannel === "ACENTE_ILE",
+      listPriceNetManual: s.listPriceNetManual,
+      extraWorksAmount: Number(s.extraWorksAmount),
+      deliveryDelayPenalty: Number(s.deliveryDelayPenalty),
+      installmentIds: c.paymentEntryMode === "ORTAK" ? [] : s.installments.map((i) => i.id),
+    })),
+    sharedInstallmentIds: c.paymentEntryMode === "ORTAK" ? c.installments.map((i) => i.id) : [],
+    expenseItemIds: currencyChangeExpenseItems(c).map((e) => e.id),
+  };
+}
+
+// Silinecek ödeme kayıtları — diyalogda tek tek listelenir, sunucu da aynı kümeyi siler.
+async function loadDeletablePayments(contractId: string) {
+  const w = contractPaymentWhere(contractId);
+  const daire = { select: { project: { select: { name: true } }, apartment: { select: { unitNo: true } } } };
+  const [collections, extraWorks, commissions] = await Promise.all([
+    prisma.collection.findMany({ where: w.collections, orderBy: { collectionDate: "asc" }, include: { sale: daire } }),
+    prisma.extraWorksCollection.findMany({ where: w.extraWorks, orderBy: { collectionDate: "asc" }, include: { sale: daire } }),
+    prisma.commissionPayment.findMany({
+      where: w.commissions,
+      orderBy: { paymentDate: "asc" },
+      include: { sale: daire, agent: { select: { name: true, firmName: true } } },
+    }),
+  ]);
+  return { collections, extraWorks, commissions };
+}
+
+export type CurrencyChangeDeletion = {
+  kind: "Tahsilat" | "Ek İş Tahsilatı" | "Komisyon Ödemesi";
+  date: string;
+  /** "Ortak" ya da "Proje · Daire". */
+  target: string;
+  /** Ödenen tutar (orijinal birim) + sözleşme birimindeki karşılığı. */
+  original: string;
+  contractAmount: string;
+  agent: string | null;
+};
+
+/** "Para birimini değiştir" diyaloğu: seçenekler, yeniden girilecek değerler, silinecek kayıtlar. */
 export async function getContractCurrencyChangeContext(contractId: string) {
   try {
     const user = await requireFinans();
-    const contract = await prisma.contract.findFirst({
-      where: { id: contractId, companyId: user.companyId },
-      select: { currency: true, cancelledAt: true },
-    });
+    const contract = await loadCurrencyChangeContract(contractId, user.companyId);
     if (!contract) return { error: "Sözleşme bulunamadı." };
     if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
-    const w = contractPaymentWhere(contractId);
-    const [collections, extraWorksCollections, commissionPayments, options] = await Promise.all([
-      prisma.collection.count({ where: w.collections }),
-      prisma.extraWorksCollection.count({ where: w.extraWorks }),
-      prisma.commissionPayment.count({ where: w.commissions }),
+    const [payments, options] = await Promise.all([
+      loadDeletablePayments(contractId),
       getPaymentCurrencyOptions(user.companyId),
     ]);
+    const cur = contract.currency;
+    const target = (s: { project: { name: string }; apartment: { unitNo: string } } | null) => (s ? saleLabel(s) : "Ortak");
+    const line = (
+      kind: CurrencyChangeDeletion["kind"],
+      p: { originalAmount: unknown; originalCurrency: string; contractAmount: unknown; sale: Parameters<typeof target>[0] },
+      date: Date,
+      agent: string | null
+    ): CurrencyChangeDeletion => ({
+      kind,
+      date: date.toISOString(),
+      target: target(p.sale),
+      original: formatMoney(Number(p.originalAmount), p.originalCurrency, 2),
+      contractAmount: formatMoney(Number(p.contractAmount), cur, 2),
+      agent,
+    });
+    const deletions: CurrencyChangeDeletion[] = [
+      ...payments.collections.map((c) => line("Tahsilat", c, c.collectionDate, null)),
+      ...payments.extraWorks.map((c) => line("Ek İş Tahsilatı", c, c.collectionDate, null)),
+      ...payments.commissions.map((c) =>
+        line("Komisyon Ödemesi", c, c.paymentDate, c.agent ? c.agent.firmName || c.agent.name : null)
+      ),
+    ];
+    const shape = currencyChangeShape(contract);
     return {
       success: true as const,
       currencyOptions: options.filter((c) => c !== contract.currency),
-      counts: { collections, extraWorksCollections, commissionPayments },
+      paymentEntryMode: contract.paymentEntryMode,
+      negotiatedCommissionTotal: shape.negotiated ? Number(contract.negotiatedCommissionTotal) : null,
+      sales: contract.sales.map((s) => ({
+        saleId: s.id,
+        label: saleLabel(s),
+        unitNo: s.apartment.unitNo,
+        isAgentChannel: s.salesChannel === "ACENTE_ILE",
+        salePrice: Number(s.salePrice),
+        listPriceGross: Number(s.listPriceGross),
+        listPriceNet: Number(s.listPriceNet),
+        listPriceNetManual: s.listPriceNetManual,
+        commissionAmount: Number(s.commissionAmount),
+        extraWorksAmount: Number(s.extraWorksAmount),
+        deliveryDelayPenalty: Number(s.deliveryDelayPenalty),
+        installments:
+          contract.paymentEntryMode === "ORTAK"
+            ? []
+            : s.installments.map((i) => ({ id: i.id, no: i.installmentNo, dueDate: i.dueDate.toISOString(), amount: Number(i.amount) })),
+      })),
+      sharedInstallments:
+        contract.paymentEntryMode === "ORTAK"
+          ? contract.installments.map((i) => ({ id: i.id, no: i.installmentNo, dueDate: i.dueDate.toISOString(), amount: Number(i.amount) }))
+          : [],
+      expenseItems: currencyChangeExpenseItems(contract),
+      deletions,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }
 
+const moneyInput = z.number().finite().nullable().optional();
 const changeContractCurrencySchema = z.object({
   currency: z.string().min(1, "Para birimi seçin."),
   rateMode: z.enum(["MERKEZ_BANKASI", "MANUEL"]),
   manualEurTotal: z.number().positive("EUR karşılığı pozitif olmalıdır.").optional(),
   confirmDeletion: z.boolean(),
+  sales: z.array(
+    z.object({
+      saleId: z.string().min(1),
+      salePrice: z.number().finite(),
+      listPriceGross: z.number().finite(),
+      listPriceNet: moneyInput,
+      commissionAmount: moneyInput,
+      extraWorksAmount: moneyInput,
+      deliveryDelayPenalty: moneyInput,
+      installments: z.array(z.object({ id: z.string().min(1), amount: z.number().finite() })),
+    })
+  ),
+  sharedInstallments: z.array(z.object({ id: z.string().min(1), amount: z.number().finite() })),
+  negotiatedCommissionTotal: moneyInput,
+  expenseItems: z.array(z.object({ id: z.string().min(1), amount: z.number().finite() })),
 });
 
-export async function changeContractCurrency(
-  contractId: string,
-  input: {
-    currency: string;
-    rateMode: ContractRateMode;
-    manualEurTotal?: number | null;
-    /** Silinecek kayıt varken kullanıcının onay kutusu (sunucuda da zorunlu). */
-    confirmDeletion: boolean;
-  }
-) {
+export type ChangeContractCurrencyInput = z.input<typeof changeContractCurrencySchema>;
+
+export async function changeContractCurrency(contractId: string, input: ChangeContractCurrencyInput) {
   try {
     const user = await requireFinans();
     const parsed = changeContractCurrencySchema.safeParse({
@@ -942,33 +1113,65 @@ export async function changeContractCurrency(
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     const d = parsed.data;
 
-    const contract = await prisma.contract.findFirst({
-      where: { id: contractId, companyId: user.companyId },
-      select: {
-        id: true,
-        contractNumber: true,
-        contractDate: true,
-        currency: true,
-        eurRate: true,
-        rateSource: true,
-        rateDate: true,
-        manualEurTotal: true,
-        cancelledAt: true,
-        // Kur türetme ağırlığı: iptaller dahil TÜM daireler (updateContractRate ile aynı).
-        sales: { select: { salePrice: true } },
-      },
-    });
+    const contract = await loadCurrencyChangeContract(contractId, user.companyId);
     if (!contract) return { error: "Sözleşme bulunamadı." };
     if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
     if (d.currency === contract.currency) return { error: "Sözleşme zaten bu para biriminde." };
     await assertContractCurrencyAllowed(user.companyId, d.currency);
 
-    // Kur transaction'dan ÖNCE (ağ çağrısı — TCMB).
+    // Yeni tutarlar (istemcide de aynı modülle doğrulandı) — sunucu yeniden doğrular.
+    const shape = currencyChangeShape(contract);
+    const invalid = validateCurrencyChange(shape, d);
+    if (invalid) return { error: invalid };
+
+    // Yeni değerler — kuruşa yuvarlı; komisyon: doğrudan satışta 0, pazarlıklıda
+    // yeni toplam yeni Satış Fiyatı oranıyla dağıtılır (planContract ile aynı kural).
+    const bySale = new Map(d.sales.map((s) => [s.saleId, s]));
+    const negotiatedTotal = shape.negotiated ? roundEur(d.negotiatedCommissionTotal ?? 0) : null;
+    const distributed = negotiatedTotal != null
+      ? new Map(
+          distributeByPriceRatio(
+            negotiatedTotal,
+            contract.sales.map((s) => ({ id: s.id, priceEur: roundEur(bySale.get(s.id)!.salePrice) }))
+          ).map((x) => [x.id, x.amountEur])
+        )
+      : null;
+    const next = contract.sales.map((s) => {
+      const v = bySale.get(s.id)!;
+      const gross = roundEur(v.listPriceGross);
+      const commission =
+        s.salesChannel !== "ACENTE_ILE"
+          ? 0
+          : distributed && s.commissionSource === "CONTRACT_DISTRIBUTED"
+            ? distributed.get(s.id)!
+            : roundEur(v.commissionAmount ?? 0);
+      // Daire Kartı fiyatı (EUR) DOKUNULMAZ; sarı "manuel" uyarısı birim farklıysa
+      // ya da girilen Brüt dairenin liste fiyatından farklıysa açık kalır.
+      const sameAsCard =
+        s.apartment.listPrice != null &&
+        (s.apartment.listPriceCurrency ?? "EUR") === d.currency &&
+        roundEur(Number(s.apartment.listPrice)) === gross;
+      return {
+        sale: s,
+        data: {
+          salePrice: roundEur(v.salePrice),
+          listPriceGross: gross,
+          listPriceGrossManual: isListPriceManual(!sameAsCard, d.currency, s.apartment.listPriceCurrency),
+          listPriceNet: resolveListPriceNet(gross, v.listPriceNet ?? 0, s.listPriceNetManual),
+          commissionAmount: commission,
+          extraWorksAmount: Number(s.extraWorksAmount) !== 0 ? roundEur(v.extraWorksAmount ?? 0) : 0,
+          deliveryDelayPenalty: Number(s.deliveryDelayPenalty) !== 0 ? roundEur(v.deliveryDelayPenalty ?? 0) : 0,
+        },
+        installments: v.installments.map((i) => ({ id: i.id, amount: roundEur(i.amount) })),
+      };
+    });
+
+    // Kur transaction'dan ÖNCE (ağ çağrısı — TCMB); ağırlık = YENİ Satış Fiyatı toplamı.
     const rate = await resolveContractRate({
       currency: d.currency,
       rateMode: d.rateMode,
       contractDate: contract.contractDate,
-      saleTotal: contract.sales.reduce((sum, s) => sum + Number(s.salePrice), 0),
+      saleTotal: next.reduce((sum, n) => sum + n.data.salePrice, 0),
       manualEurTotal: d.manualEurTotal ?? null,
     });
 
@@ -992,6 +1195,18 @@ export async function changeContractCurrency(
       if (commissions.length) {
         await tx.commissionPayment.deleteMany({ where: { id: { in: commissions.map((c) => c.id) } } });
       }
+      for (const n of next) {
+        await tx.sale.update({ where: { id: n.sale.id }, data: n.data });
+        for (const i of n.installments) {
+          await tx.installment.update({ where: { id: i.id }, data: { amount: i.amount } });
+        }
+      }
+      for (const i of d.sharedInstallments) {
+        await tx.installment.update({ where: { id: i.id }, data: { amount: roundEur(i.amount) } });
+      }
+      for (const e of d.expenseItems) {
+        await tx.saleExpenseItem.update({ where: { id: e.id }, data: { amount: roundEur(e.amount) } });
+      }
       await tx.contract.update({
         where: { id: contractId },
         data: {
@@ -1000,13 +1215,17 @@ export async function changeContractCurrency(
           rateSource: rate.rateSource,
           rateDate: rate.rateDate,
           manualEurTotal: rate.manualEurTotal,
+          ...(negotiatedTotal != null ? { negotiatedCommissionTotal: negotiatedTotal } : {}),
         },
       });
       return { collections, extraWorks, commissions };
-    });
+      // Daire + taksit + masraf başına ayrı update: varsayılan 5 sn'lik etkileşimli
+      // transaction sınırı uzak DB'de aşılıyordu (staging'de ~6,5 sn). Tek seferlik işlem.
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     revalidatePath(`/sozlesmeler/${contractId}`);
     revalidatePath("/satislar");
+    revalidatePath("/tanimlar/emlakcilar", "layout");
 
     // Silinen kayıtların özeti (audit metadata, düz alanlar — log ekranı iç içe
     // nesneleri kısaltır): tür başına "adet · ESKİ birimde toplam (EUR toplamı)"
@@ -1027,6 +1246,14 @@ export async function changeContractCurrency(
     summarize("deletedCollections", deleted.collections, deleted.collections.map((c) => c.collectionDate));
     summarize("deletedExtraWorksCollections", deleted.extraWorks, deleted.extraWorks.map((c) => c.collectionDate));
     summarize("deletedCommissionPayments", deleted.commissions, deleted.commissions.map((c) => c.paymentDate));
+    const planText = (rows: { amount: unknown }[], currency: string) =>
+      rows.map((r, i) => `${i + 1}: ${formatMoney(Number(r.amount), currency, 2)}`).join("; ");
+    const sharedNew = new Map(d.sharedInstallments.map((i) => [i.id, roundEur(i.amount)]));
+    const expenseNew = new Map(d.expenseItems.map((e) => [e.id, roundEur(e.amount)]));
+    const expenseText = (currency: string, amountOf: (e: { id: string; amount: unknown }) => number) =>
+      currencyChangeExpenseItems(contract)
+        .map((e) => `${e.label}: ${formatMoney(amountOf(e), currency, 2)}`)
+        .join("; ") || undefined;
     await createAuditLog({
       companyId: user.companyId,
       userId: user.id,
@@ -1042,10 +1269,63 @@ export async function changeContractCurrency(
         rateSource: contract.rateSource,
         rateDate: contract.rateDate,
         manualEurTotal: contract.manualEurTotal,
+        negotiatedCommissionTotal: shape.negotiated ? contract.negotiatedCommissionTotal : undefined,
+        installmentsSummary: contract.paymentEntryMode === "ORTAK" ? planText(contract.installments, contract.currency) : undefined,
+        expenseItemsSummary: expenseText(contract.currency, (e) => Number(e.amount)),
+        _currency: contract.currency,
       }),
-      newValues: toAuditJson(rate),
+      newValues: toAuditJson({
+        ...rate,
+        negotiatedCommissionTotal: negotiatedTotal ?? undefined,
+        installmentsSummary:
+          contract.paymentEntryMode === "ORTAK"
+            ? planText(contract.installments.map((i) => ({ amount: sharedNew.get(i.id) })), d.currency)
+            : undefined,
+        expenseItemsSummary: expenseText(d.currency, (e) => expenseNew.get(e.id) ?? 0),
+        _currency: d.currency,
+      }),
       metadata: Object.keys(summary).length > 0 ? summary : undefined,
     });
+    // Daire başına eski → yeni tutarlar (her daire ayrı log satırı; birimler ayrı).
+    for (const n of next) {
+      const s = n.sale;
+      const pick = (v: {
+        salePrice: unknown;
+        listPriceGross: unknown;
+        listPriceNet: unknown;
+        commissionAmount: unknown;
+        extraWorksAmount: unknown;
+        deliveryDelayPenalty: unknown;
+      }) => ({
+        salePrice: v.salePrice,
+        listPriceGross: v.listPriceGross,
+        listPriceNet: v.listPriceNet,
+        commissionAmount: v.commissionAmount,
+        extraWorksAmount: v.extraWorksAmount,
+        deliveryDelayPenalty: v.deliveryDelayPenalty,
+      });
+      await createAuditLog({
+        companyId: user.companyId,
+        userId: user.id,
+        userEmail: user.email,
+        userRole: user.role,
+        action: "UPDATE",
+        entityType: "SALE",
+        entityId: s.id,
+        entityName: `${saleLabel(s)} (${contract.contractNumber}) · para birimi ${contract.currency} → ${d.currency}`,
+        oldValues: toAuditJsonWithCurrency(
+          {
+            ...pick(s),
+            installmentsSummary: n.installments.length ? planText(s.installments, contract.currency) : undefined,
+          },
+          contract.currency
+        ),
+        newValues: toAuditJsonWithCurrency(
+          { ...pick(n.data), installmentsSummary: n.installments.length ? planText(n.installments, d.currency) : undefined },
+          d.currency
+        ),
+      });
+    }
 
     return {
       success: true as const,

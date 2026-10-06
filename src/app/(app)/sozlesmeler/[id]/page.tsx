@@ -620,7 +620,6 @@ export default async function SozlesmeKartiPage({
               contractId={contract.id}
               currency={contract.currency}
               contractDate={contract.contractDate}
-              saleTotal={sales.reduce((sum, s) => sum + Number(s.salePrice), 0)}
             />
           )}
           {canWrite && (

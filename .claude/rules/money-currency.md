@@ -105,15 +105,33 @@ must also be set on the production service.
   - `false` hides both, and `assertContractCurrencyAllowed` rejects non-EUR server-side.
 - **Shared UI:** `satislar/contract-rate-fields.tsx` (wizard "Sözleşme Kuru" + `contract-rate-dialog.tsx`).
   Preview via `previewContractRate`.
-- **Changing currency:** free with no payments. Otherwise:
-  - A red warning — "Sözleşme para birimini değiştirirseniz, kayıtlı tüm tahsilatlar silinecektir." —
-    with per-type counts and a required "Kayıtların silineceğini anladım" checkbox (also enforced
-    server-side).
-  - One transaction deletes ALL collections (per-daire + ORTAK), ek iş tahsilatları and komisyon
-    payments, then updates currency + rate (re-entered). Price numbers stay the same.
-  - Audit CONTRACT UPDATE "para birimi değiştirildi" with old/new currency+rate + flat
-    `deleted…`/`…Items` summaries.
-  - Disabled on a cancelled contract. To be revisited once real data entry starts.
+- **Changing currency** (`contract-currency-dialog.tsx` → `getContractCurrencyChangeContext` /
+  `changeContractCurrency`; pure rules in `src/lib/contract/currency-change.ts`,
+  `npm run test:currency-change`). Amounts are NEVER converted by rate and NEVER carried over as the
+  same number:
+  - Per daire the user enters the new Satış Fiyatı + Liste Fiyatı (Brüt) (required); Liste Fiyatı
+    (Net) auto from Brüt unless it was manual (then asked); Komisyon per daire for Acente İle, or ONE
+    new "Toplam Komisyon (Pazarlıklı)" when the contract has a negotiated total (re-distributed by
+    the new Satış Fiyatı ratio). Baz Fiyat / Brüt İndirim / Net İndirim are derived (shown live).
+    Ek işler, ceza and masraf kalemleri with a non-zero old value must be re-entered.
+  - Taksitler: an editable PREVIEW scaled by new/old Satış Fiyatı (`scaleInstallments`, remainder on
+    the last one; ORTAK: the shared plan by the total ratio); dates and installment rows unchanged;
+    "Orana göre yeniden hesapla" resets edits. Total must equal the Satış Fiyatı (per daire /
+    contract) — save disabled otherwise; an empty plan stays empty.
+  - Every collection, ek iş tahsilatı and komisyon ödemesi to be deleted is listed one per line,
+    with a stronger warning that deleted commission payments disappear from Acente Kartı / Acente
+    Fişi, a required "Kayıtların silineceğini anladım" checkbox (also server-side), and a note that
+    already generated Word contracts must be regenerated.
+  - Server: requireFinans + company + cancelled lock, re-validates everything with
+    `validateCurrencyChange` (same sales / installment / expense ids as loaded → else "yeniden
+    açın"), new rate weighted by the NEW Satış Fiyatı total, ONE transaction (timeout 30 s: many
+    row updates over a remote DB exceed the 5 s default) deleting the payments and writing prices,
+    installments, expenses, rate.
+  - Audit: CONTRACT UPDATE "para birimi değiştirildi" (old/new currency+rate, negotiated total,
+    ORTAK plan + masraf summaries, flat `deleted…`/`…Items`) + one SALE UPDATE per daire with old →
+    new amounts (`_currency` per side) and `installmentsSummary`.
+  - Daire Kartı list price (EUR) is never touched; the sale's Liste Fiyatı (Brüt) stays flagged
+    manual when currencies differ.
 
 ## Display
 - **Cards / fişler / contract list:** contract amount + small muted EUR in parentheses — "125.000 USD

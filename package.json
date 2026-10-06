@@ -25,6 +25,7 @@
     "test:content-disposition": "tsx scripts/test-content-disposition.ts",
     "test:contract": "tsx scripts/test-contract.ts",
     "test:contract-rate": "tsx scripts/test-contract-rate.ts",
+    "test:currency-change": "tsx scripts/test-currency-change.ts",
     "test:dates": "tsx scripts/test-dates.ts",
     "test:money": "tsx scripts/test-money.ts",
     "test:ownership": "tsx scripts/test-ownership-split.ts",

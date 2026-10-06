@@ -42,6 +42,9 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   deliveryDelayPenaltyEur: "Gecikme Cezası",
   negotiatedCommissionTotal: "Toplam Komisyon (Pazarlıklı)",
   negotiatedCommissionTotalEur: "Toplam Komisyon (Pazarlıklı)",
+  // Para birimi değişikliği (changeContractCurrency): düz metin özetler.
+  installmentsSummary: "Taksitler",
+  expenseItemsSummary: "Masraf Kalemleri",
   listPrice: "Liste Fiyatı (Brüt)",
   listPriceEur: "Liste Fiyatı (Brüt)",
   status: "Durum",

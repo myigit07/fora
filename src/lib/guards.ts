@@ -1,5 +1,47 @@
 import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
+import { can, homeFor, NO_PERMISSION_ERROR, type PermissionCheck } from "@/lib/permissions";
+
+type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+// Server action guard — yetki haritasından (src/lib/permissions.ts) okur. Yetki
+// yoksa NO_PERMISSION_ERROR fırlatır; action'ın kendi catch'i bunu { error }
+// olarak döndürür, hiçbir veri değişmeden. Liste verilirse herhangi bir anahtar yeterli.
+export async function requirePermission(check: PermissionCheck): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!can(user.role, check)) {
+    throw new Error(NO_PERMISSION_ERROR);
+  }
+  return user;
+}
+
+// Server Component page guard — oturum yoksa /login, yetki yoksa rolün ana
+// sayfasına (homeFor) yönlendirir. Sayfa verisi bu çağrıdan SONRA çekilmeli ki
+// yetkisiz rol için hiç sorgu çalışmasın. Yalnız sayfalarda (bkz. requireUserPage).
+export async function requirePermissionPage(check: PermissionCheck): Promise<CurrentUser> {
+  const user = await requireUserPage();
+  if (!can(user.role, check)) {
+    redirect(homeFor(user.role));
+  }
+  return user;
+}
+
+// API route guard — { user } ya da hazır 401/403 yanıtı döner:
+//   const auth = await checkPermissionRoute("agent.fisi");
+//   if ("response" in auth) return auth.response;
+export async function checkPermissionRoute(
+  check: PermissionCheck
+): Promise<{ user: CurrentUser } | { response: NextResponse }> {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { response: new NextResponse("Unauthorized", { status: 401 }) };
+  }
+  if (!can(user.role, check)) {
+    return { response: new NextResponse(NO_PERMISSION_ERROR, { status: 403 }) };
+  }
+  return { user };
+}
 
 export async function requireUser() {
   const user = await getCurrentUser();

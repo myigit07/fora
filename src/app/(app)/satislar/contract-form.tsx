@@ -49,7 +49,6 @@ import { BuyersField, withBuyerAdded } from "./buyers-field";
 import { InstallmentEditor } from "./installment-editor";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
-import { SalesManagerQuickDialog } from "./sales-manager-quick-dialog";
 import { SalesRepMultiSelect } from "./sales-rep-multi-select";
 import { ContractSummaryPanel, type ContractSummaryData } from "./contract-summary-panel";
 import { StepSection } from "./step-section";
@@ -156,10 +155,8 @@ export function ContractForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customers, setCustomers] = useState(initialCustomers);
   const [agents, setAgents] = useState(initialAgents);
-  const [salesReps, setSalesReps] = useState(initialSalesReps);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [agentDialogOpen, setAgentDialogOpen] = useState(false);
-  const [salesManagerDialogOpen, setSalesManagerDialogOpen] = useState(false);
 
   const form = useForm<ContractFormValues>({
     resolver: zodResolver(contractFormSchema),
@@ -650,11 +647,9 @@ export function ContractForm({
                               <FormItem className="sm:col-span-full">
                                 <FormLabel>İlk Satış Temsilcisi</FormLabel>
                                 <SalesRepMultiSelect
-                                  options={salesReps}
+                                  options={initialSalesReps}
                                   value={field.value ?? []}
                                   onChange={field.onChange}
-                                  createNewLabel="Yeni Satış Temsilcisi Ekle"
-                                  onCreateNew={() => setSalesManagerDialogOpen(true)}
                                 />
                                 <p className="text-xs text-muted-foreground">
                                   Sözleşmeyi yapan temsilci. Güncel Satış Temsilcisi bununla aynı
@@ -963,18 +958,6 @@ export function ContractForm({
         onCreated={(agent) => {
           setAgents((prev) => [...prev, agent]);
           form.setValue("agentId", agent.id, { shouldValidate: true });
-        }}
-      />
-      <SalesManagerQuickDialog
-        open={salesManagerDialogOpen}
-        onOpenChange={setSalesManagerDialogOpen}
-        onCreated={(created) => {
-          setSalesReps((prev) => [...prev, created]);
-          form.setValue(
-            "initialSalesRepIds",
-            [...(form.getValues("initialSalesRepIds") ?? []), created.id],
-            { shouldValidate: true },
-          );
         }}
       />
     </>

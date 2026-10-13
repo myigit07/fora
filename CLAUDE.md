@@ -24,7 +24,8 @@ npm run reconcile:reports  # read-only: SQL totals = Genel Bakış = report rows
 npm run smoke:docx         # docxtemplater smoke test
 npm run generate:favicon
 # Pure tsx + node:assert tests (non-zero exit on failure):
-npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition | test:apartment-status | test:currency-change
+npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition | test:apartment-status | test:currency-change | test:ownership | test:phone | test:commission-payments
+npm run test:permissions | test:guard-coverage   # role × key matrix; every action/route/page guarded (see Roles)
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -43,7 +44,7 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 ## Core architecture rules
 
 - **Mutations are Server Actions**, not API routes. A feature's `actions.ts` (`"use server"`):
-  guard (`requireUser`/`requireFinans`) → zod `safeParse` (surface `parsed.error.issues[0]?.message`)
+  guard (`requirePermission(key)`, see Roles) → zod `safeParse` (surface `parsed.error.issues[0]?.message`)
   → every Prisma query scoped by `user.companyId` → `prisma.$transaction` when >1 write must be
   atomic → `revalidatePath`. Return `{ error }` or `{ success: true, ... }` — never throw across the
   boundary. `src/app/api/**/route.ts` only where raw HTTP is required (NextAuth, Twilio webhook,
@@ -54,16 +55,20 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 - **Auth** (details: `docs/architecture/auth.md`): use `getCurrentUser` (`src/lib/session.ts`) and
   the guards in `src/lib/guards.ts` — never `getServerSession` directly. `getCurrentUser` re-reads the
   user from the DB on every call (null if missing/inactive → deactivation is immediate).
-  `requireUserPage()` only in pages, never in a `"use server"` action. Authoritative access control
-  is per page/layout/action (DB-verified); middleware is defense-in-depth; **render-gating is not
-  access control** — every action re-checks role server-side.
+  `requireUserPage()` / `requirePermissionPage()` only in pages, never in a `"use server"` action.
+  Authoritative access control is per page/action/route (DB-verified role); middleware is
+  defense-in-depth; **render-gating is not access control** — every action re-checks its permission
+  key server-side.
 - **Middleware is `src/proxy.ts`** (Next 16 name; there is no `middleware.ts`): JWT-shape gate only
   via `getToken`. **It must never import Prisma** or anything with native modules /
   `import.meta.url` (Turbopack bundling crash; no DB at the edge). `/admin*`, `/api/admin*`,
-  `/api/health` pass through.
+  `/api/health` pass through. It also redirects a role away from pages it can't open
+  (`pagePermissionFor` from the pure `src/lib/permissions.ts`) — an early bounce only.
 - **`/admin`** is an ops panel outside the session model, gated by a signed HttpOnly cookie from a
-  POST login with `ADMIN_SECRET` (`src/lib/admin-session.ts`). **All user management lives there**
-  (there is no in-app Kullanıcılar page, no public `/setup`). Details: `.claude/rules/admin.md`.
+  POST login with `ADMIN_SECRET` (`src/lib/admin-session.ts`). **All user management lives there**:
+  users are created only in `/admin` (no in-app user creation, no Kullanıcılar page, no passive
+  login-less users, no public `/setup`). Catalogs and WhatsApp numbers are also admin-only.
+  Details: `.claude/rules/admin.md`.
 - **Audit** (`createAuditLog`, `src/lib/audit-log.ts`) and **WhatsApp notify**
   (`sendWhatsAppNotification`) are best-effort and **never throw**; call them from mutating actions
   like `satislar/actions.ts` does (helpers: `toAuditJson`, `toAuditJsonWithCurrency`,
@@ -81,13 +86,13 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 | `app/(app)/raporlar` | 5 report routes + agent drill-down; `app/(app)/page.tsx` = Genel Bakış dashboard | `.claude/rules/raporlar.md` |
 | `app/(app)/tanimlar` | Müşteri / Proje / Daire / Acente / Firma Kartı; `log-kayitlari` audit viewer | `.claude/rules/tanimlar.md` |
 | `app/admin` | ops panel, companies, users, 7 catalogs | `.claude/rules/admin.md` |
-| `app/musteri-fisi` | SATIS view (contract list + Müşteri Fişi PDF) | — |
+| `app/musteri-fisi` | contract list + Müşteri Fişi PDF (`contract.musteriFisi`, all roles; not in the menu) | — |
 | `app/login`, `app/hakkinda` | Only public pages. Wrapped in `.legacy-theme` (old dark look; scope at the end of `src/app/globals.css`) — do NOT apply the design-v2 tokens unless a redesign is requested. The `hakkinda` CSP `eval` warning comes from dead three.js `ScriptableNode` code — harmless; don't "fix" it. Login keeps `VantaNetBackground` | — |
 | `app/api` | NextAuth, `whatsapp`, `health`, Excel templates/exports, `sozlesmeler/[id]/musteri-fisi` (the ONLY Müşteri Fişi PDF), Acente Fişi, list PDFs, `raporlar/export-pdf` | per area |
 | `lib/` | shared logic — key single sources listed under "Domain invariants" | per area |
 | `lib/money`, `tcmb*`, `payments.ts`, `contract-rate.ts`, `date-range.ts` | multi-currency + FX + calendar days | `.claude/rules/money-currency.md` |
 | `lib/whatsapp-*` | WhatsApp assistant + notifications | `.claude/rules/whatsapp.md` |
-| `components/ui`, `components/layout`, `components/` | shadcn + custom animated components (`neon-flow` = hakkinda `TubesBackground`); sidebar/header shell, `nav-items.ts` (`roles` hide items), global header search; root: `quick-sale-dialog`, `quick-collection-dialog`, `audit-log-changes` | — |
+| `components/ui`, `components/layout`, `components/` | shadcn + custom animated components (`neon-flow` = hakkinda `TubesBackground`); sidebar/header shell, `nav-items.ts` (`permission` key hides items, `navItemsFor`), global header search; root: `quick-sale-dialog`, `quick-collection-dialog`, `audit-log-changes` | — |
 | `hooks/` | `useIsMobile` (`matchMedia(max-width:767px)`; e.g. no Combobox auto-focus on mobile), `useKeyboardAwareDialogScroll` (scrolls the focused field in `data-keyboard-aware` dialogs above the on-screen keyboard) | — |
 | `lib/motion.ts`, `types/` | shared framer-motion tokens; `next-auth.d.ts` session/JWT augmentation, `vanta.d.ts` | — |
 | `generated/prisma/` | generated client — never hand-edit | — |
@@ -105,7 +110,8 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
   quick-collection UI routes ORTAK to `createContractCollection`).
 - **Cancellation:** only `cancelContract` (whole contract, irreversible, ledgers preserved, apartments
   freed). `Contract.cancelledAt != null` is the sole lock — every mutation must guard with
-  `isContractCancelled` (`src/lib/contract/cancellation.ts`). No per-Sale cancel.
+  `isContractCancelled` (`src/lib/contract/cancellation.ts`); the only exception is adding a
+  Sözleşme Notu. No per-Sale cancel.
 - **Pricing single source `src/lib/contract/pricing.ts`.** Satış Fiyatı and Komisyon are MANUAL;
   Baz / Brüt-Net İndirim / oran are derived on read, never stored as columns; multi-sale ratios come
   from totals (`aggregatePricing`), never from averaging per-sale ratios. Planner: `contract/plan.ts`.
@@ -127,25 +133,47 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
   MUSAIT/REZERVE are hand-set. REZERVE daireler remain sellable.
 - **Catalogs** (7, company-scoped) are never deleted, only deactivated; dropdowns use `withCurrent`.
   New companies get defaults from `src/lib/catalog-provisioning.ts`.
-- **Append-only history tables:** CustomerNote / ApartmentNote / AgentNote, ContractSalesRepHistory,
-  GeneratedContract, SignedContractUpload — edits insert rows, never overwrite.
+- **Append-only history tables:** CustomerNote / ApartmentNote / AgentNote / ContractNote,
+  ContractSalesRepHistory, GeneratedContract, SignedContractUpload — edits insert rows, never
+  overwrite; notes have no edit/delete for any role. `ContractNote` is the contract-level "Sözleşme
+  Notu" (Sözleşme Kartı; allowed on cancelled contracts). `Sale.notes` is the separate "Satış Notu":
+  entered in the wizard's Notlar step, shown read-only on the Satış Kartı, changed only via
+  `sale.edit`.
 - **Terminology:** UI says **"Acente"** (never "Emlakçı"); code keeps `Agent`/`emlakcilar`/`agent*`.
 
 ## Roles
 
-- **YONETICI** (owner): read-only everywhere, including commission data and the audit log.
-- **FINANS**: full read/write (commissions, quick actions, Excel import, settings, audit log).
-- **SATIS — ⚠️ GEÇİCİ (2026-09-11): currently equal to FINANS** (reports + commission included). This
-  is the employer's deliberate temporary decision, not an oversight and not the target architecture;
-  a full SATIS/FINANS/YONETICI permission redesign is pending. Former state: SATIS limited to
-  `/musteri-fisi`. To revert: `RESTRICT_SATIS_TO_MUSTERI_FISI` (`proxy.ts`) → `true`;
-  `requireFinans` (`guards.ts`) → `"FINANS"` only; re-enable the SATIS redirect in
-  `requireNonSatisPage`; restore nav-items `roles`, tanimlar redirects and `canEdit` gates — all
-  marked `GEÇİCİ (2026-09-11)` (`grep "GEÇİCİ (2026-09-11)"`).
-- `WhatsAppAuthorization.role` is FINANS/YONETICI only (never SATIS) — a separate subsystem,
-  unaffected by the temporary parity.
-- Passive users (`@pasif.fora.local`, can't log in) are created by the wizard's "Yeni Satış
-  Temsilcisi Ekle"; converted to real accounts only in `/admin`.
+**One central map: `src/lib/permissions.ts`** — one permission key per action, the allowed roles per
+key, `can(role, key | key[])` (a list = any key suffices), `homeFor(role)` and the page→key list used
+by the proxy. Pure module (type-only Prisma import) → safe in client components and the edge.
+Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(role)`, nav
+`roles: [...]`); add or reuse a key instead.
+
+- **Server (authoritative), `src/lib/guards.ts`:** every exported `"use server"` function calls
+  `requirePermission(key)` (throws "Bu işlem için yetkiniz yok." → the action's catch returns
+  `{ error }`, nothing written); pages call `requirePermissionPage(key)` BEFORE loading data
+  (no permission → redirect to `homeFor(role)`); API routes call `checkPermissionRoute(key)` (401/403).
+  Data a role may not act on is not even queried (e.g. `getContractEditData` loads the apartment
+  section only when `can(role, "contract.manage")`).
+- **UI:** `can(user.role, key)` computed in the server page, passed down as `canX` props (one flag
+  per action: write / delete / import / note / payment / Word …). Hiding is cosmetic only.
+- **Matrix (summary):**
+  - **FINANS** — every key (full read/write, incl. Excel import, Hızlı Tahsilat, Firma Bilgileri).
+  - **YONETICI** — views everything (Genel Bakış, Raporlar, Log, Firma Bilgileri, cards, contracts),
+    exports/downloads, and **its only write is `note.add`**. No sale creation, no signed-contract
+    upload, no payments, no definitions.
+  - **SATIS** — lands on `/satislar`. Sees contracts, Müşteri/Proje/Daire/Acente cards (Komisyon,
+    Baz Fiyat, IBAN by design — no field-level hiding). May create sales with every field
+    (`sale.create`; incl. Komisyon, taksit, masraf), afterwards only buyers/ownership + Daire
+    Özellikleri (`contract.buyersFeatures.edit`), Word (`contract.word.generate`), signed upload,
+    customer write, notes. No Genel Bakış, Raporlar (incl. Acente detay), Log, Firma Bilgileri,
+    payments, price/rate/currency/cancel edits, definitions writes, quick "Yeni Acente".
+- **Tests:** `npm run test:permissions` checks the map against a hand-written role × key fixture of
+  the approved matrix; `npm run test:guard-coverage` fails if any server action / route handler / app
+  page lacks its guard (admin uses `hasAdminSession`, public routes are listed) or if a hand-written
+  role comparison appears outside `permissions.ts`, `app/admin/**` and `lib/whatsapp-ai.ts`.
+- **Temsilci pickers** list the company's active users (any role). Users are created only in `/admin`.
+- `WhatsAppAuthorization.role` is FINANS/YONETICI only (never SATIS) — a separate subsystem.
 
 ## Deployment
 

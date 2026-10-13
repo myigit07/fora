@@ -5,7 +5,6 @@ paths:
   - "src/lib/admin-secret.ts"
   - "src/lib/admin-session.ts"
   - "src/lib/catalog-provisioning.ts"
-  - "src/lib/passive-user.ts"
   - "scripts/provision-company-catalogs.ts"
 ---
 
@@ -28,8 +27,9 @@ Update IN PLACE; no history.
   transaction.
 - `/admin/companies/[id]`: the company detail card. It contains:
   - **Kullanıcılar** (`updateUserAction`): name/email/role/active + set a new password. This is the
-    ONLY user-management surface, including passive → real account conversion (replace the
-    `@pasif.fora.local` email + set a password). Passwords are never shown, only overwritten.
+    ONLY user-management surface: users are created (`/admin/users/new`) and edited only here. The
+    app has no user-creating action and no passive (login-less) users; its temsilci pickers just
+    list the company's active users. Passwords are never shown, only overwritten.
   - Telefon Numaraları (WhatsApp authorizations, FINANS/YONETICI only).
   - Bildirim Ayarları (`NotificationSetting`).
   - The seven catalogs.
@@ -58,8 +58,5 @@ Update IN PLACE; no history.
   - Translations are set only on first insert; existing rows are never backfilled — fill those by hand
     in /admin.
 
-## Passive users (`src/lib/passive-user.ts`)
-- "Yeni Satış Temsilcisi Ekle" (wizard) creates a real `User` by name only, with a
-  `@pasif.fora.local` email and a random unknowable password, so it cannot log in.
-- Conversion to a real account happens in `/admin` (see Kullanıcılar above).
-- Planned: per-company seat limits, enforced on ALL user-creation paths including this quick-add.
+## Users
+- Planned: per-company seat limits, enforced in `createUserAction` (the only user-creation path).

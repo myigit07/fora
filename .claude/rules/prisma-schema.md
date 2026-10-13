@@ -65,7 +65,10 @@ IN PLACE; no migration history.
   - Every new row sets `contractId` when known.
   - `language` is null on old rows.
 - **SignedContractUpload:** append-only, PDF.
-- **CustomerNote / ApartmentNote / AgentNote:** append-only; `createdByName` is a snapshot.
+- **CustomerNote / ApartmentNote / AgentNote / ContractNote:** append-only (no edit/delete);
+  `createdByName` is a snapshot. `ContractNote` (`contract_notes`) is the contract-level Sözleşme
+  Notu; company isolation goes through the parent contract. `Sale.notes` is the separate read-only
+  "Satış Notu".
 - **Catalogs** (ExpenseItemType, ApartmentTypeOption, FacadeOption, CurrencyOption,
   ApartmentFeatureOption, SiteFeatureOption, StoreFeatureOption): company-scoped, unique
   `[companyId, name]`, never deleted (deactivate only). Values are stored on referencing rows as plain

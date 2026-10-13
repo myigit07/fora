@@ -35,8 +35,9 @@ must also be set on the production service.
   - `resolveContractRate` sets the rate by mode: EUR → 1; MERKEZ_BANKASI → TCMB bulletin of the
     contract date; MANUEL → the user enters the EUR equivalent of the TOTAL Satış Fiyatı and the rate
     is derived (`deriveManualRate`, weight = all daires).
-  - Price edits and added daires keep the rate. Only "Kuru düzenle" (`updateContractRate`, non-EUR,
-    not cancelled, audit-logged) changes it, and that affects only unrealized amounts.
+  - Price edits and added daires keep the rate. Only "Kuru düzenle" (`updateContractRate`,
+    `contract.manage` = FINANS only, non-EUR, not cancelled, audit-logged) changes it, and that
+    affects only unrealized amounts.
   - EUR equivalents always come from the stored rate through the shared functions — never
     re-implemented.
 - **Realized vs. unrealized:** realized amounts (tahsilat, komisyon payment) convert to EUR at THAT
@@ -104,7 +105,8 @@ must also be set on the production service.
     `getContractCurrencyChangeContext` / `changeContractCurrency`).
   - `false` hides both, and `assertContractCurrencyAllowed` rejects non-EUR server-side.
 - **Shared UI:** `satislar/contract-rate-fields.tsx` (wizard "Sözleşme Kuru" + `contract-rate-dialog.tsx`).
-  Preview via `previewContractRate`.
+  Preview via `previewContractRate` — read-only, allowed with `["sale.create", "contract.manage"]`
+  so SATIS can pick a rate in the wizard while editing an existing contract's rate stays FINANS-only.
 - **Changing currency** (`contract-currency-dialog.tsx` → `getContractCurrencyChangeContext` /
   `changeContractCurrency`; pure rules in `src/lib/contract/currency-change.ts`,
   `npm run test:currency-change`). Amounts are NEVER converted by rate and NEVER carried over as the
@@ -122,7 +124,7 @@ must also be set on the production service.
     with a stronger warning that deleted commission payments disappear from Acente Kartı / Acente
     Fişi, a required "Kayıtların silineceğini anladım" checkbox (also server-side), and a note that
     already generated Word contracts must be regenerated.
-  - Server: requireFinans + company + cancelled lock, re-validates everything with
+  - Server: `contract.manage` (FINANS) + company + cancelled lock, re-validates everything with
     `validateCurrencyChange` (same sales / installment / expense ids as loaded → else "yeniden
     açın"), new rate weighted by the NEW Satış Fiyatı total, ONE transaction (timeout 30 s: many
     row updates over a remote DB exceed the 5 s default) deleting the payments and writing prices,

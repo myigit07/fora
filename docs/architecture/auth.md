@@ -13,13 +13,16 @@
 
 ## Sayfa / layout korumaları
 - `src/app/(app)/layout.tsx` `getCurrentUser()` → yoksa `redirect("/login")` (tüm uygulama kabuğu).
-- `requireUserPage()` yalnız sayfalarda; `"use server"` action'da asla (action'ın `catch`'i redirect
-  sinyalini yutar — `guards.ts` yorumu).
+- `requireUserPage()` / `requirePermissionPage(key)` yalnız sayfalarda; `"use server"` action'da asla
+  (action'ın `catch`'i redirect sinyalini yutar — `guards.ts` yorumu). Action'lar
+  `requirePermission(key)`, API route'ları `checkPermissionRoute(key)` kullanır (harita:
+  `src/lib/permissions.ts`, bkz. CLAUDE.md "Roles").
 - `/login` zaten girişli kullanıcıyı `app/login/page.tsx` içinde `getCurrentUser` ile yönlendirir
   (pasifleştirilmiş hesap null döner, döngü olmaz).
 - `proxy.ts` (Next 16'da `middleware.ts`'in yeni adı): yalnız JWT-şekli kapısı (`getToken`, jose,
-  edge): oturumsuz → `/login`; `SATIS` → `/musteri-fisi` (şu an `RESTRICT_SATIS_TO_MUSTERI_FISI`
-  ile kapalı); `/admin*`, `/api/admin*` ve `/api/health` doğrudan geçer. Prisma veya native
+  edge): oturumsuz → `/login`; rolün açamayacağı sayfa (`pagePermissionFor` + `can`, JWT'deki rol)
+  → `homeFor(role)` (SATIS → `/satislar`) — yalnız erken yönlendirme, asıl kontrol sayfadadır;
+  `/admin*`, `/api/admin*` ve `/api/health` doğrudan geçer. Prisma veya native
   modül import ederse Turbopack "could not convert import.meta.url to filepath" ile çöker.
 
 ## Admin paneli

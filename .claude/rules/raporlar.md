@@ -12,8 +12,14 @@ paths:
 
 # Raporlar & Genel Bakış
 
-Update IN PLACE; no phase history. Remaining planned work: SATIS role restriction (see Roles in
-CLAUDE.md).
+Update IN PLACE; no phase history.
+
+## Access
+- Genel Bakış `dashboard.view`, the five reports + Acente detay raporu `reports.view`, PDF/Excel
+  export `reports.export` — **YONETICI and FINANS only; SATIS has no access** (no menu item, page
+  redirects to `/satislar` before any query, `POST /api/raporlar/export-pdf` → 403). The only link
+  to the Acente detay raporu is inside the Acente & Komisyon report (not on the Acente Kartı).
+- Pages call `requirePermissionPage` themselves; `getReportSales` guards again at the data layer.
 
 ## Routes
 - **Five routes** (sidebar parent "Raporlar"; bare `raporlar/` redirects to `raporlar/satis`):
@@ -98,8 +104,9 @@ CLAUDE.md).
   - Section type `ReportPdfSection`; pie payload type `ReportPdfPie`.
   - **Document:** `report-pdf-document.tsx` — `ReportPdfDocument({model, company})`: A4, fixed navy/gold header/footer
     "Sayfa X / Y", each section on a new page (`break`), zebra/gold-total tables.
-  - **Route:** `POST /api/raporlar/export-pdf` — `getCurrentUser`, `validateModel` caps +
-    `data:image/png;base64,` check, company name/logo, `registerPdfFonts`, `renderToBuffer`.
+  - **Route:** `POST /api/raporlar/export-pdf` — `checkPermissionRoute("reports.export")`,
+    `validateModel` caps + `data:image/png;base64,` check, company name/logo, `registerPdfFonts`,
+    `renderToBuffer`.
   - **Client:** `raporlar/chart-to-png.ts` (recharts `svg.recharts-surface` → 2× canvas PNG; charts
     use fixed hex colors so this is safe), `use-report-pdf-export.ts` (`useReportPdfExport`: each tab's
     `buildPdfModel` uses the on-screen filtered+paginated data, then POSTs and downloads via

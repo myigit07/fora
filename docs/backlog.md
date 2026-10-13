@@ -16,11 +16,9 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   ile sızabilecekler: `.agents/`, `skills-lock.json`, `.claude/skills/brag-slim` (MUTLAK yerel yollu
   symlink). **Muaf (repoda kalır):** `CLAUDE.md` ve `.claude/rules/*.md` (proje bağlam kuralları).
   Not: `src/app/(app)/raporlar/agents-report-tab.tsx` gerçek uygulama kodudur (grep yanlış pozitifi).
-- **Şirket başına kullanıcı (koltuk) sınırı** — fiyat katmanlarına bağlı; tüm kullanıcı oluşturma
-  yollarında (pasif quick-add dahil) uygulanmalı.
+- **Şirket başına kullanıcı (koltuk) sınırı** — fiyat katmanlarına bağlı; tek kullanıcı oluşturma
+  yolu olan `/admin` `createUserAction`'da uygulanmalı.
 - **`whatsapp-notify.ts` geçici `[whatsapp-notify]` debug izlemesini kaldır** (dosyada TODO).
-- **SATIS/FINANS/YONETICI rol-yetki yeniden yapılandırması** (bkz. CLAUDE.md › Roles; rapor fazı
-  R7 = SATIS erişim kısıtı).
 - **`Sale.contractId` NOT NULL + sözleşmesiz-satış fallback temizliği.** Her satış artık
   sözleşmeye sarılı, ama şema hâlâ nullable (`prisma/schema.prisma`) ve ~12 yerde
   `contractId ? /sozlesmeler/… : "/satislar"` türü fallback var (ör. `header-search.tsx`,

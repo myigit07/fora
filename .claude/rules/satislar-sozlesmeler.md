@@ -48,13 +48,15 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   - ORTAK requires all daires in one Project (live-checked in the wizard + server-side) and is
     permanently locked once any installment exists.
   - `ContractPaymentEntry` and `contractEntryId` were removed.
-- **Satış Temsilcileri** are contract-level, multi-person, any company user (no role restriction):
+- **Satış Temsilcileri** are contract-level, multi-person, any active company user (no role
+  restriction; users are created only in `/admin` — no in-app quick-add):
   - `ContractInitialSalesRep` ("İlk Satış Temsilcisi", small "(Sözleşmeyi yapan temsilci)") is
     written once and never changed.
   - `ContractCurrentSalesRep` ("Güncel Satış Temsilcisi") starts as a copy of İlk
     (`createContractSalesReps`, `contract/sales-reps.ts`). It is the person dimension of every
     report/list.
-  - `addCurrentSalesRep` / `removeCurrentSalesRep` (`sozlesmeler/[id]/actions.ts`, `requireFinans`,
+  - `addCurrentSalesRep` / `removeCurrentSalesRep` (`sozlesmeler/[id]/actions.ts`,
+    `contract.salesRep.edit` = FINANS only,
     row-locked tx) accept only active users, keep at least one, and are closed on a cancelled
     contract. A deactivated assigned user is shown as "(pasif)".
   - `ContractSalesRepHistory` is append-only ("Tarihçe" dialog). Creation writes ADDED rows.
@@ -125,14 +127,19 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 ## Sözleşme Kartı (`/sozlesmeler/[id]/page.tsx`)
 - **Header:** No / tarih / daire·alıcı sayısı / Σ tutar / ödeme modu.
 - **Actions:**
-  - **Sözleşme Oluştur** (`GenerateContractButton`): single daire → `generateContract`; multi →
-    `generateBundledContract` + contractId.
-  - **Müşteri Fişi İndir** (`/api/sozlesmeler/[id]/musteri-fisi`).
-  - **Sözleşmeyi Düzenle** (`ContractEditDialog`, FINANS).
-  - **Tahsilat Ekle** (`contract-collection-button.tsx`): ORTAK → `createContractCollection`;
-    DAIRE_BAZLI → `createCollection` (single daire direct, multi via a daire picker).
-  - **Sözleşmeyi İptal Et**.
-  - **Kuru düzenle** / **Para birimini değiştir** (see `money-currency.md`).
+  - Every button is gated by its own key (`can()` in `page.tsx`, all closed on a cancelled
+    contract except notes and downloads):
+  - **Sözleşme Oluştur** (`GenerateContractButton`, `contract.word.generate`: FINANS, SATIS): single
+    daire → `generateContract`; multi → `generateBundledContract` + contractId. The "Firma Kartı"
+    link in its no-template warning is plain text without `company.view`.
+  - **Müşteri Fişi İndir** (`/api/sozlesmeler/[id]/musteri-fisi`, all roles).
+  - **Sözleşmeyi Düzenle** (`ContractEditDialog`, shown with `contract.buyersFeatures.edit`).
+  - **Tahsilat Ekle** (`contract-collection-button.tsx`, `payment.write`: FINANS): ORTAK →
+    `createContractCollection`; DAIRE_BAZLI → `createCollection` (single daire direct, multi via a
+    daire picker).
+  - **Sözleşmeyi İptal Et**, **Kuru düzenle**, **Para birimini değiştir** (`contract.manage`:
+    FINANS; see `money-currency.md`).
+  - **Güncel Satış Temsilcisi** ekle/çıkar (`contract.salesRep.edit`: FINANS).
 - **Body:**
   - Buyer union.
   - Every daire is a full-width accordion card (`apartment-accordion.tsx`, grid-rows animation)
@@ -154,14 +161,18 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
     - Layout: single daire → the three tables directly; multi DAIRE_BAZLI → per-daire heading
       ("Proje · Daire X") with its three tables; ORTAK → Ortak Taksit Planı + Ortak Tahsilatlar,
       the display-only "Daire Bazlı Tahsilat (Tahmini)" card, then per-daire Komisyon tables.
-    - Write buttons: `canWrite` (not YONETICI, not cancelled) && daire AKTIF; ORTAK table: `canWrite`.
+    - Write buttons: `canPay` (`payment.write` && not cancelled) && daire AKTIF; ORTAK table: `canPay`.
+  - **Sözleşme Notu** (`contract-notes.tsx`, `ContractNote`, append-only, `addContractNote`):
+    `note.add` for all three roles, also on a cancelled contract; current note + "Sözleşme Not
+    Tarihçesi"; no edit/delete. Audit UPDATE / CONTRACT / `field: "note"`.
   - **Sözleşme Geçmişi**: `GeneratedContract` by `contractId`, "Toplu Sözleşme" badge for bundled rows.
-  - **İmzalı Sözleşme** upload (bottom).
+  - **İmzalı Sözleşme** upload (bottom; `contract.signed.upload`: FINANS, SATIS — not YONETICI;
+    downloads for all roles).
 - **ORTAK:** no per-daire Taksit/Tahsilat anywhere (the daire Fiyat Özeti hides its progress bar).
   Mirror rule: `createContractCollection` rejects a non-ORTAK contract (a DAIRE_BAZLI contract never
   gets a contract-level collection), just as `createCollection` rejects an ORTAK daire.
   Ortak tahsilat edit/delete = `updateContractCollection` / `deleteContractCollection`: same guards
-  as daire collections (`requireFinans`, company check, row must have `contractId` = this contract
+  as daire collections (`payment.write`, company check, row must have `contractId` = this contract
   AND `saleId` null, cancelled-contract lock, currency check, audit UPDATE / DELETE, HARD delete).
   They write ONLY that single contract-level row — no `distributeByPriceRatio`, no per-Sale writes;
   daire shares stay display-only and recompute on read.
@@ -169,39 +180,54 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   ("8.642 USD (€ 7.650)" via `MoneyWithEur`) + `FxDiffMark`; a non-EUR contract adds a "Sözleşme
   Karşılığı" column only for rows paid in another currency. Edit/delete (`updateCommissionPayment` /
   `deleteCommissionPayment`, `commission-payment-dialog.tsx` edit mode +
-  `delete-commission-payment-dialog.tsx`) mirror collection edit/delete exactly: `requireFinans`,
+  `delete-commission-payment-dialog.tsx`) mirror collection edit/delete exactly: `payment.write`,
   company check + payment.saleId match, cancelled-contract lock, HARD delete, audit UPDATE / DELETE
   (create = COMMISSION_PAID), no salesChannel check; agentId and the sale's Komisyon /
-  commissionSource are never touched. UI gate = `canEdit && sale.status === "AKTIF"`.
+  commissionSource are never touched. UI gate = `canPay && sale.status === "AKTIF"`.
 - **SaleCard** = per-apartment body only (the accordion content):
   - Temel Bilgiler, `SaleFinancials` (= daire Fiyat Özeti, multi-daire only), ek işler, Daire Özellikleri editor
     (`sale-apartment-features.tsx`, from the `ApartmentFeatureOption` catalog), Masraf Kalemleri
     (`sale-expense-items.tsx`), read-only Site Özellikleri / Proje Teslim Tarihi (from
     `Project.siteFeatures` / `plannedCompletionDate`), Satış Kanalı, Acente Temsilcisi, Teslim
     Gecikmesi Ceza Tutarı.
-  - Buttons: Düzenle, "Müşteri Kartına Git" (shown to every role; SATIS just hits the Müşteri Kartı
-    guard).
+  - Flags (each `can()` && sale AKTIF): Düzenle → `/satislar/[id]/duzenle` (`sale.edit`: FINANS),
+    Ek İşler Tahsilatı (`payment.write`), Daire Özellikleri kaydet (`contract.buyersFeatures.edit`:
+    FINANS, SATIS — writes only `Sale.apartmentFeatures`, never Apartment fields), Masraf Kalemleri
+    (`expense.write`: FINANS). "Müşteri Kartına Git" for every role.
+  - **Satış Notu** = `Sale.notes`, read-only here (entered in the wizard's Notlar step, changed only
+    via the Düzenle form / `sale.edit`). Contract notes are the separate Sözleşme Notu.
   - Contract-level concerns are NOT in SaleCard.
-- **Sale role access** is `requireUserPage`; edits FINANS.
+- **Sale access:** view `contract.view` (all roles); the edit page + `updateSale` are `sale.edit`.
 
-## Contract editing (`contract-edit-dialog.tsx`, FINANS)
-- `setContractBuyers`: add/remove/reorder/ownership% (2+ buyers → total exactly 100), applied to
-  every Sale. `reconcileContractPrimaryBuyer` (single-sale edit) gives a swapped-in primary buyer
-  the replaced buyer's share, so the total stays 100.
-- `addApartmentToContract`: inherits buyers, own MANUAL commission. DAIRE_BAZLI → own installments;
-  ORTAK → same project only, joins the shared plan.
-- `removeApartmentFromContract`: the Sale is never deleted; it moves to a new single-line Contract
-  with a copy of buyers, sales reps (`copyContractSalesReps`) and currency + locked rate
-  (`copyContractRateFields`). BLOCKED for ORTAK — cancel and recreate instead.
+## Contract editing (`contract-edit-dialog.tsx`)
+- **One action, two sections:** `getContractEditData` requires `contract.buyersFeatures.edit`
+  (FINANS, SATIS) and always returns buyers + customer options; the apartment section (sales,
+  project/apartment/feature catalogs, mode lock) is queried ONLY when
+  `can(role, "contract.manage")` (FINANS), else `apartments: null`. The dialog renders what the
+  server returned — SATIS sees only "Alıcılar & Mülkiyet Payları". One request on purpose (Next
+  queues a client's actions, two calls added a round trip).
+- `setContractBuyers` (`contract.buyersFeatures.edit`): add/remove/reorder/ownership% (2+ buyers →
+  total exactly 100), applied to every Sale. `reconcileContractPrimaryBuyer` (single-sale edit)
+  gives a swapped-in primary buyer the replaced buyer's share, so the total stays 100.
+- `addApartmentToContract` (`contract.manage`): inherits buyers, own MANUAL commission.
+  DAIRE_BAZLI → own installments; ORTAK → same project only, joins the shared plan.
+- `removeApartmentFromContract` (`contract.manage`): the Sale is never deleted; it moves to a new
+  single-line Contract with a copy of buyers, sales reps (`copyContractSalesReps`) and currency +
+  locked rate (`copyContractRateFields`). BLOCKED for ORTAK — cancel and recreate instead.
 - `masraf` stays out of the wizard (SaleCard only).
 
 ## Creation wizard (`ContractForm`)
 - **Where:** `/satislar/yeni` and the Hızlı Yeni Satış dialog. Files: `contract-form.tsx`,
   `contract-schema.ts`, `createContract` in `contract-actions.ts`.
+- **Access:** `sale.create` (FINANS, SATIS) for the page, `getQuickSaleFormData` and
+  `createContract` — every field can be entered at creation (price, Komisyon, taksit, ek iş, ceza).
+  Kur önizleme `previewContractRate` = `["sale.create", "contract.manage"]` (also used by Kuru
+  düzenle / Para birimini değiştir). Quick "Yeni Müşteri" = `customer.write`; quick "Yeni Acente"
+  only with `definitions.write` (`canCreateAgent`, hidden for SATIS).
 - **Steps (4):** Sözleşme Bilgileri / Daireler / Ödeme & Taksit / Notlar.
 - **Contract-level fields (entered once):** buyers (`buyers-field.tsx`; the buyer dropdown opens
   upward via `Combobox side`), Satış Kanalı, Acente, İlk Satış
-  Temsilcisi (multi-select, active users; "Yeni Satış Temsilcisi Ekle" passive quick-add), Firma
+  Temsilcisi (multi-select, the company's active users — no quick-add), Firma
   Yetkilisi, tarih, Sözleşme Para Birimi + Sözleşme Kuru.
 - **Per daire:** `DaireCard` (`daire-card.tsx`) — apartment, pricing, Daire Özellikleri (required
   multi-select, "Yok"-first mutually exclusive; stored as an array of option names,
@@ -289,6 +315,8 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **ORTAK rule:** `createCollection` rejects a per-Sale collection on an ORTAK-contract sale.
   - Quick-collection picker (`quick-collection-actions.ts`) excludes ORTAK.
   - Header search routes ORTAK to `createContractCollection` (`CollectionDialog` contractId mode).
+  - Hızlı Tahsilat Girişi (sidebar) and the header-search "Tahsilat" button are
+    `payment.quickCollection` (FINANS only); the search itself is `search.use` (all roles).
 
 ## Header search (`header-search.tsx` → `search-actions.ts`)
 - Matches any contract buyer's name, apartment no, or contract number (full `2026-0088` or partial
@@ -315,6 +343,8 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - The per-sale `musteri-fisi-document.tsx` + `api/satislar/[id]/musteri-fisi` were removed.
 
 ## Excel import (`satislar/ice-aktar`, template `api/satislar/sablon`)
+- **Access:** `sale.import` (FINANS only) for the page, `importSales` and the template route. The
+  list's Excel export (`api/satislar/disa-aktar`) is `sale.exportExcel` (all roles).
 - Contract-wraps each row (single-line Contract + number + one `ContractCustomer`).
 - **Helpers:** `src/lib/excel/` (`sale-import-columns`, `export-workbook`, `sanitize-cell`).
 - **Columns:** Liste Fiyatı (Brüt) (legacy "Liste Fiyatı (EUR)" accepted), optional Liste Fiyatı (Net)

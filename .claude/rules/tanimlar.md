@@ -17,11 +17,21 @@ paths:
 Update IN PLACE; no history.
 
 ## Common
-- **Access:** financial cards (Müşteri, Proje, Daire, Acente, Firma) are FINANS read/write and
-  YONETICI read-only. SATIS was blocked by `redirect`; it is temporarily equal to FINANS (see Roles
-  in CLAUDE.md, `GEÇİCİ (2026-09-11)` markers).
-- **Append-only notes** (CustomerNote/ApartmentNote/AgentNote): an edit inserts a NEW row; the current
-  note = newest row. Each card has a "… Not Tarihçesi" modal.
+- **Access** (keys in `src/lib/permissions.ts`, see Roles in CLAUDE.md): pages `requirePermissionPage`
+  (`definitions.view` / `customer.view` / `company.view`), pages pass `canX` flags computed with
+  `can()`.
+  - Müşteri: view all roles; create/edit/photo/passport `customer.write` (FINANS, SATIS).
+  - Proje / Daire / Acente: view all roles; create/edit/plan/bank/office/imza sirküleri
+    `definitions.write`, delete `definitions.delete`, Daire Excel import + toplu ekle + şablon
+    `definitions.import` — FINANS only. Daireler/Acenteler Excel + PDF `definitions.exportList`
+    (all roles; columns = what the list shows).
+  - Firma Bilgileri: view `company.view` (YONETICI, FINANS — SATIS has no access); edit `company.edit`
+    (FINANS). Word / Müşteri Fişi / Acente Fişi / list PDFs read company data on the server, so they
+    work for SATIS too.
+- **Append-only notes** (CustomerNote/ApartmentNote/AgentNote; ContractNote on the Sözleşme Kartı):
+  `note.add` for all three roles — YONETICI's only write. An edit inserts a NEW row; the current
+  note = newest row. Each card has a "… Not Tarihçesi" modal. No note edit/delete for any role.
+  Audit: UPDATE / entity / `metadata.field = "note"`.
 - **Catalog dropdowns** use `withCurrent` (`src/lib/with-current.ts`) so a deactivated stored value
   never disappears from a controlled `<Select>`.
 - **Telefon** (`src/lib/phone.ts` display/search/input helpers, `src/lib/phone-validation.ts` server
@@ -36,18 +46,17 @@ Update IN PLACE; no history.
   display/Word/PDF format via `formatPhoneForDisplay`, unparseable legacy text shown raw. Search is
   digit-based (`phoneMatchesQuery`, Combobox `digitKeywords`). WhatsApp authorization numbers
   (admin panel) are out of scope.
-- **User management is NOT here:** the in-app `kullanicilar` page was removed (404). The `kullanicilar/`
-  folder keeps only `createQuickSalesManager` (passive-user quick-add) + its schema; all user admin is
-  in `/admin`.
+- **User management is NOT here:** no in-app user page or user-creating action (`kullanicilar/` was
+  removed). Users are created/edited only in `/admin`.
 
 ## Müşteri Kartı (`musteriler`, `musteriler/[id]`)
 - **Uploads (R2):** photo (`MAX_PHOTO_SIZE_BYTES` 3 MB, `IMAGE_ONLY_TYPES`) + passport PDF.
 - **Detail:**
   - **Satış Bilgileri** table (Proje / Daire No → Daire Kartı / Satış Fiyatı / Durum) + a "… Kartına
     Git" button per distinct apartment.
-  - **Toplu Sözleşme Oluştur** (FINANS, 2+ sales): checkbox dialog (`bundled-contract-button.tsx`,
-    AKTIF pre-checked, İPTAL unchecked) → `generateBundledContract` with the active TOPLU template,
-    plus "Toplu Sözleşme Geçmişi".
+  - **Toplu Sözleşme Oluştur** (`contract.word.generate`: FINANS, SATIS; 2+ sales): checkbox
+    dialog (`bundled-contract-button.tsx`, AKTIF pre-checked, İPTAL unchecked) →
+    `generateBundledContract` with the active TOPLU template, plus "Toplu Sözleşme Geçmişi".
 - **List:** client-side AND filters (unpaginated): Ad/Telefon text, Proje, Satın Alma Durumu, Ana
   Uyruk, contractDate range. **Daire Bilgisi** column = one line per sale `Proje — Daire {unitNo}` →
   `/sozlesmeler/[contractId]` (null-contract → `/satislar`), "(İptal)" tag. A customer can own many
@@ -115,15 +124,15 @@ Update IN PLACE; no history.
   component state and are passed as query params to the Acente Fişi PDF. Filtering + the PDF filter
   note come from ONE pure module (`src/lib/commission-payment-list.ts`,
   `npm run test:commission-payments`).
-- **"Komisyon Ödemesi Ekle"** (FINANS/SATIS; hidden for YONETICI): two buttons — next to "Acente Fişi
-  PDF İndir" and top right of "Komisyon Ödemeleri" — open `agent-commission-payment-dialog.tsx`
-  (Hızlı Tahsilat style: Proje → Daire, then the shared payment form). Options =
+- **"Komisyon Ödemesi Ekle"** (`payment.write`: FINANS only; edit/delete in the table likewise):
+  two buttons — next to "Acente Fişi PDF İndir" and top right of "Komisyon Ödemeleri" — open
+  `agent-commission-payment-dialog.tsx` (Hızlı Tahsilat style: Proje → Daire, then the shared payment form). Options =
   `loadAgentCommissionTargets` (this agent's AKTIF, ACENTE_ILE sales on non-cancelled contracts;
   ORTAK daireler listed one by one with an "Ortak · 2026-00xx" tag — the payment still attaches to
   the Sale). Server: `createAgentCommissionPayment` re-checks sale ∈ this company AND this agent,
   AKTIF, ACENTE_ILE, not cancelled, then the same write path as the Sözleşme Kartı
   (`writeCommissionPayment`: currency/Manuel Karşılık, audit COMMISSION_PAID, notification).
-- **Acente Fişi PDF** (FINANS/YONETICI; 403 for SATIS): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
+- **Acente Fişi PDF** (`agent.fisi`: all three roles): `api/tanimlar/emlakcilar/[agentId]/acente-fisi`,
   `acente-fisi-document.tsx` (landscape A4, navy/gold, owns the shared `LogoImage` type), ORTAK-aware.
   PDF title "ACENTE BİLGİLENDİRME FORMU" (button label / filename stay "Acente Fişi"); the logo sits on
   a small gold square (`logoWrap`) — unlike the Müşteri Fişi, which draws it with no background. It also prints the "Komisyon Ödemeleri"
@@ -144,11 +153,11 @@ Update IN PLACE; no history.
   - Each slot is a separate `.docx` (`DOCX_ONLY_TYPES` + `MAX_DOCX_SIZE_BYTES` + a `word/document.xml`
     pizzip check).
   - Uploading deactivates only the same slot's active row; old rows and R2 objects are retained.
-- **Access:** FINANS r/w, YONETICI read-only.
+- **Access:** `company.view` (YONETICI read-only, FINANS) / `company.edit` (FINANS); SATIS none.
 - **Log link:** "Log Kayıtları" is linked at the bottom (not in the sidebar).
 
 ## Log Kayıtları (`log-kayitlari`)
-- Company-scoped audit viewer (YONETICI/FINANS) with filters + Excel export
-  (`api/log-kayitlari/disa-aktar`).
+- Company-scoped audit viewer (`auditLog.view`: YONETICI, FINANS; SATIS none) with filters + Excel
+  export (`api/log-kayitlari/disa-aktar`, same key).
 - Rendering/filters: `audit-log-display.ts` / `audit-log-filters.ts`; the date filter uses
   `toLocalDateParam`.

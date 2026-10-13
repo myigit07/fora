@@ -756,14 +756,22 @@ export function DairelerClient({
   typeOptions,
   facadeOptions,
   canEdit,
+  canDelete,
+  canImport,
 }: {
   projects: ProjectOption[];
   apartments: ApartmentRow[];
   typeOptions: string[];
   facadeOptions: string[];
+  /** definitions.write — oluştur/düzenle. */
   canEdit: boolean;
+  /** definitions.delete — sil. */
+  canDelete: boolean;
+  /** definitions.import — Excel'den içe aktar, toplu daire ekle. */
+  canImport: boolean;
 }) {
   const router = useRouter();
+  const showRowActions = canEdit || canDelete;
   const [formOpen, setFormOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [editing, setEditing] = useState<ApartmentRow | null>(null);
@@ -907,7 +915,7 @@ export function DairelerClient({
                 </Button>
               </a>
             )}
-            {canEdit && (
+            {canImport && (
               <>
                 <Link href="/tanimlar/daireler/ice-aktar">
                   <Button variant="outline">
@@ -919,11 +927,13 @@ export function DairelerClient({
                   <Layers className="h-4 w-4" />
                   Toplu Daire Ekle
                 </Button>
+              </>
+            )}
+            {canEdit && (
                 <Button onClick={openCreate}>
                   <Plus className="h-4 w-4" />
                   Yeni Daire Ekle
                 </Button>
-              </>
             )}
           </>
         }
@@ -1015,7 +1025,7 @@ export function DairelerClient({
               <TableHead className="text-right">Liste Fiyatı (Brüt)</TableHead>
               <TableHead className="text-right">Liste Fiyatı (Net)</TableHead>
               <TableHead>Durum</TableHead>
-              {canEdit && (
+              {showRowActions && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
               <TableHead className="w-10" />
@@ -1024,7 +1034,7 @@ export function DairelerClient({
           <TableBody>
             {filteredApartments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? (isAllProjects ? 11 : 10) : (isAllProjects ? 10 : 9)}>
+                <TableCell colSpan={showRowActions ? (isAllProjects ? 11 : 10) : (isAllProjects ? 10 : 9)}>
                   <EmptyState
                     icon={Home}
                     title="Daire bulunamadı"
@@ -1081,8 +1091,9 @@ export function DairelerClient({
                     {APARTMENT_STATUS_LABELS[deriveDisplayStatus(apartment)]}
                   </Badge>
                 </TableCell>
-                {canEdit && (
+                {showRowActions && (
                   <TableCell className="text-right">
+                    {canEdit && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -1093,6 +1104,8 @@ export function DairelerClient({
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
+                    )}
+                    {canDelete && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -1103,6 +1116,7 @@ export function DairelerClient({
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
+                    )}
                   </TableCell>
                 )}
                 <TableCell className="text-right">
@@ -1114,7 +1128,7 @@ export function DairelerClient({
         </Table>
       </div>
 
-      {canEdit && (
+      {(canEdit || canImport) && (
         <>
           <ApartmentFormDialog
             open={formOpen}

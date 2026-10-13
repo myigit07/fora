@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Building2, User } from "lucide-react";
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { Money } from "@/components/ui/money";
 import { EUR } from "@/lib/money";
@@ -128,9 +129,12 @@ export async function SaleCard({
     }),
   ]);
 
-  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir (FINANS ile eşit, kullanıcı kararı);
-  // YONETICI salt-okunur. KALICI hâlde: user.role === "FINANS". bkz. CLAUDE.md "Roles".
-  const canEdit = user.role !== "YONETICI";
+  // Yazma düğmeleri yetki haritasından; iptal edilmiş daire (sale.status ≠ AKTIF) salt-okunur.
+  const active = sale.status === "AKTIF";
+  const canEditSale = can(user.role, "sale.edit") && active;
+  const canPay = can(user.role, "payment.write") && active;
+  const canFeatures = can(user.role, "contract.buyersFeatures.edit") && active;
+  const canExpense = can(user.role, "expense.write") && active;
   // v2: the apartment's buyer(s) = its contract's uniform buyer list. The single
   // "Müşteri" link targets the first buyer.
   const buyerDisplayName = saleBuyerDisplayName(sale);
@@ -190,7 +194,7 @@ export async function SaleCard({
               Müşteri Kartına Git
             </Button>
           </Link>
-          {canEdit && sale.status === "AKTIF" && (
+          {canEditSale && (
             <Link href={`/satislar/${sale.id}/duzenle`}>
               <Button variant="outline">Düzenle</Button>
             </Link>
@@ -294,7 +298,7 @@ export async function SaleCard({
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">Ek İşler</h2>
-            {canEdit && sale.status === "AKTIF" && <ExtraWorksDialog saleId={sale.id} />}
+            {canPay && <ExtraWorksDialog saleId={sale.id} />}
           </div>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
             <TotalField label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} currency={currency} />} />
@@ -308,7 +312,7 @@ export async function SaleCard({
         saleId={sale.id}
         initialFeatures={saleApartmentFeatures}
         options={apartmentFeatureOptions.map((o) => o.name)}
-        canEdit={canEdit && sale.status === "AKTIF"}
+        canEdit={canFeatures}
       />
 
       <section className="card-surface p-4">
@@ -341,7 +345,7 @@ export async function SaleCard({
         }))}
         currency={currency}
         expenseOptions={expenseOptions.map((o) => o.name)}
-        canEdit={canEdit && sale.status === "AKTIF"}
+        canEdit={canExpense}
       />
 
       <section className="card-surface p-4">

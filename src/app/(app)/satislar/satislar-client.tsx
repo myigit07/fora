@@ -269,6 +269,7 @@ export function SatislarClient({
   types,
   salesReps,
   canCreate,
+  canImport,
 }: {
   initial: SatislarPageData;
   pageSize: number;
@@ -276,7 +277,10 @@ export function SatislarClient({
   agents: Option[];
   types: string[];
   salesReps: Option[];
+  /** sale.create — Yeni Satış Ekle. */
   canCreate: boolean;
+  /** sale.import — Excel'den İçe Aktar. */
+  canImport: boolean;
 }) {
   const router = useRouter();
   const [projectId, setProjectId] = useState("");
@@ -566,21 +570,21 @@ export function SatislarClient({
                   Excel İle Dışarı Aktar
                 </Button>
               </a>
+              {canImport && (
+                <Link href="/satislar/ice-aktar">
+                  <Button variant="outline">
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Excel&apos;den İçe Aktar
+                  </Button>
+                </Link>
+              )}
               {canCreate && (
-                <>
-                  <Link href="/satislar/ice-aktar">
-                    <Button variant="outline">
-                      <FileSpreadsheet className="h-4 w-4" />
-                      Excel&apos;den İçe Aktar
-                    </Button>
-                  </Link>
-                  <Link href="/satislar/yeni">
-                    <Button>
-                      <Plus className="h-4 w-4" />
-                      Yeni Satış Ekle
-                    </Button>
-                  </Link>
-                </>
+                <Link href="/satislar/yeni">
+                  <Button>
+                    <Plus className="h-4 w-4" />
+                    Yeni Satış Ekle
+                  </Button>
+                </Link>
               )}
             </>
           }

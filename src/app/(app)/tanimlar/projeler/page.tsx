@@ -1,4 +1,5 @@
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { ProjelerClient } from "./projeler-client";
 
@@ -21,5 +22,11 @@ export default async function ProjelerPage() {
     orderBy: { createdAt: "desc" },
   });
 
-  return <ProjelerClient projects={projects} canEdit={user.role !== "YONETICI"} />;
+  return (
+    <ProjelerClient
+      projects={projects}
+      canEdit={can(user.role, "definitions.write")}
+      canDelete={can(user.role, "definitions.delete")}
+    />
+  );
 }

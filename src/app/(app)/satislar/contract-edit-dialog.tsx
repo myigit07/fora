@@ -31,9 +31,11 @@ import {
 
 type BuyerDraft = { customerId: string; name: string; ownershipPercent: number | undefined };
 
-// FINANS-only "Sözleşmeyi Düzenle" surface (Sözleşme Kartı). v2: buyers are managed
-// ONCE at the contract level (they apply to every daire) — add/remove/reorder/pay.
-// Daire add/remove is also here. All writes go through the Part C server actions.
+// "Sözleşmeyi Düzenle" (Sözleşme Kartı) iki bölüm, iki yetki — TEK action (getContractEditData):
+//   • Alıcılar & Mülkiyet Payları — contract.buyersFeatures.edit (FINANS, SATIS).
+//     v2: alıcılar sözleşme genelidir (tüm dairelere uygulanır) — ekle/çıkar/sırala/pay.
+//   • Daireler (ekle/çıkar) — yalnız sunucu `apartments` döndürdüğünde (contract.manage: FINANS).
+// Hangi bölümün görüneceğine sunucunun döndürdüğü veri karar verir; istemci bayrağı yok.
 export function ContractEditDialog({
   contractId,
   saleId,
@@ -44,7 +46,9 @@ export function ContractEditDialog({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<ContractEditData | null>(null);
+  const [buyersData, setBuyersData] = useState<ContractEditData | null>(null);
+  // Daireler bölümü: yalnız contract.manage yetkisinde sunucu doldurur.
+  const data = buyersData?.apartments ?? null;
   const [busy, setBusy] = useState(false);
   const [addingDaire, setAddingDaire] = useState(false);
   const [confirmRemoveSale, setConfirmRemoveSale] = useState<string | null>(null);
@@ -69,10 +73,10 @@ export function ContractEditDialog({
     const result = await getContractEditData(contractId);
     if ("error" in result) {
       toast.error(result.error);
-      setData(null);
+      setBuyersData(null);
       return;
     }
-    setData(result);
+    setBuyersData(result);
     seedDraft(result);
   }
 
@@ -82,17 +86,8 @@ export function ContractEditDialog({
     setLoading(true);
     setAddingDaire(false);
     setConfirmRemoveSale(null);
-    getContractEditData(contractId)
-      .then((result) => {
-        if ("error" in result) {
-          toast.error(result.error);
-          setData(null);
-        } else {
-          setData(result);
-          seedDraft(result);
-        }
-      })
-      .finally(() => setLoading(false));
+    refresh().finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, contractId]);
 
   async function run(
@@ -112,13 +107,13 @@ export function ContractEditDialog({
     return true;
   }
 
-  const nameOf = (id: string) => data?.options.customers.find((c) => c.id === id)?.name ?? id;
+  const nameOf = (id: string) => buyersData?.customers.find((c) => c.id === id)?.name ?? id;
 
   const multi = buyerDraft.length >= 2;
   const sharesError = ownershipSharesError(buyerDraft.map((b) => b.ownershipPercent));
   const pctSum = buyerDraft.reduce((s, b) => s + (b.ownershipPercent ?? 0), 0);
 
-  const buyerCandidates = (data?.options.customers ?? []).filter(
+  const buyerCandidates = (buyersData?.customers ?? []).filter(
     (c) => !buyerDraft.some((b) => b.customerId === c.id)
   );
 
@@ -176,7 +171,7 @@ export function ContractEditDialog({
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
-            Sözleşmeyi Düzenle{data ? ` — ${data.contract.contractNumber}` : ""}
+            Sözleşmeyi Düzenle{buyersData ? ` — ${buyersData.contract.contractNumber}` : ""}
           </DialogTitle>
         </DialogHeader>
 
@@ -187,7 +182,7 @@ export function ContractEditDialog({
           </div>
         )}
 
-        {!loading && data && (
+        {!loading && buyersData && (
           <div className="space-y-6">
             {/* --- Alıcılar (sözleşme geneli) --- */}
             <section id="contract-buyers-section" className="space-y-3">
@@ -263,7 +258,8 @@ export function ContractEditDialog({
               </div>
             </section>
 
-            {/* --- Daireler --- */}
+            {/* --- Daireler (yalnız contract.manage) --- */}
+            {data && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Daireler ({data.sales.length})</h3>
@@ -359,6 +355,7 @@ export function ContractEditDialog({
                 </div>
               )}
             </section>
+            )}
           </div>
         )}
       </DialogContent>

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { parseSiteFeatures } from "../site-features";
 import { parseStoreFeatures } from "../store-features";
@@ -69,7 +70,7 @@ export default async function ProjeKartiPage({
 
   return (
     <ProjeKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "definitions.write")}
       totalApartments={project._count.apartments}
       typeBreakdown={typeBreakdown}
       siteFeatureOptions={siteFeatureOptions}

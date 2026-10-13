@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { requirePermission } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { createAuditLog, toAuditJson, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
@@ -321,10 +322,14 @@ export async function createContract(input: ContractFormValues) {
 // Part C — editing an existing contract (buyers, add/remove daire).
 // ---------------------------------------------------------------------------
 
-export type ContractEditData = {
+// "Sözleşmeyi Düzenle" — TEK action, iki bölüm, iki yetki (sunucu otoritedir):
+//   • Alıcılar & Mülkiyet Payları → contract.buyersFeatures.edit (FINANS, SATIS) — her zaman.
+//   • Daireler (ekle/çıkar)        → yalnız can(role, "contract.manage") (FINANS); aksi hâlde
+//     daire/proje/katalog/mod-kilidi verisi HİÇ sorgulanmaz ve `apartments: null` döner.
+// Tek istek: Next aynı istemciden gelen action'ları sıraya koyduğu için iki ayrı action
+// diyaloğu bir gidiş-dönüş yavaşlatıyordu. İstemci bayrağına güvenilmez; rol sunucuda okunur.
+export type ContractEditApartments = {
   contract: {
-    id: string;
-    contractNumber: string;
     contractDate: string;
     paymentEntryMode: "DAIRE_BAZLI" | "ORTAK";
     currency: string;
@@ -335,8 +340,6 @@ export type ContractEditData = {
     // The contract's single project id, or null if it spans multiple (blocks ORTAK).
     projectId: string | null;
   };
-  // Contract-level buyer list (applies to every daire).
-  buyers: { customerId: string; name: string; sortOrder: number; ownershipPercent: number | null }[];
   sales: {
     id: string;
     unitNo: string;
@@ -349,29 +352,29 @@ export type ContractEditData = {
   options: {
     projects: { id: string; name: string }[];
     apartments: { id: string; projectId: string; unitNo: string; type: string; floor: number; listPriceEur: number | null; listPriceCurrency: string; status: "MUSAIT" | "SATILDI" | "REZERVE" }[];
-    customers: { id: string; name: string; phone: string | null }[];
     apartmentFeatureOptions: string[];
   };
 };
 
-// Loads a contract + its sales + the option lists needed by the edit dialog.
-export async function getContractEditData(contractId: string): Promise<ContractEditData | { error: string }> {
-  try {
-    const user = await requirePermission("contract.manage");
-    const contract = await prisma.contract.findFirst({
-      where: { id: contractId, companyId: user.companyId },
+export type ContractEditData = {
+  contract: { id: string; contractNumber: string };
+  // Contract-level buyer list (applies to every daire).
+  buyers: { customerId: string; name: string; sortOrder: number; ownershipPercent: number | null }[];
+  customers: { id: string; name: string; phone: string | null }[];
+  /** Yalnız contract.manage yetkisinde dolu; diğer rollerde null (sorgu yapılmaz). */
+  apartments: ContractEditApartments | null;
+};
+
+async function loadContractEditApartments(contractId: string, companyId: string): Promise<ContractEditApartments | null> {
+  const [contract, projects, apartments, featureOptions] = await Promise.all([
+    prisma.contract.findFirst({
+      where: { id: contractId, companyId },
       select: {
-        id: true,
-        contractNumber: true,
         contractDate: true,
         paymentEntryMode: true,
         currency: true,
         negotiatedCommissionTotal: true,
         _count: { select: { installments: true } },
-        customers: {
-          orderBy: { sortOrder: "asc" },
-          select: { customerId: true, sortOrder: true, ownershipPercent: true, customer: { select: { name: true } } },
-        },
         sales: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -385,60 +388,86 @@ export async function getContractEditData(contractId: string): Promise<ContractE
           },
         },
       },
-    });
+    }),
+    prisma.project.findMany({ where: { companyId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.apartment.findMany({
+      where: {
+        project: { companyId },
+        status: { in: ["MUSAIT", "REZERVE"] },
+      },
+      select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPrice: true, listPriceCurrency: true, status: true },
+      orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
+    }),
+    prisma.apartmentFeatureOption.findMany({ where: { companyId, isActive: true }, select: { name: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+  ]);
+  if (!contract) return null;
+
+  // Contract-level installments (ORTAK) also count toward the mode lock.
+  const projectIdSet = new Set(contract.sales.map((s) => s.projectId));
+  const singleProjectId = projectIdSet.size === 1 ? [...projectIdSet][0] : null;
+
+  return {
+    contract: {
+      contractDate: contract.contractDate.toISOString(),
+      paymentEntryMode: contract.paymentEntryMode,
+      currency: contract.currency,
+      salesChannel: contract.sales[0]?.salesChannel ?? null,
+      negotiated: contract.negotiatedCommissionTotal != null,
+      modeLocked: contract._count.installments > 0,
+      projectId: singleProjectId,
+    },
+    sales: contract.sales.map((s) => ({
+      id: s.id,
+      unitNo: s.apartment.unitNo,
+      projectId: s.projectId,
+      projectName: s.project.name,
+      status: s.status,
+      installmentCount: s._count.installments,
+      collectionCount: s._count.collections,
+    })),
+    options: {
+      projects,
+      apartments: apartments.map(({ listPrice, ...a }) => ({ ...a, listPriceEur: listPrice == null ? null : Number(listPrice) })),
+      apartmentFeatureOptions: featureOptions.map((o) => o.name),
+    },
+  };
+}
+
+export async function getContractEditData(contractId: string): Promise<ContractEditData | { error: string }> {
+  try {
+    const user = await requirePermission("contract.buyersFeatures.edit");
+    const withApartments = can(user.role, "contract.manage");
+    const [contract, customers, apartments] = await Promise.all([
+      prisma.contract.findFirst({
+        where: { id: contractId, companyId: user.companyId },
+        select: {
+          id: true,
+          contractNumber: true,
+          customers: {
+            orderBy: { sortOrder: "asc" },
+            select: { customerId: true, sortOrder: true, ownershipPercent: true, customer: { select: { name: true } } },
+          },
+        },
+      }),
+      prisma.customer.findMany({
+        where: { companyId: user.companyId },
+        select: { id: true, name: true, phone: true },
+        orderBy: { name: "asc" },
+      }),
+      withApartments ? loadContractEditApartments(contractId, user.companyId) : Promise.resolve(null),
+    ]);
     if (!contract) return { error: "Sözleşme bulunamadı." };
 
-    const [projects, apartments, customers, featureOptions] = await Promise.all([
-      prisma.project.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-      prisma.apartment.findMany({
-        where: {
-          project: { companyId: user.companyId },
-          status: { in: ["MUSAIT", "REZERVE"] },
-        },
-        select: { id: true, projectId: true, unitNo: true, type: true, floor: true, listPrice: true, listPriceCurrency: true, status: true },
-        orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
-      }),
-      prisma.customer.findMany({ where: { companyId: user.companyId }, select: { id: true, name: true, phone: true }, orderBy: { name: "asc" } }),
-      prisma.apartmentFeatureOption.findMany({ where: { companyId: user.companyId, isActive: true }, select: { name: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    ]);
-
-    // Contract-level installments (ORTAK) also count toward the mode lock.
-    const projectIdSet = new Set(contract.sales.map((s) => s.projectId));
-    const singleProjectId = projectIdSet.size === 1 ? [...projectIdSet][0] : null;
-
     return {
-      contract: {
-        id: contract.id,
-        contractNumber: contract.contractNumber,
-        contractDate: contract.contractDate.toISOString(),
-        paymentEntryMode: contract.paymentEntryMode,
-        currency: contract.currency,
-        salesChannel: contract.sales[0]?.salesChannel ?? null,
-        negotiated: contract.negotiatedCommissionTotal != null,
-        modeLocked: contract._count.installments > 0,
-        projectId: singleProjectId,
-      },
+      contract: { id: contract.id, contractNumber: contract.contractNumber },
       buyers: contract.customers.map((b) => ({
         customerId: b.customerId,
         name: b.customer.name,
         sortOrder: b.sortOrder,
         ownershipPercent: b.ownershipPercent == null ? null : Number(b.ownershipPercent),
       })),
-      sales: contract.sales.map((s) => ({
-        id: s.id,
-        unitNo: s.apartment.unitNo,
-        projectId: s.projectId,
-        projectName: s.project.name,
-        status: s.status,
-        installmentCount: s._count.installments,
-        collectionCount: s._count.collections,
-      })),
-      options: {
-        projects,
-        apartments: apartments.map(({ listPrice, ...a }) => ({ ...a, listPriceEur: listPrice == null ? null : Number(listPrice) })),
-        customers,
-        apartmentFeatureOptions: featureOptions.map((o) => o.name),
-      },
+      customers,
+      apartments,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { homeFor } from "@/lib/permissions";
 import { VantaNetBackground } from "@/components/ui/vanta-net-background";
 import { FadeIn } from "@/components/ui/fade-in";
 import { LoginForm } from "./login-form";
@@ -20,10 +21,8 @@ export default async function LoginPage() {
   // live in the middleware, but a DB check can't run in that runtime.
   const currentUser = await getCurrentUser();
   if (currentUser) {
-    // GEÇİCİ (2026-09-11): SATIS de "/" (dashboard) ana sayfasına gider — şu an
-    // FINANS/YONETICI ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS
-    // "/musteri-fisi"ye yönlenmeli. bkz. CLAUDE.md "Roles".
-    redirect("/");
+    // Rolün ana sayfası: SATIS → /satislar (Sözleşmeler), diğerleri → Genel Bakış.
+    redirect(homeFor(currentUser.role));
   }
 
   return (

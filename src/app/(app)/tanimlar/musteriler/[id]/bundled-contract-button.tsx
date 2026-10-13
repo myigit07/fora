@@ -45,6 +45,7 @@ export function BundledContractButton({
   languages,
   contractId,
   triggerLabel,
+  canOpenCompany,
 }: {
   customerId: string;
   sales: BundledSaleOption[];
@@ -55,6 +56,8 @@ export function BundledContractButton({
   contractId?: string;
   // Optional custom trigger label (default "Toplu Sözleşme Oluştur").
   triggerLabel?: string;
+  /** company.view — şablon yoksa "Firma Kartı" bağlantısı; değilse düz metin. */
+  canOpenCompany: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -172,12 +175,16 @@ export function BundledContractButton({
                   </p>
                   <p className="mt-1 text-muted-foreground">
                     Oluşturmadan önce{" "}
-                    <Link
-                      href="/tanimlar/firma-ayarlari"
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Firma Kartı
-                    </Link>{" "}
+                    {canOpenCompany ? (
+                      <Link
+                        href="/tanimlar/firma-ayarlari"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Firma Kartı
+                      </Link>
+                    ) : (
+                      <span className="font-medium">Firma Kartı</span>
+                    )}{" "}
                     üzerinden bir Toplu Sözleşme Şablonu (.docx) yükleyin.
                   </p>
                 </div>

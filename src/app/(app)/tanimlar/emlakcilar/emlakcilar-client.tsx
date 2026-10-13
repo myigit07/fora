@@ -62,11 +62,16 @@ type AgentRow = {
 export function EmlakcilarClient({
   agents,
   canEdit,
+  canDelete,
 }: {
   agents: AgentRow[];
+  /** definitions.write — oluştur/düzenle. */
   canEdit: boolean;
+  /** definitions.delete — sil. */
+  canDelete: boolean;
 }) {
   const router = useRouter();
+  const showRowActions = canEdit || canDelete;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AgentRow | null>(null);
   const [deleting, setDeleting] = useState<AgentRow | null>(null);
@@ -228,7 +233,7 @@ export function EmlakcilarClient({
               <TableHead>Firma</TableHead>
               <TableHead>Telefon</TableHead>
               <TableHead>E-posta</TableHead>
-              {canEdit && (
+              {showRowActions && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
               <TableHead className="w-10" />
@@ -237,7 +242,7 @@ export function EmlakcilarClient({
           <TableBody>
             {filteredAgents.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? 6 : 5}>
+                <TableCell colSpan={showRowActions ? 6 : 5}>
                   <EmptyState
                     icon={Users}
                     title={
@@ -278,8 +283,9 @@ export function EmlakcilarClient({
                 <TableCell className="text-muted-foreground">
                   {agent.email || "—"}
                 </TableCell>
-                {canEdit && (
+                {showRowActions && (
                   <TableCell className="text-right">
+                    {canEdit && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -290,6 +296,8 @@ export function EmlakcilarClient({
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
+                    )}
+                    {canDelete && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -300,6 +308,7 @@ export function EmlakcilarClient({
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
+                    )}
                   </TableCell>
                 )}
                 <TableCell className="text-right">

@@ -63,8 +63,6 @@ export default async function AcenteKartiPage({
     notFound();
   }
 
-  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir; YONETICI salt-okunur (rol mantığı aynen).
-  const canEdit = user.role !== "YONETICI";
   const [signatureUrl, salesCommissions, commissionPayments, commissionTargets] = await Promise.all([
     safePresign(agent.signatureCircularKey),
     getAgentSalesWithCommission(agent.id, user.companyId),
@@ -75,7 +73,9 @@ export default async function AcenteKartiPage({
 
   return (
     <AcenteKartiClient
-      canEdit={canEdit}
+      canEdit={can(user.role, "definitions.write")}
+      canPay={can(user.role, "payment.write")}
+      canNote={can(user.role, "note.add")}
       commissionTargets={commissionTargets}
       currencyOptions={currencyOptions.map((c) => c.name)}
       commissionPayments={commissionPayments}

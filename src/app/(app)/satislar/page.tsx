@@ -1,4 +1,5 @@
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { listRestoreScript } from "@/lib/list-filter-storage";
 import { SatislarClient } from "./satislar-client";
@@ -56,7 +57,8 @@ export default async function SatislarPage() {
         agents={agents}
         types={apartmentTypes.map((t) => t.type)}
         salesReps={salesReps}
-        canCreate={user.role !== "YONETICI"}
+        canCreate={can(user.role, "sale.create")}
+        canImport={can(user.role, "sale.import")}
       />
     </>
   );

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -97,7 +98,9 @@ export default async function DairelerPage() {
           projectId: a.projectId,
           projectName: a.project.name,
         }))}
-        canEdit={user.role !== "YONETICI"}
+        canEdit={can(user.role, "definitions.write")}
+        canDelete={can(user.role, "definitions.delete")}
+        canImport={can(user.role, "definitions.import")}
       />
     </>
   );

@@ -137,5 +137,32 @@ test("tarama boş değil (yol/regex bozulmadı)", () => {
 test("eski guard'lar hiçbir yerde kullanılmıyor (requireFinans, requireNonSatisPage)", () => {
   const offenders = files.filter((f) => /\b(requireFinans|requireNonSatisPage)\b/.test(readFileSync(f, "utf8")));
   assert.deepEqual(offenders.map(rel), []);
+});test("elle rol karşılaştırması yok (rol kararları yalnız yetki haritasından)", () => {
+  // İzinli yerler: haritanın kendisi; admin paneli (rol ATAR ve gösterir, uygulama
+  // yetkisi değildir); WhatsApp alt sistemi (numaraya bağlı kendi FINANS/YONETICI
+  // kuralı, uygulama girişinden bağımsız — bkz. .claude/rules/whatsapp.md).
+  const ALLOWED = (r: string) => r === "lib/permissions.ts" || r.startsWith("app/admin/") || r === "lib/whatsapp-ai.ts";
+  const ROLE = `["'](?:YONETICI|FINANS|SATIS)["']`;
+  const patterns = [
+    new RegExp(`\\b\\w*[rR]ole\\s*(?:===|!==)\\s*${ROLE}`, "g"), // role / userRole === "FINANS"
+    new RegExp(`${ROLE}\\s*(?:===|!==)\\s*[\\w.]*[rR]ole\\b`, "g"), // "FINANS" === user.role
+    new RegExp(`\\[[^\\]]*${ROLE}[^\\]]*\\]\\s*\\.includes\\(`, "g"), // ["FINANS", ...].includes(role)
+    new RegExp(`\\broles\\s*:\\s*\\[[^\\]]*${ROLE}`, "g"), // roles: ["FINANS"]
+  ];
+  const offenders: string[] = [];
+  for (const f of files) {
+    const r = rel(f);
+    if (ALLOWED(r)) continue;
+    const src = readFileSync(f, "utf8");
+    for (const re of patterns) for (const m of src.matchAll(re)) offenders.push(`${r}: ${m[0]}`);
+  }
+  assert.deepEqual(offenders, []);
 });
+// Aranan metin parçalardan kurulur ki bu dosyanın kendisi depo genelindeki grep'e takılmasın.
+const TEMP_MARKER = ["GEÇİCİ", "(2026-09-11)"].join(" ");
+test("eski geçici SATIS işareti kalmadı", () => {
+  const offenders = files.filter((f) => readFileSync(f, "utf8").includes(TEMP_MARKER));
+  assert.deepEqual(offenders.map(rel), []);
+});
+
 console.log(`\n${passed} test geçti.`);

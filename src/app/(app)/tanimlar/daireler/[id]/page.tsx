@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
@@ -121,7 +122,8 @@ export default async function DaireKartiPage({
 
   return (
     <DaireKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "definitions.write")}
+      canNote={can(user.role, "note.add")}
       typeOptions={typeOptions.map((t) => t.name)}
       facadeOptions={facadeOptions.map((f) => f.name)}
       project={{

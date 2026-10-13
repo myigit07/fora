@@ -1,4 +1,5 @@
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { EmlakcilarClient } from "./emlakcilar-client";
 
@@ -19,6 +20,10 @@ export default async function EmlakcilarPage() {
   });
 
   return (
-    <EmlakcilarClient agents={agents} canEdit={user.role !== "YONETICI"} />
+    <EmlakcilarClient
+      agents={agents}
+      canEdit={can(user.role, "definitions.write")}
+      canDelete={can(user.role, "definitions.delete")}
+    />
   );
 }

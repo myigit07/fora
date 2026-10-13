@@ -128,6 +128,8 @@ export function AcenteKartiClient({
   notes,
   currencyOptions,
   canEdit,
+  canPay,
+  canNote,
   salesCommissions,
   commissionPayments,
   commissionTargets,
@@ -138,7 +140,12 @@ export function AcenteKartiClient({
   officeAddresses: OfficeAddress[];
   notes: AgentNoteEntry[];
   currencyOptions: string[];
+  /** definitions.write — alanlar, banka hesabı, ofis adresi, imza sirküleri. */
   canEdit: boolean;
+  /** payment.write — Komisyon Ödemesi ekle/düzenle/sil. */
+  canPay: boolean;
+  /** note.add — not ekleme (tüm roller). */
+  canNote: boolean;
   salesCommissions: SaleCommissionRow[];
   commissionPayments: CommissionPaymentListRow[];
   /** "Komisyon Ödemesi Ekle" seçicisi (aktif, Acente İle, iptal edilmemiş satışlar). */
@@ -321,7 +328,7 @@ export function AcenteKartiClient({
                   Acente Fişi PDF İndir
                 </Button>
               </a>
-              {canEdit && (
+              {canPay && (
                 <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} variant="outline" />
               )}
             </div>
@@ -569,9 +576,9 @@ export function AcenteKartiClient({
         rows={commissionPayments}
         filters={paymentFilters}
         onFiltersChange={setPaymentFilters}
-        canEdit={canEdit}
+        canEdit={canPay}
         action={
-          canEdit ? <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} /> : undefined
+          canPay ? <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} /> : undefined
         }
       />
 
@@ -789,7 +796,7 @@ export function AcenteKartiClient({
           <p className="text-sm text-muted-foreground">Henüz not eklenmemiş.</p>
         )}
 
-        {canEdit && (
+        {canNote && (
           <div className="mt-3 space-y-2">
             <Textarea
               value={noteContent}

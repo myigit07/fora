@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { getPaymentCurrencyOptions } from "@/lib/payments";
 import { EUR } from "@/lib/money";
 
@@ -25,6 +26,8 @@ export type QuickSaleFormData = {
   apartmentFeatureOptions: string[];
   /** Sözleşme para birimi seçenekleri (firma kataloğu ∩ TCMB, EUR dahil). */
   currencyOptions: string[];
+  /** definitions.write — sihirbazdaki "Yeni Acente Ekle". */
+  canCreateAgent: boolean;
 };
 
 // Sidebar "Hızlı Yeni Satış Ekle" dialogu için form seçeneklerini yükler —
@@ -117,5 +120,6 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
     companyAuthorities,
     apartmentFeatureOptions: featureOptions.map((o) => o.name),
     currencyOptions,
+    canCreateAgent: can(user.role, "definitions.write"),
   };
 }

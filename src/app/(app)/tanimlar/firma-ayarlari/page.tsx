@@ -1,4 +1,5 @@
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { ROLE_LABELS } from "@/lib/labels";
@@ -98,7 +99,7 @@ export default async function FirmaAyarlariPage() {
 
   return (
     <FirmaAyarlariClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "company.edit")}
       company={{
         name: company.name,
         logoUrl: company.logoUrl,

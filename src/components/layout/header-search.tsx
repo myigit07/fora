@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { can } from "@/lib/permissions";
 import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuickCollectionDialog } from "@/components/quick-collection-dialog";
@@ -25,10 +26,8 @@ export function HeaderSearch({
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // GEÇİCİ (2026-09-11): SATIS de tahsilat girebilir (FINANS ile eşit yetki,
-  // kullanıcı kararı); YONETICI salt-okunur. KALICI hâlde bu `=== "FINANS"` olmalı.
-  // bkz. CLAUDE.md "Roles".
-  const canCollect = userRole !== "YONETICI";
+  // Satırdaki "Tahsilat" düğmesi: payment.quickCollection (yalnız FINANS).
+  const canCollect = can(userRole, "payment.quickCollection");
 
   useEffect(() => {
     const trimmed = query.trim();

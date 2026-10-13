@@ -29,6 +29,7 @@ export function GenerateContractButton({
   missingFields,
   priorCount,
   latestGeneratedAt,
+  canOpenCompany,
 }: {
   saleId: string;
   // Which languages have an ACTIVE TEKLI template (drives the language picker).
@@ -36,6 +37,8 @@ export function GenerateContractButton({
   missingFields: string[];
   priorCount: number;
   latestGeneratedAt: string | null;
+  /** company.view — şablon yoksa "Firma Kartı" bağlantısı; değilse düz metin. */
+  canOpenCompany: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -100,12 +103,16 @@ export function GenerateContractButton({
                   <p className="font-medium">Aktif sözleşme şablonu bulunamadı.</p>
                   <p className="mt-1 text-muted-foreground">
                     Sözleşme oluşturmadan önce{" "}
-                    <Link
-                      href="/tanimlar/firma-ayarlari"
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Firma Kartı
-                    </Link>{" "}
+                    {canOpenCompany ? (
+                      <Link
+                        href="/tanimlar/firma-ayarlari"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Firma Kartı
+                      </Link>
+                    ) : (
+                      <span className="font-medium">Firma Kartı</span>
+                    )}{" "}
                     üzerinden bir Word (.docx) sözleşme şablonu yükleyin.
                   </p>
                 </div>

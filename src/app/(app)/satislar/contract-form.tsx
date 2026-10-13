@@ -129,6 +129,7 @@ export function ContractForm({
   apartmentFeatureOptions,
   currencyOptions = [EUR],
   showSummary = false,
+  canCreateAgent,
   onCancel,
   onCreated,
 }: {
@@ -145,6 +146,8 @@ export function ContractForm({
   /** Sağda yapışkan "Sözleşme Özeti" paneli — yalnız /satislar/yeni sayfasında
    *  (Hızlı Yeni Satış dialogunda gösterilmez). Yalnız gösterim. */
   showSummary?: boolean;
+  /** definitions.write — "Yeni Acente Ekle" hızlı kaydı (SATIS'te gizli; acenteyi FINANS ekler). */
+  canCreateAgent: boolean;
   onCancel?: () => void;
   // Called after a successful create with the NEW contract's id (the primary
   // navigation target is the Sözleşme Kartı, not a Sale).
@@ -542,8 +545,8 @@ export function ContractForm({
                                       onChange={field.onChange}
                                       placeholder="Acente seçin"
                                       searchPlaceholder="Acente ara..."
-                                      createNewLabel="Yeni Acente Ekle"
-                                      onCreateNew={() => setAgentDialogOpen(true)}
+                                      createNewLabel={canCreateAgent ? "Yeni Acente Ekle" : undefined}
+                                      onCreateNew={canCreateAgent ? () => setAgentDialogOpen(true) : undefined}
                                     />
                                     <FormMessage />
                                   </FormItem>
@@ -952,6 +955,7 @@ export function ContractForm({
           setCustomerDialogOpen(false);
         }}
       />
+      {canCreateAgent && (
       <AgentQuickDialog
         open={agentDialogOpen}
         onOpenChange={setAgentDialogOpen}
@@ -960,6 +964,7 @@ export function ContractForm({
           form.setValue("agentId", agent.id, { shouldValidate: true });
         }}
       />
+      )}
     </>
   );
 }

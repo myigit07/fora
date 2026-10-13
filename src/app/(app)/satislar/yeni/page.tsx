@@ -1,5 +1,6 @@
 import { PlusCircle } from "lucide-react";
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -118,6 +119,7 @@ export default async function YeniSatisPage() {
           companyAuthorities={companyAuthorities}
           apartmentFeatureOptions={featureOptions.map((o) => o.name)}
           currencyOptions={currencyOptions}
+          canCreateAgent={can(user.role, "definitions.write")}
           showSummary
         />
       </div>

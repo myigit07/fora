@@ -111,6 +111,9 @@ export function MusteriKartiClient({
   passportUrl,
   notes,
   canEdit,
+  canNote,
+  canWord,
+  canOpenCompany,
   bundledSales,
   saleSummaries,
   topluLanguages,
@@ -120,7 +123,14 @@ export function MusteriKartiClient({
   photoUrl: string | null;
   passportUrl: string | null;
   notes: CustomerNoteEntry[];
+  /** customer.write — alanlar, kaydet, fotoğraf/pasaport yükle-kaldır. */
   canEdit: boolean;
+  /** note.add — not ekleme (tüm roller). */
+  canNote: boolean;
+  /** contract.word.generate — Toplu Sözleşme Oluştur. */
+  canWord: boolean;
+  /** company.view — şablon uyarısındaki Firma Kartı bağlantısı. */
+  canOpenCompany: boolean;
   bundledSales: BundledSaleOption[];
   saleSummaries: SaleSummary[];
   topluLanguages: ContractLanguageAvailability;
@@ -144,7 +154,7 @@ export function MusteriKartiClient({
     new Map(saleSummaries.map((s) => [s.apartmentId, s])).values()
   );
   const hasHeaderActions =
-    apartmentTargets.length > 0 || (canEdit && bundledSales.length >= 2);
+    apartmentTargets.length > 0 || (canWord && bundledSales.length >= 2);
 
   const form = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
@@ -260,11 +270,12 @@ export function MusteriKartiClient({
                     </Button>
                   </Link>
                 ))}
-                {canEdit && bundledSales.length >= 2 && (
+                {canWord && bundledSales.length >= 2 && (
                   <BundledContractButton
                     customerId={customer.id}
                     sales={bundledSales}
                     languages={topluLanguages}
+                    canOpenCompany={canOpenCompany}
                   />
                 )}
               </div>
@@ -608,7 +619,7 @@ export function MusteriKartiClient({
           <p className="text-sm text-muted-foreground">Henüz not eklenmemiş.</p>
         )}
 
-        {canEdit && (
+        {canNote && (
           <div className="mt-3 space-y-2">
             <Textarea
               value={noteContent}
@@ -640,7 +651,7 @@ export function MusteriKartiClient({
               icon={FileText}
               title="Henüz toplu sözleşme oluşturulmadı"
               description={
-                canEdit
+                canWord
                   ? 'Yukarıdaki "Toplu Sözleşme Oluştur" ile bu müşterinin daireleri için tek bir Word sözleşmesi oluşturabilirsiniz.'
                   : "Bu müşteri için henüz bir toplu sözleşme oluşturulmamış."
               }

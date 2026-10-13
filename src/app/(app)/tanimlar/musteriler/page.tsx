@@ -1,4 +1,5 @@
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { MusterilerClient } from "./musteriler-client";
 
@@ -106,7 +107,7 @@ export default async function MusterilerPage() {
       customers={rows}
       projectOptions={projectOptions}
       nationalityOptions={nationalityOptions}
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "customer.write")}
     />
   );
 }

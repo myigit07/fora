@@ -52,11 +52,16 @@ type ProjectRow = {
 export function ProjelerClient({
   projects,
   canEdit,
+  canDelete,
 }: {
   projects: ProjectRow[];
+  /** definitions.write — oluştur/düzenle. */
   canEdit: boolean;
+  /** definitions.delete — sil. */
+  canDelete: boolean;
 }) {
   const router = useRouter();
+  const showRowActions = canEdit || canDelete;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectRow | null>(null);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
@@ -152,7 +157,7 @@ export function ProjelerClient({
               <TableHead>Blok</TableHead>
               <TableHead>Daire Sayısı</TableHead>
               <TableHead>Tamamlanma</TableHead>
-              {canEdit && (
+              {showRowActions && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
               <TableHead className="w-10" />
@@ -162,7 +167,7 @@ export function ProjelerClient({
             {projects.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={canEdit ? 7 : 6}
+                  colSpan={showRowActions ? 7 : 6}
                   className="text-center text-muted-foreground"
                 >
                   Henüz proje eklenmemiş.
@@ -194,8 +199,9 @@ export function ProjelerClient({
                 <TableCell className="text-muted-foreground">
                   %{project.completionPercent}
                 </TableCell>
-                {canEdit && (
+                {showRowActions && (
                   <TableCell className="text-right">
+                    {canEdit && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -206,6 +212,8 @@ export function ProjelerClient({
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
+                    )}
+                    {canDelete && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -216,6 +224,7 @@ export function ProjelerClient({
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
+                    )}
                   </TableCell>
                 )}
                 <TableCell className="text-right">

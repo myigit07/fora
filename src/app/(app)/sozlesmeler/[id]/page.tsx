@@ -247,13 +247,15 @@ export default async function SozlesmeKartiPage({
   });
   if (!contract) notFound();
 
-  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir (FINANS ile eşit, kullanıcı kararı);
-  // YONETICI salt-okunur. KALICI hâlde: user.role === "FINANS". bkz. CLAUDE.md "Roles".
-  const canEdit = user.role !== "YONETICI";
-  // Faz 5c: a cancelled contract is read-only (archive). canEdit gates FINANS
-  // write access; canWrite additionally requires the contract NOT be cancelled.
+  // Yazma düğmeleri yetki haritasından (src/lib/permissions.ts), işlem başına bir
+  // anahtar. Faz 5c: iptal edilmiş sözleşme salt-okunurdur (arşiv) — hepsi kapanır.
   const isCancelled = contract.cancelledAt != null;
-  const canWrite = canEdit && !isCancelled;
+  const open = !isCancelled;
+  const canWord = can(user.role, "contract.word.generate") && open;
+  const canPay = can(user.role, "payment.write") && open;
+  const canManage = can(user.role, "contract.manage") && open;
+  const canBuyers = can(user.role, "contract.buyersFeatures.edit") && open;
+  const canSalesRep = can(user.role, "contract.salesRep.edit") && open;
   const cancelledByName = contract.cancelledBy?.name ?? null;
   const sales = contract.sales;
   const isSingle = sales.length === 1;
@@ -383,7 +385,7 @@ export default async function SozlesmeKartiPage({
       heading: `${s.project.name} · Daire ${s.apartment.unitNo}`,
       cancelled: s.status !== "AKTIF",
       isAgent: s.salesChannel === "ACENTE_ILE",
-      canEdit: canWrite && s.status === "AKTIF",
+      canEdit: canPay && s.status === "AKTIF",
       installments: plan.rows,
       collections: collectionRows,
       collectionTotals: {
@@ -462,12 +464,12 @@ export default async function SozlesmeKartiPage({
       downloadUrl: await safePresign(u.fileKey),
     }))
   );
-  // Yetki: şimdilik tüm roller yükleyebilir (rol-yetki işi ayrı); iptalli sözleşme salt-okunur.
-  const canUploadSigned = !isCancelled;
+  // İmzalı sözleşme yükleme: contract.signed.upload (FINANS, SATIS); iptalli sözleşme salt-okunur.
+  const canUploadSigned = can(user.role, "contract.signed.upload") && open;
 
   // Güncel Satış Temsilcisi "Ekle" listesi — yalnız aktif kullanıcılar (rol kısıtı yok);
   // yalnız temsilci düzenleyebilen role ve iptal edilmemiş sözleşmede çekilir.
-  const activeUsers = can(user.role, "contract.salesRep.edit") && !isCancelled
+  const activeUsers = canSalesRep
     ? await prisma.user.findMany({
         where: { companyId: user.companyId, isActive: true },
         select: { id: true, name: true },
@@ -570,7 +572,7 @@ export default async function SozlesmeKartiPage({
 
         {/* Action row */}
         <div className="mt-4 flex flex-col gap-2 [&_a]:w-full [&_button]:w-full sm:flex-row sm:flex-wrap sm:items-center sm:[&_a]:w-auto sm:[&_button]:w-auto">
-          {canWrite &&
+          {canWord &&
             (isSingle && singleSale ? (
               <GenerateContractButton
                 saleId={singleSale.id}
@@ -578,6 +580,7 @@ export default async function SozlesmeKartiPage({
                 missingFields={collectMissingContractFields(singleSale)}
                 priorCount={history.length}
                 latestGeneratedAt={generated[0] ? generated[0].generatedAt.toISOString() : null}
+                canOpenCompany={can(user.role, "company.view")}
               />
             ) : (
               <BundledContractButton
@@ -586,6 +589,7 @@ export default async function SozlesmeKartiPage({
                 languages={templateLanguages}
                 contractId={contract.id}
                 triggerLabel="Sözleşme Oluştur"
+                canOpenCompany={can(user.role, "company.view")}
               />
             ))}
           {/* Müşteri Fişi — read-only, always available (even for cancelled). */}
@@ -595,18 +599,18 @@ export default async function SozlesmeKartiPage({
               Müşteri Fişi İndir
             </Button>
           </a>
-          {canWrite && (isOrtak || collectableApartments.length > 0) && (
+          {canPay && (isOrtak || collectableApartments.length > 0) && (
             <ContractCollectionButton
               contractId={contract.id}
               isOrtak={isOrtak}
               apartments={collectableApartments}
             />
           )}
-          {canWrite && (
-            <ContractEditDialog contractId={contract.id} saleId={singleSale?.id} />
-          )}
+          {/* Alıcılar bölümü contract.buyersFeatures.edit; Daireler bölümü sunucuda
+              contract.manage ile eklenir (bkz. getContractEditData). */}
+          {canBuyers && <ContractEditDialog contractId={contract.id} saleId={singleSale?.id} />}
           {/* Çoklu para birimi: "Kuru düzenle" — yalnız EUR dışı sözleşmede. */}
-          {canWrite && contract.currency !== "EUR" && (
+          {canManage && contract.currency !== "EUR" && (
             <ContractRateDialog
               contractId={contract.id}
               currency={contract.currency}
@@ -617,14 +621,14 @@ export default async function SozlesmeKartiPage({
             />
           )}
           {/* Çoklu para birimi: "Para birimini değiştir" — seçici açıkken (commit 10). */}
-          {canWrite && CONTRACT_CURRENCY_SELECTION_ENABLED && (
+          {canManage && CONTRACT_CURRENCY_SELECTION_ENABLED && (
             <ContractCurrencyDialog
               contractId={contract.id}
               currency={contract.currency}
               contractDate={contract.contractDate}
             />
           )}
-          {canWrite && (
+          {canManage && (
             <CancelContractButton
               contractId={contract.id}
               contractNumber={contract.contractNumber}
@@ -675,7 +679,7 @@ export default async function SozlesmeKartiPage({
           changedAt: h.changedAt.toISOString(),
         }))}
         activeUsers={activeUsers}
-        canWrite={canWrite}
+        canWrite={canSalesRep}
       />
 
       {/* Daireler — UNIFORM full-width accordion list for every contract (1 or
@@ -765,7 +769,7 @@ export default async function SozlesmeKartiPage({
             rows={contract.collections.map(toCollectionRow)}
             currency={currency}
             eurRate={eurRate}
-            canEdit={canWrite}
+            canEdit={canPay}
             totals={sharedTotals}
             emptyDescription="Bu sözleşme için kaydedilmiş bir ortak tahsilat bulunmuyor."
           />
@@ -894,7 +898,7 @@ export default async function SozlesmeKartiPage({
             icon={FileText}
             title="Henüz sözleşme oluşturulmadı"
             description={
-              canEdit
+              canWord
                 ? 'Yukarıdaki "Sözleşme Oluştur" ile bu sözleşme için bir Word belgesi oluşturabilirsiniz.'
                 : "Bu sözleşme için henüz bir belge oluşturulmamış."
             }

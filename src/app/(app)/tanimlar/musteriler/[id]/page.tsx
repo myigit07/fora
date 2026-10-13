@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { languageAvailability } from "@/lib/contract/language";
 import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
@@ -173,7 +174,10 @@ export default async function MusteriKartiPage({
 
   return (
     <MusteriKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "customer.write")}
+      canNote={can(user.role, "note.add")}
+      canWord={can(user.role, "contract.word.generate")}
+      canOpenCompany={can(user.role, "company.view")}
       bundledSales={bundledSales}
       saleSummaries={saleSummaries}
       topluLanguages={languageAvailability(topluTemplates.map((t) => t.language))}

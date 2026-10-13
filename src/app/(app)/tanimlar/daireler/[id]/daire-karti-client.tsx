@@ -161,6 +161,7 @@ export function DaireKartiClient({
   saleInfo,
   notes,
   canEdit,
+  canNote,
 }: {
   apartment: ApartmentCard;
   project: ProjectInfo;
@@ -169,7 +170,10 @@ export function DaireKartiClient({
   planUrl: string | null;
   saleInfo: SaleInfo | null;
   notes: ApartmentNoteEntry[];
+  /** definitions.write — alanlar, kaydet, daire planı. */
   canEdit: boolean;
+  /** note.add — not ekleme (tüm roller). */
+  canNote: boolean;
 }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -691,7 +695,7 @@ export function DaireKartiClient({
           <p className="text-sm text-muted-foreground">Henüz not eklenmemiş.</p>
         )}
 
-        {canEdit && (
+        {canNote && (
           <div className="mt-3 space-y-2">
             <Textarea
               value={noteContent}

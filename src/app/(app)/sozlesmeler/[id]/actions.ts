@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import { uploadFile, MAX_FILE_SIZE_BYTES, PDF_ONLY_TYPES } from "@/lib/storage";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
+import { contractNoteSchema, type ContractNoteValues } from "./schema";
 
 // Stored display name cap — the original name is only a label; the R2 key is a UUID.
 const MAX_FILE_NAME_LENGTH = 200;
@@ -208,6 +209,57 @@ export async function removeCurrentSalesRep(contractId: string, userId: string) 
       entityId: contract.id,
       entityName: `${contract.contractNumber} · Güncel Satış Temsilcisi çıkarıldı: ${result.name}`,
       oldValues: { currentSalesRepRemoved: { userId, name: result.name } },
+    });
+
+    return { success: true as const };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sözleşme Notu — append-only (ContractNote). Her kayıt yeni satır; düzenleme/silme
+// yok. Yetki: note.add (YONETICI, FINANS, SATIS — YONETICI'nin tek yazma işlemi).
+// İptal edilmiş sözleşmeye de not eklenebilir (iptal kilidi notlara uygulanmaz).
+// Firma izolasyonu: sözleşme oturumdaki firmaya ait olmalı. Denetim: UPDATE / CONTRACT
+// + metadata.field = "note" (Müşteri/Daire/Acente notlarıyla aynı biçim).
+// ---------------------------------------------------------------------------
+export async function addContractNote(contractId: string, input: ContractNoteValues) {
+  try {
+    const user = await requirePermission("note.add");
+    const parsed = contractNoteSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz not." };
+    }
+    const contract = await prisma.contract.findFirst({
+      where: { id: contractId, companyId: user.companyId },
+      select: { id: true, contractNumber: true },
+    });
+    if (!contract) {
+      return { error: "Sözleşme bulunamadı." };
+    }
+
+    await prisma.contractNote.create({
+      data: {
+        contractId: contract.id,
+        content: parsed.data.content.trim(),
+        createdById: user.id,
+        createdByName: user.name,
+      },
+    });
+
+    revalidatePath(`/sozlesmeler/${contract.id}`);
+
+    await createAuditLog({
+      companyId: user.companyId,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: "UPDATE",
+      entityType: "CONTRACT",
+      entityId: contract.id,
+      entityName: `Sözleşme ${contract.contractNumber}`,
+      metadata: { field: "note" },
     });
 
     return { success: true as const };

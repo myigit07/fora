@@ -349,8 +349,12 @@ export async function SaleCard({
       />
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">Notlar</h2>
-        <p className="text-sm text-muted-foreground">{sale.notes || "Not eklenmemiş."}</p>
+        {/* Satış notu: sihirbazın Notlar adımında girilir; yalnız Satış Kartı Düzenle
+            (sale.edit) ile değişir — burada salt-okunur. Sözleşme notları ayrı (Sözleşme Notu). */}
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Satış Notu</h2>
+        <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+          {sale.notes || "Satış notu eklenmemiş."}
+        </p>
       </section>
     </div>
   );

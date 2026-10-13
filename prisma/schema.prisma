@@ -250,6 +250,7 @@ model User {
   customerNotes         CustomerNote[]
   apartmentNotes        ApartmentNote[]
   agentNotes            AgentNote[]
+  contractNotes         ContractNote[]
   salesContactFor       CompanySalesContact[]
   cancelledContracts    Contract[]                @relation("ContractCancelledBy")
   signedContractUploads SignedContractUpload[]
@@ -436,6 +437,25 @@ model Agent {
   officeAddresses    AgentOfficeAddress[]
 
   @@map("agents")
+}
+
+// Sözleşme Kartı "Sözleşme Notu" — CustomerNote/ApartmentNote/AgentNote ile birebir aynı
+// yapı: her kayıt YENİ satır (düzenleme/silme yok), güncel not en son satır, tarihçe
+// "Sözleşme Not Tarihçesi" modalında. Firma izolasyonu sözleşme üzerinden (addContractNote
+// sözleşmenin firmasını kontrol eder). İptal edilmiş sözleşmeye de not eklenebilir.
+// createdByName yazarın o anki adının anlık kopyasıdır. Sale.notes (Satış notu) ayrıdır.
+model ContractNote {
+  id            String   @id @default(cuid())
+  contractId    String   @map("contract_id")
+  contract      Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  content       String
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdById   String?  @map("created_by")
+  createdBy     User?    @relation(fields: [createdById], references: [id])
+  createdByName String   @map("created_by_name")
+
+  @@index([contractId, createdAt])
+  @@map("contract_notes")
 }
 
 // Append-only history of an Acente's note, mirroring CustomerNote/ApartmentNote
@@ -1130,6 +1150,8 @@ model Contract {
   initialSalesReps   ContractInitialSalesRep[]
   currentSalesReps   ContractCurrentSalesRep[]
   salesRepHistory    ContractSalesRepHistory[]
+  // Sözleşme Kartı "Sözleşme Notu" — append-only tarihçe (ContractNote).
+  notes              ContractNote[]
   // ORTAK-mode (contract-level) installment plan + collections. Empty for
   // DAIRE_BAZLI contracts, whose rows hang off each Sale instead.
   installments       Installment[]

@@ -41,6 +41,7 @@ import { ApartmentAccordion } from "./apartment-accordion";
 import { CancelContractButton } from "./cancel-contract-button";
 import { PriceSummaryD2 } from "./price-summary-d2";
 import { SignedContractUploadButton } from "./signed-contract-upload";
+import { ContractNotes } from "./contract-notes";
 import { ContractSalesReps } from "./contract-sales-reps";
 import {
   CURRENT_SALES_REPS_SELECT,
@@ -222,6 +223,11 @@ export default async function SozlesmeKartiPage({
       // Satış temsilcileri (Madde 3): İlk (değişmez) + Güncel + Güncel'in tarihçesi.
       initialSalesReps: INITIAL_SALES_REPS_SELECT,
       currentSalesReps: CURRENT_SALES_REPS_SELECT,
+      // Sözleşme Notu (append-only) — en yenisi önce; güncel not = ilk satır.
+      notes: {
+        orderBy: { createdAt: "desc" },
+        select: { id: true, content: true, createdAt: true, createdByName: true },
+      },
       salesRepHistory: {
         orderBy: { changedAt: "desc" },
         select: { id: true, userName: true, action: true, changedByName: true, changedAt: true },
@@ -886,6 +892,13 @@ export default async function SozlesmeKartiPage({
           );
         })
       )}
+
+      {/* Sözleşme Notu — note.add tüm rollerde; iptal edilmiş sözleşmede de açık. */}
+      <ContractNotes
+        contractId={contract.id}
+        notes={contract.notes.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() }))}
+        canNote={can(user.role, "note.add")}
+      />
 
       {/* Sözleşme Geçmişi */}
       <section className="card-surface p-4">

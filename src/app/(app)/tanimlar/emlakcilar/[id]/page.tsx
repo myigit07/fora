@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import {
@@ -27,9 +28,7 @@ export default async function AcenteKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
-  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
+  const user = await requirePermissionPage("definitions.view");
 
   const { id } = await params;
   const [agent, currencyOptions] = await Promise.all([
@@ -71,7 +70,7 @@ export default async function AcenteKartiPage({
     getAgentSalesWithCommission(agent.id, user.companyId),
     loadAgentCommissionPayments(agent.id, user.companyId),
     // "Komisyon Ödemesi Ekle" seçicisi — yalnız yazabilen kullanıcıya.
-    canEdit ? loadAgentCommissionTargets(agent.id, user.companyId) : Promise.resolve([]),
+    can(user.role, "payment.write") ? loadAgentCommissionTargets(agent.id, user.companyId) : Promise.resolve([]),
   ]);
 
   return (

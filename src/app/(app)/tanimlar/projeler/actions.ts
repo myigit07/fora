@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import {
   projectSchema,
@@ -15,7 +15,7 @@ import { parseStoreFeatures } from "./store-features";
 
 export async function createProject(input: ProjectFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const parsed = projectSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -52,7 +52,7 @@ export async function createProject(input: ProjectFormValues) {
 // Kartı (updateProjectCard) is where every other field is edited — both coexist.
 export async function updateProject(id: string, input: ProjectFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const parsed = projectSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -94,7 +94,7 @@ export async function updateProject(id: string, input: ProjectFormValues) {
 
 export async function updateProjectCard(id: string, input: ProjectCardFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const parsed = projectCardSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -155,7 +155,7 @@ export async function updateProjectCard(id: string, input: ProjectCardFormValues
 
 export async function deleteProject(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.delete");
     const existing = await prisma.project.findUnique({
       where: { id },
       include: { _count: { select: { apartments: true } } },

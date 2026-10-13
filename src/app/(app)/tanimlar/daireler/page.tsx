@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Building2 } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -10,10 +10,7 @@ import { DairelerClient } from "./daireler-client";
 export const dynamic = "force-dynamic";
 
 export default async function DairelerPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
-  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
-  // yönlendirilmeli. bkz. CLAUDE.md "Roles".
+  const user = await requirePermissionPage("definitions.view");
   const [projects, typeOptions, facadeOptions] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },

@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 
 export type QuickCollectionSaleOption = {
@@ -12,10 +12,17 @@ export type QuickCollectionSaleOption = {
   customerName: string;
 };
 
+// Yetkisiz çağrı diğer action'larla aynı biçimde { error } döner (istemci dizi
+// değilse boş listeye düşer).
 export async function getActiveSalesForQuickCollection(): Promise<
-  QuickCollectionSaleOption[]
+  QuickCollectionSaleOption[] | { error: string }
 > {
-  const user = await requireFinans();
+  let user;
+  try {
+    user = await requirePermission("payment.quickCollection");
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+  }
 
   const sales = await prisma.sale.findMany({
     // ORTAK-mode sales are excluded on purpose: this sidebar picker is a

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { languageAvailability } from "@/lib/contract/language";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
@@ -70,9 +70,7 @@ export default async function MusteriKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
-  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
+  const user = await requirePermissionPage("customer.view");
 
   const { id } = await params;
   const customer = await prisma.customer.findUnique({

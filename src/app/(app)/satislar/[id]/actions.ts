@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import {
   assertPaymentCurrencyAllowed,
   getDailyRates,
@@ -174,7 +174,7 @@ async function targetContract(target: PaymentTarget, companyId: string) {
  */
 export async function getPaymentFormContext(target: PaymentTarget, keepCurrency?: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const contract = await targetContract(target, user.companyId);
     if (!contract) return { error: "Sözleşme bulunamadı." };
     const currencyOptions = await getPaymentCurrencyOptions(user.companyId, [
@@ -194,7 +194,7 @@ export async function getPaymentFormContext(target: PaymentTarget, keepCurrency?
  */
 export async function previewPayment(target: PaymentTarget, input: PaymentFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const contract = await targetContract(target, user.companyId);
     if (!contract) return { error: "Sözleşme bulunamadı." };
     const parsed = paymentFormSchema.safeParse(input);
@@ -230,7 +230,7 @@ export async function createCollection(
   input: CollectionFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -307,7 +307,7 @@ export async function updateCollection(
   input: CollectionFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const owned = await getOwnedCollection(saleId, collectionId, user.companyId);
     if (!owned) return { error: "Tahsilat bulunamadı." };
     const { sale, collection: existing } = owned;
@@ -359,7 +359,7 @@ export async function updateCollection(
 
 export async function deleteCollection(saleId: string, collectionId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const owned = await getOwnedCollection(saleId, collectionId, user.companyId);
     if (!owned) return { error: "Tahsilat bulunamadı." };
     const { sale, collection: existing } = owned;
@@ -399,7 +399,7 @@ export async function createContractCollection(
   input: CollectionFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const contract = await prisma.contract.findFirst({
       where: { id: contractId, companyId: user.companyId },
       select: {
@@ -511,7 +511,7 @@ export async function updateContractCollection(
   input: CollectionFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const owned = await getOwnedContractCollection(contractId, collectionId, user.companyId);
     if (!owned) return { error: "Tahsilat bulunamadı." };
     const { contract, collection: existing } = owned;
@@ -562,7 +562,7 @@ export async function updateContractCollection(
 
 export async function deleteContractCollection(contractId: string, collectionId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const owned = await getOwnedContractCollection(contractId, collectionId, user.companyId);
     if (!owned) return { error: "Tahsilat bulunamadı." };
     const { contract, collection: existing } = owned;
@@ -596,7 +596,7 @@ export async function createExtraWorksCollection(
   input: ExtraWorksCollectionFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -645,7 +645,7 @@ export async function createCommissionPayment(
   input: CommissionPaymentFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -666,7 +666,7 @@ export async function createAgentCommissionPayment(
   input: CommissionPaymentFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale || sale.agentId !== agentId) return { error: "Bu acenteye ait bir satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -681,7 +681,7 @@ export async function createAgentCommissionPayment(
 }
 
 type OwnedSale = NonNullable<Awaited<ReturnType<typeof getOwnedSale>>>;
-type FinansUser = Awaited<ReturnType<typeof requireFinans>>;
+type FinansUser = Awaited<ReturnType<typeof requirePermission>>;
 
 // Komisyon ödemesi oluşturmanın TEK yazma yolu (Satış/Sözleşme Kartı ve Acente
 // Kartı). Çağıran yetki + sahiplik + iptal kilidini zaten doğrulamıştır.
@@ -751,7 +751,7 @@ async function writeCommissionPayment(
 }
 
 // Komisyon ödemesini düzenleme/silme — tahsilat düzenleme/silme ile BİREBİR aynı
-// kurallar: requireFinans (YONETICI yazamaz), firma izolasyonu (satış + ödemenin
+// kurallar: requirePermission("payment.write"), firma izolasyonu (satış + ödemenin
 // o satışa ait olması), iptal edilmiş sözleşme kilidi, kalıcı silme, denetim
 // kaydı (UPDATE / DELETE). Satış kanalı kontrolü yok (kanal sonradan değişse de
 // eski kayıt düzeltilebilir/temizlenebilir). Ödemenin acentesi (agentId)
@@ -776,7 +776,7 @@ export async function updateCommissionPayment(
   input: CommissionPaymentFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const owned = await getOwnedCommissionPayment(saleId, paymentId, user.companyId);
     if (!owned) return { error: "Komisyon ödemesi bulunamadı." };
     const { sale, payment: existing } = owned;
@@ -827,7 +827,7 @@ export async function updateCommissionPayment(
 
 export async function deleteCommissionPayment(saleId: string, paymentId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("payment.write");
     const owned = await getOwnedCommissionPayment(saleId, paymentId, user.companyId);
     if (!owned) return { error: "Komisyon ödemesi bulunamadı." };
     const { sale, payment: existing } = owned;
@@ -859,7 +859,7 @@ export async function deleteCommissionPayment(saleId: string, paymentId: string)
 
 export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("expense.write");
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -917,7 +917,7 @@ export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemV
 
 export async function deleteSaleExpenseItem(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("expense.write");
     const existing = await prisma.saleExpenseItem.findUnique({
       where: { id },
       include: {
@@ -967,7 +967,7 @@ export async function updateSaleApartmentFeatures(
   input: SaleApartmentFeaturesValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.buyersFeatures.edit");
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale) return { error: "Satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -1019,7 +1019,7 @@ function slugifyUnit(unitNo: string): string {
 // stored on the Contract); it selects WHICH active TEKLI template is filled.
 export async function generateContract(saleId: string, language: ContractLanguage) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.word.generate");
 
     const lang = parseContractLanguage(language);
     if (!lang) {

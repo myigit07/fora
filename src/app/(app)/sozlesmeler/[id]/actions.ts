@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireFinans, requireUser } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import { uploadFile, MAX_FILE_SIZE_BYTES, PDF_ONLY_TYPES } from "@/lib/storage";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -13,11 +13,10 @@ const MAX_FILE_NAME_LENGTH = 200;
 // İmzalı Sözleşme yükleme — ıslak imzalı sözleşmenin taranmış PDF'i. Her yükleme
 // YENİ bir SignedContractUpload satırı olarak eklenir (üzerine yazma yok), böylece
 // geçmiş yüklemeler görüntülenebilir kalır. Yalnızca PDF (magic-byte doğrulamalı),
-// varsayılan 10 MB sınırı. Yetki: şimdilik tüm roller (FINANS/SATIS/YONETICI) —
-// rol-yetki yeniden yapılandırmasında ele alınacak (bkz. CLAUDE.md "Roles").
+// varsayılan 10 MB sınırı. Yetki: `contract.signed.upload` (FINANS, SATIS).
 export async function uploadSignedContract(formData: FormData) {
   try {
-    const user = await requireUser();
+    const user = await requirePermission("contract.signed.upload");
     const contractId = String(formData.get("contractId") ?? "");
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
@@ -88,8 +87,7 @@ export async function uploadSignedContract(formData: FormData) {
 // Güncel Satış Temsilcisi — ekle / çıkar (Madde 3). Çoklu (1+ kişi), Sözleşme
 // seviyesinde. Her değişiklik ContractSalesRepHistory'ye append-only bir satır yazar.
 // Kurallar: yalnız AKTİF kullanıcı eklenebilir; en az bir kişi kalmalı; iptal
-// edilmiş sözleşmede kapalı. Yetki: diğer sözleşme düzenlemeleriyle aynı
-// (requireFinans — GEÇİCİ olarak FINANS+SATIS; YONETICI salt-okunur).
+// edilmiş sözleşmede kapalı. Yetki: `contract.salesRep.edit` (yalnız FINANS).
 // ---------------------------------------------------------------------------
 
 const MIN_CURRENT_REPS_ERROR = "En az bir Güncel Satış Temsilcisi kalmalıdır.";
@@ -108,7 +106,7 @@ async function getWritableContract(contractId: string, companyId: string) {
 
 export async function addCurrentSalesRep(contractId: string, userId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.salesRep.edit");
     const found = await getWritableContract(contractId, user.companyId);
     if ("error" in found) return { error: found.error };
     const { contract } = found;
@@ -166,7 +164,7 @@ export async function addCurrentSalesRep(contractId: string, userId: string) {
 
 export async function removeCurrentSalesRep(contractId: string, userId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.salesRep.edit");
     const found = await getWritableContract(contractId, user.companyId);
     if ("error" in found) return { error: found.error };
     const { contract } = found;

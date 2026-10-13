@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { CONTRACT_LANGUAGE_LABELS, languageAvailability } from "@/lib/contract/language";
 import { Ban, Building2, Download, FileCheck, FileText, Layers, Users } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
@@ -210,7 +211,7 @@ export default async function SozlesmeKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
+  const user = await requirePermissionPage("contract.view");
   const { id } = await params;
 
   const contract = await prisma.contract.findFirst({
@@ -464,8 +465,9 @@ export default async function SozlesmeKartiPage({
   // Yetki: şimdilik tüm roller yükleyebilir (rol-yetki işi ayrı); iptalli sözleşme salt-okunur.
   const canUploadSigned = !isCancelled;
 
-  // Güncel Satış Temsilcisi "Ekle" listesi — yalnız aktif kullanıcılar (rol kısıtı yok).
-  const activeUsers = canWrite
+  // Güncel Satış Temsilcisi "Ekle" listesi — yalnız aktif kullanıcılar (rol kısıtı yok);
+  // yalnız temsilci düzenleyebilen role ve iptal edilmemiş sözleşmede çekilir.
+  const activeUsers = can(user.role, "contract.salesRep.edit") && !isCancelled
     ? await prisma.user.findMany({
         where: { companyId: user.companyId, isActive: true },
         select: { id: true, name: true },

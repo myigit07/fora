@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import {
   uploadFile,
@@ -125,7 +125,7 @@ async function getOwnedCustomer(id: string, companyId: string) {
 
 export async function createCustomer(input: CustomerFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("customer.write");
     const parsed = customerSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -172,7 +172,7 @@ export async function createCustomer(input: CustomerFormValues) {
 
 export async function updateCustomer(id: string, input: CustomerFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("customer.write");
     const parsed = customerSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -247,11 +247,13 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
 // Shared upload handler for the two customer file fields. `field` selects the
 // tighter photo constraints (<=3 MB image-only) vs. the standard passport-PDF
 // limits (10 MB pdf/png/jpg), the R2 key prefix, and which column to persist to.
+type GuardedUser = Awaited<ReturnType<typeof requirePermission>>;
+
 async function uploadCustomerFile(
+  user: GuardedUser,
   formData: FormData,
   field: "photo" | "passport"
 ) {
-  const user = await requireFinans();
 
   const id = String(formData.get("customerId") ?? "");
   const file = formData.get("file");
@@ -314,7 +316,8 @@ async function uploadCustomerFile(
 
 export async function uploadCustomerPhoto(formData: FormData) {
   try {
-    return await uploadCustomerFile(formData, "photo");
+    const user = await requirePermission("customer.write");
+    return await uploadCustomerFile(user, formData, "photo");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
@@ -322,14 +325,14 @@ export async function uploadCustomerPhoto(formData: FormData) {
 
 export async function uploadCustomerPassportPdf(formData: FormData) {
   try {
-    return await uploadCustomerFile(formData, "passport");
+    const user = await requirePermission("customer.write");
+    return await uploadCustomerFile(user, formData, "passport");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }
 
-async function removeCustomerFile(id: string, field: "photo" | "passport") {
-  const user = await requireFinans();
+async function removeCustomerFile(user: GuardedUser, id: string, field: "photo" | "passport") {
   const customer = await getOwnedCustomer(id, user.companyId);
   if (!customer) {
     return { error: "Müşteri bulunamadı." };
@@ -370,7 +373,8 @@ async function removeCustomerFile(id: string, field: "photo" | "passport") {
 
 export async function removeCustomerPhoto(id: string) {
   try {
-    return await removeCustomerFile(id, "photo");
+    const user = await requirePermission("customer.write");
+    return await removeCustomerFile(user, id, "photo");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
@@ -378,7 +382,8 @@ export async function removeCustomerPhoto(id: string) {
 
 export async function removeCustomerPassportPdf(id: string) {
   try {
-    return await removeCustomerFile(id, "passport");
+    const user = await requirePermission("customer.write");
+    return await removeCustomerFile(user, id, "passport");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
@@ -389,7 +394,7 @@ export async function removeCustomerPassportPdf(id: string) {
 // queryable as history (surfaced in the "Müşteri Not Tarihçesi" modal).
 export async function addCustomerNote(customerId: string, input: CustomerNoteValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("note.add");
     const parsed = customerNoteSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz not." };
@@ -449,7 +454,7 @@ export async function generateBundledContract(
   language?: ContractLanguage
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.word.generate");
 
     const lang = parseContractLanguage(language);
     if (!lang) {

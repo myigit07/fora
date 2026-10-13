@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
@@ -48,8 +48,7 @@ function parseWorkbookWithTimeout(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
 
 export async function importSales(formData: FormData) {
   try {
-    // requireFinans() throws for YONETICI/SATIS — Excel import is FINANS-only.
-    const user = await requireFinans();
+    const user = await requirePermission("sale.import");
 
     checkRateLimit(`import-sales:${user.id}`, { max: 5, windowMs: 10 * 60 * 1000 });
 

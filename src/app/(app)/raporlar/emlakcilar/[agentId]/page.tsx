@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Building2, Landmark, Users } from "lucide-react";
-import { requireNonSatisPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getAgentSalesWithCommission } from "@/lib/agent-commissions";
 import { EurWithContract, Money } from "@/components/ui/money";
@@ -24,7 +24,7 @@ export default async function AgentDrilldownPage({
 }: {
   params: Promise<{ agentId: string }>;
 }) {
-  const user = await requireNonSatisPage();
+  const user = await requirePermissionPage("reports.view");
   const { agentId } = await params;
 
   const agent = await prisma.agent.findUnique({

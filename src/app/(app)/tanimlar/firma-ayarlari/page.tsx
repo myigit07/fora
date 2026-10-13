@@ -1,4 +1,4 @@
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { ROLE_LABELS } from "@/lib/labels";
@@ -20,10 +20,7 @@ async function safePresign(key: string | null): Promise<string | null> {
 }
 
 export default async function FirmaAyarlariPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
-  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
-  // yönlendirilmeli (Firma Kartı banka/IBAN içerir). YONETICI salt-okunur. bkz. CLAUDE.md "Roles".
+  const user = await requirePermissionPage("company.view");
 
   const [company, users, currencyOptions, contractTemplate] = await Promise.all([
     prisma.company.findUniqueOrThrow({

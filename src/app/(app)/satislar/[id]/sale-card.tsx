@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Building2, User } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { Money } from "@/components/ui/money";
 import { EUR } from "@/lib/money";
@@ -81,7 +81,7 @@ export async function SaleCard({
   saleId: string;
   showPriceSummary?: boolean;
 }) {
-  const user = await requireUserPage();
+  const user = await requirePermissionPage("contract.view");
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
     include: {

@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
 import { PlusCircle } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -12,12 +11,7 @@ import { EUR } from "@/lib/money";
 export const dynamic = "force-dynamic";
 
 export default async function YeniSatisPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS de erişebilir (FINANS ile eşit yazma, kullanıcı kararı);
-  // YONETICI salt-okunur engelli kalır. KALICI hâlde: if (user.role !== "FINANS").
-  if (user.role !== "FINANS" && user.role !== "SATIS") {
-    redirect("/");
-  }
+  const user = await requirePermissionPage("sale.create");
 
   const [
     projects,

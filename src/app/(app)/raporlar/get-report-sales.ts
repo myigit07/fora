@@ -1,4 +1,4 @@
-import { requireNonSatisPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { loadSalesForReports, type SaleForReports } from "@/lib/reports/sales-for-reports";
 
 /**
@@ -8,8 +8,8 @@ import { loadSalesForReports, type SaleForReports } from "@/lib/reports/sales-fo
  * also used by the dashboard, the WhatsApp bot and the agent pages). AKTIF sales.
  */
 export async function getReportSales(): Promise<SaleForReports[]> {
-  // Data-layer guard: SATIS bounced to /musteri-fisi before any report data
-  // is loaded (authoritative block; middleware is edge defense-in-depth only).
-  const user = await requireNonSatisPage();
+  // Data-layer guard (`reports.view`): a role without it is redirected to its home
+  // before any report data is loaded (the proxy is edge defense-in-depth only).
+  const user = await requirePermissionPage("reports.view");
   return loadSalesForReports(user.companyId);
 }

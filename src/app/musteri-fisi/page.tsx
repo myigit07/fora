@@ -1,5 +1,5 @@
 import { Building2, ReceiptText } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { UserMenu } from "@/components/layout/user-menu";
@@ -12,7 +12,7 @@ import { toEur } from "@/lib/money";
 export const dynamic = "force-dynamic";
 
 export default async function MusteriFisiPage() {
-  const user = await requireUserPage();
+  const user = await requirePermissionPage("contract.musteriFisi");
 
   const [company, sales] = await Promise.all([
     prisma.company.findUnique({

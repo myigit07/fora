@@ -1,0 +1,141 @@
+// Guard kapsam kontrolü. Run with `npm run test:guard-coverage` (tsx).
+//
+// Sunucu otoritedir: her giriş noktası yetki haritasından (src/lib/permissions.ts)
+// bir anahtarla korunmalı. Bu script src/ altını tarar ve şunları ister:
+//   • "use server" dosyalarındaki HER dışa açık fonksiyon → requirePermission(...)
+//   • HER API route handler'ı (GET/POST/...) → checkPermissionRoute(...)
+//   • HER uygulama sayfası (app/(app)/**/page.tsx, app/musteri-fisi) →
+//     requirePermissionPage(...)
+// İstisnalar aşağıda AÇIKÇA listelenir (admin paneli kendi ADMIN_SECRET
+// oturumunu kullanır → hasAdminSession(); public uçlar oturumsuzdur). Listede
+// olmayan korumasız bir giriş noktası testi düşürür. Ayrıca bir action'ın
+// anahtarı haritada yoksa tsc zaten yakalar (PermissionKey tipi).
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+const ROOT = join(__dirname, "..", "src");
+
+let passed = 0;
+function test(name: string, fn: () => void): void {
+  fn();
+  passed += 1;
+  console.log(`  ✓ ${name}`);
+}
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) {
+      if (name === "generated" || name === "node_modules") continue;
+      walk(p, out);
+    } else if (/\.(ts|tsx)$/.test(name)) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+const rel = (p: string) => relative(ROOT, p).split(sep).join("/");
+
+/** Dışa açık fonksiyonlar + gövdeleri (bir sonraki üst seviye export'a kadar). */
+function exportedFunctions(src: string): { name: string; body: string }[] {
+  const re = /^export\s+(?:async\s+)?function\s+(\w+)|^export\s+const\s+(\w+)\s*=\s*(?:async\b|\()/gm;
+  const hits: { name: string; at: number }[] = [];
+  for (const m of src.matchAll(re)) hits.push({ name: m[1] ?? m[2], at: m.index ?? 0 });
+  const tops = [...src.matchAll(/^export\s/gm)].map((m) => m.index ?? 0);
+  return hits.map((h) => {
+    const end = tops.find((t) => t > h.at) ?? src.length;
+    return { name: h.name, body: src.slice(h.at, end) };
+  });
+}
+
+const isUseServer = (src: string) => /^\s*(?:\/\/[^\n]*\n|\s)*["']use server["'];?/.test(src);
+
+// --- İstisnalar (açık liste) ---
+// Admin paneli: ADMIN_SECRET oturumu. Login/logout oturum açar/kapatır.
+const ADMIN_SESSION_FREE = new Set(["app/admin/actions.ts#loginAdminAction", "app/admin/actions.ts#logoutAdminAction"]);
+// Oturumsuz public uçlar (proxy.ts isPublicPath ile aynı küme).
+const PUBLIC_ROUTES = new Set([
+  "app/api/health/route.ts#GET", // Railway healthcheck
+  "app/api/whatsapp/route.ts#POST", // Twilio webhook — X-Twilio-Signature ile doğrulanır
+]);
+const PUBLIC_ROUTE_FILES = new Set(["app/api/auth/[...nextauth]/route.ts"]); // NextAuth handler'ı
+// Yalnız başka bir sayfaya redirect eden, veri çekmeyen sayfalar.
+const REDIRECT_ONLY_PAGES = new Set(["app/(app)/raporlar/page.tsx", "app/(app)/sozlesmeler/page.tsx"]);
+
+const files = walk(ROOT);
+const problems: string[] = [];
+
+// Admin katalog action'ları ince sarmalayıcıdır; oturum kontrolü paylaşılan
+// managed-list-service.ts fonksiyonlarındadır. Yalnız GERÇEKTEN hasAdminSession()
+// çağıran servis fonksiyonları "admin guard'lı" sayılır.
+const ADMIN_SERVICE = "app/admin/managed-list-service.ts";
+const adminGuardedHelpers = new Set(
+  exportedFunctions(readFileSync(join(ROOT, ADMIN_SERVICE), "utf8"))
+    .filter((fn) => /\bhasAdminSession\(/.test(fn.body))
+    .map((fn) => fn.name)
+);
+const callsAdminGuard = (body: string) =>
+  /\bhasAdminSession\(/.test(body) || [...adminGuardedHelpers].some((h) => new RegExp(`\\b${h}\\(`).test(body));
+let actionCount = 0;
+let routeCount = 0;
+let pageCount = 0;
+
+for (const f of files) {
+  const r = rel(f);
+  const src = readFileSync(f, "utf8");
+  const isAdmin = r.startsWith("app/admin/");
+
+  if (isUseServer(src)) {
+    for (const fn of exportedFunctions(src)) {
+      actionCount += 1;
+      const id = `${r}#${fn.name}`;
+      if (isAdmin) {
+        if (ADMIN_SESSION_FREE.has(id)) continue;
+        if (!callsAdminGuard(fn.body)) problems.push(`${id}: admin action hasAdminSession() çağırmıyor`);
+        continue;
+      }
+      if (!/\brequirePermission\(/.test(fn.body)) problems.push(`${id}: requirePermission(...) yok`);
+    }
+  }
+
+  if (/(^|\/)route\.ts$/.test(r) && r.startsWith("app/api/")) {
+    if (PUBLIC_ROUTE_FILES.has(r)) continue;
+    for (const fn of exportedFunctions(src)) {
+      if (!/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(fn.name)) continue;
+      routeCount += 1;
+      const id = `${r}#${fn.name}`;
+      if (PUBLIC_ROUTES.has(id)) continue;
+      if (r.startsWith("app/api/admin/")) {
+        if (!/\bhasAdminSession\(/.test(fn.body)) problems.push(`${id}: admin route hasAdminSession() çağırmıyor`);
+        continue;
+      }
+      if (!/\bcheckPermissionRoute\(/.test(fn.body)) problems.push(`${id}: checkPermissionRoute(...) yok`);
+    }
+  }
+
+  if (/(^|\/)page\.tsx$/.test(r) && (r.startsWith("app/(app)/") || r.startsWith("app/musteri-fisi/"))) {
+    pageCount += 1;
+    if (REDIRECT_ONLY_PAGES.has(r)) {
+      if (/\bprisma\./.test(src)) problems.push(`${r}: redirect-only listesinde ama veri çekiyor`);
+      continue;
+    }
+    if (!/\brequirePermissionPage\(/.test(src)) problems.push(`${r}: requirePermissionPage(...) yok`);
+  }
+}
+
+console.log("guard kapsamı:");
+test(`${actionCount} server action, ${routeCount} route handler, ${pageCount} sayfa korumalı`, () => {
+  assert.deepEqual(problems, []);
+});
+test("tarama boş değil (yol/regex bozulmadı)", () => {
+  assert.ok(actionCount >= 80, `action sayısı beklenenden az: ${actionCount}`);
+  assert.ok(routeCount >= 10, `route sayısı beklenenden az: ${routeCount}`);
+  assert.ok(pageCount >= 20, `sayfa sayısı beklenenden az: ${pageCount}`);
+});
+test("eski guard'lar hiçbir yerde kullanılmıyor (requireFinans, requireNonSatisPage)", () => {
+  const offenders = files.filter((f) => /\b(requireFinans|requireNonSatisPage)\b/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders.map(rel), []);
+});
+console.log(`\n${passed} test geçti.`);

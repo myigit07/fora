@@ -1,6 +1,6 @@
 "use server";
 
-import { requireUser } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import type { SalesFilterParams } from "@/lib/sale-filters";
 import { loadSatislarPage, type SatislarPageData } from "./list-data";
 
@@ -52,7 +52,7 @@ export async function querySatislarList(
   page: number
 ): Promise<{ data: SatislarPageData } | { error: string }> {
   try {
-    const user = await requireUser();
+    const user = await requirePermission("contract.view");
     const n = Number(page);
     const data = await loadSatislarPage(
       user.companyId,

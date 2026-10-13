@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { can, homeFor, pagePermissionFor } from "@/lib/permissions";
 
 // IMPORTANT: middleware/proxy runs in a constrained (Edge-bundled) runtime.
 // Never import Prisma (or anything pulling in native modules / import.meta.url)
@@ -8,21 +9,10 @@ import { getToken } from "next-auth/jwt";
 // filepath") and it can't run at the edge anyway. Only JWT-shape checks belong
 // here (getToken uses jose, which is edge-safe). Any DB-verified check (e.g.
 // isActive) lives in Server Components / guards (getCurrentUser re-fetches the
-// user on every call — see src/lib/session.ts).
+// user on every call — see src/lib/session.ts). src/lib/permissions.ts is a pure
+// module (type-only Prisma import), so it is edge-safe.
 
 const PUBLIC_PATHS = ["/login"];
-const SATIS_HOME = "/musteri-fisi";
-// PART A düzeltmesi: Müşteri Fişi artık SÖZLEŞME-seviyesi route'tan indirilir
-// (/api/sozlesmeler/[id]/musteri-fisi). Eski per-sale route (/api/satislar/.../
-// musteri-fisi) Faz 5b'de silinmişti; allowlist yanlışlıkla ona işaret ediyordu.
-const MUSTERI_FISI_API = /^\/api\/sozlesmeler\/[^/]+\/musteri-fisi$/;
-
-// GEÇİCİ (2026-09-11): SATIS rolü şu an FINANS/YONETICI ile eşit erişimli
-// (kullanıcı/işveren kararı — güvenlik gözden kaçması DEĞİL). Aşağıdaki
-// SATIS→/musteri-fisi blanket kilidi bu nedenle DEVRE DIŞI. Bayrağı `true` yapmak
-// eski kısıtı aynen geri getirir (allowlist regex'i PART A ile düzeltilmiş hâlde).
-// Kapsamlı rol/yetki yeniden yapılandırması planlanıyor — bkz. CLAUDE.md "Roles".
-const RESTRICT_SATIS_TO_MUSTERI_FISI = false;
 
 function isPublicPath(pathname: string) {
   return (
@@ -69,13 +59,14 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (
-    RESTRICT_SATIS_TO_MUSTERI_FISI &&
-    token.role === "SATIS" &&
-    !pathname.startsWith(SATIS_HOME) &&
-    !MUSTERI_FISI_API.test(pathname)
-  ) {
-    return NextResponse.redirect(new URL(SATIS_HOME, req.url));
+  // Early redirect from the permission map (edge defense-in-depth): a page the
+  // role can't open → the role's home. The JWT role is the role at login; the
+  // authoritative checks are each page's requirePermissionPage and the
+  // action/route guards (fresh role from the DB). This only skips a wasted render.
+  const required = pagePermissionFor(pathname);
+  const role = typeof token.role === "string" ? token.role : undefined;
+  if (required && !can(role, required)) {
+    return NextResponse.redirect(new URL(homeFor(role), req.url));
   }
 
   return NextResponse.next();

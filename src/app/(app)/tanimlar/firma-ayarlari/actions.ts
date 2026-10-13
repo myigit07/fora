@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import PizZip from "pizzip";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import {
   uploadFile,
@@ -45,7 +45,7 @@ function hasImageSignature(buffer: Buffer, mimeType: string): boolean {
 // caller's company before use.
 export async function updateCompanyCard(input: CompanyCardValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
     const parsed = companyCardSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -135,7 +135,7 @@ export async function updateCompanyCard(input: CompanyCardValues) {
 
 export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
     const parsed = companyBankAccountSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -201,7 +201,7 @@ export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
 
 export async function deleteCompanyBankAccount(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
     const existing = await prisma.companyBankAccount.findUnique({ where: { id } });
     if (!existing || existing.companyId !== user.companyId) {
       return { error: "Banka hesabı bulunamadı." };
@@ -231,7 +231,7 @@ export async function deleteCompanyBankAccount(id: string) {
 
 export async function uploadCompanyLogo(formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
 
     const file = formData.get("file");
     if (!(file instanceof File)) {
@@ -300,7 +300,7 @@ function isValidDocx(bytes: Uint8Array): boolean {
 // objects are intentionally retained (history), never hard-deleted.
 export async function uploadContractTemplate(formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
 
     // TEKLI (single-sale) vs TOPLU (multi-apartment bundle) × Sözleşme dili
     // (TR / TR_RU / TR_EN) — a company keeps one active template PER (type,

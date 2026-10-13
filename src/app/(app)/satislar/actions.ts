@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
@@ -21,7 +21,7 @@ import {
 
 export async function createCustomerQuick(input: CustomerQuickValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("customer.write");
     const parsed = customerQuickSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -154,7 +154,7 @@ async function validateSaleReferences(
 
 export async function updateSale(saleId: string, input: SaleFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("sale.edit");
     const existingSale = await prisma.sale.findUnique({ where: { id: saleId } });
     if (!existingSale || existingSale.companyId !== user.companyId) {
       return { error: "Satış bulunamadı." };

@@ -1,4 +1,4 @@
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { listRestoreScript } from "@/lib/list-filter-storage";
 import { SatislarClient } from "./satislar-client";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // Filtreler URL'de değil (sessionStorage, satislar-client). Sunucu ilk açılışta
 // filtresiz 1. sayfayı verir; kayıtlı filtre varsa istemci listeyi aksiyonla ister.
 export default async function SatislarPage() {
-  const user = await requireUserPage();
+  const user = await requirePermissionPage("contract.view");
   const [initial, projects, agents, apartmentTypes, salesRepUsers] = await Promise.all([
     loadSatislarPage(user.companyId, {}, 1),
     prisma.project.findMany({

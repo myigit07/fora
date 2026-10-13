@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { contentDisposition } from "@/lib/http/content-disposition";
 import * as XLSX from "xlsx";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
 import { fetchFilteredSales } from "@/lib/sale-filters";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
@@ -13,10 +13,9 @@ function toPercent(ratio: number): number {
 }
 
 export async function GET(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
+  const auth = await checkPermissionRoute("sale.exportExcel");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const sp = req.nextUrl.searchParams;
   const sales = await fetchFilteredSales(user.companyId, {

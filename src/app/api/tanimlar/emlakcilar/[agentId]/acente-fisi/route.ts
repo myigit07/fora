@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { calcCommissionRate } from "@/lib/contract/pricing";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
@@ -39,17 +39,9 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
-  // Commission data must never reach SATIS — same posture as everywhere else.
-  // GEÇİCİ (2026-09-11): SATIS de indirebilir (komisyon görünürlüğü dahil) — FINANS/
-  // YONETICI ile eşit (kullanıcı kararı). KALICI hâlde son `&& user.role !== "SATIS"`
-  // kaldırılmalı (SATIS tekrar 403 alır). bkz. CLAUDE.md "Roles".
-  if (user.role !== "FINANS" && user.role !== "YONETICI" && user.role !== "SATIS") {
-    return new NextResponse("Forbidden", { status: 403 });
-  }
+  const auth = await checkPermissionRoute("agent.fisi");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const { agentId } = await params;
   const agent = await prisma.agent.findUnique({

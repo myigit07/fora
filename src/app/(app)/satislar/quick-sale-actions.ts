@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { getPaymentCurrencyOptions } from "@/lib/payments";
 import { EUR } from "@/lib/money";
 
@@ -30,7 +30,7 @@ export type QuickSaleFormData = {
 // Sidebar "Hızlı Yeni Satış Ekle" dialogu için form seçeneklerini yükler —
 // /satislar/yeni sayfasındaki sorguların birebir aynısı.
 export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
-  const user = await requireFinans();
+  const user = await requirePermission("sale.create");
 
   const [
     projects,

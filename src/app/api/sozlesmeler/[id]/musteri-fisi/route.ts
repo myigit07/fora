@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { computeInstallmentAllocations } from "@/lib/installment-status";
 import {
@@ -36,8 +36,9 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+  const auth = await checkPermissionRoute("contract.musteriFisi");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const { id } = await params;
   const contract = await prisma.contract.findFirst({

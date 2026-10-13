@@ -2,16 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { DaireListDocument } from "@/lib/pdf/daireler-document";
 import { deriveDisplayStatus } from "@/lib/apartment-status";
 
 export async function GET(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
+  const auth = await checkPermissionRoute("definitions.exportList");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const projectId = req.nextUrl.searchParams.get("projectId");
   if (!projectId) {
@@ -21,8 +20,9 @@ export async function GET(req: NextRequest) {
   const [company, project, apartments] = await Promise.all([
     prisma.company.findUnique({ where: { id: user.companyId } }),
     prisma.project.findUnique({ where: { id: projectId } }),
+    // Firma kapsamı sorgunun kendisinde: başka firmanın projectId'si boş liste döner.
     prisma.apartment.findMany({
-      where: { projectId },
+      where: { projectId, project: { companyId: user.companyId } },
       select: {
         unitNo: true,
         floor: true,

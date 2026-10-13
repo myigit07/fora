@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { sendWhatsAppNotification } from "@/lib/whatsapp-notify";
 import { yeniSatis, satisIptalEdildi } from "@/lib/notification-templates";
@@ -122,7 +122,7 @@ async function validateContractReferences(
 
 export async function createContract(input: ContractFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("sale.create");
     const parsed = contractFormSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -357,7 +357,7 @@ export type ContractEditData = {
 // Loads a contract + its sales + the option lists needed by the edit dialog.
 export async function getContractEditData(contractId: string): Promise<ContractEditData | { error: string }> {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const contract = await prisma.contract.findFirst({
       where: { id: contractId, companyId: user.companyId },
       select: {
@@ -460,7 +460,7 @@ export async function setContractBuyers(
   buyers: { customerId: string; ownershipPercent?: number | null }[],
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.buyersFeatures.edit");
     const parsed = setContractBuyersSchema.safeParse(
       buyers.map((b) => ({ customerId: b.customerId, ownershipPercent: b.ownershipPercent ?? undefined })),
     );
@@ -520,7 +520,7 @@ export async function setContractBuyers(
 // be in the same project as the existing apartments (blocked otherwise).
 export async function addApartmentToContract(contractId: string, input: DaireLineValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const parsed = daireLineSchema.safeParse(input);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     const d = parsed.data;
@@ -661,7 +661,7 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
 // consistent until that exists.
 export async function removeApartmentFromContract(saleId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const sale = await prisma.sale.findFirst({
       where: { id: saleId, companyId: user.companyId },
       select: {
@@ -762,7 +762,7 @@ export async function previewContractRate(input: {
   manualEurTotal?: number | null;
 }) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission(["sale.create", "contract.manage"]);
     await assertContractCurrencyAllowed(user.companyId, input.currency);
     const r = await resolveContractRate(input);
     return {
@@ -794,7 +794,7 @@ export async function updateContractRate(
   input: { rateMode: ContractRateMode; manualEurTotal?: number | null }
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const parsed = updateContractRateSchema.safeParse({
       rateMode: input.rateMode,
       manualEurTotal: input.manualEurTotal ?? undefined,
@@ -1013,7 +1013,7 @@ export type CurrencyChangeDeletion = {
 /** "Para birimini değiştir" diyaloğu: seçenekler, yeniden girilecek değerler, silinecek kayıtlar. */
 export async function getContractCurrencyChangeContext(contractId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const contract = await loadCurrencyChangeContract(contractId, user.companyId);
     if (!contract) return { error: "Sözleşme bulunamadı." };
     if (isContractCancelled(contract)) return { error: CONTRACT_CANCELLED_ERROR };
@@ -1105,7 +1105,7 @@ export type ChangeContractCurrencyInput = z.input<typeof changeContractCurrencyS
 
 export async function changeContractCurrency(contractId: string, input: ChangeContractCurrencyInput) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const parsed = changeContractCurrencySchema.safeParse({
       ...input,
       manualEurTotal: input.manualEurTotal ?? undefined,
@@ -1347,7 +1347,7 @@ export async function changeContractCurrency(contractId: string, input: ChangeCo
 // Exactly ONE CONTRACT_CANCELLED audit entry is written (not one per Sale).
 export async function cancelContract(contractId: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.manage");
     const contract = await prisma.contract.findFirst({
       where: { id: contractId, companyId: user.companyId },
       select: {

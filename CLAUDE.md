@@ -87,7 +87,7 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 | `app/(app)/tanimlar` | Müşteri / Proje / Daire / Acente / Firma Kartı; `log-kayitlari` audit viewer | `.claude/rules/tanimlar.md` |
 | `app/admin` | ops panel, companies, users, 7 catalogs | `.claude/rules/admin.md` |
 | `app/musteri-fisi` | contract list + Müşteri Fişi PDF (`contract.musteriFisi`, all roles; not in the menu) | — |
-| `app/login`, `app/hakkinda` | Only public pages. Wrapped in `.legacy-theme` (old dark look; scope at the end of `src/app/globals.css`) — do NOT apply the design-v2 tokens unless a redesign is requested. The `hakkinda` CSP `eval` warning comes from dead three.js `ScriptableNode` code — harmless; don't "fix" it. Login keeps `VantaNetBackground` | — |
+| `app/login`, `app/hakkinda` | `/login` is the only public page; `/hakkinda` needs a session (proxy redirects to `/login`). Both wrapped in `.legacy-theme` (old dark look; scope at the end of `src/app/globals.css`) — do NOT apply the design-v2 tokens unless a redesign is requested. The `hakkinda` CSP `eval` warning comes from dead three.js `ScriptableNode` code — harmless; don't "fix" it. Login keeps `VantaNetBackground` | — |
 | `app/api` | NextAuth, `whatsapp`, `health`, Excel templates/exports, `sozlesmeler/[id]/musteri-fisi` (the ONLY Müşteri Fişi PDF), Acente Fişi, list PDFs, `raporlar/export-pdf` | per area |
 | `lib/` | shared logic — key single sources listed under "Domain invariants" | per area |
 | `lib/money`, `tcmb*`, `payments.ts`, `contract-rate.ts`, `date-range.ts` | multi-currency + FX + calendar days | `.claude/rules/money-currency.md` |
@@ -184,10 +184,16 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 - **Branches:** `staging` branch → staging service + staging Postgres; `master` → production +
   separate production Postgres. Daily work goes to `staging`; merge `staging` → `master` to release.
   **Never push day-to-day work directly to `master`.**
-- **Production** is served only at `https://forapp.online` (Cloudflare; the old
-  `fora-production.up.railway.app` domain was deleted and 404s). Staging:
-  `https://fora-staging.up.railway.app`. **`NEXTAUTH_URL` must be a plain URL** — a pasted markdown
-  link makes NextAuth v4 `assertConfig` throw `Invalid URL` on every auth call (full outage).
+- **Domains** (details, DNS, e-mail: `docs/dev/domains.md`): the app (production) is served only at
+  `https://app.forapp.online`; `https://forapp.online` (+ `www` → 301) is the **marketing site** — a
+  separate repo/service (`myigit07/fora-site`, Railway `fora-site`), which 301-redirects old
+  `forapp.online/login*` links to the app. Staging: `https://fora-staging.up.railway.app`.
+  Production `NEXTAUTH_URL=https://app.forapp.online`. **`NEXTAUTH_URL` must be a plain URL** — a
+  pasted markdown link makes NextAuth v4 `assertConfig` throw `Invalid URL` on every auth call (full
+  outage). The WhatsApp webhook signature is validated against `${NEXTAUTH_URL}/api/whatsapp`.
+- **The app must never be indexable:** `src/app/robots.ts` (`Disallow: /`), `X-Robots-Tag: noindex,
+  nofollow` on every response (`next.config.mjs`), `robots` meta in the root layout; `/robots.txt` is a
+  public path in `src/proxy.ts`. Never remove any of the three.
 - **`TZ=Europe/Istanbul`** is set on staging (dates are stored as Turkish local midnight). **It MUST
   be added to production before the next production release.**
 - **Env vars** (`.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `ADMIN_SECRET`,
@@ -268,6 +274,7 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
 - `docs/sozlesme-sablonu-etiketleri.md` — Word contract tag vocabulary + fill-engine notes.
 - `docs/architecture/auth.md` — NextAuth/rate-limit/proxy details.
 - `docs/dev/staging-db-connect.md` — connecting the dev machine to the staging DB.
+- `docs/dev/domains.md` — domain layout (site vs app), Cloudflare DNS records, `info@` e-mail routing.
 - `docs/dev/claude-tooling.md` — codebase-memory hook, ECC reference rules.
 - `docs/backlog.md` — agreed-but-not-started work.
 

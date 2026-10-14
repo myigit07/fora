@@ -10,10 +10,20 @@ paths:
 Update IN PLACE; no history.
 
 ## Webhook (`src/app/api/whatsapp/route.ts`)
-- Verifies `X-Twilio-Signature` (`twilio.validateRequest`) against a URL rebuilt from `NEXTAUTH_URL`,
-  not `req.url`.
-- The sender phone resolves to a company via `WhatsAppAuthorization`. If that table is empty, it falls
-  back to legacy single-tenant mode gated by `WHATSAPP_AUTHORIZED_NUMBERS`.
+- Verifies `X-Twilio-Signature` (`twilio.validateRequest`) against exactly
+  `${NEXTAUTH_URL}/api/whatsapp`, not `req.url`. Twilio's webhook URL must therefore equal it
+  (production: `https://app.forapp.online/api/whatsapp`, POST); a mismatch → 403.
+- The sender phone (Twilio `From` minus `whatsapp:`) must match a `WhatsAppAuthorization.phoneNumber`
+  exactly. Numbers are registered only in `/admin` › company › WhatsApp numbers, format
+  `+905xxxxxxxxx` (no spaces/leading 0), role FINANS or YONETICI. If the table has rows, an unmapped
+  number gets an explicit "unauthorized" reply. If the table is EMPTY, the route falls back to legacy
+  single-tenant mode gated by `WHATSAPP_AUTHORIZED_NUMBERS` and returns an **empty reply** (200, no
+  message) to any other sender — looks like "the bot is silent".
+- **Twilio Sandbox** (current number): the webhook is set under Twilio Console › Messaging › Try it
+  out › Send a WhatsApp message › **Sandbox settings › "When a message comes in"** (not on a phone
+  number's config). Each phone must join the sandbox with the `join <code>` message; participation
+  expires after ~72 h of inactivity → re-send the join code. If Twilio receives messages but never
+  calls the app (no `/api/whatsapp` in Railway HTTP logs, no Twilio alert), check that field first.
 
 ## Assistant (`src/lib/whatsapp-ai.ts`)
 - Runs `anthropic.beta.messages.toolRunner` (model `claude-sonnet-5`) over READ-ONLY tools: sales /

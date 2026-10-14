@@ -4,6 +4,17 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 
 - **Her production merge öncesi (kalıcı kontrol):** PDF metin katmanını doğrula —
   `npm run test:pdf-text` (pdftotext gerekir) geçmeli.
+- **staging → master sürümü.** Fark büyük (60+ commit, 4+ migration). Önce production DB yedeği,
+  staging/production ortam değişkeni karşılaştırması; `TZ=Europe/Istanbul` sürümle birlikte
+  production'a eklenir. Gerçek veriden önce SATIS rolünün geçici geniş erişimi gözden geçirilmeli.
+- **Twilio Sandbox yerine production WhatsApp numarası** (onaylı gönderici); webhook
+  `https://app.forapp.online/api/whatsapp` (POST), `TWILIO_WHATSAPP_NUMBER` güncellenir.
+- **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular
+  (müşteri yorumları/istatistikler, paket içerikleri, sosyal bağlantılar), Gizlilik + Kullanım
+  Koşulları sayfaları ve gerçek müşteri görüşleri hazır olduktan sonra.
+- **Excel içe aktarma para birimi EUR'a sabit:** `satislar/ice-aktar` şablonunda para birimi sütunu
+  yok, tüm tutarlar EUR kabul edilir (sözleşme `currency` varsayılanı). Diğer para birimli
+  sözleşmeler için sütun + kur kilidi eklenmeli (`.claude/rules/money-currency.md`).
 - Master merge öncesi: iptal edilmiş sözleşmede ve başka firmanın sözleşmesinde para birimi değiştirme reddi gerçek kayıtla denenmeli.
 - reconcile:reports referansı (staging): 911.458,24 / 341.352,36 / kur farkı 196,26 / 570.302,14 (test kayıtları 2026-0001..0006 dahil).
 - **"Toplam Gelir" → "Toplam Satış Fiyatı" adlandırması, kalan yerler.** Genel Bakış özet kartı

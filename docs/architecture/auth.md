@@ -22,7 +22,9 @@
 - `proxy.ts` (Next 16'da `middleware.ts`'in yeni adı): yalnız JWT-şekli kapısı (`getToken`, jose,
   edge): oturumsuz → `/login`; rolün açamayacağı sayfa (`pagePermissionFor` + `can`, JWT'deki rol)
   → `homeFor(role)` (SATIS → `/satislar`) — yalnız erken yönlendirme, asıl kontrol sayfadadır;
-  `/admin*`, `/api/admin*` ve `/api/health` doğrudan geçer. Prisma veya native
+  `/admin*`, `/api/admin*` doğrudan geçer; oturumsuz açık yollar yalnızca `/login`, `/api/auth*`,
+  `/api/health`, `/robots.txt` ve `/api/whatsapp*` (Twilio imzasıyla korunur). `/hakkinda` dahil
+  diğer her sayfa oturum ister. Prisma veya native
   modül import ederse Turbopack "could not convert import.meta.url to filepath" ile çöker.
 
 ## Admin paneli

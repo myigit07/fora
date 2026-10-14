@@ -21,6 +21,8 @@ import { Toaster } from "@/components/ui/sonner";
 export const metadata: Metadata = {
   title: "FORA",
   description: "Gayrimenkul geliştirici finans portalı",
+  // Uygulama asla indekslenmez (ayrıca robots.ts + X-Robots-Tag başlığı).
+  robots: { index: false, follow: false },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

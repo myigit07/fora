@@ -57,6 +57,8 @@ const nextConfig = {
             value: "max-age=63072000; includeSubDomains; preload",
           },
           { key: "Content-Security-Policy", value: CSP },
+          // The app must never be indexed (marketing site is a separate service).
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
     ];

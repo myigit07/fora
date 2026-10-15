@@ -88,7 +88,10 @@ export default async function MusteriKartiPage({
   const [photoUrl, passportUrl, sales, topluTemplates, bundledContracts] =
     await Promise.all([
       safePresign(customer.photoKey),
-      safePresign(customer.passportPdfKey),
+      // The passport link has its own key in the permission map — presign only through it.
+      can(user.role, "customer.passport.download")
+        ? safePresign(customer.passportPdfKey)
+        : Promise.resolve(null),
       // Every sale this customer is a BUYER on — primary OR co-buyer (SaleCustomer).
       prisma.sale.findMany({
         where: { companyId: user.companyId, ...customerIsBuyer(id) },

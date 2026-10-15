@@ -23,6 +23,8 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
     `postgres-volume` (staging, sfo, 2026-09-14)
   - silinmiş olarak işaretlenen eski `fora-volume` instance'ları (sfo; production `85622ed3…`,
     staging `4af8b104…`), hâlâ duruyorsa
+  - staging `Postgres-EU` üzerindeki yerel geliştirme TCP proxy'si (`405d3838…`, 2026-10-15):
+    gerek kalmayınca kapatılmalı (yerel `.env` `DATABASE_URL` bu proxy'yi kullanıyor)
 - **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular
   (müşteri yorumları/istatistikler, paket içerikleri, sosyal bağlantılar), Gizlilik + Kullanım
   Koşulları sayfaları ve gerçek müşteri görüşleri hazır olduktan sonra.

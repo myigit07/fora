@@ -103,3 +103,17 @@ export async function deleteFile(key: string): Promise<void> {
     new DeleteObjectCommand({ Bucket: getR2Bucket(), Key: key })
   );
 }
+
+/**
+ * Deletes an object after its DB row is already gone: never throws, so an R2
+ * failure can't undo or fail the DB delete. Logs only `context` + errorSummary
+ * (no key, no message). An orphaned object is left behind in that case.
+ */
+export async function deleteFileBestEffort(key: string | null | undefined, context: string): Promise<void> {
+  if (!key) return;
+  try {
+    await deleteFile(key);
+  } catch (e) {
+    console.error(`R2 silme başarısız (${context}):`, errorSummary(e));
+  }
+}

@@ -57,3 +57,12 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - Komisyon ödemesi toplamı Komisyon tutarını aşabiliyor (Kalan eksiye düşüyor); Sözleşme Kartı ve Acente Kartı'nda engellemeyen bir uyarı eklenmeli.
 - İzlenmeyen `brag-output-*/render.cjs` dosyası `npm run lint`'te hata veriyor; `brag-output*` klasörleri
   lint'ten hariç tutulmalı (eslint ignores) ya da klasörler silinmeli.
+- **Sessiz `catch {}` R2 silmeleri `deleteFileBestEffort`'a geçmeli** (hata log'a özetle düşsün):
+  `musteriler/actions.ts` (fotoğraf/pasaport değiştir-kaldır), `emlakcilar/actions.ts` (imza
+  sirküleri değiştir-kaldır), `daireler/actions.ts` (plan değiştir, oluşturma geri alma).
+- **Server action'lar uygulama içindeki kullanıcıya ham `e.message` döndürüyor** (`{ error: e instanceof
+  Error ? e.message : … }` kalıbı, ör. `tanimlar/*/actions.ts`): Prisma/SDK ayrıntısı ekrana çıkabilir;
+  bilinen hatalar dışında genel mesaj + `errorSummary` log'u.
+- **Alıcı/sözleşme silme eklenirse R2 temizliği:** `GeneratedContract` / `SignedContractUpload` satırları
+  cascade ile silinir ama `fileKey` nesneleri R2'de kalır; silme yolu önce anahtarları toplayıp DB
+  silmesinden sonra `deleteFileBestEffort` ile silmeli.

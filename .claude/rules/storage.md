@@ -19,7 +19,15 @@ Update IN PLACE; no history.
   per field.
 - `getPresignedDownloadUrl(key, expiresInSeconds = 3600)`: the bucket stays PRIVATE.
 - `getFileBytes(key)`: server-side reads (templates, floor plans).
-- `deleteFile(key)`.
+- `deleteFile(key)` (throws). `deleteFileBestEffort(key, context)`: never throws, logs only context +
+  `errorSummary`; use it AFTER a DB delete so an R2 failure never fails the delete.
+
+## Deletion
+- Deleting a row that owns an R2 key also deletes the object (DB first, then best-effort R2):
+  `deleteApartment` → `planKey`, `deleteAgent` → `signatureCircularKey`. Replacing/removing a file
+  deletes the previous object the same way.
+- `GeneratedContract`, `SignedContractUpload` and `ContractTemplate` objects are kept by design
+  (history). There is no buyer/company/contract delete path today.
 
 ## Validation (`validation.ts`)
 - Validation is by content signature (magic bytes), not the declared MIME type. A contradicting

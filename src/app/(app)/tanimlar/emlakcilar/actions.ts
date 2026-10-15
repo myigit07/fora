@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { uploadFile, deleteFile } from "@/lib/storage";
+import { uploadFile, deleteFile, deleteFileBestEffort } from "@/lib/storage";
 import { normalizePhoneInput, resolvePhoneForWrite } from "@/lib/phone-validation";
 import {
   bankAccountSchema,
@@ -140,6 +140,7 @@ export async function deleteAgent(id: string) {
     }
 
     await prisma.agent.delete({ where: { id } });
+    await deleteFileBestEffort(existing.signatureCircularKey, "imza sirküleri");
     revalidatePath("/tanimlar/emlakcilar");
 
     await createAuditLog({

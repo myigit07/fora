@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { uploadFile, deleteFile } from "@/lib/storage";
+import { uploadFile, deleteFile, deleteFileBestEffort } from "@/lib/storage";
 import {
   apartmentSchema,
   bulkApartmentSchema,
@@ -220,6 +220,7 @@ export async function deleteApartment(id: string) {
     }
 
     await prisma.apartment.delete({ where: { id } });
+    await deleteFileBestEffort(existing.planKey, "daire planı");
     revalidatePath("/tanimlar/daireler");
 
     await createAuditLog({

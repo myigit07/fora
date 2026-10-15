@@ -9,6 +9,20 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   production'a eklenir. Gerçek veriden önce SATIS rolünün geçici geniş erişimi gözden geçirilmeli.
 - **Twilio Sandbox yerine production WhatsApp numarası** (onaylı gönderici); webhook
   `https://app.forapp.online/api/whatsapp` (POST), `TWILIO_WHATSAPP_NUMBER` güncellenir.
+- **Gerçek veriden önce yedekleme:** Railway Pro (yönetilen yedekler) ya da Railway dışındaki bir
+  depolamaya zamanlanmış otomatik `pg_dump`. Yedekler geri yükleme ile doğrulanmalı (Hobby'de
+  Railway yedeği yok).
+- **Railway'de servis bölgesi değiştirilince volume önce boş oluşturulabiliyor**; içeriğin sonradan
+  kopyalanıp kopyalanmadığı doğrulanmadı. Bölge değişiminden önce volume içeriği yedeklenmeli.
+- **Eski kaynakların temizliği** (EU West taşıması birkaç gün sorunsuz çalıştıktan sonra; her silme
+  ayrı onayla):
+  - production: eski `Postgres-2YWH` servisi (sfo) ve volume'ü `postgres-volume-BdqE`
+  - staging: eski `Postgres` servisi (sfo) ve volume'ü `postgres-volume-avY3` (servisteki eski TCP
+    proxy de servisle birlikte gider)
+  - bağlı olmayan iki postgres volume'ü: `postgres-volume-A4r_` (production, sfo, 2026-09-15) ve
+    `postgres-volume` (staging, sfo, 2026-09-14)
+  - silinmiş olarak işaretlenen eski `fora-volume` instance'ları (sfo; production `85622ed3…`,
+    staging `4af8b104…`), hâlâ duruyorsa
 - **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular
   (müşteri yorumları/istatistikler, paket içerikleri, sosyal bağlantılar), Gizlilik + Kullanım
   Koşulları sayfaları ve gerçek müşteri görüşleri hazır olduktan sonra.

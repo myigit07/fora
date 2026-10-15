@@ -10,6 +10,8 @@ const XLSX_MIME =
 // suffix. The cell stays a REAL number (t:"n") — only the display format changes,
 // so SUM/formulas keep working in Excel.
 const CURRENCY_FMT = '#,##0.00" €"';
+// Sözleşme para birimindeki tutarlar (birim ayrı "Para Birimi" sütununda) — € eki yok.
+const NUMBER_FMT = "#,##0.00";
 
 const HEADER_FILL = "1F2A44"; // dark navy header band
 const HEADER_FONT = "FFFFFF";
@@ -34,6 +36,9 @@ export type ExportSheet = {
   // Header names whose cells hold money — formatted with CURRENCY_FMT and
   // right-aligned. Values must already be numbers (kept numeric).
   currencyColumns?: string[];
+  // Sözleşme para birimindeki tutar sütunları: sayı biçimi (#,##0.00, € eki YOK) +
+  // sağa hizalı. Birim aynı satırdaki "Para Birimi" sütunundadır.
+  numberColumns?: string[];
 };
 
 // Rough on-screen display width of a value (chars), for column auto-sizing.
@@ -50,12 +55,14 @@ function buildStyledSheet(sheet: ExportSheet): XLSX.WorkSheet {
   const rows = sheet.rows.map(sanitizeRow);
   const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
   const currencySet = new Set(sheet.currencyColumns ?? []);
+  const numberSet = new Set(sheet.numberColumns ?? []);
   const ws = XLSX.utils.json_to_sheet(rows);
   const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1");
 
   for (let C = range.s.c; C <= range.e.c; C++) {
     const header = headers[C] ?? "";
     const isCurrency = currencySet.has(header);
+    const isNumber = numberSet.has(header);
 
     // Header cell (row 0): bold white on navy, centered, bordered.
     const hCell = ws[XLSX.utils.encode_cell({ r: 0, c: C })];
@@ -76,18 +83,20 @@ function buildStyledSheet(sheet: ExportSheet): XLSX.WorkSheet {
         border: thinBorder,
         alignment: {
           vertical: "center",
-          horizontal: isCurrency ? "right" : "left",
+          horizontal: isCurrency || isNumber ? "right" : "left",
         },
       };
       if (isCurrency && cell.t === "n") {
         cell.z = CURRENCY_FMT;
+      } else if (isNumber && cell.t === "n") {
+        cell.z = NUMBER_FMT;
       }
     }
   }
 
   // Auto-size columns to the widest cell (header or data), padded and capped.
   ws["!cols"] = headers.map((h) => {
-    const isCurrency = currencySet.has(h);
+    const isCurrency = currencySet.has(h) || numberSet.has(h);
     let max = h.length;
     for (const row of rows) {
       max = Math.max(max, displayWidth(row[h], isCurrency));

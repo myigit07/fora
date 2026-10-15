@@ -1,7 +1,10 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
+import { can } from "@/lib/permissions";
+import { getPaymentCurrencyOptions } from "@/lib/payments";
+import { EUR } from "@/lib/money";
 
 export type QuickSaleFormData = {
   projects: { id: string; name: string }[];
@@ -12,6 +15,7 @@ export type QuickSaleFormData = {
     type: string;
     floor: number;
     listPriceEur: number | null;
+    listPriceCurrency: string;
     status: "MUSAIT" | "SATILDI" | "REZERVE";
   }[];
   customers: { id: string; name: string; phone: string | null }[];
@@ -20,12 +24,16 @@ export type QuickSaleFormData = {
   // Firma Yetkilisi havuzu (CompanySalesContact) — tüm kullanıcılar değil.
   companyAuthorities: { id: string; name: string }[];
   apartmentFeatureOptions: string[];
+  /** Sözleşme para birimi seçenekleri (firma kataloğu ∩ TCMB, EUR dahil). */
+  currencyOptions: string[];
+  /** definitions.write — sihirbazdaki "Yeni Acente Ekle". */
+  canCreateAgent: boolean;
 };
 
 // Sidebar "Hızlı Yeni Satış Ekle" dialogu için form seçeneklerini yükler —
 // /satislar/yeni sayfasındaki sorguların birebir aynısı.
 export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
-  const user = await requireFinans();
+  const user = await requirePermission("sale.create");
 
   const [
     projects,
@@ -35,6 +43,7 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
     users,
     companyAuthorities,
     featureOptions,
+    currencyOptions,
   ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
@@ -53,7 +62,8 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
         unitNo: true,
         type: true,
         floor: true,
-        listPriceEur: true,
+        listPrice: true,
+        listPriceCurrency: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -91,18 +101,25 @@ export async function getQuickSaleFormData(): Promise<QuickSaleFormData> {
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    // Sözleşme para birimi seçenekleri (katalog ∩ TCMB; EUR her zaman dahil).
+    getPaymentCurrencyOptions(user.companyId, [EUR]),
   ]);
 
   return {
     projects,
-    apartments: apartments.map((a) => ({
+    // listPrice (Prisma Decimal) yayılıma girmez: server action dönüşü düz değer
+    // olmalı — sayıya çevrilmiş hali listPriceEur'dur.
+    apartments: apartments.map(({ listPrice, ...a }) => ({
       ...a,
-      listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+      listPriceEur: listPrice == null ? null : Number(listPrice),
+      listPriceCurrency: a.listPriceCurrency,
     })),
     customers,
     agents,
     users,
     companyAuthorities,
     apartmentFeatureOptions: featureOptions.map((o) => o.name),
+    currencyOptions,
+    canCreateAgent: can(user.role, "definitions.write"),
   };
 }

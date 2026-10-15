@@ -30,24 +30,17 @@ import {
 } from "@/app/(app)/satislar/[id]/schema";
 import { createCollection } from "@/app/(app)/satislar/[id]/actions";
 import {
-  CollectionFormFields,
-  useCollectionRatePreview,
-} from "@/app/(app)/satislar/[id]/collection-form-fields";
+  PaymentFormFields,
+  emptyPaymentValues,
+  usePaymentForm,
+} from "@/app/(app)/satislar/[id]/payment-form-fields";
 import {
   getActiveSalesForQuickCollection,
   type QuickCollectionSaleOption,
 } from "@/app/(app)/satislar/quick-collection-actions";
 
 function defaultFormValues(): CollectionFormValues {
-  return {
-    collectionDate: new Date(),
-    originalCurrency: "EUR",
-    originalAmount: 0,
-    exchangeRateType: "MERKEZ_BANKASI",
-    exchangeRate: undefined,
-    paymentMethod: "BANKA",
-    notes: "",
-  };
+  return emptyPaymentValues();
 }
 
 /**
@@ -77,7 +70,6 @@ export function QuickCollectionDialog({
     resolver: zodResolver(collectionSchema),
     defaultValues: defaultFormValues(),
   });
-  const preview = useCollectionRatePreview(form);
 
   useEffect(() => {
     if (!open) return;
@@ -118,6 +110,12 @@ export function QuickCollectionDialog({
   );
 
   const resolvedSaleId = fixedSaleId ?? selectedSaleId;
+  // Daire değişince para birimi yeni dairenin sözleşme birimine yeniden ayarlanır.
+  useEffect(() => {
+    form.setValue("originalCurrency", "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedSaleId]);
+  const paymentCtx = usePaymentForm(form, resolvedSaleId ? { saleId: resolvedSaleId } : null, open);
 
   async function onSubmit(values: CollectionFormValues) {
     if (!resolvedSaleId) return;
@@ -205,7 +203,9 @@ export function QuickCollectionDialog({
                 </>
               )}
 
-              {resolvedSaleId && <CollectionFormFields form={form} {...preview} />}
+              {resolvedSaleId && (
+                <PaymentFormFields form={form} ctx={paymentCtx} dateLabel="Tahsilat Tarihi" />
+              )}
 
               <DialogFooter>
                 <Button

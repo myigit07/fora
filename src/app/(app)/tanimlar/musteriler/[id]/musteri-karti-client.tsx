@@ -19,7 +19,7 @@ import {
   Download,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Money } from "@/components/ui/money";
+import { MoneyWithEur } from "@/components/ui/money";
 import {
   Table,
   TableBody,
@@ -29,6 +29,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+  CONTRACT_LANGUAGE_LABELS,
+  type ContractLanguageAvailability,
+} from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import {
   BundledContractButton,
   type BundledSaleOption,
@@ -58,6 +63,7 @@ import {
   addCustomerNote,
 } from "../actions";
 import { NoteHistoryDialog, type CustomerNoteEntry } from "./note-history-dialog";
+import { PhoneInput } from "@/components/phone-input";
 
 type CustomerCard = {
   id: string;
@@ -80,6 +86,8 @@ type BundledContractEntry = {
   fileName: string;
   generatedAt: string;
   generatedByName: string;
+  // Sözleşme dili (null on rows generated before the language picker).
+  language: ContractLanguage | null;
   downloadUrl: string | null;
 };
 
@@ -88,7 +96,10 @@ type SaleSummary = {
   apartmentId: string;
   unitNo: string;
   projectName: string;
+  /** Sözleşme biriminde satış fiyatı + birim + EUR karşılığı (sözleşme kuruyla). */
   salePriceEur: number;
+  currency: string;
+  salePriceInEur: number;
   status: "AKTIF" | "IPTAL";
   isCoOwned: boolean;
   ownershipPercent: number;
@@ -100,19 +111,29 @@ export function MusteriKartiClient({
   passportUrl,
   notes,
   canEdit,
+  canNote,
+  canWord,
+  canOpenCompany,
   bundledSales,
   saleSummaries,
-  hasTopluTemplate,
+  topluLanguages,
   bundledHistory,
 }: {
   customer: CustomerCard;
   photoUrl: string | null;
   passportUrl: string | null;
   notes: CustomerNoteEntry[];
+  /** customer.write — alanlar, kaydet, fotoğraf/pasaport yükle-kaldır. */
   canEdit: boolean;
+  /** note.add — not ekleme (tüm roller). */
+  canNote: boolean;
+  /** contract.word.generate — Toplu Sözleşme Oluştur. */
+  canWord: boolean;
+  /** company.view — şablon uyarısındaki Firma Kartı bağlantısı. */
+  canOpenCompany: boolean;
   bundledSales: BundledSaleOption[];
   saleSummaries: SaleSummary[];
-  hasTopluTemplate: boolean;
+  topluLanguages: ContractLanguageAvailability;
   bundledHistory: BundledContractEntry[];
 }) {
   const router = useRouter();
@@ -133,7 +154,7 @@ export function MusteriKartiClient({
     new Map(saleSummaries.map((s) => [s.apartmentId, s])).values()
   );
   const hasHeaderActions =
-    apartmentTargets.length > 0 || (canEdit && bundledSales.length >= 2);
+    apartmentTargets.length > 0 || (canWord && bundledSales.length >= 2);
 
   const form = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
@@ -249,11 +270,12 @@ export function MusteriKartiClient({
                     </Button>
                   </Link>
                 ))}
-                {canEdit && bundledSales.length >= 2 && (
+                {canWord && bundledSales.length >= 2 && (
                   <BundledContractButton
                     customerId={customer.id}
                     sales={bundledSales}
-                    hasTemplate={hasTopluTemplate}
+                    languages={topluLanguages}
+                    canOpenCompany={canOpenCompany}
                   />
                 )}
               </div>
@@ -294,7 +316,7 @@ export function MusteriKartiClient({
                     )}
                   </TableCell>
                   <TableCell>
-                    <Money value={s.salePriceEur} />
+                    <MoneyWithEur value={s.salePriceEur} currency={s.currency} eur={s.salePriceInEur} />
                   </TableCell>
                   <TableCell>
                     <Badge variant={s.status === "AKTIF" ? "success" : "danger"}>
@@ -468,7 +490,7 @@ export function MusteriKartiClient({
                   <FormItem>
                     <FormLabel>Telefon</FormLabel>
                     <FormControl>
-                      <Input {...field} disabled={!canEdit} />
+                      <PhoneInput value={field.value} onChange={field.onChange} disabled={!canEdit} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -597,7 +619,7 @@ export function MusteriKartiClient({
           <p className="text-sm text-muted-foreground">Henüz not eklenmemiş.</p>
         )}
 
-        {canEdit && (
+        {canNote && (
           <div className="mt-3 space-y-2">
             <Textarea
               value={noteContent}
@@ -629,7 +651,7 @@ export function MusteriKartiClient({
               icon={FileText}
               title="Henüz toplu sözleşme oluşturulmadı"
               description={
-                canEdit
+                canWord
                   ? 'Yukarıdaki "Toplu Sözleşme Oluştur" ile bu müşterinin daireleri için tek bir Word sözleşmesi oluşturabilirsiniz.'
                   : "Bu müşteri için henüz bir toplu sözleşme oluşturulmamış."
               }
@@ -650,6 +672,11 @@ export function MusteriKartiClient({
                       <Badge variant="secondary" className="shrink-0">
                         Toplu Sözleşme
                       </Badge>
+                      {c.language && (
+                        <Badge variant="outline" className="shrink-0">
+                          {CONTRACT_LANGUAGE_LABELS[c.language]}
+                        </Badge>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {new Date(c.generatedAt).toLocaleString("tr-TR")} •{" "}

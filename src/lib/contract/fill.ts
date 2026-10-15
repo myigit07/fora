@@ -7,11 +7,17 @@ import Docxtemplater from "docxtemplater";
 import ImageModule from "docxtemplater-image-module-free";
 import type { Prisma } from "@/generated/prisma/client";
 import { formatEUR } from "@/lib/format";
+import { EUR, formatMoney } from "@/lib/money";
 import { parseApartmentFeatures } from "@/app/(app)/satislar/apartment-features";
 import { parseSiteFeatures } from "@/app/(app)/tanimlar/projeler/site-features";
 import { parseStoreFeatures } from "@/app/(app)/tanimlar/projeler/store-features";
-import { EXPENSE_PAYER_LABELS, EXPENSE_PAYER_RU_LABELS } from "@/lib/labels";
+import {
+  EXPENSE_PAYER_EN_LABELS,
+  EXPENSE_PAYER_LABELS,
+  EXPENSE_PAYER_RU_LABELS,
+} from "@/lib/labels";
 import { formatBuyerNameList } from "./buyer-names";
+import { formatPhoneForDisplay } from "@/lib/phone";
 
 // Re-exported so existing importers of the contract-fill module keep working.
 export { formatBuyerNameList };
@@ -40,8 +46,8 @@ export type ContractBuyerDetail = {
 // Prisma sale results from the page and the action both pass without remapping.
 export interface ContractSaleInput {
   salesChannel: string | null;
-  salePriceEur: Decimalish;
-  deliveryDelayPenaltyEur: Decimalish | null;
+  salePrice: Decimalish;
+  deliveryDelayPenalty: Decimalish | null;
   // Single "kim öder" designation (Alıcı/Satıcı) → top-level {masraf_kim_oder}.
   masrafKimOder: string | null;
   apartmentFeatures: unknown;
@@ -107,10 +113,13 @@ export interface ContractSaleInput {
     // {#ortak_mi}/{#daire_bazli_mi} branch. Optional — only the bundled generate
     // path selects it (the single-sale/missing-field callers don't need it).
     paymentEntryMode?: string | null;
+    // Sözleşme para birimi — tüm para etiketleri bu birimde yazılır ({para_birimi}).
+    // Optional: yoksa (eski çağıranlar) EUR.
+    currency?: string;
     // The ORTAK shared plan: contract-level installments (contractId set, saleId
     // null). Empty/absent for a DAIRE_BAZLI contract. Only the bundled generate
     // path selects it; the top-level {#taksitler} inside {#ortak_mi} reads it.
-    installments?: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
+    installments?: { installmentNo: number; dueDate: Date; amount: Decimalish }[];
     customers: {
       customerId: string;
       sortOrder: number;
@@ -130,8 +139,8 @@ export interface ContractSaleInput {
   } | null;
   // Firma Yetkilisi — the company authority for this sale. Source of {firma_yetkili}.
   companyAuthority: { name: string } | null;
-  installments: { installmentNo: number; dueDate: Date; amountEur: Decimalish }[];
-  expenseItems: { expenseItem: string; payer: string; amountEur: Decimalish }[];
+  installments: { installmentNo: number; dueDate: Date; amount: Decimalish }[];
+  expenseItems: { expenseItem: string; payer: string; amount: Decimalish }[];
 }
 
 function formatDateTr(date: Date | null): string {
@@ -173,7 +182,7 @@ function buyerLoopRow(
     anne_adi: c.motherName ?? "",
     baba_adi: c.fatherName ?? "",
     adres: c.address ?? "",
-    telefon: c.phone ?? "",
+    telefon: formatPhoneForDisplay(c.phone),
     email: c.email ?? "",
     // Backward-compat with pre-v2 uploaded templates.
     alici_ad_soyad: c.name,
@@ -195,8 +204,15 @@ function buildBuyersList(sale: ContractSaleInput): Record<string, string>[] {
   );
 }
 
-function money(value: Decimalish): string {
-  return formatEUR(Number(value));
+// Para etiketleri SÖZLEŞME para biriminde: EUR → eskisi gibi "€ 250.000";
+// diğerleri kodla "120.000 USD". Şablonlardaki sabit "EUR"/"евро" metinleri
+// şablon tarafında düzenlenir (kod değiştirmez).
+function money(value: Decimalish, currency: string = EUR): string {
+  return currency === EUR ? formatEUR(Number(value)) : formatMoney(Number(value), currency);
+}
+
+function contractCurrency(sale: ContractSaleInput): string {
+  return sale.contract?.currency ?? EUR;
 }
 
 // First non-empty string from a JSON array value (Company.contactPhones/emails).
@@ -272,7 +288,7 @@ function acenteFields(agent: ContractAgent): Record<string, unknown> {
     acente_adi: agent ? agent.firmName?.trim() || agent.name : "",
     acente_yetkili: agent ? agent.name : "",
     acente_adres: agent ? agent.legalAddress ?? "" : "",
-    acente_telefon: agent ? agent.phone ?? "" : "",
+    acente_telefon: agent ? formatPhoneForDisplay(agent.phone) : "",
   };
 }
 
@@ -290,16 +306,22 @@ const DAIRE_ACENTE_KEYS = [
 // is always present (empty string when absent) so nothing throws; loops emit the
 // row objects for {#taksitler}/{#masraflar}/{#esyalar}/{#site_ozellikleri}/
 // {#dukkan_ozellikleri}.
-// Optional name -> Russian-name maps used to fill the *_ru tags inside the loops:
-//   featureNameRu      -> {esya_adi_ru} inside {#esyalar}
-//   siteFeatureNameRu  -> {ozellik_adi_ru} inside {#site_ozellikleri}
-//   storeFeatureNameRu -> {ozellik_adi_ru} inside {#dukkan_ozellikleri}
-// Any omitted/blank entry renders "" (never breaks rendering; templates that
-// don't use the *_ru tags are unaffected).
-export type NameRuMaps = {
+// Optional name -> translated-name maps used to fill the *_ru / *_en tags inside
+// the loops:
+//   featureNameRu / featureNameEn           -> {esya_adi_ru} / {esya_adi_en} inside {#esyalar}
+//   siteFeatureNameRu / siteFeatureNameEn   -> {ozellik_adi_ru} / {ozellik_adi_en} inside {#site_ozellikleri}
+//   storeFeatureNameRu / storeFeatureNameEn -> {ozellik_adi_ru} / {ozellik_adi_en} inside {#dukkan_ozellikleri}
+// Sözleşme dili (TR / TR-RU / TR-EN) only chooses WHICH template file is filled;
+// the data is language-agnostic — every generation fills BOTH the *_ru and *_en
+// tags, and a template simply uses the ones it contains. Any omitted/blank entry
+// renders "" (never breaks rendering).
+export type CatalogNameMaps = {
   featureNameRu?: Record<string, string>;
   siteFeatureNameRu?: Record<string, string>;
   storeFeatureNameRu?: Record<string, string>;
+  featureNameEn?: Record<string, string>;
+  siteFeatureNameEn?: Record<string, string>;
+  storeFeatureNameEn?: Record<string, string>;
 };
 
 // imagePlanApartmentIds: the set of apartment ids the ACTION has confirmed carry
@@ -308,15 +330,16 @@ export type NameRuMaps = {
 // apartment id, which the action's images map is keyed by.
 export function buildContractTemplateData(
   sale: ContractSaleInput,
-  nameRu?: NameRuMaps,
+  names?: CatalogNameMaps,
   imagePlanApartmentIds?: ReadonlySet<string>
 ): Record<string, unknown> {
   const agency = isAgencySale(sale) ? sale.agent : null;
   // Singular detail tags come from the contract's first buyer (v2 — no Sale.customer).
   const buyer = primaryBuyerDetail(sale);
+  const currency = contractCurrency(sale);
   const penalty =
-    sale.deliveryDelayPenaltyEur != null && Number(sale.deliveryDelayPenaltyEur) > 0
-      ? money(sale.deliveryDelayPenaltyEur)
+    sale.deliveryDelayPenalty != null && Number(sale.deliveryDelayPenalty) > 0
+      ? money(sale.deliveryDelayPenalty, currency)
       : "";
 
   return {
@@ -346,7 +369,7 @@ export function buildContractTemplateData(
     alici_anne_adi: buyer?.motherName ?? "",
     alici_baba_adi: buyer?.fatherName ?? "",
     alici_adres: buyer?.address ?? "",
-    alici_telefon: buyer?.phone ?? "",
+    alici_telefon: formatPhoneForDisplay(buyer?.phone),
     alici_email: buyer?.email ?? "",
 
     // Acente (only for Acente İle Satış; blank otherwise, never an error).
@@ -359,7 +382,7 @@ export function buildContractTemplateData(
     acente_adi: agency ? agency.firmName?.trim() || agency.name : "",
     acente_yetkili: agency ? agency.name : "",
     acente_adres: agency ? agency.legalAddress ?? "" : "",
-    acente_telefon: agency ? agency.phone ?? "" : "",
+    acente_telefon: agency ? formatPhoneForDisplay(agency.phone) : "",
 
     // Satıcı (Firma). firma_yetkili = the sale's "Firma Yetkilisi"
     // (companyAuthority), chosen from the company's Firma Yetkilileri pool — NOT
@@ -367,11 +390,14 @@ export function buildContractTemplateData(
     firma_adi: sale.company.name,
     firma_yetkili: sale.companyAuthority?.name ?? "",
     firma_adres: sale.company.address ?? "",
-    firma_telefon: firstString(sale.company.contactPhones),
+    firma_telefon: formatPhoneForDisplay(firstString(sale.company.contactPhones)),
     firma_email: firstString(sale.company.contactEmails),
 
     // Fiyat / teslim (Step 7 fields).
-    satis_fiyati: money(sale.salePriceEur),
+    satis_fiyati: money(sale.salePrice, currency),
+    // Sözleşme para birimi kodu ("EUR"/"USD"/"TRY"). Not: {#firma_banka_hesaplari}
+    // döngüsü içindeki {para_birimi} hesabın kendi birimidir (döngü kapsamı gölgeler).
+    para_birimi: currency,
     teslim_tarihi: formatDateTr(sale.project.plannedCompletionDate),
     gecikme_ceza_tutari: penalty,
     // Sale-level general-expense payer designation (Alıcı/Satıcı). Used OUTSIDE
@@ -385,13 +411,17 @@ export function buildContractTemplateData(
     masraf_kim_oder_ru: sale.masrafKimOder
       ? EXPENSE_PAYER_RU_LABELS[sale.masrafKimOder] ?? ""
       : "",
+    // English word for the same → {masraf_kim_oder_en} (TR-EN templates).
+    masraf_kim_oder_en: sale.masrafKimOder
+      ? EXPENSE_PAYER_EN_LABELS[sale.masrafKimOder] ?? ""
+      : "",
 
     // Loops.
     taksitler: [...sale.installments]
       .sort((a, b) => a.installmentNo - b.installmentNo)
       .map((i) => ({
         taksit_tarihi: formatDateTr(i.dueDate),
-        taksit_tutari: money(i.amountEur),
+        taksit_tutari: money(i.amount, currency),
       })),
     masraflar: sale.expenseItems.map((e) => ({
       masraf_adi: e.expenseItem,
@@ -400,19 +430,23 @@ export function buildContractTemplateData(
       // inside {#masraflar}). Additive — blank/unused when the template's masraf
       // table has no Russian payer column.
       masraf_kim_oder_ru: EXPENSE_PAYER_RU_LABELS[e.payer] ?? "",
-      masraf_tutari: money(e.amountEur),
+      masraf_kim_oder_en: EXPENSE_PAYER_EN_LABELS[e.payer] ?? "",
+      masraf_tutari: money(e.amount, currency),
     })),
     // Only "Var" items — the stored array already holds only the included ones.
-    // esya_adi_ru = the option's Russian name (blank when unmapped/not set).
+    // esya_adi_ru / esya_adi_en = the option's Russian / English name (blank when
+    // unmapped/not set).
     esyalar: parseApartmentFeatures(sale.apartmentFeatures).map((name) => ({
       esya_adi: name,
-      esya_adi_ru: nameRu?.featureNameRu?.[name] ?? "",
+      esya_adi_ru: names?.featureNameRu?.[name] ?? "",
+      esya_adi_en: names?.featureNameEn?.[name] ?? "",
     })),
-    // Only checked project site features. ozellik_adi_ru = Russian name (blank
-    // when unmapped/not set).
+    // Only checked project site features. ozellik_adi_ru / ozellik_adi_en =
+    // Russian / English name (blank when unmapped/not set).
     site_ozellikleri: parseSiteFeatures(sale.project.siteFeatures).map((name) => ({
       ozellik_adi: name,
-      ozellik_adi_ru: nameRu?.siteFeatureNameRu?.[name] ?? "",
+      ozellik_adi_ru: names?.siteFeatureNameRu?.[name] ?? "",
+      ozellik_adi_en: names?.siteFeatureNameEn?.[name] ?? "",
     })),
     // Only checked project store (Dükkan) features — project-level, same shape as
     // {#site_ozellikleri}. ozellik_adi_ru = Russian name (blank when unset). The
@@ -420,7 +454,8 @@ export function buildContractTemplateData(
     // data-backed via this loop.
     dukkan_ozellikleri: parseStoreFeatures(sale.project.storeFeatures).map((name) => ({
       ozellik_adi: name,
-      ozellik_adi_ru: nameRu?.storeFeatureNameRu?.[name] ?? "",
+      ozellik_adi_ru: names?.storeFeatureNameRu?.[name] ?? "",
+      ozellik_adi_en: names?.storeFeatureNameEn?.[name] ?? "",
     })),
     // Firma (company-level) bank accounts — same for every apartment. Empty
     // array when the company has none, so the loop just renders no rows. The 6
@@ -466,12 +501,12 @@ export function buildContractTemplateData(
 export function buildBundledContractTemplateData(
   customer: ContractBuyerDetail,
   sales: ContractSaleInput[],
-  nameRu?: NameRuMaps,
+  names?: CatalogNameMaps,
   imagePlanApartmentIds?: ReadonlySet<string>,
   agentChoice?: BundledAgentChoice
 ): Record<string, unknown> {
   const daireler = sales.map((sale, index) => {
-    const built = buildContractTemplateData(sale, nameRu, imagePlanApartmentIds);
+    const built = buildContractTemplateData(sale, names, imagePlanApartmentIds);
     // Emlakçı artık üst seviyede → daire içi acente_* alanlarını kaldır.
     for (const key of DAIRE_ACENTE_KEYS) delete built[key];
     return {
@@ -520,7 +555,18 @@ export function buildBundledContractTemplateData(
   const pick = (key: string): string =>
     typeof shared[key] === "string" ? (shared[key] as string) : "";
 
-  const toplamSatis = sales.reduce((sum, s) => sum + Number(s.salePriceEur), 0);
+  // Toplam satış fiyatı birim bazında: farklı para birimleri toplanmaz. Tek birimde
+  // (normal durum) "€ 688.483"; Müşteri Kartı'ndan farklı birimli sözleşmeler
+  // birlikte üretilirse "€ 250.000 + 120.000 USD".
+  const totalsByCurrency = new Map<string, number>();
+  for (const s of sales) {
+    const c = contractCurrency(s);
+    totalsByCurrency.set(c, (totalsByCurrency.get(c) ?? 0) + Number(s.salePrice));
+  }
+  const toplamSatisText = [...totalsByCurrency]
+    .map(([c, total]) => money(total, c))
+    .join(" + ");
+  const bundleCurrencies = [...totalsByCurrency.keys()];
 
   // Top-level {#alicilar} = the buyer UNION across all bundled daireler, distinct by
   // customerId in first-seen order. v2: within one contract the buyer list is
@@ -558,7 +604,7 @@ export function buildBundledContractTemplateData(
   // edilir; harmlessly populated her zaman). {fiyat} satis_fiyati ile aynı biçim.
   const daireFiyatlari = sales.map((s) => ({
     daire_no: s.apartment.unitNo,
-    fiyat: money(s.salePriceEur),
+    fiyat: money(s.salePrice, contractCurrency(s)),
   }));
   // ORTAK paylaşımlı taksit planı = sözleşme-seviyesi taksitler (contractId dolu,
   // saleId null). Yalnız ortak_mi iken doldurulur; DAIRE_BAZLI'da üst-seviye
@@ -568,7 +614,7 @@ export function buildBundledContractTemplateData(
         .sort((a, b) => a.installmentNo - b.installmentNo)
         .map((i) => ({
           taksit_tarihi: formatDateTr(i.dueDate),
-          taksit_tutari: money(i.amountEur),
+          taksit_tutari: money(i.amount, parentContract?.currency ?? EUR),
         }))
     : [];
 
@@ -584,7 +630,7 @@ export function buildBundledContractTemplateData(
     alici_anne_adi: customer.motherName ?? "",
     alici_baba_adi: customer.fatherName ?? "",
     alici_adres: customer.address ?? "",
-    alici_telefon: customer.phone ?? "",
+    alici_telefon: formatPhoneForDisplay(customer.phone),
     alici_email: customer.email ?? "",
 
     // Satıcı/Firma (company-level, singular — same company for every sale).
@@ -613,7 +659,10 @@ export function buildBundledContractTemplateData(
 
     // Özet (kolaylık alanları).
     daire_adedi: String(sales.length),
-    toplam_satis_fiyati: money(toplamSatis),
+    toplam_satis_fiyati: sales.length > 0 ? toplamSatisText : money(0),
+    // Üst seviye sözleşme para birimi (tek birimde o kod; karışıksa "EUR, USD").
+    // {#daireler} içindeki {para_birimi} o dairenin sözleşme birimidir.
+    para_birimi: bundleCurrencies.length > 0 ? bundleCurrencies.join(", ") : EUR,
 
     // v2 CHANGE 3 — ödeme modu dalları. Üst-seviye boolean'lar; {#daireler}
     // içindeki {#daire_bazli_mi} docxtemplater scope walk-up ile buraya düşer.

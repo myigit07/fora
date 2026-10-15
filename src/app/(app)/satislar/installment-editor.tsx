@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Money } from "@/components/ui/money";
+import { EUR, currencySymbol } from "@/lib/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Table,
@@ -36,12 +37,15 @@ export function InstallmentEditor({
   matchTarget,
   matchLabel = "satış fiyatına",
   emptyHint,
+  currency = EUR,
 }: {
   value: InstallmentValue[];
   onChange: (next: InstallmentValue[]) => void;
   matchTarget?: number;
   matchLabel?: string;
   emptyHint?: string;
+  /** Sözleşme para birimi — taksit tutarları bu birimde. */
+  currency?: string;
 }) {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkStart, setBulkStart] = useState<Date | undefined>(undefined);
@@ -127,7 +131,7 @@ export function InstallmentEditor({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-muted-foreground">Taksit Tutarı (€)</span>
+              <span className="text-xs text-muted-foreground">Taksit Tutarı ({currencySymbol(currency)})</span>
               <NumberInput decimals={2} value={bulkAmount} onChange={(v) => setBulkAmount(n(v))} />
             </div>
           </div>
@@ -135,7 +139,7 @@ export function InstallmentEditor({
             <span className="text-sm text-muted-foreground">
               Toplam (aylık, eşit):{" "}
               <span className="font-semibold text-foreground">
-                <Money value={bulkTotal} />
+                <Money value={bulkTotal} currency={currency} />
               </span>
             </span>
             <div className="flex gap-2">
@@ -164,7 +168,7 @@ export function InstallmentEditor({
             <TableRow>
               <TableHead className="w-16">Taksit No</TableHead>
               <TableHead>Vade Tarihi</TableHead>
-              <TableHead>Tutar (€)</TableHead>
+              <TableHead>Tutar ({currencySymbol(currency)})</TableHead>
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
@@ -206,7 +210,7 @@ export function InstallmentEditor({
       <div className="flex items-center justify-between border-t pt-3 text-sm">
         <span className="text-muted-foreground">Taksit Toplamı</span>
         <span className="font-semibold">
-          <Money value={total} />
+          <Money value={total} currency={currency} />
         </span>
       </div>
 
@@ -214,8 +218,8 @@ export function InstallmentEditor({
         <Alert className="border-warning-border bg-warning-bg text-warning-text">
           <TriangleAlert className="h-4 w-4" />
           <AlertDescription className="text-warning-text/90">
-            Taksit toplamı (<Money value={total} />) {matchLabel} (
-            <Money value={matchTarget as number} />) eşit değil.
+            Taksit toplamı (<Money value={total} currency={currency} />) {matchLabel} (
+            <Money value={matchTarget as number} currency={currency} />) eşit değil.
           </AlertDescription>
         </Alert>
       )}

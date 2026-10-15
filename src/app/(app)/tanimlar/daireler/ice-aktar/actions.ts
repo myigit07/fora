@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
 import {
@@ -38,8 +38,7 @@ function parseWorkbookWithTimeout(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
 
 export async function importApartments(formData: FormData) {
   try {
-    // requireFinans() YONETICI/SATIS için throw eder — içe aktarma FINANS-only.
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.import");
 
     checkRateLimit(`import-apartments:${user.id}`, {
       max: 5,
@@ -129,7 +128,7 @@ export async function importApartments(formData: FormData) {
             netAreaM2: row.netAreaM2 ?? null,
             bathroomCount: row.bathroomCount ?? null,
             balconyCount: row.balconyCount ?? null,
-            listPriceEur: row.listPriceEur ?? null,
+            listPrice: row.listPriceEur ?? null,
             status: row.status ?? "MUSAIT",
           },
         });

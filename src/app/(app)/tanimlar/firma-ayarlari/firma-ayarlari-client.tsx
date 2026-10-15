@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -32,6 +32,8 @@ import {
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { PageHeader } from "@/components/layout/page-header";
+import { CONTRACT_LANGUAGES, CONTRACT_LANGUAGE_LABELS } from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import {
   Dialog,
   DialogContent,
@@ -48,6 +50,8 @@ import {
   uploadContractTemplate,
 } from "./actions";
 import { CompanyBankAccountDialog } from "@/components/company-bank-account-dialog";
+import { formatPhoneForDisplay } from "@/lib/phone";
+import { PhoneInput } from "@/components/phone-input";
 
 type BankAccount = {
   id: string;
@@ -87,14 +91,23 @@ type ContractTemplate = {
   downloadUrl: string | null;
 };
 
-// One upload slot for a contract template (reused for TEKLI and TOPLU so the two
-// slots never diverge). Shows the active template's name/date/uploader with a
-// download link, plus a file picker for FINANS to replace it.
+type TemplateType = "TEKLI" | "TOPLU";
+
+// One (type × language) slot as handed down by page.tsx.
+type ContractTemplateSlotData = {
+  type: TemplateType;
+  language: ContractLanguage;
+  template: ContractTemplate | null;
+};
+
+// One upload slot for a contract template (reused for all six TEKLI/TOPLU ×
+// TR/TR-RU/TR-EN slots so they never diverge). Shows the active template's
+// name/date/uploader with a download link, plus a file picker for FINANS to
+// replace it.
 function ContractTemplateSlot({
   title,
   description,
   template,
-  inputRef,
   isUploading,
   onFileChange,
   canEdit,
@@ -102,7 +115,6 @@ function ContractTemplateSlot({
   title: string;
   description: string;
   template: ContractTemplate | null;
-  inputRef: React.RefObject<HTMLInputElement | null>;
   isUploading: boolean;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   canEdit: boolean;
@@ -163,7 +175,6 @@ function ContractTemplateSlot({
       {canEdit && (
         <div className="mt-3">
           <input
-            ref={inputRef}
             type="file"
             accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             onChange={onFileChange}
@@ -190,6 +201,8 @@ function RepeatableInputs({
   type = "text",
   addLabel,
   canEdit,
+  formatDisplay,
+  renderInput,
 }: {
   label: string;
   values: string[];
@@ -198,6 +211,10 @@ function RepeatableInputs({
   type?: string;
   addLabel: string;
   canEdit: boolean;
+  /** Salt-okunur görünümde değerin gösterim biçimi (ör. telefon). */
+  formatDisplay?: (value: string) => string;
+  /** Satır girişi yerine özel bileşen (ör. PhoneInput); verilmezse düz Input. */
+  renderInput?: (value: string, onChange: (next: string) => void) => ReactNode;
 }) {
   if (!canEdit) {
     const filled = values.filter((v) => v.trim());
@@ -207,7 +224,7 @@ function RepeatableInputs({
         {filled.length ? (
           <ul className="space-y-1 text-sm">
             {filled.map((v, i) => (
-              <li key={i}>{v}</li>
+              <li key={i}>{formatDisplay ? formatDisplay(v) : v}</li>
             ))}
           </ul>
         ) : (
@@ -222,16 +239,26 @@ function RepeatableInputs({
       <span className="block text-sm font-medium">{label}</span>
       {values.map((v, i) => (
         <div key={i} className="flex items-center gap-2">
-          <Input
-            type={type}
-            value={v}
-            placeholder={placeholder}
-            onChange={(e) => {
-              const next = [...values];
-              next[i] = e.target.value;
-              onChange(next);
-            }}
-          />
+          {renderInput ? (
+            <div className="min-w-0 flex-1">
+              {renderInput(v, (nv) => {
+                const next = [...values];
+                next[i] = nv;
+                onChange(next);
+              })}
+            </div>
+          ) : (
+            <Input
+              type={type}
+              value={v}
+              placeholder={placeholder}
+              onChange={(e) => {
+                const next = [...values];
+                next[i] = e.target.value;
+                onChange(next);
+              }}
+            />
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -322,15 +349,13 @@ export function FirmaAyarlariClient({
   company,
   users,
   currencyOptions,
-  tekliTemplate,
-  topluTemplate,
+  templateSlots,
   canEdit,
 }: {
   company: CompanyCard;
   users: CompanyUser[];
   currencyOptions: string[];
-  tekliTemplate: ContractTemplate | null;
-  topluTemplate: ContractTemplate | null;
+  templateSlots: ContractTemplateSlotData[];
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -338,11 +363,8 @@ export function FirmaAyarlariClient({
   const [isUploading, setIsUploading] = useState(false);
   const [logoUrl, setLogoUrl] = useState(company.logoUrl);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadingTemplateType, setUploadingTemplateType] = useState<
-    "TEKLI" | "TOPLU" | null
-  >(null);
-  const tekliTemplateInputRef = useRef<HTMLInputElement>(null);
-  const topluTemplateInputRef = useRef<HTMLInputElement>(null);
+  // "TEKLI:TR_RU" style key of the slot currently uploading (null when idle).
+  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
 
   const [name, setName] = useState(company.name);
   const [address, setAddress] = useState(company.address ?? "");
@@ -418,29 +440,29 @@ export function FirmaAyarlariClient({
 
   async function handleTemplateChange(
     e: React.ChangeEvent<HTMLInputElement>,
-    type: "TEKLI" | "TOPLU"
+    type: TemplateType,
+    language: ContractLanguage
   ) {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     const formData = new FormData();
     formData.set("file", file);
     formData.set("type", type);
+    formData.set("language", language);
 
-    setUploadingTemplateType(type);
+    setUploadingSlot(`${type}:${language}`);
     const result = await uploadContractTemplate(formData);
-    setUploadingTemplateType(null);
-    const ref = type === "TEKLI" ? tekliTemplateInputRef : topluTemplateInputRef;
-    if (ref.current) ref.current.value = "";
+    setUploadingSlot(null);
+    input.value = "";
 
     if (result.error) {
       toast.error(result.error);
       return;
     }
     toast.success(
-      type === "TEKLI"
-        ? "Tekli sözleşme şablonu yüklendi."
-        : "Toplu sözleşme şablonu yüklendi."
+      `${type === "TEKLI" ? "Tekli" : "Toplu"} sözleşme şablonu (${CONTRACT_LANGUAGE_LABELS[language]}) yüklendi.`
     );
     router.refresh();
   }
@@ -491,6 +513,8 @@ export function FirmaAyarlariClient({
             placeholder="Örn. +90 212 000 00 00"
             addLabel="Numara Ekle"
             canEdit={canEdit}
+            formatDisplay={formatPhoneForDisplay}
+            renderInput={(v, onValue) => <PhoneInput value={v} onChange={onValue} aria-label="İletişim No" />}
           />
 
           <RepeatableInputs
@@ -639,30 +663,42 @@ export function FirmaAyarlariClient({
           Sözleşme Şablonları
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
-          Firmanıza ait Word (.docx) sözleşme şablonlarını yükleyin. Şablondaki
-          etiketler ({"{alici_ad_soyad}"} gibi) satış/müşteri kartı verileriyle
-          otomatik doldurulur.
+          Firmanıza ait Word (.docx) sözleşme şablonlarını her dil için ayrı
+          yükleyin. Şablondaki etiketler ({"{alici_ad_soyad}"} gibi) satış/müşteri
+          kartı verileriyle otomatik doldurulur; dil, sözleşme oluşturulurken her
+          seferinde seçilir. Şablonu yüklenmemiş dil o sırada seçilemez.
         </p>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          <ContractTemplateSlot
-            title="Tekli Sözleşme Şablonu"
-            description="Satış Kartından tek daire için oluşturulan sözleşmede kullanılır."
-            template={tekliTemplate}
-            inputRef={tekliTemplateInputRef}
-            isUploading={uploadingTemplateType === "TEKLI"}
-            onFileChange={(e) => handleTemplateChange(e, "TEKLI")}
-            canEdit={canEdit}
-          />
-          <ContractTemplateSlot
-            title="Toplu Sözleşme Şablonu"
-            description="Müşteri Kartından, bir müşterinin birden fazla dairesi için tek sözleşmede kullanılır ({#daireler} döngülü)."
-            template={topluTemplate}
-            inputRef={topluTemplateInputRef}
-            isUploading={uploadingTemplateType === "TOPLU"}
-            onFileChange={(e) => handleTemplateChange(e, "TOPLU")}
-            canEdit={canEdit}
-          />
+        <div className="space-y-4">
+          {CONTRACT_LANGUAGES.map((language) => (
+            <div key={language}>
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                {CONTRACT_LANGUAGE_LABELS[language]}
+              </h3>
+              <div className="grid gap-3 md:grid-cols-2">
+                {(["TEKLI", "TOPLU"] as const).map((type) => {
+                  const slot = templateSlots.find(
+                    (s) => s.type === type && s.language === language
+                  );
+                  return (
+                    <ContractTemplateSlot
+                      key={type}
+                      title={`${type === "TEKLI" ? "Tekli" : "Toplu"} Sözleşme Şablonu`}
+                      description={
+                        type === "TEKLI"
+                          ? "Tek daireli sözleşmede kullanılır."
+                          : "Birden fazla daire için tek sözleşmede kullanılır ({#daireler} döngülü)."
+                      }
+                      template={slot?.template ?? null}
+                      isUploading={uploadingSlot === `${type}:${language}`}
+                      onFileChange={(e) => handleTemplateChange(e, type, language)}
+                      canEdit={canEdit}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

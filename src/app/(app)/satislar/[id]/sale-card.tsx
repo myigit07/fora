@@ -1,27 +1,16 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Building2, Landmark, User } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { Building2, User } from "lucide-react";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { Money } from "@/components/ui/money";
+import { EUR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  SALES_CHANNEL_LABELS,
-  EXPENSE_PAYER_LABELS,
-  PAYMENT_METHOD_LABELS,
-} from "@/lib/labels";
+import { SALES_CHANNEL_LABELS, EXPENSE_PAYER_LABELS } from "@/lib/labels";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import {
   CURRENT_SALES_REPS_SELECT,
@@ -35,7 +24,7 @@ import { SaleExpenseItems } from "./sale-expense-items";
 import { SaleApartmentFeatures } from "./sale-apartment-features";
 import { SaleFinancials } from "./sale-financials";
 import { ExtraWorksDialog } from "./extra-works-dialog";
-import { CommissionPaymentDialog } from "./commission-payment-dialog";
+import { TotalField } from "./total-field";
 
 function Field({
   label,
@@ -76,6 +65,12 @@ function Field({
  * removed (Faz 5b), this is rendered ONLY by /sozlesmeler/[id] — inline for a
  * single-apartment contract, and inside each apartment accordion for a
  * multi-apartment one. Loads its own data so callers stay thin.
+ *
+ * Taksit Planı / Tahsilatlar / Komisyon tabloları BURADA DEĞİL — Sözleşme
+ * Kartı sayfasında, daire başlıkları altında (sozlesmeler/[id]/payment-tables/).
+ * Kayan bölümde kalanlar: başlık, Temel Bilgiler (Satış Kanalı/Acente dahil),
+ * çok dairelide daire Fiyat Özeti, Ek İşler, Daire Özellikleri, Site
+ * Özellikleri, Masraf Kalemleri, Notlar.
  */
 export async function SaleCard({
   saleId,
@@ -87,18 +82,19 @@ export async function SaleCard({
   saleId: string;
   showPriceSummary?: boolean;
 }) {
-  const user = await requireUserPage();
+  const user = await requirePermissionPage("contract.view");
   const sale = await prisma.sale.findUnique({
     where: { id: saleId },
     include: {
       project: true,
       apartment: true,
       // v2: buyer name(s) + link target from the contract's uniform buyer list.
-      // paymentEntryMode drives ORTAK-specific rendering (taksit/tahsilat live on
-      // the Contract for ORTAK, so they're hidden in the per-apartment card).
+      // paymentEntryMode: ORTAK'ta daire Tahsilat Durumu çubuğu gizlenir.
       contract: {
         select: {
           paymentEntryMode: true,
+          // Çoklu para birimi: tüm tutarlar sözleşme biriminde.
+          currency: true,
           // Satış temsilcileri Sözleşme seviyesinde (İlk + Güncel, çoklu).
           initialSalesReps: INITIAL_SALES_REPS_SELECT,
           currentSalesReps: CURRENT_SALES_REPS_SELECT,
@@ -110,10 +106,9 @@ export async function SaleCard({
       },
       agent: true,
       companyAuthority: true,
-      installments: { orderBy: { installmentNo: "asc" } },
-      collections: { orderBy: { collectionDate: "desc" } },
+      // Yalnız toplam (daire Fiyat Özeti'ndeki Tahsilat Durumu çubuğu).
+      collections: { select: { contractAmount: true } },
       extraWorksCollections: { orderBy: { collectionDate: "desc" } },
-      commissionPayments: { orderBy: { paymentDate: "desc" } },
       expenseItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
     },
   });
@@ -134,9 +129,12 @@ export async function SaleCard({
     }),
   ]);
 
-  // GEÇİCİ (2026-09-11): SATIS de düzenleyebilir (FINANS ile eşit, kullanıcı kararı);
-  // YONETICI salt-okunur. KALICI hâlde: user.role === "FINANS". bkz. CLAUDE.md "Roles".
-  const canEdit = user.role !== "YONETICI";
+  // Yazma düğmeleri yetki haritasından; iptal edilmiş daire (sale.status ≠ AKTIF) salt-okunur.
+  const active = sale.status === "AKTIF";
+  const canEditSale = can(user.role, "sale.edit") && active;
+  const canPay = can(user.role, "payment.write") && active;
+  const canFeatures = can(user.role, "contract.buyersFeatures.edit") && active;
+  const canExpense = can(user.role, "expense.write") && active;
   // v2: the apartment's buyer(s) = its contract's uniform buyer list. The single
   // "Müşteri" link targets the first buyer.
   const buyerDisplayName = saleBuyerDisplayName(sale);
@@ -144,29 +142,23 @@ export async function SaleCard({
   const projectSiteFeatures = parseSiteFeatures(sale.project.siteFeatures);
   const saleApartmentFeatures = parseApartmentFeatures(sale.apartmentFeatures);
   const deliveryDelayPenalty =
-    sale.deliveryDelayPenaltyEur !== null ? Number(sale.deliveryDelayPenaltyEur) : 0;
-  const salePriceEur = Number(sale.salePriceEur);
-  const listPriceGrossEur = Number(sale.listPriceGrossEur);
+    sale.deliveryDelayPenalty !== null ? Number(sale.deliveryDelayPenalty) : 0;
+  const currency = sale.contract?.currency ?? EUR;
+  const salePriceEur = Number(sale.salePrice);
+  const listPriceGrossEur = Number(sale.listPriceGross);
 
-  const extraWorksAmount = Number(sale.extraWorksAmountEur);
+  const extraWorksAmount = Number(sale.extraWorksAmount);
   const extraWorksCollected = sale.extraWorksCollections.reduce(
-    (sum, c) => sum + Number(c.amountEur),
+    (sum, c) => sum + Number(c.contractAmount),
     0
   );
   const extraWorksRemaining = extraWorksAmount - extraWorksCollected;
 
-  // ORTAK contracts keep the installment plan + collections at the CONTRACT level
-  // (Sözleşme Kartı), so the per-apartment card hides those two sections — showing
-  // them per daire would be misleading (per-sale collections are always empty in
-  // ORTAK). DAIRE_BAZLI keeps them per apartment as before.
+  // ORTAK'ta daire tahsilatı yoktur (tahsilat sözleşme seviyesinde) → daire Fiyat
+  // Özeti'ndeki Tahsilat Durumu çubuğu gizlenir.
   const isOrtakContract = sale.contract?.paymentEntryMode === "ORTAK";
   const isAgentSale = sale.salesChannel === "ACENTE_ILE";
-  const commissionAmount = Number(sale.commissionAmountEur);
-  const commissionPaid = sale.commissionPayments.reduce(
-    (sum, c) => sum + Number(c.amountEur),
-    0
-  );
-  const commissionRemaining = commissionAmount - commissionPaid;
+  const totalCollected = sale.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
 
   return (
     <div className="space-y-4">
@@ -202,7 +194,7 @@ export async function SaleCard({
               Müşteri Kartına Git
             </Button>
           </Link>
-          {canEdit && sale.status === "AKTIF" && (
+          {canEditSale && (
             <Link href={`/satislar/${sale.id}/duzenle`}>
               <Button variant="outline">Düzenle</Button>
             </Link>
@@ -213,11 +205,12 @@ export async function SaleCard({
       <div className="relative z-10 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Money
           value={salePriceEur}
+          currency={currency}
           className="text-2xl font-semibold tracking-tight sm:text-3xl"
         />
         {listPriceGrossEur > salePriceEur && (
           <span className="text-base text-muted-foreground line-through">
-            <Money value={listPriceGrossEur} /> liste (brüt)
+            <Money value={listPriceGrossEur} currency={currency} /> liste (brüt)
           </span>
         )}
       </div>
@@ -273,7 +266,7 @@ export async function SaleCard({
           />
           <Field
             label="Teslim Gecikmesi Ceza Tutarı"
-            value={deliveryDelayPenalty > 0 ? <Money value={deliveryDelayPenalty} /> : "—"}
+            value={deliveryDelayPenalty > 0 ? <Money value={deliveryDelayPenalty} currency={currency} /> : "—"}
           />
           <Field
             label="Masrafları Kim Öder"
@@ -286,97 +279,32 @@ export async function SaleCard({
         </dl>
       </section>
 
-      <SaleFinancials
-        saleId={sale.id}
-        canEdit={canEdit}
-        saleActive={sale.status === "AKTIF"}
-        showPriceSummary={showPriceSummary}
-        showInstallmentsAndCollections={!isOrtakContract}
-        isAgentSale={isAgentSale}
-        listPriceGrossEur={listPriceGrossEur}
-        listPriceGrossManual={sale.listPriceGrossManual}
-        listPriceNetEur={Number(sale.listPriceNetEur)}
-        listPriceNetManual={sale.listPriceNetManual}
-        salePriceEur={salePriceEur}
-        commissionAmountEur={Number(sale.commissionAmountEur)}
-        installments={sale.installments.map((i) => ({
-          id: i.id,
-          installmentNo: i.installmentNo,
-          dueDate: i.dueDate,
-          amountEur: Number(i.amountEur),
-        }))}
-        initialCollections={sale.collections.map((c) => ({
-          id: c.id,
-          saleId: c.saleId,
-          collectionDate: c.collectionDate,
-          amountEur: Number(c.amountEur),
-          originalAmount: Number(c.originalAmount),
-          originalCurrency: c.originalCurrency,
-          exchangeRateType: c.exchangeRateType,
-          exchangeRate: c.exchangeRate === null ? null : Number(c.exchangeRate),
-          paymentMethod: c.paymentMethod,
-          notes: c.notes,
-        }))}
-      />
+      {showPriceSummary && (
+        <SaleFinancials
+          isAgentSale={isAgentSale}
+          showCollectionProgress={!isOrtakContract}
+          listPriceGrossEur={listPriceGrossEur}
+          listPriceGrossManual={sale.listPriceGrossManual}
+          listPriceNetEur={Number(sale.listPriceNet)}
+          listPriceNetManual={sale.listPriceNetManual}
+          salePriceEur={salePriceEur}
+          commissionAmountEur={Number(sale.commissionAmount)}
+          totalCollected={totalCollected}
+          currency={currency}
+        />
+      )}
 
       {extraWorksAmount > 0 && (
         <section className="card-surface p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">Ek İşler</h2>
-            {canEdit && sale.status === "AKTIF" && <ExtraWorksDialog saleId={sale.id} />}
+            {canPay && <ExtraWorksDialog saleId={sale.id} />}
           </div>
-          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} />} />
-            <Field label="Tahsil Edilen" value={<Money value={extraWorksCollected} />} />
-            <Field label="Kalan" value={<Money value={extraWorksRemaining} />} />
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+            <TotalField label="Ek İşler Tutarı" value={<Money value={extraWorksAmount} currency={currency} />} />
+            <TotalField label="Tahsil Edilen" value={<Money value={extraWorksCollected} currency={currency} />} />
+            <TotalField label="Kalan" value={<Money value={extraWorksRemaining} currency={currency} />} />
           </dl>
-        </section>
-      )}
-
-      {isAgentSale && (
-        <section className="card-surface p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">Komisyon</h2>
-            {canEdit && sale.status === "AKTIF" && <CommissionPaymentDialog saleId={sale.id} />}
-          </div>
-          <dl className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <Field label="Toplam Komisyon" value={<Money value={commissionAmount} />} />
-            <Field label="Ödenen" value={<Money value={commissionPaid} />} />
-            <Field label="Kalan" value={<Money value={commissionRemaining} />} />
-          </dl>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tarih</TableHead>
-                <TableHead>Tutar</TableHead>
-                <TableHead>Ödeme Yöntemi</TableHead>
-                <TableHead>Not</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sale.commissionPayments.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={4}>
-                    <EmptyState
-                      icon={Landmark}
-                      title="Henüz komisyon ödemesi yok"
-                      description="Bu satış için kaydedilmiş bir komisyon ödemesi bulunmuyor."
-                    />
-                  </TableCell>
-                </TableRow>
-              )}
-              {sale.commissionPayments.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>{p.paymentDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell>
-                    <Money value={p.amountEur.toString()} />
-                  </TableCell>
-                  <TableCell>{PAYMENT_METHOD_LABELS[p.paymentMethod]}</TableCell>
-                  <TableCell className="text-muted-foreground">{p.notes ?? "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
         </section>
       )}
 
@@ -384,7 +312,7 @@ export async function SaleCard({
         saleId={sale.id}
         initialFeatures={saleApartmentFeatures}
         options={apartmentFeatureOptions.map((o) => o.name)}
-        canEdit={canEdit && sale.status === "AKTIF"}
+        canEdit={canFeatures}
       />
 
       <section className="card-surface p-4">
@@ -413,15 +341,20 @@ export async function SaleCard({
           id: e.id,
           expenseItem: e.expenseItem,
           payer: e.payer,
-          amountEur: Number(e.amountEur),
+          amountEur: Number(e.amount),
         }))}
+        currency={currency}
         expenseOptions={expenseOptions.map((o) => o.name)}
-        canEdit={canEdit && sale.status === "AKTIF"}
+        canEdit={canExpense}
       />
 
       <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">Notlar</h2>
-        <p className="text-sm text-muted-foreground">{sale.notes || "Not eklenmemiş."}</p>
+        {/* Satış notu: sihirbazın Notlar adımında girilir; yalnız Satış Kartı Düzenle
+            (sale.edit) ile değişir — burada salt-okunur. Sözleşme notları ayrı (Sözleşme Notu). */}
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Satış Notu</h2>
+        <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+          {sale.notes || "Satış notu eklenmemiş."}
+        </p>
       </section>
     </div>
   );

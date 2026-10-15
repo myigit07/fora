@@ -1,8 +1,10 @@
+import { requirePermissionPage } from "@/lib/guards";
 import { ReportPage } from "../report-page";
 
 export const dynamic = "force-dynamic";
 
-export default function SatisRaporlariPage() {
+export default async function SatisRaporlariPage() {
+  await requirePermissionPage("reports.view");
   return (
     <ReportPage
       view="satis"

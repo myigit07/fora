@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
 import { AUDIT_ACTION_LABELS } from "@/lib/labels";
 
@@ -43,12 +43,7 @@ export async function fetchCompanyAuditLogs(
   filters: CompanyAuditLogFilters
 ): Promise<FetchCompanyAuditLogsResult> {
   try {
-    const user = await requireUser();
-    // GEÇİCİ (2026-09-11): SATIS de erişebilir — FINANS/YONETICI ile eşit (kullanıcı
-    // kararı). KALICI hâlde son `&& user.role !== "SATIS"` kaldırılmalı. bkz. CLAUDE.md.
-    if (user.role !== "YONETICI" && user.role !== "FINANS" && user.role !== "SATIS") {
-      return { error: "Bu sayfa için yetkiniz yok." };
-    }
+    const user = await requirePermission("auditLog.view");
 
     const parsed = filtersSchema.safeParse(filters);
     if (!parsed.success) {

@@ -11,12 +11,12 @@ import {
   createManagedListItem,
   toggleManagedListItem,
   reorderManagedListItem,
-  updateManagedListItemNameRu,
+  updateManagedListItemLocalizedName,
   type ManagedListConfig,
 } from "./managed-list-service";
 
-// supportsNameRu enables the optional "Rusça Adı" column/inputs — this is the
-// only catalog with a nameRu column (→ contract {esya_adi_ru}).
+// supportsNameRu enables the optional "Rusça Adı" + "İngilizce Adı" columns/inputs
+// (→ contract {esya_adi_ru} / {esya_adi_en}).
 const CONFIG: ManagedListConfig = {
   noun: "daire özelliği",
   auditEntityType: "APARTMENT_FEATURE",
@@ -48,5 +48,12 @@ export async function updateApartmentFeatureOptionNameRuAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  return updateManagedListItemNameRu("apartmentFeatureOption", CONFIG, formData);
+  return updateManagedListItemLocalizedName("apartmentFeatureOption", CONFIG, "nameRu", formData);
+}
+
+export async function updateApartmentFeatureOptionNameEnAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  return updateManagedListItemLocalizedName("apartmentFeatureOption", CONFIG, "nameEn", formData);
 }

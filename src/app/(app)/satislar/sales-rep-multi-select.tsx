@@ -7,19 +7,16 @@ type UserOption = { id: string; name: string };
 
 // Çoklu satış temsilcisi seçimi (İlk Satış Temsilcisi, Sözleşme sihirbazı): seçilenler
 // chip olarak listelenir (× ile çıkarılır), altındaki arama kutusu henüz seçilmemiş
-// kullanıcıları ekler. `options` yalnız AKTİF kullanıcılardır (yeni atama kuralı).
+// kullanıcıları ekler. `options` yalnız firmanın AKTİF kullanıcılarıdır; uygulama
+// içinden kullanıcı oluşturulmaz (yalnız /admin panelinden).
 export function SalesRepMultiSelect({
   options,
   value,
   onChange,
-  createNewLabel,
-  onCreateNew,
 }: {
   options: UserOption[];
   value: string[];
   onChange: (ids: string[]) => void;
-  createNewLabel?: string;
-  onCreateNew?: () => void;
 }) {
   const byId = new Map(options.map((o) => [o.id, o]));
   const remaining = options.filter((o) => !value.includes(o.id));
@@ -55,8 +52,6 @@ export function SalesRepMultiSelect({
         placeholder={value.length > 0 ? "Başka temsilci ekle" : "Satış temsilcisi seçin"}
         searchPlaceholder="Kullanıcı ara..."
         emptyText="Eklenecek aktif kullanıcı yok."
-        createNewLabel={createNewLabel}
-        onCreateNew={onCreateNew}
       />
     </div>
   );

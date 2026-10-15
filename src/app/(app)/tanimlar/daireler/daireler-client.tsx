@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -47,6 +47,14 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
+import { Money } from "@/components/ui/money";
+import { currencySymbol } from "@/lib/money";
+import { calcListPriceNet } from "@/lib/contract/pricing";
+import {
+  endListRestore,
+  readListFilters,
+  writeListFilters,
+} from "@/lib/list-filter-storage";
 import {
   apartmentSchema,
   bulkApartmentSchema,
@@ -59,8 +67,7 @@ import {
   deleteApartment,
   bulkCreateApartments,
 } from "./actions";
-
-type ApartmentStatus = "MUSAIT" | "SATILDI" | "REZERVE";
+import { deriveDisplayStatus, type ApartmentStatus } from "@/lib/apartment-status";
 
 type ApartmentRow = {
   id: string;
@@ -69,27 +76,24 @@ type ApartmentRow = {
   type: string;
   orientation: string | null;
   areaM2: string;
+  // Liste Fiyatı (Brüt) = Daire Kartı fiyatı (Apartment.listPrice), kendi para
+  // biriminde; boşsa null. Liste Fiyatı (Net) calcListPriceNet ile türetilir.
+  listPrice: number | null;
+  listPriceCurrency: string;
   // Ham saklanan durum — yalnız MUSAIT/REZERVE ayrımı (düzenleme + rezerve
   // işareti) için anlamlı. "Satıldı" ekranda buradan OKUNMAZ.
   status: ApartmentStatus;
   // Gerçek aktif (AKTIF) satış var mı — gösterilen "Satıldı" durumunun TEK
   // kaynağı (stale status alanına güvenilmez).
   hasActiveSale: boolean;
+  projectId: string;
   projectName: string;
 };
 
 type ProjectOption = { id: string; name: string };
 
-// Gösterilen durum: aktif satış varsa daima "Satıldı"; yoksa saklanan REZERVE
-// işareti "Rezerve", değilse "Müsait". Böylece stale SATILDI verisi asla yanlış
-// "satıldı" göstermez ve rezerve = "hâlâ müsait ama işaretli" anlamı korunur.
-function deriveDisplayStatus(row: {
-  status: ApartmentStatus;
-  hasActiveSale: boolean;
-}): ApartmentStatus {
-  if (row.hasActiveSale) return "SATILDI";
-  return row.status === "REZERVE" ? "REZERVE" : "MUSAIT";
-}
+// Gösterilen durum (liste, durum filtresi, Excel): deriveDisplayStatus
+// (src/lib/apartment-status.ts) — Daireler PDF'i ve Daire Kartı ile aynı kaynak.
 
 // Filtre tüm durumları listeler (Müsait/Satıldı/Rezerve — gösterilen duruma göre).
 const STATUS_OPTIONS: ApartmentStatus[] = ["MUSAIT", "SATILDI", "REZERVE"];
@@ -205,6 +209,7 @@ function ApartmentFormDialog({
           type: editing.type,
           orientation: editing.orientation ?? "",
           areaM2: Number(editing.areaM2),
+          listPriceEur: editing.listPrice ?? undefined,
           // Aktif satışı olan daire "Satıldı" (alan devre dışı); aksi hâlde stale
           // SATILDI'yı Müsait'e indir, REZERVE'i koru.
           status: deriveDisplayStatus(editing),
@@ -215,6 +220,7 @@ function ApartmentFormDialog({
           type: "",
           orientation: "",
           areaM2: 0,
+          listPriceEur: undefined,
           status: "MUSAIT",
         },
   });
@@ -263,6 +269,7 @@ function ApartmentFormDialog({
     formData.set("type", values.type);
     formData.set("orientation", values.orientation ?? "");
     formData.set("areaM2", String(values.areaM2));
+    formData.set("listPriceEur", values.listPriceEur === undefined ? "" : String(values.listPriceEur));
     formData.set("status", values.status);
     formData.set("plan", planFile);
 
@@ -393,6 +400,31 @@ function ApartmentFormDialog({
                         decimals={1}
                         value={field.value}
                         onChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="listPriceEur"
+                render={({ field }) => (
+                  <FormItem>
+                    {/* Daire Kartı alanıyla aynı: isteğe bağlı, boş = fiyat yok
+                        (NumberInput boşu 0 yapar; burada boş ≠ 0). */}
+                    <FormLabel>
+                      Liste Fiyatı (Brüt) ({currencySymbol(editing?.listPriceCurrency ?? "EUR")})
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={field.value ?? ""}
+                        onChange={(e) =>
+                          field.onChange(e.target.value === "" ? undefined : Number(e.target.value))
+                        }
                       />
                     </FormControl>
                     <FormMessage />
@@ -713,22 +745,33 @@ function BulkApartmentDialog({
   );
 }
 
+const LIST_KEY = "daireler";
+
+// sessionStorage'daki kayıt (filtreler URL'de değil — bkz. lib/list-filter-storage).
+type StoredDairelerFilters = { projectId: string; status: string; unitNo: string };
+
 export function DairelerClient({
   projects,
-  selectedProjectId,
   apartments,
   typeOptions,
   facadeOptions,
   canEdit,
+  canDelete,
+  canImport,
 }: {
   projects: ProjectOption[];
-  selectedProjectId: string;
   apartments: ApartmentRow[];
   typeOptions: string[];
   facadeOptions: string[];
+  /** definitions.write — oluştur/düzenle. */
   canEdit: boolean;
+  /** definitions.delete — sil. */
+  canDelete: boolean;
+  /** definitions.import — Excel'den içe aktar, toplu daire ekle. */
+  canImport: boolean;
 }) {
   const router = useRouter();
+  const showRowActions = canEdit || canDelete;
   const [formOpen, setFormOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [editing, setEditing] = useState<ApartmentRow | null>(null);
@@ -736,22 +779,68 @@ export function DairelerClient({
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUS);
   const [unitNoQuery, setUnitNoQuery] = useState("");
+  // Proje filtresi istemci tarafında (sunucu tüm daireleri yükler); URL'de değil.
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(ALL_PROJECTS);
+  const [filtersReady, setFiltersReady] = useState(false);
+
+  // Kayıtlı filtreyi ilk boyamadan önce geri yükle; artık var olmayan proje ya da
+  // geçersiz durum sessizce düşer.
+  useLayoutEffect(() => {
+    const stored = readListFilters<Partial<StoredDairelerFilters>>(LIST_KEY);
+    if (stored) {
+      const projectId = projects.some((p) => p.id === stored.projectId)
+        ? (stored.projectId as string)
+        : ALL_PROJECTS;
+      const status = STATUS_OPTIONS.includes(stored.status as ApartmentStatus)
+        ? (stored.status as string)
+        : ALL_STATUS;
+      // sessionStorage yalnız tarayıcıda okunur; ilk state'e koymak hydration
+      // uyuşmazlığı yaratır — bu yüzden geri yükleme efektte (ilk boyamadan önce).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedProjectId(projectId);
+      setStatusFilter(status);
+      setUnitNoQuery(typeof stored.unitNo === "string" ? stored.unitNo : "");
+    }
+    setFiltersReady(true);
+    // Yalnız ilk yüklemede.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Geri yüklenen filtre çizildikten sonra ilk HTML'deki gizlemeyi kaldır; her
+  // değişiklikte kaydı güncelle (hepsi varsayılansa kaydı sil).
+  useEffect(() => {
+    if (!filtersReady) return;
+    endListRestore();
+    const isDefault =
+      selectedProjectId === ALL_PROJECTS && statusFilter === ALL_STATUS && unitNoQuery === "";
+    writeListFilters(
+      LIST_KEY,
+      isDefault
+        ? null
+        : ({
+            projectId: selectedProjectId,
+            status: statusFilter,
+            unitNo: unitNoQuery,
+          } satisfies StoredDairelerFilters)
+    );
+  }, [filtersReady, selectedProjectId, statusFilter, unitNoQuery]);
+  useEffect(() => () => endListRestore(), []);
 
   const isAllProjects = selectedProjectId === ALL_PROJECTS;
   const filteredApartments = useMemo(() => {
     const q = unitNoQuery.trim().toLocaleLowerCase("tr-TR");
     return apartments.filter((a) => {
+      if (selectedProjectId !== ALL_PROJECTS && a.projectId !== selectedProjectId)
+        return false;
       if (statusFilter !== ALL_STATUS && deriveDisplayStatus(a) !== statusFilter)
         return false;
       if (q && !a.unitNo.toLocaleLowerCase("tr-TR").includes(q)) return false;
       return true;
     });
-  }, [apartments, statusFilter, unitNoQuery]);
+  }, [apartments, selectedProjectId, statusFilter, unitNoQuery]);
 
   function onProjectChange(projectId: string | null) {
-    if (projectId) {
-      router.push(`/tanimlar/daireler?projectId=${projectId}`);
-    }
+    if (projectId) setSelectedProjectId(projectId);
   }
 
   function handleExportExcel() {
@@ -766,8 +855,13 @@ export function DairelerClient({
             Tip: a.type,
             Cephe: a.orientation ?? "",
             "Brüt m²": a.areaM2,
+            "Liste Fiyatı (Brüt)": a.listPrice ?? "",
+            "Liste Fiyatı (Net)": a.listPrice !== null ? calcListPriceNet(a.listPrice) : "",
+            "Para Birimi": a.listPrice !== null ? a.listPriceCurrency : "",
             Durum: APARTMENT_STATUS_LABELS[deriveDisplayStatus(a)],
           })),
+          // Birim aynı satırdaki "Para Birimi" sütununda (€ eki yok).
+          numberColumns: ["Liste Fiyatı (Brüt)", "Liste Fiyatı (Net)"],
         },
       ],
       "daireler.xlsx"
@@ -821,7 +915,7 @@ export function DairelerClient({
                 </Button>
               </a>
             )}
-            {canEdit && (
+            {canImport && (
               <>
                 <Link href="/tanimlar/daireler/ice-aktar">
                   <Button variant="outline">
@@ -833,11 +927,13 @@ export function DairelerClient({
                   <Layers className="h-4 w-4" />
                   Toplu Daire Ekle
                 </Button>
+              </>
+            )}
+            {canEdit && (
                 <Button onClick={openCreate}>
                   <Plus className="h-4 w-4" />
                   Yeni Daire Ekle
                 </Button>
-              </>
             )}
           </>
         }
@@ -902,7 +998,21 @@ export function DairelerClient({
         </div>
       </FadeIn>
 
-      <div className="card-surface">
+      {/* Kayıtlı filtre geri yüklenirken ilk HTML'de görünen iskelet (globals.css). */}
+      <div
+        data-list-skeleton
+        aria-busy="true"
+        aria-label="Liste yükleniyor"
+        className="hidden card-surface p-3"
+      >
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-8 animate-pulse rounded-md bg-muted" />
+          ))}
+        </div>
+      </div>
+
+      <div data-list-results className="card-surface">
         <Table>
           <TableHeader>
             <TableRow>
@@ -912,8 +1022,10 @@ export function DairelerClient({
               <TableHead>Tip</TableHead>
               <TableHead>Cephe</TableHead>
               <TableHead>Brüt m²</TableHead>
+              <TableHead className="text-right">Liste Fiyatı (Brüt)</TableHead>
+              <TableHead className="text-right">Liste Fiyatı (Net)</TableHead>
               <TableHead>Durum</TableHead>
-              {canEdit && (
+              {showRowActions && (
                 <TableHead className="w-24 text-right">İşlemler</TableHead>
               )}
               <TableHead className="w-10" />
@@ -922,7 +1034,7 @@ export function DairelerClient({
           <TableBody>
             {filteredApartments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={canEdit ? (isAllProjects ? 9 : 8) : (isAllProjects ? 8 : 7)}>
+                <TableCell colSpan={showRowActions ? (isAllProjects ? 11 : 10) : (isAllProjects ? 10 : 9)}>
                   <EmptyState
                     icon={Home}
                     title="Daire bulunamadı"
@@ -957,13 +1069,31 @@ export function DairelerClient({
                   {apartment.orientation || "—"}
                 </TableCell>
                 <TableCell>{apartment.areaM2}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  {apartment.listPrice !== null ? (
+                    <Money value={apartment.listPrice} currency={apartment.listPriceCurrency} />
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  {apartment.listPrice !== null ? (
+                    <Money
+                      value={calcListPriceNet(apartment.listPrice)}
+                      currency={apartment.listPriceCurrency}
+                    />
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <Badge variant={statusBadgeVariant(deriveDisplayStatus(apartment))}>
                     {APARTMENT_STATUS_LABELS[deriveDisplayStatus(apartment)]}
                   </Badge>
                 </TableCell>
-                {canEdit && (
+                {showRowActions && (
                   <TableCell className="text-right">
+                    {canEdit && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -974,6 +1104,8 @@ export function DairelerClient({
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
+                    )}
+                    {canDelete && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -984,6 +1116,7 @@ export function DairelerClient({
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
+                    )}
                   </TableCell>
                 )}
                 <TableCell className="text-right">
@@ -995,7 +1128,7 @@ export function DairelerClient({
         </Table>
       </div>
 
-      {canEdit && (
+      {(canEdit || canImport) && (
         <>
           <ApartmentFormDialog
             open={formOpen}

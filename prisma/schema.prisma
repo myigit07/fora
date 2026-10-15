@@ -244,14 +244,15 @@ model User {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  createdSales          Sale[]                @relation("SaleCreatedBy")
-  companyAuthoritySales Sale[]                @relation("SaleCompanyAuthority")
+  createdSales          Sale[]                    @relation("SaleCreatedBy")
+  companyAuthoritySales Sale[]                    @relation("SaleCompanyAuthority")
   auditLogs             AuditLog[]
   customerNotes         CustomerNote[]
   apartmentNotes        ApartmentNote[]
   agentNotes            AgentNote[]
+  contractNotes         ContractNote[]
   salesContactFor       CompanySalesContact[]
-  cancelledContracts    Contract[]            @relation("ContractCancelledBy")
+  cancelledContracts    Contract[]                @relation("ContractCancelledBy")
   signedContractUploads SignedContractUpload[]
   initialSalesRepFor    ContractInitialSalesRep[]
   currentSalesRepFor    ContractCurrentSalesRep[]
@@ -299,31 +300,33 @@ model Project {
 }
 
 model Apartment {
-  id            String          @id @default(cuid())
-  projectId     String          @map("project_id")
-  project       Project         @relation(fields: [projectId], references: [id])
-  unitNo        String          @map("unit_no")
-  floor         Int
+  id                String          @id @default(cuid())
+  projectId         String          @map("project_id")
+  project           Project         @relation(fields: [projectId], references: [id])
+  unitNo            String          @map("unit_no")
+  floor             Int
   // "Tip" — the value comes from the ApartmentTypeOption catalog (dropdown), but
   // is stored as a plain string so pre-existing free-text values still render.
-  type          String
+  type              String
   // "Cephe" — the value comes from the FacadeOption catalog (dropdown), stored
   // as a plain string for the same reason. Optional.
-  orientation   String?
+  orientation       String?
   // Brüt m² (gross). Kept as the existing required area column.
-  areaM2        Decimal         @map("area_m2")
+  areaM2            Decimal         @map("area_m2")
   // Daire Kartı (Apartment Card) fields (Step 4). All optional so pre-existing
   // rows are untouched; Ada/Parsel/Adres are NOT stored here — they are pulled
   // live from the linked Project (single source of truth).
-  netAreaM2     Decimal?        @map("net_area_m2")
-  bathroomCount Int?            @map("bathroom_count")
-  balconyCount  Int?            @map("balcony_count")
-  // Manual list/asking price (EUR), independent from any Sale price.
-  listPriceEur  Decimal?        @map("list_price_eur")
+  netAreaM2         Decimal?        @map("net_area_m2")
+  bathroomCount     Int?            @map("bathroom_count")
+  balconyCount      Int?            @map("balcony_count")
+  // Manual list/asking price, independent from any Sale price — in
+  // listPriceCurrency (çoklu para birimi; varsayılan EUR). Never auto-converted.
+  listPrice         Decimal?        @map("list_price")
+  listPriceCurrency String          @default("EUR") @map("list_price_currency")
   // R2 object key for the "Daire planı" (never a public URL) — see src/lib/storage.
   // Required for newly created records at the form layer, nullable for old rows.
-  planKey       String?         @map("plan_key")
-  status        ApartmentStatus @default(MUSAIT)
+  planKey           String?         @map("plan_key")
+  status            ApartmentStatus @default(MUSAIT)
 
   sales Sale[]
   notes ApartmentNote[]
@@ -436,6 +439,25 @@ model Agent {
   @@map("agents")
 }
 
+// Sözleşme Kartı "Sözleşme Notu" — CustomerNote/ApartmentNote/AgentNote ile birebir aynı
+// yapı: her kayıt YENİ satır (düzenleme/silme yok), güncel not en son satır, tarihçe
+// "Sözleşme Not Tarihçesi" modalında. Firma izolasyonu sözleşme üzerinden (addContractNote
+// sözleşmenin firmasını kontrol eder). İptal edilmiş sözleşmeye de not eklenebilir.
+// createdByName yazarın o anki adının anlık kopyasıdır. Sale.notes (Satış notu) ayrıdır.
+model ContractNote {
+  id            String   @id @default(cuid())
+  contractId    String   @map("contract_id")
+  contract      Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  content       String
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdById   String?  @map("created_by")
+  createdBy     User?    @relation(fields: [createdById], references: [id])
+  createdByName String   @map("created_by_name")
+
+  @@index([contractId, createdAt])
+  @@map("contract_notes")
+}
+
 // Append-only history of an Acente's note, mirroring CustomerNote/ApartmentNote
 // exactly: editing the note inserts a NEW row (never overwrites), so the current
 // note is the most recent row and the full history stays queryable (Acente Kartı
@@ -529,16 +551,16 @@ model Sale {
   // okuma-sitesi src/lib/contract/pricing.ts'ten türetir.
   // Liste Fiyatı (Brüt): Daire Kartı'ndan gelir; elle değiştirilirse
   // listPriceGrossManual = true (sihirbazda sarı uyarı).
-  listPriceGrossEur    Decimal          @map("list_price_gross_eur")
+  listPriceGross       Decimal          @map("list_price_gross")
   listPriceGrossManual Boolean          @default(false) @map("list_price_gross_manual")
   // Liste Fiyatı (Net): varsayılan Brüt × LISTE_NET_ORANI (0,85). Elle girilirse
   // listPriceNetManual = true ve Brüt değişse de artık otomatik hesaplanmaz.
-  listPriceNetEur      Decimal          @map("list_price_net_eur")
+  listPriceNet         Decimal          @map("list_price_net")
   listPriceNetManual   Boolean          @default(false) @map("list_price_net_manual")
   // Satış Fiyatı ve Komisyon Tutarı MANUEL girilir (komisyon yalnız ACENTE_ILE'de > 0).
-  salePriceEur         Decimal          @map("sale_price_eur")
-  commissionAmountEur  Decimal          @map("commission_amount_eur")
-  extraWorksAmountEur  Decimal          @default(0) @map("extra_works_amount_eur")
+  salePrice            Decimal          @map("sale_price")
+  commissionAmount     Decimal          @map("commission_amount")
+  extraWorksAmount     Decimal          @default(0) @map("extra_works_amount")
   // Which write path owns commissionAmountEur (see CommissionSource). MANUAL for
   // every typed-in commission; the negotiated-total distribution path flips it
   // to CONTRACT_DISTRIBUTED.
@@ -546,21 +568,21 @@ model Sale {
 
   // Satış Kartı (Sale Card) fields (Step 7). All optional/nullable so existing
   // historical sales are untouched.
-  salesChannel            SalesChannel? @map("sales_channel")
+  salesChannel         SalesChannel? @map("sales_channel")
   // Agency-side representative (free text, NOT a system User) — mirrors the
   // Acente Kartı "Komisyon/Tahsilat Yetkilisi" free-text pattern.
-  agencyRepName           String?       @map("agency_rep_name")
+  agencyRepName        String?       @map("agency_rep_name")
   // Manual penalty amount for delivery delay.
-  deliveryDelayPenaltyEur Decimal?      @map("delivery_delay_penalty_eur")
+  deliveryDelayPenalty Decimal?      @map("delivery_delay_penalty")
   // Single "kim öder" designation for the contract's general expenses (tapu
   // devir / abonelik) — Alıcı vs Satıcı. Distinct from the per-line
   // SaleExpenseItem.payer; feeds the top-level {masraf_kim_oder} contract tag.
-  masrafKimOder           ExpensePayer? @map("masraf_kim_oder")
+  masrafKimOder        ExpensePayer? @map("masraf_kim_oder")
   // SALE-SPECIFIC "Daire özellikleri" Var/Yok checklist (what's included in the
   // contract) — a JSON array of feature keys (see satislar/apartment-features.ts).
   // Distinct from the Apartment's permanent attributes and from the Project's
   // read-only site features.
-  apartmentFeatures       Json?         @map("apartment_features")
+  apartmentFeatures    Json?         @map("apartment_features")
 
   notes  String?
   status SaleStatus @default(AKTIF)
@@ -603,7 +625,7 @@ model SaleExpenseItem {
   contract    Contract?    @relation(fields: [contractId], references: [id], onDelete: Cascade)
   expenseItem String       @map("expense_item")
   payer       ExpensePayer
-  amountEur   Decimal      @map("amount_eur")
+  amount      Decimal      @map("amount")
   sortOrder   Int          @default(0) @map("sort_order")
   createdAt   DateTime     @default(now()) @map("created_at")
 
@@ -629,7 +651,7 @@ model Installment {
   contract      Contract? @relation(fields: [contractId], references: [id], onDelete: Cascade)
   installmentNo Int       @map("installment_no")
   dueDate       DateTime  @map("due_date")
-  amountEur     Decimal   @map("amount_eur")
+  amount        Decimal   @map("amount")
 
   @@index([saleId])
   @@index([contractId])
@@ -648,11 +670,22 @@ model Collection {
   contractId       String?          @map("contract_id")
   contract         Contract?        @relation(fields: [contractId], references: [id], onDelete: Cascade)
   collectionDate   DateTime         @map("collection_date")
+  // Çoklu para birimi (bkz. CLAUDE.md "Çoklu para birimi kuralları"):
+  //   • amountEur      — GERÇEK EUR, tahsilat günü kuruyla (orijinal→EUR).
+  //   • contractAmount — borçtan düşen tutar, SÖZLEŞME para biriminde. Tahsilat
+  //                      yüzdesi / kalan / FIFO taksit dağıtımı bunu kullanır.
+  //   • exchangeRate   — kullanılan orijinal→EUR kuru (orijinal EUR ise 1).
+  //   • contractRate   — kullanılan orijinal→sözleşme kuru (aynı birimse 1).
+  //   • rateDate       — kullanılan TCMB bülteninin tarihi (null = elle/EUR).
+  // Tutarlar src/lib/money resolvePaymentAmounts ile üretilir.
   amountEur        Decimal          @map("amount_eur")
+  contractAmount   Decimal          @map("contract_amount")
   originalAmount   Decimal          @map("original_amount")
   originalCurrency String           @map("original_currency")
   exchangeRateType ExchangeRateType @map("exchange_rate_type")
   exchangeRate     Decimal?         @map("exchange_rate")
+  contractRate     Decimal?         @map("contract_rate")
+  rateDate         DateTime?        @map("rate_date") @db.Date
   paymentMethod    PaymentMethod    @map("payment_method")
   notes            String?
 
@@ -662,34 +695,50 @@ model Collection {
 }
 
 model ExtraWorksCollection {
-  id               String        @id @default(cuid())
-  saleId           String        @map("sale_id")
-  sale             Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  collectionDate   DateTime      @map("collection_date")
-  amountEur        Decimal       @map("amount_eur")
-  originalAmount   Decimal       @map("original_amount")
-  originalCurrency String        @map("original_currency")
-  paymentMethod    PaymentMethod @map("payment_method")
+  id               String           @id @default(cuid())
+  saleId           String           @map("sale_id")
+  sale             Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  collectionDate   DateTime         @map("collection_date")
+  // Collection ile aynı yapı (çoklu para birimi): contractAmount sözleşme
+  // biriminde (ek işler tutarından düşer), amountEur gerçek EUR.
+  contractAmount   Decimal          @map("contract_amount")
+  amountEur        Decimal          @map("amount_eur")
+  originalAmount   Decimal          @map("original_amount")
+  originalCurrency String           @map("original_currency")
+  exchangeRateType ExchangeRateType @map("exchange_rate_type")
+  exchangeRate     Decimal?         @map("exchange_rate")
+  contractRate     Decimal?         @map("contract_rate")
+  rateDate         DateTime?        @map("rate_date") @db.Date
+  paymentMethod    PaymentMethod    @map("payment_method")
   notes            String?
 
   @@map("extra_works_collections")
 }
 
 model CommissionPayment {
-  id            String        @id @default(cuid())
-  saleId        String        @map("sale_id")
-  sale          Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  agentId       String        @map("agent_id")
-  agent         Agent         @relation(fields: [agentId], references: [id])
+  id               String           @id @default(cuid())
+  saleId           String           @map("sale_id")
+  sale             Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  agentId          String           @map("agent_id")
+  agent            Agent            @relation(fields: [agentId], references: [id])
   // Company scope — nullable (mirrors AuditLog.companyId); backfilled from the
   // related Sale for pre-existing rows, populated by the write path going forward.
-  companyId     String?       @map("company_id")
-  company       Company?      @relation(fields: [companyId], references: [id])
-  paymentDate   DateTime      @map("payment_date")
-  amountEur     Decimal       @map("amount_eur")
-  paymentMethod PaymentMethod @map("payment_method")
-  notes         String?
-  createdAt     DateTime      @default(now()) @map("created_at")
+  companyId        String?          @map("company_id")
+  company          Company?         @relation(fields: [companyId], references: [id])
+  paymentDate      DateTime         @map("payment_date")
+  // Collection ile aynı yapı (çoklu para birimi): contractAmount sözleşme
+  // biriminde (komisyondan düşer), amountEur gerçek EUR (ödeme günü kuru).
+  contractAmount   Decimal          @map("contract_amount")
+  amountEur        Decimal          @map("amount_eur")
+  originalAmount   Decimal          @map("original_amount")
+  originalCurrency String           @map("original_currency")
+  exchangeRateType ExchangeRateType @map("exchange_rate_type")
+  exchangeRate     Decimal?         @map("exchange_rate")
+  contractRate     Decimal?         @map("contract_rate")
+  rateDate         DateTime?        @map("rate_date") @db.Date
+  paymentMethod    PaymentMethod    @map("payment_method")
+  notes            String?
+  createdAt        DateTime         @default(now()) @map("created_at")
 
   @@index([companyId])
   @@map("commission_payments")
@@ -820,6 +869,23 @@ model FacadeOption {
   @@map("facade_options")
 }
 
+// TCMB döviz kuru önbelleği (çoklu para birimi). Bir TCMB bülteninin
+// (bulletinDate, takvim günü) bir para birimi satırı: ForexBuying ve Unit (bazı
+// kurlar 100 birim içindir, örn. JPY). Geçmiş kurlar tekrar üretilebilir olur ve
+// aynı bülten TCMB'den bir daha çekilmez. Firma bağımsız (TCMB verisi ortak).
+// Bkz. src/lib/tcmb.ts.
+model TcmbRate {
+  id           String   @id @default(cuid())
+  bulletinDate DateTime @map("bulletin_date") @db.Date
+  code         String
+  forexBuying  Decimal  @map("forex_buying")
+  unit         Int      @default(1)
+  fetchedAt    DateTime @default(now()) @map("fetched_at")
+
+  @@unique([bulletinDate, code])
+  @@map("tcmb_rates")
+}
+
 // Configurable list of currency options (e.g. TRY, USD, EUR, RUB, GBP) for the
 // Firma Kartı bank-account "Para birimi" field. GLOBAL catalog (not
 // company-scoped) managed from the /admin panel, mirroring the other catalogs
@@ -858,6 +924,9 @@ model ApartmentFeatureOption {
   // {esya_adi_ru} tag inside the {#esyalar} loop. Nullable/additive — existing
   // rows and companies that don't need it simply leave it blank.
   nameRu    String?  @map("name_ru")
+  // Optional English display name → {esya_adi_en} (TR-EN templates). Same
+  // nullable/additive contract as nameRu.
+  nameEn    String?  @map("name_en")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -880,6 +949,8 @@ model SiteFeatureOption {
   // Optional Russian display name, surfaced in generated contracts as the
   // {ozellik_adi_ru} tag inside the {#site_ozellikleri} loop.
   nameRu    String?  @map("name_ru")
+  // Optional English display name → {ozellik_adi_en} (TR-EN templates).
+  nameEn    String?  @map("name_en")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -902,6 +973,8 @@ model StoreFeatureOption {
   // Optional Russian display name, surfaced in generated contracts as the
   // {ozellik_adi_ru} tag inside the {#dukkan_ozellikleri} loop.
   nameRu    String?  @map("name_ru")
+  // Optional English display name → {ozellik_adi_en} (TR-EN templates).
+  nameEn    String?  @map("name_en")
   isActive  Boolean  @default(true) @map("is_active")
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
@@ -929,11 +1002,24 @@ enum ContractTemplateType {
   TOPLU
 }
 
+// Sözleşme dili — which language combination a template file is written in. Each
+// (type × language) pair is its own upload slot with its own active/history rows:
+// a company keeps at most ONE active template per (type, language). The language
+// is NOT a property of the Contract: the user picks it on every "Sözleşme Oluştur"
+// and the generate actions load that language's active template. Pre-existing
+// templates were all Turkish-Russian bilingual → the column defaults to TR_RU.
+enum ContractLanguage {
+  TR
+  TR_RU
+  TR_EN
+}
+
 model ContractTemplate {
   id               String               @id @default(cuid())
   companyId        String               @map("company_id")
   company          Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   type             ContractTemplateType @default(TEKLI)
+  language         ContractLanguage     @default(TR_RU)
   fileKey          String               @map("file_key")
   originalFileName String               @map("original_file_name")
   uploadedByName   String               @map("uploaded_by_name")
@@ -942,7 +1028,7 @@ model ContractTemplate {
 
   generatedContracts GeneratedContract[]
 
-  @@index([companyId, type, isActive])
+  @@index([companyId, type, language, isActive])
   @@map("contract_templates")
 }
 
@@ -981,6 +1067,9 @@ model GeneratedContract {
   fileName        String            @map("file_name")
   generatedByName String            @map("generated_by_name")
   generatedAt     DateTime          @default(now()) @map("generated_at")
+  // Language chosen at generation time (Sözleşme Geçmişi badge). Null on rows
+  // generated before the language picker existed.
+  language        ContractLanguage?
 
   includedSales GeneratedContractSale[]
 
@@ -1015,31 +1104,44 @@ model GeneratedContractSale {
 // each Sale keeps its own AKTIF/IPTAL status independently (decision #5), and
 // nothing here may override it.
 model Contract {
-  id                           String                   @id @default(cuid())
-  companyId                    String                   @map("company_id")
-  company                      Company                  @relation(fields: [companyId], references: [id])
-  contractNumber               String                   @map("contract_number")
-  contractDate                 DateTime                 @map("contract_date")
+  id                        String                   @id @default(cuid())
+  companyId                 String                   @map("company_id")
+  company                   Company                  @relation(fields: [companyId], references: [id])
+  contractNumber            String                   @map("contract_number")
+  contractDate              DateTime                 @map("contract_date")
   // Payment/installment attach mode (v2, see the enum): DAIRE_BAZLI = per-Sale
   // rows; ORTAK = one shared plan attached to the Contract (same-project only).
   // Default DAIRE_BAZLI = today's per-apartment behavior. PERMANENTLY LOCKED once
   // the contract has any Installment (enforced in the write path).
-  paymentEntryMode             ContractPaymentEntryMode @default(DAIRE_BAZLI) @map("payment_entry_mode")
+  paymentEntryMode          ContractPaymentEntryMode @default(DAIRE_BAZLI) @map("payment_entry_mode")
+  // Çoklu para birimi (bkz. CLAUDE.md "Çoklu para birimi kuralları"). Sözleşmenin
+  // TEK para birimi: tüm daire fiyatları, taksitler, masraf/ek iş, komisyon bu
+  // birimde. eurRate = sözleşme günündeki KİLİTLİ kur, orijinal→EUR yönünde
+  // (1 birim = kaç EUR; EUR için 1). Gerçekleşmemiş tutarlar (satış, kalan,
+  // vadesi geçmiş) raporlarda bununla EUR'ya çevrilir (src/lib/money).
+  // rateSource: MERKEZ_BANKASI (TCMB) | MANUEL (null = EUR, kur gerekmez).
+  // rateDate: kullanılan TCMB bülten tarihi. manualEurTotal: MANUEL modda
+  // kullanıcının girdiği Satış Fiyatı EUR karşılığı (yalnız iz; hesap eurRate'ten).
+  currency                  String                   @default("EUR")
+  eurRate                   Decimal                  @default(1) @map("eur_rate")
+  rateSource                ExchangeRateType?        @map("rate_source")
+  rateDate                  DateTime?                @map("rate_date") @db.Date
+  manualEurTotal            Decimal?                 @map("manual_eur_total")
   // The single negotiated TOTAL commission for a multi-Sale ACENTE_ILE contract,
   // entered once at the contract level (F2). When set, it is distributed by price
   // ratio into each Sale's commissionAmountEur and those Sales are marked
   // CONTRACT_DISTRIBUTED. Null = no override; every Sale keeps its own MANUAL
   // (typed-in) commission.
-  negotiatedCommissionTotalEur Decimal?                 @map("negotiated_commission_total_eur")
+  negotiatedCommissionTotal Decimal?                 @map("negotiated_commission_total")
   // Sözleşme iptali (Faz 5c). cancelledAt DOLU = sözleşme iptal edilmiş → tüm
   // satışları İPTAL, daireleri MUSAIT, sözleşme salt-okunur (arşiv). Tek gösterge
   // budur (ayrı status enum yok); her mutasyon aksiyonu bunu kontrol edip iptalli
   // sözleşmeye yazmayı reddeder. İptal GERİ ALINAMAZ. cancelledById = iptal eden.
-  cancelledAt                  DateTime?                @map("cancelled_at")
-  cancelledById                String?                  @map("cancelled_by_id")
-  createdAt                    DateTime                 @default(now()) @map("created_at")
+  cancelledAt               DateTime?                @map("cancelled_at")
+  cancelledById             String?                  @map("cancelled_by_id")
+  createdAt                 DateTime                 @default(now()) @map("created_at")
 
-  cancelledBy        User?               @relation("ContractCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelledBy        User?                     @relation("ContractCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   sales              Sale[]
   customers          ContractCustomer[]
   expenseItems       SaleExpenseItem[]
@@ -1048,6 +1150,8 @@ model Contract {
   initialSalesReps   ContractInitialSalesRep[]
   currentSalesReps   ContractCurrentSalesRep[]
   salesRepHistory    ContractSalesRepHistory[]
+  // Sözleşme Kartı "Sözleşme Notu" — append-only tarihçe (ContractNote).
+  notes              ContractNote[]
   // ORTAK-mode (contract-level) installment plan + collections. Empty for
   // DAIRE_BAZLI contracts, whose rows hang off each Sale instead.
   installments       Installment[]
@@ -1143,12 +1247,12 @@ model SignedContractUpload {
 // display + contract {#alicilar} loop are deterministic; the sortOrder-0 buyer is
 // the contract's PRIMARY buyer (the singular alici_* contract tags read from it).
 model ContractCustomer {
-  id         String   @id @default(cuid())
-  contractId String   @map("contract_id")
-  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  customerId String   @map("customer_id")
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  sortOrder  Int      @default(0) @map("sort_order")
+  id               String   @id @default(cuid())
+  contractId       String   @map("contract_id")
+  contract         Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  customerId       String   @map("customer_id")
+  customer         Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sortOrder        Int      @default(0) @map("sort_order")
   // INFORMATIONAL / display-only ownership share of the whole contract for this
   // buyer (v2). No sum-to-100 validation is enforced — it is purely legal/display
   // metadata and drives NO financial split. Nullable: when null for all buyers an

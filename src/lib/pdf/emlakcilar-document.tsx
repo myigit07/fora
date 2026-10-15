@@ -1,5 +1,6 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import { registerPdfFonts } from "./fonts";
+import { formatPhoneForDisplay } from "@/lib/phone";
 
 registerPdfFonts();
 
@@ -110,7 +111,7 @@ export function EmlakciListDocument({ data }: { data: EmlakciListData }) {
                     {a.firmName ?? "—"}
                   </Text>
                   <Text style={[styles.td, { width: COLS[2].width }]}>
-                    {a.phone ?? "—"}
+                    {formatPhoneForDisplay(a.phone) || "—"}
                   </Text>
                   <Text style={[styles.td, { width: COLS[3].width }]}>
                     {a.email ?? "—"}

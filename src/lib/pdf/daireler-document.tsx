@@ -1,5 +1,7 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import { APARTMENT_STATUS_LABELS } from "@/lib/labels";
+import { formatMoney } from "@/lib/money";
+import { calcListPriceNet } from "@/lib/contract/pricing";
 import { registerPdfFonts } from "./fonts";
 
 registerPdfFonts();
@@ -60,12 +62,14 @@ const styles = StyleSheet.create({
 });
 
 const COLS = [
-  { key: "unitNo", label: "Daire No", width: "14%" },
-  { key: "floor", label: "Kat", width: "10%" },
-  { key: "type", label: "Tip", width: "16%" },
-  { key: "orientation", label: "Cephe", width: "18%" },
-  { key: "areaM2", label: "Alan (m²)", width: "16%" },
-  { key: "status", label: "Durum", width: "26%" },
+  { key: "unitNo", label: "Daire No", width: "11%" },
+  { key: "floor", label: "Kat", width: "7%" },
+  { key: "type", label: "Tip", width: "12%" },
+  { key: "orientation", label: "Cephe", width: "13%" },
+  { key: "areaM2", label: "Alan (m²)", width: "10%" },
+  { key: "listPriceGross", label: "Liste Fiyatı (Brüt)", width: "16%" },
+  { key: "listPriceNet", label: "Liste Fiyatı (Net)", width: "16%" },
+  { key: "status", label: "Durum", width: "15%" },
 ] as const;
 
 export type DaireListData = {
@@ -78,6 +82,9 @@ export type DaireListData = {
     type: string;
     orientation: string | null;
     areaM2: string;
+    /** Liste Fiyatı (Brüt) = Daire Kartı fiyatı, listPriceCurrency biriminde; null = yok. */
+    listPrice: number | null;
+    listPriceCurrency: string;
     status: "MUSAIT" | "SATILDI" | "REZERVE";
   }[];
 };
@@ -121,6 +128,14 @@ export function DaireListDocument({ data }: { data: DaireListData }) {
                   </Text>
                   <Text style={[styles.td, { width: COLS[4].width }]}>{a.areaM2}</Text>
                   <Text style={[styles.td, { width: COLS[5].width }]}>
+                    {a.listPrice !== null ? formatMoney(a.listPrice, a.listPriceCurrency) : "—"}
+                  </Text>
+                  <Text style={[styles.td, { width: COLS[6].width }]}>
+                    {a.listPrice !== null
+                      ? formatMoney(calcListPriceNet(a.listPrice), a.listPriceCurrency)
+                      : "—"}
+                  </Text>
+                  <Text style={[styles.td, { width: COLS[7].width }]}>
                     {APARTMENT_STATUS_LABELS[a.status]}
                   </Text>
                 </View>

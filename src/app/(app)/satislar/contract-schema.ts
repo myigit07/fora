@@ -7,6 +7,7 @@ import {
   refineCommissionChannel,
 } from "./sale-schema";
 import { isNegotiatedCommission } from "@/lib/contract/plan";
+import { ownershipSharesError } from "@/lib/contract/ownership-split";
 
 // Sözleşme (Contract) creation/edit form schema (v2). One Contract wraps 1..N
 // daire line items (each its own Sale). Buyers are entered ONCE at the contract
@@ -17,9 +18,10 @@ import { isNegotiatedCommission } from "@/lib/contract/plan";
 
 export const CONTRACT_PAYMENT_ENTRY_MODES = ["DAIRE_BAZLI", "ORTAK"] as const;
 
-// A contract-level buyer. ownershipPercent is optional legal/display metadata
-// (0-100) with NO forced sum-to-100 validation (product decision) — informational
-// only. The first buyer (index 0) is mirrored onto every Sale.customerId.
+// A contract-level buyer. ownershipPercent (mülkiyet payı) is display-only info —
+// never part of any financial calculation — but for 2+ buyers every share is
+// required (> 0, ≤ 100) and the total must be exactly 100 (`ownershipSharesError`,
+// enforced by the list-level refinements below + server actions). Single buyer = 100.
 export const contractBuyerSchema = z.object({
   customerId: z.string().min(1, "Müşteri seçiniz."),
   ownershipPercent: z.number().min(0).max(100).optional(),
@@ -49,6 +51,13 @@ export const daireLineSchema = z
 export const contractFormSchema = z
   .object({
     contractDate: z.date({ message: "Sözleşme tarihi gereklidir." }),
+    // Çoklu para birimi: sözleşmenin TEK para birimi (tüm daire fiyatları, taksit,
+    // masraf, komisyon bu birimde) + kilitli kurun kaynağı. EUR'da kur yoktur.
+    // MANUEL: kullanıcı toplam Satış Fiyatı'nın EUR karşılığını girer, kur
+    // sunucuda türetilir (src/lib/contract-rate.ts). Form "EUR" + "MERKEZ_BANKASI" ile başlar.
+    currency: z.string().min(3, "Para birimi seçiniz."),
+    rateMode: z.enum(["MERKEZ_BANKASI", "MANUEL"]),
+    manualEurTotal: z.number().positive("EUR karşılığı pozitif olmalıdır.").optional(),
     salesChannel: z.enum(SALES_CHANNELS).optional(),
     agentId: z.string().optional(),
     agencyRepName: z.string().optional(),
@@ -76,6 +85,13 @@ export const contractFormSchema = z
   .superRefine((data, ctx) => {
     if (!data.salesChannel) {
       ctx.addIssue({ code: "custom", message: "Satış kanalı seçiniz.", path: ["salesChannel"] });
+    }
+    if (data.currency !== "EUR" && data.rateMode === "MANUEL" && !(data.manualEurTotal! > 0)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Satış Fiyatı'nın EUR karşılığını girin.",
+        path: ["manualEurTotal"],
+      });
     }
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
     if (isAgentChannel && !data.agentId) {
@@ -109,6 +125,12 @@ export const contractFormSchema = z
         seenBuyer.add(b.customerId);
       }
     });
+
+    // Mülkiyet payları: 2+ alıcıda zorunlu, toplam tam %100.
+    const sharesError = ownershipSharesError(data.buyers.map((b) => b.ownershipPercent));
+    if (sharesError) {
+      ctx.addIssue({ code: "custom", message: sharesError, path: ["buyers"] });
+    }
 
     // ORTAK mode requires every daire to belong to the SAME project.
     if (data.paymentEntryMode === "ORTAK") {

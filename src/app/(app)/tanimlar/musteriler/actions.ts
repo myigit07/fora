@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import {
   uploadFile,
@@ -19,13 +19,16 @@ import {
   fillContractTemplate,
   type BundledAgentChoice,
 } from "@/lib/contract/fill";
+import { getCatalogNameMaps } from "@/lib/contract/feature-name-maps";
 import {
-  getFeatureNameRuMap,
-  getSiteFeatureNameRuMap,
-  getStoreFeatureNameRuMap,
-} from "@/lib/contract/feature-name-ru";
+  CONTRACT_LANGUAGE_FILE_SUFFIX,
+  CONTRACT_LANGUAGE_LABELS,
+  parseContractLanguage,
+} from "@/lib/contract/language";
+import type { ContractLanguage } from "@/generated/prisma/client";
 import { buildFloorPlanImages } from "@/lib/contract/floor-plan";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
+import { normalizePhoneInput, resolvePhoneForWrite } from "@/lib/phone-validation";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import {
   customerSchema,
@@ -73,9 +76,11 @@ const CONTRACT_SALE_INCLUDE = {
       // saleId null) — Contract.installments returns exactly those (empty for a
       // DAIRE_BAZLI contract), feeding the top-level {#taksitler} inside {#ortak_mi}.
       paymentEntryMode: true,
+      // Word para etiketleri sözleşme biriminde ({para_birimi}).
+      currency: true,
       installments: {
         orderBy: { installmentNo: "asc" },
-        select: { installmentNo: true, dueDate: true, amountEur: true },
+        select: { installmentNo: true, dueDate: true, amount: true },
       },
       customers: {
         orderBy: { sortOrder: "asc" },
@@ -120,12 +125,15 @@ async function getOwnedCustomer(id: string, companyId: string) {
 
 export async function createCustomer(input: CustomerFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("customer.write");
     const parsed = customerSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const d = parsed.data;
+    // Müşteri telefonu: girilirse ülke kodu zorunlu (uluslararası biçimde saklanır).
+    const phone = normalizePhoneInput(d.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     const customer = await prisma.customer.create({
       data: {
@@ -138,7 +146,7 @@ export async function createCustomer(input: CustomerFormValues) {
         passportNo: d.passportNo || null,
         passportCountry: d.passportCountry || null,
         address: d.address || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
       },
     });
@@ -164,7 +172,7 @@ export async function createCustomer(input: CustomerFormValues) {
 
 export async function updateCustomer(id: string, input: CustomerFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("customer.write");
     const parsed = customerSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -174,6 +182,9 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
       return { error: "Müşteri bulunamadı." };
     }
     const d = parsed.data;
+    // Değişmeyen kayıtlı telefon doğrulanmadan korunur; değiştiyse ülke kodu zorunlu.
+    const phone = resolvePhoneForWrite(d.phone, existing.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     await prisma.customer.update({
       where: { id },
@@ -186,7 +197,7 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
         passportNo: d.passportNo || null,
         passportCountry: d.passportCountry || null,
         address: d.address || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
       },
     });
@@ -222,7 +233,7 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
         passportNo: d.passportNo || null,
         passportCountry: d.passportCountry || null,
         address: d.address || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
       },
     });
@@ -236,11 +247,13 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
 // Shared upload handler for the two customer file fields. `field` selects the
 // tighter photo constraints (<=3 MB image-only) vs. the standard passport-PDF
 // limits (10 MB pdf/png/jpg), the R2 key prefix, and which column to persist to.
+type GuardedUser = Awaited<ReturnType<typeof requirePermission>>;
+
 async function uploadCustomerFile(
+  user: GuardedUser,
   formData: FormData,
   field: "photo" | "passport"
 ) {
-  const user = await requireFinans();
 
   const id = String(formData.get("customerId") ?? "");
   const file = formData.get("file");
@@ -303,7 +316,8 @@ async function uploadCustomerFile(
 
 export async function uploadCustomerPhoto(formData: FormData) {
   try {
-    return await uploadCustomerFile(formData, "photo");
+    const user = await requirePermission("customer.write");
+    return await uploadCustomerFile(user, formData, "photo");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
@@ -311,14 +325,14 @@ export async function uploadCustomerPhoto(formData: FormData) {
 
 export async function uploadCustomerPassportPdf(formData: FormData) {
   try {
-    return await uploadCustomerFile(formData, "passport");
+    const user = await requirePermission("customer.write");
+    return await uploadCustomerFile(user, formData, "passport");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }
 
-async function removeCustomerFile(id: string, field: "photo" | "passport") {
-  const user = await requireFinans();
+async function removeCustomerFile(user: GuardedUser, id: string, field: "photo" | "passport") {
   const customer = await getOwnedCustomer(id, user.companyId);
   if (!customer) {
     return { error: "Müşteri bulunamadı." };
@@ -359,7 +373,8 @@ async function removeCustomerFile(id: string, field: "photo" | "passport") {
 
 export async function removeCustomerPhoto(id: string) {
   try {
-    return await removeCustomerFile(id, "photo");
+    const user = await requirePermission("customer.write");
+    return await removeCustomerFile(user, id, "photo");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
@@ -367,7 +382,8 @@ export async function removeCustomerPhoto(id: string) {
 
 export async function removeCustomerPassportPdf(id: string) {
   try {
-    return await removeCustomerFile(id, "passport");
+    const user = await requirePermission("customer.write");
+    return await removeCustomerFile(user, id, "passport");
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
@@ -378,7 +394,7 @@ export async function removeCustomerPassportPdf(id: string) {
 // queryable as history (surfaced in the "Müşteri Not Tarihçesi" modal).
 export async function addCustomerNote(customerId: string, input: CustomerNoteValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("note.add");
     const parsed = customerNoteSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz not." };
@@ -432,10 +448,18 @@ export async function generateBundledContract(
   // When invoked from a Sözleşme Kartı (all sales share ONE contract), tag the
   // generated row with that contractId so it appears in that contract's history.
   // Omitted for the Müşteri Kartı flow (a customer's sales can span contracts).
-  contractId?: string
+  contractId?: string,
+  // Sözleşme dili picked in the dialog (asked every time, never stored on the
+  // Contract) — selects WHICH active TOPLU template is filled. Validated below.
+  language?: ContractLanguage
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("contract.word.generate");
+
+    const lang = parseContractLanguage(language);
+    if (!lang) {
+      return { error: "Sözleşme dili seçilmedi." };
+    }
 
     const customer = await getOwnedCustomer(customerId, user.companyId);
     if (!customer) {
@@ -479,13 +503,12 @@ export async function generateBundledContract(
     }
 
     const template = await prisma.contractTemplate.findFirst({
-      where: { companyId: user.companyId, type: "TOPLU", isActive: true },
+      where: { companyId: user.companyId, type: "TOPLU", language: lang, isActive: true },
       orderBy: { uploadedAt: "desc" },
     });
     if (!template) {
       return {
-        error:
-          "Aktif toplu sözleşme şablonu bulunamadı. Firma Kartından bir toplu sözleşme şablonu yükleyin.",
+        error: `${CONTRACT_LANGUAGE_LABELS[lang]} aktif toplu sözleşme şablonu bulunamadı. Firma Kartından bu dil için bir toplu sözleşme şablonu yükleyin.`,
       };
     }
 
@@ -496,11 +519,8 @@ export async function generateBundledContract(
       return { error: "Sözleşme şablonu dosyası okunamadı." };
     }
 
-    const [featureNameRu, siteFeatureNameRu, storeFeatureNameRu] = await Promise.all([
-      getFeatureNameRuMap(user.companyId),
-      getSiteFeatureNameRuMap(user.companyId),
-      getStoreFeatureNameRuMap(user.companyId),
-    ]);
+    // Rusça + İngilizce katalog adları (her üretimde ikisi de doldurulur).
+    const catalogNames = await getCatalogNameMaps(user.companyId);
 
     // Floor plans for every included apartment (image plans embedded at the end;
     // PDF/missing → per-daire non-blocking warning; generation always continues).
@@ -518,7 +538,7 @@ export async function generateBundledContract(
       const data = buildBundledContractTemplateData(
         customer,
         sales,
-        { featureNameRu, siteFeatureNameRu, storeFeatureNameRu },
+        catalogNames,
         imagePlanIds,
         agentChoice
       );
@@ -544,7 +564,7 @@ export async function generateBundledContract(
       .slice(0, 16)
       .replace(/[-:T]/g, "")
       .replace(/(\d{8})(\d{4})/, "$1-$2");
-    const fileName = `toplu-sozlesme-${slugify(customer.name)}-${stamp}.docx`;
+    const fileName = `toplu-sozlesme-${slugify(customer.name)}-${stamp}-${CONTRACT_LANGUAGE_FILE_SUFFIX[lang]}.docx`;
 
     const generated = await prisma.$transaction(async (tx) => {
       const row = await tx.generatedContract.create({
@@ -556,6 +576,7 @@ export async function generateBundledContract(
           fileKey: upload.key,
           fileName,
           generatedByName: user.name,
+          language: lang,
         },
       });
       await tx.generatedContractSale.createMany({
@@ -591,6 +612,7 @@ export async function generateBundledContract(
         templateId: template.id,
         fileKey: upload.key,
         fileName,
+        language: lang,
       },
     });
 

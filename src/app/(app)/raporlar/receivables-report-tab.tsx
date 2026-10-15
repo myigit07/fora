@@ -22,7 +22,8 @@ import {
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
 import { formatEUR } from "@/lib/format";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
+import { EUR, formatMoneyPairText } from "@/lib/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import type {
   ReportPdfModel,
@@ -249,8 +250,8 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
                 c.contractNumber,
                 c.customerNames,
                 c.unitNos,
-                formatEUR(c.overdueAmountEur),
-                formatEUR(c.salePriceEur - c.totalCollected),
+                formatMoneyPairText(c.overdueAmountEur, EUR, c.overdueAmount, c.currency),
+                formatMoneyPairText(c.remainingEur, EUR, c.remaining, c.currency),
               ]),
             },
           }
@@ -269,7 +270,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
                 c.customerName,
                 c.projectName,
                 c.unitNo,
-                formatEUR(c.overdueAmountEur),
+                formatMoneyPairText(c.overdueAmountEur, EUR, c.overdueAmount, c.currency),
               ]),
             },
           };
@@ -282,6 +283,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             { header: "Proje" },
             { header: "Toplam Alacak", align: "right" },
             { header: "Tahsil Edilen", align: "right" },
+            { header: "Kur Farkı", align: "right" },
             { header: "Kalan", align: "right" },
             { header: "Vadesi Geçmiş", align: "right" },
           ],
@@ -289,6 +291,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             p.projectName,
             formatEUR(p.totalReceivable),
             formatEUR(p.collected),
+            formatEUR(p.fxDiff),
             formatEUR(p.remaining),
             formatEUR(p.overdue),
           ]),
@@ -339,9 +342,17 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               "Müşteri(ler)": c.customerNames,
               "Daire(ler)": c.unitNos,
               "Vadesi Geçmiş Tutar": c.overdueAmountEur,
-              "Kalan Bakiye": c.salePriceEur - c.totalCollected,
+              "Kalan Bakiye": c.remainingEur,
+              // Çoklu para birimi: aynı tutarlar sözleşme biriminde (EUR'da aynı).
+              "Para Birimi": c.currency,
+              "Vadesi Geçmiş Tutar (Sözleşme Para Birimi)": c.overdueAmount,
+              "Kalan Bakiye (Sözleşme Para Birimi)": c.remaining,
             })),
             currencyColumns: ["Vadesi Geçmiş Tutar", "Kalan Bakiye"],
+            numberColumns: [
+              "Vadesi Geçmiş Tutar (Sözleşme Para Birimi)",
+              "Kalan Bakiye (Sözleşme Para Birimi)",
+            ],
           }
         : {
             name: "Vadesi Geçmiş (Daire)",
@@ -350,9 +361,12 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               Proje: c.projectName,
               Daire: c.unitNo,
               "Vadesi Geçmiş Tutar": c.overdueAmountEur,
+              "Para Birimi": c.currency,
+              "Sözleşme Para Birimi Tutarı": c.overdueAmount,
               Açıklama: buildOverdueCommentary(c),
             })),
             currencyColumns: ["Vadesi Geçmiş Tutar"],
+            numberColumns: ["Sözleşme Para Birimi Tutarı"],
           };
 
     downloadWorkbook(
@@ -363,12 +377,14 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             Proje: p.projectName,
             "Toplam Alacak": p.totalReceivable,
             "Tahsil Edilen": p.collected,
+            "Kur Farkı": p.fxDiff,
             Kalan: p.remaining,
             "Vadesi Geçmiş": p.overdue,
           })),
           currencyColumns: [
             "Toplam Alacak",
             "Tahsil Edilen",
+            "Kur Farkı",
             "Kalan",
             "Vadesi Geçmiş",
           ],
@@ -413,6 +429,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
               <TableHead>Proje</TableHead>
               <TableHead>Toplam Alacak</TableHead>
               <TableHead>Tahsil Edilen</TableHead>
+              <TableHead>Kur Farkı</TableHead>
               <TableHead>Kalan</TableHead>
               <TableHead>Vadesi Geçmiş</TableHead>
             </TableRow>
@@ -420,7 +437,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
           <TableBody>
             {perProjectReceivables.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   Veri yok.
                 </TableCell>
               </TableRow>
@@ -430,6 +447,17 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
                 <TableCell className="font-medium">{p.projectName}</TableCell>
                 <TableCell><Money value={p.totalReceivable} /></TableCell>
                 <TableCell><Money value={p.collected} /></TableCell>
+                <TableCell
+                  className={
+                    Math.round(p.fxDiff) > 0
+                      ? "text-success-text"
+                      : Math.round(p.fxDiff) < 0
+                        ? "text-danger-text"
+                        : ""
+                  }
+                >
+                  <Money value={p.fxDiff} />
+                </TableCell>
                 <TableCell><Money value={p.remaining} /></TableCell>
                 <TableCell className={p.overdue > 0 ? "text-destructive" : ""}>
                   <Money value={p.overdue} />
@@ -438,6 +466,11 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
             ))}
           </TableBody>
         </Table>
+        {/* Karar 7 dipnotu. Eşitlik: Toplam Alacak = Tahsil Edilen − Kur Farkı + Kalan. */}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Kalan tutarlar sözleşme kuruyla EUR&apos;ya çevrilir. Tahsil edilen tutarlar tahsilat günü
+          kuruyladır; aradaki fark Kur Farkı&apos;dır (Toplam Alacak = Tahsil Edilen − Kur Farkı + Kalan).
+        </p>
       </div>
 
       <div className="card-surface p-[0.8571rem]">
@@ -696,10 +729,10 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
                   <TableCell>{c.customerNames}</TableCell>
                   <TableCell>{c.unitNos}</TableCell>
                   <TableCell className="text-destructive">
-                    <Money value={c.overdueAmountEur} />
+                    <EurWithContract eur={c.overdueAmountEur} value={c.overdueAmount} currency={c.currency} />
                   </TableCell>
                   <TableCell>
-                    <Money value={c.salePriceEur - c.totalCollected} />
+                    <EurWithContract eur={c.remainingEur} value={c.remaining} currency={c.currency} />
                   </TableCell>
                 </TableRow>
               ))}
@@ -729,7 +762,7 @@ export function ReceivablesReportTab({ sales }: { sales: SaleForReports[] }) {
                   <TableCell>{c.projectName}</TableCell>
                   <TableCell>{c.unitNo}</TableCell>
                   <TableCell className="text-destructive">
-                    <Money value={c.overdueAmountEur} />
+                    <EurWithContract eur={c.overdueAmountEur} value={c.overdueAmount} currency={c.currency} />
                   </TableCell>
                 </TableRow>
               ))}

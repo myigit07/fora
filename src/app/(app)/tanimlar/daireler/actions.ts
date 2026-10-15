@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { uploadFile, deleteFile } from "@/lib/storage";
 import {
@@ -44,17 +44,21 @@ async function assertProjectOwnership(projectId: string, companyId: string) {
 // and each unit's plan is attached later from its own Daire Kartı.
 export async function createApartment(projectId: string, formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     await assertProjectOwnership(projectId, user.companyId);
 
     const rawArea = formData.get("areaM2");
     const rawFloor = formData.get("floor");
+    const rawListPrice = formData.get("listPriceEur");
     const parsed = apartmentSchema.safeParse({
       unitNo: String(formData.get("unitNo") ?? ""),
       floor: rawFloor === null || rawFloor === "" ? NaN : Number(rawFloor),
       type: String(formData.get("type") ?? ""),
       orientation: String(formData.get("orientation") ?? ""),
       areaM2: rawArea === null || rawArea === "" ? NaN : Number(rawArea),
+      // Boş = fiyat yok (null); dolu değer sayıya çevrilip şemada doğrulanır.
+      listPriceEur:
+        rawListPrice === null || rawListPrice === "" ? undefined : Number(rawListPrice),
       status: String(formData.get("status") ?? ""),
     });
     if (!parsed.success) {
@@ -93,6 +97,7 @@ export async function createApartment(projectId: string, formData: FormData) {
           type: parsed.data.type,
           orientation: parsed.data.orientation || null,
           areaM2: parsed.data.areaM2,
+          listPrice: parsed.data.listPriceEur ?? null,
           // Yeni dairenin aktif satışı olamaz → "Satıldı" seçilemez (elle
           // işaretlenemez); güvenlik için MUSAIT'e indiriyoruz.
           status: parsed.data.status === "SATILDI" ? "MUSAIT" : parsed.data.status,
@@ -130,7 +135,7 @@ export async function createApartment(projectId: string, formData: FormData) {
 
 export async function updateApartment(id: string, input: ApartmentFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const existing = await prisma.apartment.findUnique({
       where: { id },
       include: { project: true },
@@ -175,6 +180,7 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
         type: parsed.data.type,
         orientation: parsed.data.orientation || null,
         areaM2: parsed.data.areaM2,
+        listPrice: parsed.data.listPriceEur ?? null,
         status: statusToWrite,
       },
     });
@@ -201,7 +207,7 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
 
 export async function deleteApartment(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.delete");
     const existing = await prisma.apartment.findUnique({
       where: { id },
       include: { project: true, _count: { select: { sales: true } } },
@@ -239,7 +245,7 @@ export async function bulkCreateApartments(
   input: BulkApartmentFormValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.import");
     await assertProjectOwnership(projectId, user.companyId);
     const parsed = bulkApartmentSchema.safeParse(input);
     if (!parsed.success) {
@@ -308,7 +314,7 @@ export async function bulkCreateApartments(
 // coexist, mirroring updateProject vs updateProjectCard. Never re-checks the plan.
 export async function updateApartmentCard(id: string, input: ApartmentCardFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const existing = await getOwnedApartment(id, user.companyId);
     if (!existing) {
       return { error: "Daire bulunamadı." };
@@ -353,7 +359,7 @@ export async function updateApartmentCard(id: string, input: ApartmentCardFormVa
         netAreaM2: d.netAreaM2 ?? null,
         bathroomCount: d.bathroomCount ?? null,
         balconyCount: d.balconyCount ?? null,
-        listPriceEur: d.listPriceEur ?? null,
+        listPrice: d.listPriceEur ?? null,
         status: statusToWrite,
       },
     });
@@ -383,7 +389,7 @@ export async function updateApartmentCard(id: string, input: ApartmentCardFormVa
 // limits. Best-effort cleanup of the previous object mirrors the customer files.
 export async function uploadApartmentPlan(formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const id = String(formData.get("apartmentId") ?? "");
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
@@ -444,7 +450,7 @@ export async function uploadApartmentPlan(formData: FormData) {
 // every prior value stays queryable as history ("Daire Not Tarihçesi" modal).
 export async function addApartmentNote(apartmentId: string, input: ApartmentNoteValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("note.add");
     const parsed = apartmentNoteSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz not." };

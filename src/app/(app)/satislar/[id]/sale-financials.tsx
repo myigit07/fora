@@ -1,31 +1,8 @@
-"use client";
-
-import { useMemo, useState, type ReactNode } from "react";
-import { CalendarClock, Pencil, Wallet } from "lucide-react";
+import type { ReactNode } from "react";
 import { Money } from "@/components/ui/money";
-import {
-  computeInstallmentAllocations,
-  INSTALLMENT_STATUS_LABELS,
-  isOverdueStatus,
-  type InstallmentStatus,
-} from "@/lib/installment-status";
-import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
-import { formatMarketRate, formatOriginalAmount, formatPercent } from "@/lib/format";
+import { EUR } from "@/lib/money";
+import { formatPercent } from "@/lib/format";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { CollectionDialog } from "./collection-dialog";
-import { DeleteCollectionDialog } from "./delete-collection-dialog";
-import type { SerializedCollection } from "./actions";
 
 function Field({
   label,
@@ -51,50 +28,35 @@ function Field({
   );
 }
 
-type InstallmentRow = {
-  id: string;
-  installmentNo: number;
-  dueDate: Date;
-  amountEur: number;
-};
-
 // A money value with a small muted suffix — a ratio "(%12,5)" or a "manuel" tag.
-function MoneyWithNote({ value, note }: { value: number; note?: string }) {
+function MoneyWithNote({ value, note, currency }: { value: number; note?: string; currency: string }) {
   return (
     <>
-      <Money value={value} />
+      <Money value={value} currency={currency} />
       {note && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({note})</span>}
     </>
   );
 }
 
+// Dairenin Fiyat Özeti (çok daireli sözleşmede kayan daire bölümünde). Taksit
+// Planı / Tahsilatlar / Komisyon tabloları Sözleşme Kartı sayfasındadır
+// (sozlesmeler/[id]/payment-tables/).
 export function SaleFinancials({
-  saleId,
-  canEdit,
-  saleActive,
   isAgentSale,
-  showPriceSummary = true,
-  showInstallmentsAndCollections = true,
+  showCollectionProgress = true,
   listPriceGrossEur,
   listPriceGrossManual,
   listPriceNetEur,
   listPriceNetManual,
   salePriceEur,
   commissionAmountEur,
-  installments,
-  initialCollections,
+  totalCollected,
+  currency = EUR,
 }: {
-  saleId: string;
-  canEdit: boolean;
-  saleActive: boolean;
   isAgentSale: boolean;
-  // Tek-daireli Sözleşme Kartı'nda düz "Fiyat Özeti" bloğu gizlenir (sözleşme
-  // seviyesinde D2 PriceSummaryD2 gösterildiği için). Default true. Taksit/tahsilat
-  // bölümlerini etkilemez.
-  showPriceSummary?: boolean;
-  // ORTAK contracts keep taksit/tahsilat at the contract level → hide the per-sale
-  // "Taksit Planı" + "Tahsilatlar" sections here. Fiyat Özeti stays. Default true.
-  showInstallmentsAndCollections?: boolean;
+  // Tahsilat durumu çubuğu — ORTAK'ta daire tahsilatı olmadığından gizlenir
+  // (%0 yanıltıcı olurdu). Fiyat kırılımı görünür kalır.
+  showCollectionProgress?: boolean;
   // Fiyat KAYNAK alanları; Baz Fiyat / Brüt-Net İndirim / komisyon oranı burada
   // pricing.ts ile türetilir (saklanmaz).
   listPriceGrossEur: number;
@@ -103,10 +65,11 @@ export function SaleFinancials({
   listPriceNetManual: boolean;
   salePriceEur: number;
   commissionAmountEur: number;
-  installments: InstallmentRow[];
-  initialCollections: SerializedCollection[];
+  /** Borçtan düşen toplam tahsilat (sözleşme birimi). */
+  totalCollected: number;
+  /** Sözleşme para birimi (tutarlar bu birimde). */
+  currency?: string;
 }) {
-  const [collections, setCollections] = useState(initialCollections);
   const pricingSource = toPricingSource({
     listPriceGrossEur,
     listPriceNetEur,
@@ -115,292 +78,85 @@ export function SaleFinancials({
     salesChannel: isAgentSale ? "ACENTE_ILE" : null,
   });
   const derived = derivePricing(pricingSource);
-
-  const sortedCollections = useMemo(
-    () =>
-      [...collections].sort(
-        (a, b) => b.collectionDate.getTime() - a.collectionDate.getTime()
-      ),
-    [collections]
-  );
-
-  const totalCollected = useMemo(
-    () => collections.reduce((sum, c) => sum + c.amountEur, 0),
-    [collections]
-  );
   const collectedPercent =
-    salePriceEur > 0
-      ? Math.min(100, Math.round((totalCollected / salePriceEur) * 100))
-      : 0;
-  const remainingBalance = salePriceEur - totalCollected;
-
-  const allocation = useMemo(
-    () => computeInstallmentAllocations(installments, totalCollected),
-    [installments, totalCollected]
-  );
-  // Vadesi geçmiş tutar artık KALAN bakiye üzerinden — kısmen ödenmiş gecikmiş
-  // bir taksit yalnızca kalanı kadar sayılır (FIFO dağıtımı).
-  const overdueAmount = installments.reduce((sum, i) => {
-    const a = allocation.byId[i.id];
-    return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
-  }, 0);
-  const overpayment = allocation.totalOverpayment;
-
-  const badgeVariant = (status: InstallmentStatus) =>
-    status === "ODENDI"
-      ? "success"
-      : status === "KISMI_ODENDI"
-        ? "warning"
-        : status === "GECIKMIS" || status === "KISMI_ODENDI_GECIKMIS"
-          ? "danger"
-          : "neutral";
-
-  const canEditCollections = canEdit && saleActive;
+    salePriceEur > 0 ? Math.min(100, Math.round((totalCollected / salePriceEur) * 100)) : 0;
 
   return (
-    <>
-      {showPriceSummary && (
-      <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">Fiyat Özeti</h2>
-        <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
+    <section className="card-surface p-4">
+      <h2 className="mb-3 text-sm font-semibold text-foreground">Fiyat Özeti</h2>
+      <dl className="grid grid-cols-1 gap-x-10 text-sm sm:grid-cols-2">
+        <Field
+          label="Liste Fiyatı (Brüt)"
+          value={<MoneyWithNote currency={currency} value={listPriceGrossEur} note={listPriceGrossManual ? "manuel" : undefined} />}
+        />
+        <Field
+          label="Liste Fiyatı (Net)"
+          value={<MoneyWithNote currency={currency} value={listPriceNetEur} note={listPriceNetManual ? "manuel" : undefined} />}
+        />
+        <Field label="Satış Fiyatı" value={<Money value={salePriceEur} currency={currency} />} strong />
+        {isAgentSale ? (
           <Field
-            label="Liste Fiyatı (Brüt)"
-            value={<MoneyWithNote value={listPriceGrossEur} note={listPriceGrossManual ? "manuel" : undefined} />}
-          />
-          <Field
-            label="Liste Fiyatı (Net)"
-            value={<MoneyWithNote value={listPriceNetEur} note={listPriceNetManual ? "manuel" : undefined} />}
-          />
-          <Field label="Satış Fiyatı" value={<Money value={salePriceEur} />} strong />
-          {isAgentSale ? (
-            <Field
-              label="Komisyon Tutarı"
-              value={
-                <MoneyWithNote
-                  value={pricingSource.commissionAmountEur}
-                  note={formatPercent(derived.commissionRate)}
-                />
-              }
-            />
-          ) : (
-            <Field label="Komisyon Tutarı" value="Direkt Satış — yok" />
-          )}
-        </dl>
-        <dl className="mt-3 grid grid-cols-1 gap-x-10 border-t pt-3 text-sm sm:grid-cols-2">
-          <Field label="Baz Fiyat" value={<Money value={derived.basePriceEur} />} strong />
-          <Field
-            label="Brüt İndirim"
+            label="Komisyon Tutarı"
             value={
               <MoneyWithNote
-                value={derived.grossDiscount.tutar}
-                note={formatPercent(derived.grossDiscount.oran)}
+                currency={currency}
+                value={pricingSource.commissionAmountEur}
+                note={formatPercent(derived.commissionRate)}
               />
             }
           />
-          <Field
-            label="Net İndirim"
-            value={
-              <MoneyWithNote
-                value={derived.netDiscount.tutar}
-                note={formatPercent(derived.netDiscount.oran)}
-              />
-            }
-          />
-        </dl>
-        {/* Tahsilat durumu ilerleme çubuğu — per-sale tahsilata dayanır; ORTAK'ta
-            (showInstallmentsAndCollections=false) per-sale tahsilat boş olduğu için
-            %0 yanıltıcı olur, o yüzden gizlenir. Fiyat kırılımı görünür kalır. */}
-        {showInstallmentsAndCollections && (
-          <div className="mt-5">
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Tahsilat Durumu
-              </span>
-              <span
-                className={
-                  "text-2xl font-semibold tabular-nums " +
-                  (collectedPercent >= 100
-                    ? "text-success-text"
-                    : collectedPercent >= 50
-                      ? "text-foreground"
-                      : "text-warning-text")
-                }
-              >
-                %{collectedPercent}
-              </span>
-            </div>
-            <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-500"
-                style={{ width: `${collectedPercent}%` }}
-              />
-            </div>
-          </div>
+        ) : (
+          <Field label="Komisyon Tutarı" value="Direkt Satış — yok" />
         )}
-      </section>
-      )}
-
-      {showInstallmentsAndCollections && (
-      <section className="card-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">Taksit Planı</h2>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Taksit No</TableHead>
-              <TableHead>Vade</TableHead>
-              <TableHead>Tutar</TableHead>
-              <TableHead>Kalan</TableHead>
-              <TableHead>Durum</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {installments.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <EmptyState
-                    icon={CalendarClock}
-                    title="Taksit planı yok"
-                    description="Bu satış için taksit planı tanımlanmamış."
-                  />
-                </TableCell>
-              </TableRow>
-            )}
-            {installments.map((inst) => {
-              const a = allocation.byId[inst.id];
-              const status = a?.status ?? "BEKLIYOR";
-              const remaining = a?.remaining ?? inst.amountEur;
-              return (
-                <TableRow key={inst.id}>
-                  <TableCell>{inst.installmentNo}</TableCell>
-                  <TableCell>{inst.dueDate.toLocaleDateString("tr-TR")}</TableCell>
-                  <TableCell><Money value={inst.amountEur} /></TableCell>
-                  <TableCell>
-                    {remaining <= 0 ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <Money value={remaining} />
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={badgeVariant(status)}>
-                      {INSTALLMENT_STATUS_LABELS[status]}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </section>
-      )}
-
-      {showInstallmentsAndCollections && (
-      <section className="card-surface p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">Tahsilatlar</h2>
-          {canEditCollections && (
-            <CollectionDialog
-              saleId={saleId}
-              onSaved={(created) =>
-                setCollections((prev) => [...prev, created])
-              }
+      </dl>
+      <dl className="mt-3 grid grid-cols-1 gap-x-10 border-t pt-3 text-sm sm:grid-cols-2">
+        <Field label="Baz Fiyat" value={<Money value={derived.basePriceEur} currency={currency} />} strong />
+        <Field
+          label="Brüt İndirim"
+          value={
+            <MoneyWithNote
+              currency={currency}
+              value={derived.grossDiscount.tutar}
+              note={formatPercent(derived.grossDiscount.oran)}
             />
-          )}
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Tarih</TableHead>
-              <TableHead>Orijinal Tutar + Kur</TableHead>
-              <TableHead>EUR Karşılığı</TableHead>
-              <TableHead>Ödeme Yöntemi</TableHead>
-              <TableHead>Not</TableHead>
-              {canEditCollections && <TableHead className="w-20" />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sortedCollections.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={canEditCollections ? 6 : 5}>
-                  <EmptyState
-                    icon={Wallet}
-                    title="Henüz tahsilat yok"
-                    description="Bu satış için kaydedilmiş bir tahsilat bulunmuyor."
-                  />
-                </TableCell>
-              </TableRow>
-            )}
-            {sortedCollections.map((c) => (
-              <TableRow key={c.id}>
-                <TableCell>{c.collectionDate.toLocaleDateString("tr-TR")}</TableCell>
-                <TableCell>
-                  <span className="font-money">
-                    {formatOriginalAmount(c.originalAmount, c.originalCurrency)}
-                  </span>
-                  {c.originalCurrency !== "EUR" && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      (Kur: 1 EUR = {formatMarketRate(c.exchangeRate)}{" "}
-                      {c.originalCurrency})
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell><Money value={c.amountEur} /></TableCell>
-                <TableCell>{PAYMENT_METHOD_LABELS[c.paymentMethod]}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {c.notes ?? "—"}
-                </TableCell>
-                {canEditCollections && (
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      <CollectionDialog
-                        saleId={saleId}
-                        collection={c}
-                        onSaved={(updated) =>
-                          setCollections((prev) =>
-                            prev.map((item) =>
-                              item.id === updated.id ? updated : item
-                            )
-                          )
-                        }
-                        trigger={
-                          <Button type="button" variant="ghost" size="icon-sm">
-                            <Pencil className="h-4 w-4" />
-                            <span className="sr-only">Düzenle</span>
-                          </Button>
-                        }
-                      />
-                      <DeleteCollectionDialog
-                        saleId={saleId}
-                        collectionId={c.id}
-                        onDeleted={(deletedId) =>
-                          setCollections((prev) =>
-                            prev.filter((item) => item.id !== deletedId)
-                          )
-                        }
-                      />
-                    </div>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 text-sm sm:grid-cols-3">
-          <Field label="Toplam Tahsilat" value={<Money value={totalCollected} />} />
-          <Field label="Kalan Borç" value={<Money value={Math.max(0, remainingBalance)} />} />
-          <Field label="Vadesi Geçmiş Tutar" value={<Money value={overdueAmount} />} />
-        </div>
-        {overpayment > 0 && (
-          <div className="mt-3 flex items-baseline justify-between gap-4 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-sm">
-            <span className="text-warning-text">Fazla Ödeme</span>
-            <span className="font-semibold tabular-nums text-warning-text">
-              <Money value={overpayment} />
+          }
+        />
+        <Field
+          label="Net İndirim"
+          value={
+            <MoneyWithNote
+              currency={currency}
+              value={derived.netDiscount.tutar}
+              note={formatPercent(derived.netDiscount.oran)}
+            />
+          }
+        />
+      </dl>
+      {showCollectionProgress && (
+        <div className="mt-5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Tahsilat Durumu</span>
+            <span
+              className={
+                "text-2xl font-semibold tabular-nums " +
+                (collectedPercent >= 100
+                  ? "text-success-text"
+                  : collectedPercent >= 50
+                    ? "text-foreground"
+                    : "text-warning-text")
+              }
+            >
+              %{collectedPercent}
             </span>
           </div>
-        )}
-      </section>
+          <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-500"
+              style={{ width: `${collectedPercent}%` }}
+            />
+          </div>
+        </div>
       )}
-    </>
+    </section>
   );
 }

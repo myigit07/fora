@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { hasAdminSession } from "@/lib/admin-session";
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="denetim-kayitlari.xlsx"`,
+      "Content-Disposition": contentDisposition("denetim-kayitlari.xlsx"),
     },
   });
 }

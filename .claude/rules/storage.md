@@ -1,0 +1,49 @@
+---
+paths:
+  - "src/lib/storage/**"
+  - "next.config.mjs"
+---
+
+# File storage (Cloudflare R2)
+
+Update IN PLACE; no history.
+
+## Client
+- `@aws-sdk/client-s3` `S3Client` singleton (`r2-client.ts`, `region: "auto"`, endpoint `R2_ENDPOINT`
+  or derived from `R2_ACCOUNT_ID`).
+- Getters THROW if any `R2_*` env var is missing.
+
+## API (`index.ts`)
+- `uploadFile({bytes, declaredType?, keyPrefix?, constraints?})` → validates, `PutObject`, returns
+  the object KEY. Persist keys, never URLs. `constraints` `{maxBytes?, allowedTypes?}` tighten limits
+  per field.
+- `getPresignedDownloadUrl(key, expiresInSeconds = 3600)`: the bucket stays PRIVATE.
+- `getFileBytes(key)`: server-side reads (templates, floor plans).
+- `deleteFile(key)`.
+
+## Validation (`validation.ts`)
+- Validation is by content signature (magic bytes), not the declared MIME type. A contradicting
+  declared type is rejected.
+- **Defaults:** 10 MB (`MAX_FILE_SIZE_BYTES`), `DEFAULT_ALLOWED_TYPES` = pdf/png/jpeg.
+- **Opt-in sets:**
+  - `IMAGE_ONLY_TYPES` + `MAX_PHOTO_SIZE_BYTES` (3 MB): customer photo.
+  - `PDF_ONLY_TYPES`: İmzalı Sözleşme.
+  - `DOCX_ONLY_TYPES` + `MAX_DOCX_SIZE_BYTES`: contract templates. `.docx` is a ZIP (magic bytes `PK\x03\x04`), so callers also
+    check that `word/document.xml` exists (pizzip). It is NOT in the defaults.
+
+## Wired fields
+- `Customer.photoKey` / `passportPdfKey`.
+- `Apartment.planKey` (required on single-add create).
+- `Agent.signatureCircularKey`.
+- `ContractTemplate.fileKey`.
+- `GeneratedContract.fileKey`.
+- `SignedContractUpload.fileKey`: PDF only, append-only. Uploaded by `uploadSignedContract`
+  (`sozlesmeler/[id]/actions.ts`, all roles for now, rejected when cancelled, audit
+  `SIGNED_CONTRACT_UPLOADED`).
+- Not in R2: the company logo stays a base64 data URI on `Company.logoUrl` (Railway FS is ephemeral).
+
+## Body limit
+- Server Actions `bodySizeLimit` is **12 MB** in `next.config.mjs`. It must exceed the largest upload
+  (10 MB) + multipart overhead: Next rejects an oversize POST with an uncaught 500 BEFORE the action's
+  own size check.
+- Client dialogs also pre-check size for a friendly toast.

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/form";
 import { customerQuickSchema, type CustomerQuickValues } from "./sale-schema";
 import { createCustomerQuick } from "./actions";
+import { PhoneInput } from "@/components/phone-input";
 
 export function CustomerQuickDialog({
   open,
@@ -32,7 +33,7 @@ export function CustomerQuickDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: (customer: { id: string; name: string }) => void;
+  onCreated: (customer: { id: string; name: string; phone: string | null }) => void;
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const form = useForm<CustomerQuickValues>({
@@ -96,7 +97,8 @@ export function CustomerQuickDialog({
                 <FormItem>
                   <FormLabel>Telefon</FormLabel>
                   <FormControl>
-                    <Input {...field} />
+                    {/* Girilirse ülke kodu zorunlu (sunucuda doğrulanır). */}
+                    <PhoneInput value={field.value} onChange={field.onChange} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

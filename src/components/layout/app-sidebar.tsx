@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
+import { clearAllListFilters } from "@/lib/list-filter-storage";
 import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -124,7 +125,10 @@ export function AppSidebar({
               variant="ghost"
               size="icon-sm"
               className="shrink-0 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-              onClick={() => signOut({ callbackUrl: "/login" })}
+              onClick={() => {
+                clearAllListFilters();
+                void signOut({ callbackUrl: "/login" });
+              }}
               title="Çıkış Yap"
             >
               <LogOut className="h-4 w-4" />

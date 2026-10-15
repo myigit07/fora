@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Building2, Landmark, Users } from "lucide-react";
-import { requireNonSatisPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { getAgentSalesWithCommission } from "@/lib/agent-commissions";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
 import { Badge } from "@/components/ui/badge";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -24,7 +24,7 @@ export default async function AgentDrilldownPage({
 }: {
   params: Promise<{ agentId: string }>;
 }) {
-  const user = await requireNonSatisPage();
+  const user = await requirePermissionPage("reports.view");
   const { agentId } = await params;
 
   const agent = await prisma.agent.findUnique({
@@ -125,9 +125,10 @@ export default async function AgentDrilldownPage({
               </TableRow>
             )}
             {sales.map((s) => {
-              const fullyPaid =
-                s.commissionAmountEur > 0 &&
-                s.commissionPaidEur >= s.commissionAmountEur - 0.01;
+              // Sözleşme para biriminde karşılaştır: ödenen gerçek EUR (ödeme günü
+              // kuru), komisyon EUR'su sözleşme kuruyla — EUR'da kıyaslamak kur
+              // farkında yanlış "Kısmi/Ödendi" verirdi.
+              const fullyPaid = s.commissionAmount > 0 && s.commissionRemaining <= 0.01;
               return (
                 <TableRow key={s.id}>
                   <TableCell>
@@ -145,8 +146,12 @@ export default async function AgentDrilldownPage({
                   <TableCell>
                     {s.contractDate.toLocaleDateString("tr-TR")}
                   </TableCell>
-                  <TableCell><Money value={s.salePriceEur} /></TableCell>
-                  <TableCell><Money value={s.commissionAmountEur} /></TableCell>
+                  <TableCell>
+                    <EurWithContract eur={s.salePriceEur} value={s.salePrice} currency={s.currency} />
+                  </TableCell>
+                  <TableCell>
+                    <EurWithContract eur={s.commissionAmountEur} value={s.commissionAmount} currency={s.currency} />
+                  </TableCell>
                   <TableCell>
                     <Badge variant={fullyPaid ? "success" : "warning"}>
                       {fullyPaid ? "Ödendi" : "Kısmi/Bekliyor"}

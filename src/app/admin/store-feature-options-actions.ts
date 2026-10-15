@@ -5,14 +5,15 @@
 // COMPANY-SCOPED, admin-managed list mirroring the other catalogs: items are
 // never deleted, only deactivated. It is the source for the Proje Kartı "Dükkan
 // özellikleri" checkbox list and feeds the contract {#dukkan_ozellikleri} loop.
-// supportsNameRu enables the optional "Rusça Adı" column (→ {ozellik_adi_ru}).
+// supportsNameRu enables the optional "Rusça Adı" + "İngilizce Adı" columns
+// (→ {ozellik_adi_ru} / {ozellik_adi_en}).
 
 import type { AdminActionState } from "./actions";
 import {
   createManagedListItem,
   toggleManagedListItem,
   reorderManagedListItem,
-  updateManagedListItemNameRu,
+  updateManagedListItemLocalizedName,
   type ManagedListConfig,
 } from "./managed-list-service";
 
@@ -47,5 +48,12 @@ export async function updateStoreFeatureOptionNameRuAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
-  return updateManagedListItemNameRu("storeFeatureOption", CONFIG, formData);
+  return updateManagedListItemLocalizedName("storeFeatureOption", CONFIG, "nameRu", formData);
+}
+
+export async function updateStoreFeatureOptionNameEnAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  return updateManagedListItemLocalizedName("storeFeatureOption", CONFIG, "nameEn", formData);
 }

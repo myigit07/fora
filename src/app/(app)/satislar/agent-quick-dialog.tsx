@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/form";
 import { agentSchema, type AgentFormValues } from "../tanimlar/emlakcilar/schema";
 import { createAgent } from "../tanimlar/emlakcilar/actions";
+import { PhoneInput } from "@/components/phone-input";
 
 export function AgentQuickDialog({
   open,
@@ -109,7 +110,7 @@ export function AgentQuickDialog({
                 <FormItem>
                   <FormLabel>Telefon</FormLabel>
                   <FormControl>
-                    <Input {...field} />
+                    <PhoneInput value={field.value} onChange={field.onChange} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

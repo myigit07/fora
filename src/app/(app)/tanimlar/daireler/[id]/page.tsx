@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { DaireKartiClient } from "./daire-karti-client";
+import { ortakShares } from "@/lib/contract/ortak-report-distribution";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +26,7 @@ export default async function DaireKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
-  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
+  const user = await requirePermissionPage("definitions.view");
 
   const { id } = await params;
   const [apartment, typeOptions, facadeOptions, activeSale] = await Promise.all([
@@ -60,11 +60,19 @@ export default async function DaireKartiPage({
               orderBy: { sortOrder: "asc" },
               select: { customer: { select: { name: true } } },
             },
+            // Satılmış dairede Daire Kartı satışın (sözleşmenin) para birimini gösterir.
+            currency: true,
+            // ORTAK: tahsilat sözleşme düzeyinde → dairenin payı dağıtılarak bulunur
+            // (önceden daire satırı boş olduğundan %0 görünüyordu).
+            paymentEntryMode: true,
+            sales: { select: { id: true, salePrice: true } },
+            collections: { select: { contractAmount: true } },
           },
         },
         agent: { select: { name: true } },
-        installments: { select: { amountEur: true } },
-        collections: { select: { amountEur: true } },
+        installments: { select: { amount: true } },
+        // Borçtan düşen tutar (sözleşme para birimi).
+        collections: { select: { contractAmount: true } },
       },
     }),
   ]);
@@ -77,26 +85,31 @@ export default async function DaireKartiPage({
 
   const saleInfo = activeSale
     ? (() => {
-        const salePriceEur = Number(activeSale.salePriceEur);
+        const salePriceEur = Number(activeSale.salePrice);
         // Komisyon görünürlüğü + Baz Fiyat türetimi: tek kaynak (pricing.ts), aynı
         // ACENTE_ILE kapısı — gizli komisyon Baz üzerinden sızmaz.
         const pricingSource = toPricingSource({
-          listPriceGrossEur: Number(activeSale.listPriceGrossEur),
-          listPriceNetEur: Number(activeSale.listPriceNetEur),
+          listPriceGrossEur: Number(activeSale.listPriceGross),
+          listPriceNetEur: Number(activeSale.listPriceNet),
           salePriceEur,
-          commissionAmountEur: Number(activeSale.commissionAmountEur),
+          commissionAmountEur: Number(activeSale.commissionAmount),
           salesChannel: activeSale.salesChannel,
         });
-        const collectedEur = activeSale.collections.reduce(
-          (sum, c) => sum + Number(c.amountEur),
-          0
-        );
+        const contract = activeSale.contract;
+        const collectedEur =
+          contract?.paymentEntryMode === "ORTAK"
+            ? ortakShares(
+                contract.sales.map((x) => ({ id: x.id, price: Number(x.salePrice) })),
+                contract.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0)
+              ).get(activeSale.id) ?? 0
+            : activeSale.collections.reduce((sum, c) => sum + Number(c.contractAmount), 0);
         return {
           id: activeSale.id,
           contractId: activeSale.contractId,
           customerName: saleBuyerDisplayName(activeSale),
           agentName: activeSale.agent?.name ?? null,
           contractDate: activeSale.contractDate.toISOString(),
+          currency: activeSale.contract?.currency ?? "EUR",
           salePriceEur,
           commissionAmountEur: pricingSource.commissionAmountEur,
           basePriceEur: derivePricing(pricingSource).basePriceEur,
@@ -109,7 +122,8 @@ export default async function DaireKartiPage({
 
   return (
     <DaireKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "definitions.write")}
+      canNote={can(user.role, "note.add")}
       typeOptions={typeOptions.map((t) => t.name)}
       facadeOptions={facadeOptions.map((f) => f.name)}
       project={{
@@ -130,7 +144,8 @@ export default async function DaireKartiPage({
         bathroomCount: apartment.bathroomCount,
         balconyCount: apartment.balconyCount,
         listPriceEur:
-          apartment.listPriceEur !== null ? Number(apartment.listPriceEur) : null,
+          apartment.listPrice !== null ? Number(apartment.listPrice) : null,
+        listPriceCurrency: apartment.listPriceCurrency,
         status: apartment.status,
         hasPlan: !!apartment.planKey,
       }}

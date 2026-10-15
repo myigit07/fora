@@ -34,7 +34,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR } from "@/lib/format";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
+import { EUR, formatMoneyPairText } from "@/lib/money";
 import { downloadWorkbook } from "@/lib/excel/export-workbook";
 import type {
   ReportPdfModel,
@@ -196,7 +197,7 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
               ? `${r.unitNo} (Ortak)${r.contractNumber ? ` · Sözleşme ${r.contractNumber}` : ""}`
               : r.unitNo,
             r.customerName,
-            formatEUR(r.amountEur),
+            formatMoneyPairText(r.amountEur, EUR, r.contractAmount, r.currency),
             r.paymentMethod === "BANKA" ? "Banka" : "Nakit",
           ]),
         },
@@ -232,9 +233,13 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
               : r.unitNo,
             Müşteri: r.customerName,
             Tutar: r.amountEur,
+            // Çoklu para birimi: borçtan düşen tutar, sözleşme biriminde (EUR'da aynı).
+            "Para Birimi": r.currency,
+            "Sözleşme Para Birimi Tutarı": r.contractAmount,
             "Ödeme Yöntemi": r.paymentMethod === "BANKA" ? "Banka" : "Nakit",
           })),
           currencyColumns: ["Tutar"],
+          numberColumns: ["Sözleşme Para Birimi Tutarı"],
         },
         {
           name: "Aylık Toplam",
@@ -386,7 +391,9 @@ export function RealizedCollectionsReportTab({ sales }: { sales: SaleForReports[
                     )}
                   </div>
                 </TableCell>
-                <TableCell><Money value={r.amountEur} /></TableCell>
+                <TableCell>
+                  <EurWithContract eur={r.amountEur} value={r.contractAmount} currency={r.currency} />
+                </TableCell>
                 <TableCell>{r.paymentMethod === "BANKA" ? "Banka" : "Nakit"}</TableCell>
               </TableRow>
             ))}

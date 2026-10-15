@@ -7,7 +7,11 @@ import {
   StyleSheet,
 } from "@react-pdf/renderer";
 import { formatEUR } from "@/lib/format";
+import { EUR, formatMoney, formatMoneyPairText } from "@/lib/money";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
+import { formatPhoneForDisplay } from "@/lib/phone";
 import { registerPdfFonts } from "./fonts";
+import { trUp } from "./text";
 
 registerPdfFonts();
 
@@ -186,6 +190,8 @@ const styles = StyleSheet.create({
   },
   overdueText: { fontSize: 6, color: ROSE_600, fontWeight: 700 },
   rate: { color: SLATE_500, fontWeight: 400 },
+  cancelledTag: { fontSize: 6, color: ROSE_600, fontWeight: 700 },
+  filterNote: { fontSize: 6.8, color: SLATE_500, marginTop: 5 },
   // İmza kutuları.
   signatureRow: {
     flexDirection: "row",
@@ -237,10 +243,6 @@ const styles = StyleSheet.create({
   },
 });
 
-function trUp(s: string) {
-  return s.toLocaleUpperCase("tr-TR");
-}
-
 function fmtDate(d: Date) {
   return d.toLocaleDateString("tr-TR");
 }
@@ -282,7 +284,37 @@ export type AcenteFisiSale = {
   commissionRate: number;
   commissionPaidEur: number;
   commissionRemainingEur: number;
+  // Çoklu para birimi: satırlar SÖZLEŞME biriminde + altında küçük "(€ …)";
+  // TOPLAM satırı EUR (farklı birimler toplanmaz). EUR sözleşmede eski EUR değerleri.
+  currency: string;
+  salePrice: number;
+  collected: number;
+  overdue: number;
+  remainingCollection: number;
+  commissionAmount: number;
+  commissionPaid: number;
+  commissionRemaining: number;
 };
+
+// Satır tutarı: EUR sözleşmede eskisi gibi EUR; diğerlerinde sözleşme birimi +
+// alt satırda soluk EUR karşılığı.
+function RowAmount({
+  currency,
+  value,
+  eur,
+}: {
+  currency: string;
+  value: number;
+  eur: number;
+}) {
+  if (currency === EUR) return <>{formatEUR(eur)}</>;
+  return (
+    <>
+      {formatMoney(value, currency)}
+      <Text style={{ fontSize: 6, color: SLATE_500 }}>{"\n"}({formatEUR(eur)})</Text>
+    </>
+  );
+}
 
 export type AcenteFisiData = {
   company: { name: string; logo: LogoImage };
@@ -298,8 +330,34 @@ export type AcenteFisiData = {
   firmaSignatureName: string;
   acenteSignatureName: string;
   sales: AcenteFisiSale[];
+  // "Komisyon Ödemeleri" — ekranda süzülen satırlar (iptal edilmiş sözleşmeler
+  // dahil, etiketli). Toplam satırı YOK (üstteki toplamlarla çelişmesin).
+  payments: AcenteFisiPayment[];
+  /** Ekranda seçili filtrelerin kısa notu; filtre yoksa null (not basılmaz). */
+  paymentFilterNote: string | null;
   generatedAt: Date;
 };
+
+export type AcenteFisiPayment = {
+  paymentDate: Date;
+  projectName: string;
+  unitNo: string;
+  customerName: string;
+  originalAmount: number;
+  originalCurrency: string;
+  amountEur: number;
+  paymentMethod: "BANKA" | "NAKIT";
+  cancelled: boolean;
+};
+
+// Komisyon Ödemeleri sütunları (toplam = 100%).
+const PAY_COLS = {
+  tarih: "12%",
+  daire: "30%",
+  musteri: "26%",
+  tutar: "18%",
+  yontem: "14%",
+} as const;
 
 // Column widths (sum = 100%).
 const COLS = {
@@ -331,7 +389,7 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
     ["Acente Ünvanı", data.agent.firmName || "—"],
     ["Acente Sahibi", data.agent.name],
     ["Vergi No", data.agent.taxNo || "—"],
-    ["Telefon", data.agent.phone || "—"],
+    ["Telefon", formatPhoneForDisplay(data.agent.phone) || "—"],
     ["E-posta", data.agent.email || "—"],
     ["Adres", data.agent.legalAddress || "—"],
   ];
@@ -358,7 +416,7 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
         </View>
 
         <View style={styles.titleWrap}>
-          <Text style={styles.title}>{trUp("Acente Fişi")}</Text>
+          <Text style={styles.title}>{trUp("Acente Bilgilendirme Formu")}</Text>
         </View>
 
         <View style={styles.body}>
@@ -419,28 +477,44 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
                     {s.apartmentType}
                   </Text>
                   <Text style={[styles.td, { width: COLS.satis }]}>
-                    {formatEUR(s.salePriceEur)}
+                    <RowAmount currency={s.currency} value={s.salePrice} eur={s.salePriceEur} />
                   </Text>
                   <View style={[styles.td, { width: COLS.tahsilat }]}>
-                    <Text>{formatEUR(s.collectedEur)}</Text>
+                    <Text>
+                      <RowAmount currency={s.currency} value={s.collected} eur={s.collectedEur} />
+                    </Text>
                     {s.overdueEur > 0 && (
                       <View style={styles.overdueBadge}>
                         <View style={styles.overdueDot} />
                         <Text style={styles.overdueText}>
-                          Vadesi geçmiş: {formatEUR(s.overdueEur)}
+                          Vadesi geçmiş:{" "}
+                          {s.currency === EUR
+                            ? formatEUR(s.overdueEur)
+                            : formatMoney(s.overdue, s.currency)}
                         </Text>
                       </View>
                     )}
                   </View>
                   <Text style={[styles.td, { width: COLS.kalanTahsilat }]}>
-                    {formatEUR(s.remainingCollectionEur)}
+                    <RowAmount
+                      currency={s.currency}
+                      value={s.remainingCollection}
+                      eur={s.remainingCollectionEur}
+                    />
                   </Text>
                   <Text style={[styles.td, { width: COLS.komisyon }]}>
-                    {formatEUR(s.commissionAmountEur)}{" "}
+                    {s.currency === EUR
+                      ? formatEUR(s.commissionAmountEur)
+                      : formatMoney(s.commissionAmount, s.currency)}{" "}
                     <Text style={styles.rate}>({fmtRate(s.commissionRate)})</Text>
+                    {s.currency !== EUR && (
+                      <Text style={{ fontSize: 6, color: SLATE_500 }}>
+                        {"\n"}({formatEUR(s.commissionAmountEur)})
+                      </Text>
+                    )}
                   </Text>
                   <Text style={[styles.td, { width: COLS.odenen }]}>
-                    {formatEUR(s.commissionPaidEur)}
+                    <RowAmount currency={s.currency} value={s.commissionPaid} eur={s.commissionPaidEur} />
                   </Text>
                   <Text
                     style={[
@@ -451,7 +525,11 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
                       },
                     ]}
                   >
-                    {formatEUR(s.commissionRemainingEur)}
+                    <RowAmount
+                      currency={s.currency}
+                      value={s.commissionRemaining}
+                      eur={s.commissionRemainingEur}
+                    />
                   </Text>
                 </View>
               ))
@@ -490,6 +568,49 @@ export function AcenteFisiDocument({ data }: { data: AcenteFisiData }) {
                   {formatEUR(totals.remaining)}
                 </Text>
               </View>
+            )}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionHeader}>{trUp("Komisyon Ödemeleri")}</Text>
+            <View style={styles.tableHeaderRow}>
+              <Text style={[styles.th, { width: PAY_COLS.tarih }]}>Tarih</Text>
+              <Text style={[styles.th, { width: PAY_COLS.daire }]}>Proje / Daire</Text>
+              <Text style={[styles.th, { width: PAY_COLS.musteri }]}>Müşteri</Text>
+              <Text style={[styles.th, { width: PAY_COLS.tutar }]}>Tutar</Text>
+              <Text style={[styles.th, { width: PAY_COLS.yontem }]}>Ödeme Yöntemi</Text>
+            </View>
+            {data.payments.length === 0 ? (
+              <View style={styles.tableRow}>
+                <Text style={[styles.td, { width: "100%", textAlign: "center", color: SLATE_500 }]}>
+                  {data.paymentFilterNote
+                    ? "Seçilen filtrelere uyan komisyon ödemesi bulunmuyor."
+                    : "Bu acenteye yapılmış komisyon ödemesi bulunmuyor."}
+                </Text>
+              </View>
+            ) : (
+              data.payments.map((p, i) => (
+                <View key={i} style={styles.tableRow} wrap={false}>
+                  <Text style={[styles.td, { width: PAY_COLS.tarih }]}>{fmtDate(p.paymentDate)}</Text>
+                  <View style={[styles.td, { width: PAY_COLS.daire }]}>
+                    <Text>
+                      {p.projectName} — {p.unitNo}
+                    </Text>
+                    {p.cancelled && <Text style={styles.cancelledTag}>İptal edilmiş sözleşme</Text>}
+                  </View>
+                  <Text style={[styles.td, { width: PAY_COLS.musteri }]}>{p.customerName}</Text>
+                  {/* Gerçekte ödenen tutar + birim; EUR dışıysa alt satırda (€ …). */}
+                  <Text style={[styles.td, { width: PAY_COLS.tutar }]}>
+                    {formatMoneyPairText(p.originalAmount, p.originalCurrency, p.amountEur, EUR)}
+                  </Text>
+                  <Text style={[styles.td, { width: PAY_COLS.yontem }]}>
+                    {PAYMENT_METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}
+                  </Text>
+                </View>
+              ))
+            )}
+            {data.paymentFilterNote && (
+              <Text style={styles.filterNote}>{data.paymentFilterNote}</Text>
             )}
           </View>
 

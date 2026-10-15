@@ -1,5 +1,5 @@
 import { Building2, ReceiptText } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import { UserMenu } from "@/components/layout/user-menu";
@@ -7,11 +7,12 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { MusteriFisiClient } from "./musteri-fisi-client";
+import { toEur } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
 export default async function MusteriFisiPage() {
-  const user = await requireUserPage();
+  const user = await requirePermissionPage("contract.musteriFisi");
 
   const [company, sales] = await Promise.all([
     prisma.company.findUnique({
@@ -23,7 +24,7 @@ export default async function MusteriFisiPage() {
       select: {
         id: true,
         contractId: true,
-        salePriceEur: true,
+        salePrice: true,
         status: true,
         project: { select: { name: true } },
         apartment: { select: { unitNo: true } },
@@ -33,6 +34,8 @@ export default async function MusteriFisiPage() {
             id: true,
             contractNumber: true,
             contractDate: true,
+            currency: true,
+            eurRate: true,
             customers: {
               orderBy: { sortOrder: "asc" },
               select: { customer: { select: { name: true } } },
@@ -54,13 +57,16 @@ export default async function MusteriFisiPage() {
     contractLabel: string;
     customerNames: string;
     unitNos: string;
+    // Sözleşme para biriminde toplam + EUR karşılığı (satır parantezi).
     total: number;
+    currency: string;
+    totalEur: number;
     status: "AKTIF" | "IPTAL";
   };
   const contractRows = new Map<string, FisiRow>();
   const rows: FisiRow[] = [];
   for (const s of sales) {
-    const price = Number(s.salePriceEur);
+    const price = Number(s.salePrice);
     if (s.contractId && s.contract) {
       const existing = contractRows.get(s.contractId);
       if (existing) {
@@ -80,6 +86,8 @@ export default async function MusteriFisiPage() {
           customerNames: saleBuyerDisplayName(s),
           unitNos: s.apartment.unitNo,
           total: price,
+          currency: s.contract.currency,
+          totalEur: 0,
           status: s.status,
         };
         contractRows.set(s.contractId, row);
@@ -89,6 +97,11 @@ export default async function MusteriFisiPage() {
     // Legacy null-contract sales (none remain after the F3 reseed) have no
     // contract-level Müşteri Fişi and the per-sale route was removed — skip them.
   }
+  // EUR karşılığı: sözleşme toplamı sözleşme kuruyla (EUR'da kur 1 → aynı).
+  const rateByContract = new Map(
+    sales.flatMap((s) => (s.contract ? [[s.contract.id, Number(s.contract.eurRate)] as const] : []))
+  );
+  for (const r of rows) r.totalEur = toEur(r.total, rateByContract.get(r.key) ?? 1);
 
   return (
     <div className="min-h-screen bg-muted/20">

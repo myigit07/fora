@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
-import { requireUserPage } from "@/lib/guards";
+import { languageAvailability } from "@/lib/contract/language";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { collectMissingContractFields } from "@/lib/contract/fill";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
 import { MusteriKartiClient } from "./musteri-karti-client";
+import { toEur } from "@/lib/money";
 
 // Every sale needs this shape to satisfy ContractSaleInput (missing-field check).
 const CONTRACT_SALE_INCLUDE = {
@@ -22,6 +25,9 @@ const CONTRACT_SALE_INCLUDE = {
   // daire. Ownership % is read from the parent contract's buyer list.
   contract: {
     select: {
+      // Çoklu para birimi: satış tutarları sözleşme biriminde (+ EUR parantezi).
+      currency: true,
+      eurRate: true,
       customers: {
         orderBy: { sortOrder: "asc" },
         // Full detail: singular alici_* tags come from the first buyer (v2).
@@ -65,9 +71,7 @@ export default async function MusteriKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
-  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
+  const user = await requirePermissionPage("customer.view");
 
   const { id } = await params;
   const customer = await prisma.customer.findUnique({
@@ -81,7 +85,7 @@ export default async function MusteriKartiPage({
     notFound();
   }
 
-  const [photoUrl, passportUrl, sales, topluTemplateCount, bundledContracts] =
+  const [photoUrl, passportUrl, sales, topluTemplates, bundledContracts] =
     await Promise.all([
       safePresign(customer.photoKey),
       safePresign(customer.passportPdfKey),
@@ -91,8 +95,10 @@ export default async function MusteriKartiPage({
         include: CONTRACT_SALE_INCLUDE,
         orderBy: [{ status: "asc" }, { contractDate: "asc" }],
       }),
-      prisma.contractTemplate.count({
+      // Active TOPLU templates by language → the dialog's language picker.
+      prisma.contractTemplate.findMany({
         where: { companyId: user.companyId, type: "TOPLU", isActive: true },
+        select: { language: true },
       }),
       prisma.generatedContract.findMany({
         where: { customerId: id },
@@ -103,6 +109,7 @@ export default async function MusteriKartiPage({
           fileName: true,
           generatedAt: true,
           generatedByName: true,
+          language: true,
         },
       }),
     ]);
@@ -144,7 +151,9 @@ export default async function MusteriKartiPage({
       apartmentId: s.apartment.id,
       unitNo: s.apartment.unitNo,
       projectName: s.project.name,
-      salePriceEur: Number(s.salePriceEur),
+      salePriceEur: Number(s.salePrice),
+      currency: s.contract?.currency ?? "EUR",
+      salePriceInEur: toEur(Number(s.salePrice), s.contract ? Number(s.contract.eurRate) : 1),
       status: s.status,
       // v2: co-owned when the contract has 2+ buyers (no user-facing "primary").
       isCoOwned: buyerCount > 1,
@@ -158,16 +167,20 @@ export default async function MusteriKartiPage({
       fileName: g.fileName,
       generatedAt: g.generatedAt.toISOString(),
       generatedByName: g.generatedByName,
+      language: g.language,
       downloadUrl: await safePresign(g.fileKey),
     }))
   );
 
   return (
     <MusteriKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "customer.write")}
+      canNote={can(user.role, "note.add")}
+      canWord={can(user.role, "contract.word.generate")}
+      canOpenCompany={can(user.role, "company.view")}
       bundledSales={bundledSales}
       saleSummaries={saleSummaries}
-      hasTopluTemplate={topluTemplateCount > 0}
+      topluLanguages={languageAvailability(topluTemplates.map((t) => t.language))}
       bundledHistory={bundledHistory}
       customer={{
         id: customer.id,

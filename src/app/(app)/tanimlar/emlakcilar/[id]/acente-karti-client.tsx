@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Money } from "@/components/ui/money";
+import { Money, MoneyWithEur } from "@/components/ui/money";
 import {
   Table,
   TableBody,
@@ -64,6 +64,15 @@ import {
   deleteAgentOfficeAddress,
 } from "../actions";
 import { NoteHistoryDialog, type AgentNoteEntry } from "./note-history-dialog";
+import { CommissionPaymentsSection } from "./commission-payments-section";
+import { AgentCommissionPaymentDialog } from "./agent-commission-payment-dialog";
+import type { AgentCommissionTarget } from "@/lib/agent-commissions";
+import {
+  commissionPaymentFiltersToQuery,
+  type CommissionPaymentFilters,
+  type CommissionPaymentListRow,
+} from "@/lib/commission-payment-list";
+import { PhoneInput } from "@/components/phone-input";
 
 type BankAccount = {
   id: string;
@@ -103,6 +112,12 @@ type SaleCommissionRow = {
   commissionAmountEur: number;
   commissionPaidEur: number;
   commissionRemainingEur: number;
+  // Satırlar SÖZLEŞME biriminde + (EUR); toplamlar EUR (farklı birimler toplanmaz).
+  currency: string;
+  salePrice: number;
+  commissionAmount: number;
+  commissionPaid: number;
+  commissionRemaining: number;
 };
 
 export function AcenteKartiClient({
@@ -113,7 +128,11 @@ export function AcenteKartiClient({
   notes,
   currencyOptions,
   canEdit,
+  canPay,
+  canNote,
   salesCommissions,
+  commissionPayments,
+  commissionTargets,
 }: {
   agent: AgentCard;
   signatureUrl: string | null;
@@ -121,8 +140,16 @@ export function AcenteKartiClient({
   officeAddresses: OfficeAddress[];
   notes: AgentNoteEntry[];
   currencyOptions: string[];
+  /** definitions.write — alanlar, banka hesabı, ofis adresi, imza sirküleri. */
   canEdit: boolean;
+  /** payment.write — Komisyon Ödemesi ekle/düzenle/sil. */
+  canPay: boolean;
+  /** note.add — not ekleme (tüm roller). */
+  canNote: boolean;
   salesCommissions: SaleCommissionRow[];
+  commissionPayments: CommissionPaymentListRow[];
+  /** "Komisyon Ödemesi Ekle" seçicisi (aktif, Acente İle, iptal edilmemiş satışlar). */
+  commissionTargets: AgentCommissionTarget[];
 }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
@@ -141,6 +168,10 @@ export function AcenteKartiClient({
   const [isAddingOffice, setIsAddingOffice] = useState(false);
 
   const currentNote = notes[0] ?? null;
+
+  // "Komisyon Ödemeleri" filtreleri — yalnız o tabloyu etkiler; Acente Fişi PDF
+  // bağlantısına da aynen geçer (PDF ekranda görüleni basar + filtre notu).
+  const [paymentFilters, setPaymentFilters] = useState<CommissionPaymentFilters>({});
 
   const commissionTotals = salesCommissions.reduce(
     (acc, s) => ({
@@ -288,12 +319,19 @@ export function AcenteKartiClient({
           title={agent.firmName || agent.name}
           description="Acente Kartı — genel bilgiler, banka hesapları, ofis adresleri ve not tarihçesi."
           actions={
-            <a href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi`}>
-              <Button variant="outline">
-                <Download className="h-4 w-4" />
-                Acente Fişi PDF İndir
-              </Button>
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`/api/tanimlar/emlakcilar/${agent.id}/acente-fisi${commissionPaymentFiltersToQuery(paymentFilters)}`}
+              >
+                <Button variant="outline">
+                  <Download className="h-4 w-4" />
+                  Acente Fişi PDF İndir
+                </Button>
+              </a>
+              {canPay && (
+                <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} variant="outline" />
+              )}
+            </div>
           }
         />
       </FadeIn>
@@ -352,7 +390,7 @@ export function AcenteKartiClient({
                   <FormItem>
                     <FormLabel>Telefon</FormLabel>
                     <FormControl>
-                      <Input {...field} disabled={!canEdit} />
+                      <PhoneInput value={field.value} onChange={field.onChange} disabled={!canEdit} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -480,18 +518,42 @@ export function AcenteKartiClient({
                         {new Date(s.contractDate).toLocaleDateString("tr-TR")}
                       </TableCell>
                       <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
-                      <TableCell><Money value={s.salePriceEur} /></TableCell>
-                      <TableCell><Money value={s.commissionAmountEur} /></TableCell>
-                      <TableCell><Money value={s.commissionPaidEur} /></TableCell>
+                      {/* Sözleşme birimi + soluk EUR (alt satırda — 8 sütunlu tablo). */}
+                      <TableCell>
+                        <MoneyWithEur value={s.salePrice} currency={s.currency} eur={s.salePriceEur} stacked />
+                      </TableCell>
+                      <TableCell>
+                        <MoneyWithEur
+                          value={s.commissionAmount}
+                          currency={s.currency}
+                          eur={s.commissionAmountEur}
+                          stacked
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {/* EUR sözleşmede eski gerçek EUR değeri (manuel kurlu ödemede
+                            sözleşme tutarı ondan kuruş farklı olabilir). */}
+                        <MoneyWithEur
+                          value={s.currency === "EUR" ? s.commissionPaidEur : s.commissionPaid}
+                          currency={s.currency}
+                          eur={s.commissionPaidEur}
+                          stacked
+                        />
+                      </TableCell>
                       <TableCell>
                         <span
                           className={
-                            s.commissionRemainingEur > 0.01
+                            s.commissionRemaining > 0.01
                               ? "text-warning-text"
                               : "text-success-text"
                           }
                         >
-                          <Money value={s.commissionRemainingEur} />
+                          <MoneyWithEur
+                            value={s.commissionRemaining}
+                            currency={s.currency}
+                            eur={s.commissionRemainingEur}
+                            stacked
+                          />
                         </span>
                       </TableCell>
                     </TableRow>
@@ -509,6 +571,16 @@ export function AcenteKartiClient({
           </Table>
         </div>
       </div>
+
+      <CommissionPaymentsSection
+        rows={commissionPayments}
+        filters={paymentFilters}
+        onFiltersChange={setPaymentFilters}
+        canEdit={canPay}
+        action={
+          canPay ? <AgentCommissionPaymentDialog agentId={agent.id} targets={commissionTargets} /> : undefined
+        }
+      />
 
       {/* Banka hesapları */}
       <div className="card-surface p-4">
@@ -724,7 +796,7 @@ export function AcenteKartiClient({
           <p className="text-sm text-muted-foreground">Henüz not eklenmemiş.</p>
         )}
 
-        {canEdit && (
+        {canNote && (
           <div className="mt-3 space-y-2">
             <Textarea
               value={noteContent}

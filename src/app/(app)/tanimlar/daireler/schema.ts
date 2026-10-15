@@ -8,6 +8,9 @@ export const apartmentSchema = z.object({
   type: z.string().min(1, "Tip gereklidir."),
   orientation: z.string().optional(),
   areaM2: z.number().positive("Alan pozitif olmalıdır."),
+  // Liste Fiyatı (Brüt) — Apartment.listPrice, listPriceCurrency biriminde.
+  // İsteğe bağlı (boş = fiyat yok); Daire Kartı alanıyla aynı kural.
+  listPriceEur: z.number().nonnegative("Değer negatif olamaz.").optional(),
   status: apartmentStatusEnum,
 });
 

@@ -1,4 +1,5 @@
 import type { Prisma, AuditAction, AuditEntityType } from "@/generated/prisma/client";
+import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 
 export type AuditLogFilters = {
   companyId?: string;
@@ -21,8 +22,9 @@ export function buildAuditLogWhere(filters: AuditLogFilters): Prisma.AuditLogWhe
   if (filters.entityType) where.entityType = filters.entityType as AuditEntityType;
   if (filters.dateFrom || filters.dateTo) {
     where.createdAt = {
-      ...(filters.dateFrom ? { gte: new Date(filters.dateFrom) } : {}),
-      ...(filters.dateTo ? { lte: new Date(`${filters.dateTo}T23:59:59.999`) } : {}),
+      // Çıplak YYYY-MM-DD → Türkiye günü (date-range.ts, sunucu TZ'sinden bağımsız).
+      ...(filters.dateFrom ? { gte: parseRangeStart(filters.dateFrom) } : {}),
+      ...(filters.dateTo ? { lte: parseRangeEnd(filters.dateTo) } : {}),
     };
   }
   return where;

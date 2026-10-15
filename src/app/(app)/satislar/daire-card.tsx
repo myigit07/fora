@@ -22,7 +22,8 @@ import { EXPENSE_PAYERS, EXPENSE_PAYER_LABELS } from "@/lib/labels";
 import { nextListPrices } from "@/lib/contract/pricing";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { type ContractFormValues } from "./contract-schema";
-import { SalePricingFields } from "./sale-pricing-fields";
+import { PricingGroup, SalePricingFields } from "./sale-pricing-fields";
+import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -32,6 +33,8 @@ type ApartmentOption = {
   type: string;
   floor: number;
   listPriceEur: number | null;
+  // Daire Kartı liste fiyatının para birimi (sarı uyarı kuralı).
+  listPriceCurrency: string;
   // MUSAIT | REZERVE (SATILDI seçilebilir listede yer almaz); REZERVE non-blocking uyarır.
   status: "MUSAIT" | "SATILDI" | "REZERVE";
 };
@@ -84,14 +87,18 @@ export function DaireCard({
   const projectId = useWatch({ control, name: `daires.${index}.projectId` });
   const apartmentId = useWatch({ control, name: `daires.${index}.apartmentId` });
   const pickedApartment = apartments.find((a) => a.id === apartmentId);
+  // Sözleşme para birimi (formun contract-level alanı; "Sözleşme Para Birimi" seçicisi).
+  const contractCurrency = useWatch({ control, name: "currency" }) ?? EUR;
 
   // Picking an apartment fills Liste Fiyatı (Brüt) from its Daire Kartı value
   // (not manual) — or clears it when the card has no price, so the user types
   // one (then it is manual). Net follows unless it was manually overridden.
-  function handleApartmentPicked(listPriceEur: number | null) {
+  function handleApartmentPicked(listPriceEur: number | null, listPriceCurrency: string | undefined) {
+    // Fiyat sayı olarak aynen taşınır (otomatik çevrilmez); para birimi farklıysa
+    // mevcut sarı uyarı açılır (isListPriceManual).
     const updates = nextListPrices(
       listPriceEur ?? 0,
-      false,
+      isListPriceManual(false, contractCurrency, listPriceCurrency),
       getValues(`daires.${index}.listPriceNetManual`),
     );
     const opts = { shouldDirty: true, shouldValidate: listPriceEur != null } as const;
@@ -106,10 +113,29 @@ export function DaireCard({
     (a) => a.projectId === projectId && !excludeApartmentIds.includes(a.id)
   );
 
+  // Daire bloğu: belirgin başlık şeridi (numara rozeti + "Daire N" + seçili daire
+  // bilgisi) ve sol mavi aksan — ardışık daireler birbirine karışmaz. Yalnız
+  // nötr gri + tek mavi aksan (anlam yüklü renk yok), açık/koyu temada token'larla.
   return (
-    <div className="rounded-xl border bg-card">
-      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2.5">
-        <span className="text-sm font-semibold">Daire {index + 1}</span>
+    <section
+      aria-label={`Daire ${index + 1}`}
+      className="relative overflow-hidden rounded-xl border bg-card"
+    >
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-primary/70" />
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b bg-muted/70 py-2.5 pr-4 pl-5 dark:bg-muted/60">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground tabular-nums">
+            {index + 1}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm leading-tight font-semibold">Daire {index + 1}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {pickedApartment
+                ? `${pickedApartment.unitNo} · ${pickedApartment.type} · Kat ${pickedApartment.floor}`
+                : "Daire seçilmedi"}
+            </p>
+          </div>
+        </div>
         {canRemove && (
           <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
             <Trash2 className="h-4 w-4" />
@@ -118,7 +144,7 @@ export function DaireCard({
         )}
       </div>
 
-      <div className="grid gap-4 p-4 sm:grid-cols-2">
+      <div className="grid gap-4 p-4 pl-5 sm:grid-cols-2">
         <FormField
           control={control}
           name={`daires.${index}.projectId`}
@@ -162,7 +188,7 @@ export function DaireCard({
                 onValueChange={(v) => {
                   field.onChange(v ?? "");
                   const apt = apartments.find((a) => a.id === v);
-                  handleApartmentPicked(apt?.listPriceEur ?? null);
+                  handleApartmentPicked(apt?.listPriceEur ?? null, apt?.listPriceCurrency);
                 }}
                 disabled={!projectId}
               >
@@ -237,70 +263,74 @@ export function DaireCard({
           isAgentChannel={isAgentChannel}
           distributedCommissionEur={distributedCommissionEur}
           apartmentListPriceEur={pickedApartment?.listPriceEur ?? null}
+          apartmentListPriceCurrency={pickedApartment?.listPriceCurrency}
+          contractCurrency={contractCurrency}
         />
 
-        <FormField
-          control={control}
-          name={`daires.${index}.extraWorksAmountEur`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Ek İşler Tutarı (€)</FormLabel>
-              <FormControl>
-                <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={control}
-          name={`daires.${index}.deliveryDelayPenaltyEur`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Teslim Gecikmesi Ceza Tutarı (€)</FormLabel>
-              <FormControl>
-                <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={control}
-          name={`daires.${index}.masrafKimOder`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Masrafları Kim Öder</FormLabel>
-              <Select
-                value={field.value ?? ""}
-                onValueChange={(v) => field.onChange(v || undefined)}
-              >
+        <PricingGroup title="Ek İşler, Ceza ve Masraflar" columns={3} className="sm:col-span-full">
+          <FormField
+            control={control}
+            name={`daires.${index}.extraWorksAmountEur`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
                 <FormControl>
-                  <SelectTrigger
-                    className="w-full"
-                    onClear={field.value ? () => field.onChange(undefined) : undefined}
-                  >
-                    <SelectValue placeholder="Belirtilmemiş">
-                      {(v: string) => (v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş")}
-                    </SelectValue>
-                  </SelectTrigger>
+                  <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
                 </FormControl>
-                <SelectContent>
-                  {EXPENSE_PAYERS.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {EXPENSE_PAYER_LABELS[p]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={control}
+            name={`daires.${index}.deliveryDelayPenaltyEur`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
+                <FormControl>
+                  <NumberInput decimals={2} value={field.value} onChange={field.onChange} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={control}
+            name={`daires.${index}.masrafKimOder`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Masrafları Kim Öder</FormLabel>
+                <Select
+                  value={field.value ?? ""}
+                  onValueChange={(v) => field.onChange(v || undefined)}
+                >
+                  <FormControl>
+                    <SelectTrigger
+                      className="w-full"
+                      onClear={field.value ? () => field.onChange(undefined) : undefined}
+                    >
+                      <SelectValue placeholder="Belirtilmemiş">
+                        {(v: string) => (v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş")}
+                      </SelectValue>
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {EXPENSE_PAYERS.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {EXPENSE_PAYER_LABELS[p]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </PricingGroup>
       </div>
-    </div>
+    </section>
   );
 }
 

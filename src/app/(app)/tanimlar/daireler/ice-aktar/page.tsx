@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
 import { FileSpreadsheet } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -10,12 +9,7 @@ import { ImportClient } from "./import-client";
 export const dynamic = "force-dynamic";
 
 export default async function DaireIceAktarPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS de erişebilir (FINANS ile eşit yazma, kullanıcı kararı);
-  // YONETICI salt-okunur engelli kalır. KALICI hâlde: if (user.role !== "FINANS").
-  if (user.role !== "FINANS" && user.role !== "SATIS") {
-    redirect("/tanimlar/daireler");
-  }
+  const user = await requirePermissionPage("definitions.import");
 
   const [projects, typeOptions, facadeOptions] = await Promise.all([
     prisma.project.findMany({

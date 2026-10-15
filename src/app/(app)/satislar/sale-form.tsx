@@ -47,10 +47,12 @@ import { Money } from "@/components/ui/money";
 import { ApartmentFeatureMultiSelect } from "./apartment-feature-multiselect";
 import { nextListPrices } from "@/lib/contract/pricing";
 import { saleFormSchema, type SaleFormValues } from "./sale-schema";
-import { SalePricingFields } from "./sale-pricing-fields";
+import { PricingGroup, SalePricingFields } from "./sale-pricing-fields";
 import { updateSale } from "./actions";
 import { CustomerQuickDialog } from "./customer-quick-dialog";
 import { AgentQuickDialog } from "./agent-quick-dialog";
+import { customerComboboxOption } from "./buyers-field";
+import { EUR, currencySymbol, isListPriceManual } from "@/lib/money";
 
 type ProjectOption = { id: string; name: string };
 type ApartmentOption = {
@@ -62,6 +64,8 @@ type ApartmentOption = {
   // Daire Kartı'ndaki Liste Fiyatı. Daire seçilince Fiyatlandırma adımındaki
   // "Liste Fiyatı (Brüt)" alanına otomatik doldurulur (manuel override edilebilir).
   listPriceEur: number | null;
+  // Daire Kartı liste fiyatının para birimi (sarı uyarı kuralı).
+  listPriceCurrency: string;
   // MUSAIT | REZERVE | (mevcut satışın dairesi SATILDI olabilir). REZERVE seçilince
   // non-blocking uyarı gösterilir.
   status: "MUSAIT" | "SATILDI" | "REZERVE";
@@ -119,6 +123,7 @@ const MAX_INSTALLMENTS = 200;
 export function SaleForm({
   saleId,
   contractId,
+  contractCurrency = EUR,
   initialValues,
   projects,
   apartments,
@@ -133,6 +138,8 @@ export function SaleForm({
   // Parent Sözleşme of the sale being edited — after save/cancel the form
   // returns to the Sözleşme Kartı (the per-sale Satış Kartı route was removed).
   contractId?: string | null;
+  /** Sözleşme para birimi (sarı uyarı kuralı: dairenin liste fiyatı birimi farklıysa manuel). */
+  contractCurrency?: string;
   initialValues?: SaleFormValues;
   projects: ProjectOption[];
   apartments: ApartmentOption[];
@@ -228,8 +235,13 @@ export function SaleForm({
   // Net, manuel override edilmediyse Brüt'ü izler (nextListPrices).
   function handleApartmentChange(value: string, onChange: (value: string) => void) {
     onChange(value);
-    const aptPrice = apartments.find((a) => a.id === value)?.listPriceEur ?? null;
-    const updates = nextListPrices(aptPrice ?? 0, false, form.getValues("listPriceNetManual"));
+    const apt = apartments.find((a) => a.id === value);
+    const aptPrice = apt?.listPriceEur ?? null;
+    const updates = nextListPrices(
+      aptPrice ?? 0,
+      isListPriceManual(false, contractCurrency, apt?.listPriceCurrency),
+      form.getValues("listPriceNetManual"),
+    );
     const opts = { shouldDirty: true, shouldValidate: aptPrice != null } as const;
     form.setValue("listPriceGrossEur", updates.listPriceGrossEur, opts);
     form.setValue("listPriceGrossManual", updates.listPriceGrossManual, opts);
@@ -502,10 +514,7 @@ export function SaleForm({
                     <FormItem>
                       <FormLabel>Müşteri</FormLabel>
                       <Combobox
-                        options={customers.map((c) => ({
-                          value: c.id,
-                          label: c.phone ? `${c.name} — ${c.phone}` : c.name,
-                        }))}
+                        options={customers.map(customerComboboxOption)}
                         value={field.value}
                         onChange={field.onChange}
                         placeholder="Müşteri seçin"
@@ -662,82 +671,86 @@ export function SaleForm({
                   isAgentChannel={isAgentChannel}
                   distributedCommissionEur={null}
                   apartmentListPriceEur={pickedApartment?.listPriceEur ?? null}
+                  apartmentListPriceCurrency={pickedApartment?.listPriceCurrency}
+                  contractCurrency={contractCurrency}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="extraWorksAmountEur"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Ek İşler Tutarı (€)</FormLabel>
-                      <FormControl>
-                        <NumberInput
-                          decimals={2}
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="deliveryDelayPenaltyEur"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Teslim Gecikmesi Ceza Tutarı (€)</FormLabel>
-                      <FormControl>
-                        <NumberInput
-                          decimals={2}
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="masrafKimOder"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Masrafları Kim Öder</FormLabel>
-                      <Select
-                        value={field.value ?? ""}
-                        onValueChange={(v) => field.onChange(v || undefined)}
-                      >
+                <PricingGroup title="Ek İşler, Ceza ve Masraflar" columns={3} className="sm:col-span-full">
+                  <FormField
+                    control={form.control}
+                    name="extraWorksAmountEur"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Ek İşler Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
                         <FormControl>
-                          <SelectTrigger
-                            className="w-full"
-                            onClear={
-                              field.value
-                                ? () => field.onChange(undefined)
-                                : undefined
-                            }
-                          >
-                            <SelectValue placeholder="Belirtilmemiş">
-                              {(v: string) =>
-                                v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş"
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
+                          <NumberInput
+                            decimals={2}
+                            value={field.value}
+                            onChange={field.onChange}
+                          />
                         </FormControl>
-                        <SelectContent>
-                          {EXPENSE_PAYERS.map((p) => (
-                            <SelectItem key={p} value={p}>
-                              {EXPENSE_PAYER_LABELS[p]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="deliveryDelayPenaltyEur"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Teslim Gecikmesi Ceza Tutarı ({currencySymbol(contractCurrency)})</FormLabel>
+                        <FormControl>
+                          <NumberInput
+                            decimals={2}
+                            value={field.value}
+                            onChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="masrafKimOder"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Masrafları Kim Öder</FormLabel>
+                        <Select
+                          value={field.value ?? ""}
+                          onValueChange={(v) => field.onChange(v || undefined)}
+                        >
+                          <FormControl>
+                            <SelectTrigger
+                              className="w-full"
+                              onClear={
+                                field.value
+                                  ? () => field.onChange(undefined)
+                                  : undefined
+                              }
+                            >
+                              <SelectValue placeholder="Belirtilmemiş">
+                                {(v: string) =>
+                                  v ? EXPENSE_PAYER_LABELS[v] ?? v : "Belirtilmemiş"
+                                }
+                              </SelectValue>
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {EXPENSE_PAYERS.map((p) => (
+                              <SelectItem key={p} value={p}>
+                                {EXPENSE_PAYER_LABELS[p]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </PricingGroup>
               </div>
             )}
 
@@ -794,7 +807,7 @@ export function SaleForm({
                       </div>
                       <div className="flex flex-col gap-1.5">
                         <span className="text-xs text-muted-foreground">
-                          Taksit Tutarı (€)
+                          Taksit Tutarı ({currencySymbol(contractCurrency)})
                         </span>
                         <NumberInput
                           decimals={2}
@@ -807,7 +820,7 @@ export function SaleForm({
                       <span className="text-sm text-muted-foreground">
                         Toplam (aylık, eşit):{" "}
                         <span className="font-semibold text-foreground">
-                          <Money value={bulkTotal} />
+                          <Money value={bulkTotal} currency={contractCurrency} />
                         </span>
                       </span>
                       <div className="flex gap-2">
@@ -844,7 +857,7 @@ export function SaleForm({
                       <TableRow>
                         <TableHead className="w-16">Taksit No</TableHead>
                         <TableHead>Vade Tarihi</TableHead>
-                        <TableHead>Tutar (€)</TableHead>
+                        <TableHead>Tutar ({currencySymbol(contractCurrency)})</TableHead>
                         <TableHead className="w-12" />
                       </TableRow>
                     </TableHeader>
@@ -899,7 +912,7 @@ export function SaleForm({
                 <div className="flex items-center justify-between border-t pt-3 text-sm">
                   <span className="text-muted-foreground">Taksit Toplamı</span>
                   <span className="font-semibold">
-                    <Money value={installmentsTotal} />
+                    <Money value={installmentsTotal} currency={contractCurrency} />
                   </span>
                 </div>
 
@@ -907,8 +920,8 @@ export function SaleForm({
                   <Alert className="border-warning-border bg-warning-bg text-warning-text">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription className="text-warning-text/90">
-                      Taksit toplamı (<Money value={installmentsTotal} />) satış
-                      fiyatına (<Money value={n(salePriceEur)} />) eşit değil.
+                      Taksit toplamı (<Money value={installmentsTotal} currency={contractCurrency} />) satış
+                      fiyatına (<Money value={n(salePriceEur)} currency={contractCurrency} />) eşit değil.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -971,7 +984,7 @@ export function SaleForm({
         open={customerDialogOpen}
         onOpenChange={setCustomerDialogOpen}
         onCreated={(customer) => {
-          setCustomers((prev) => [...prev, { ...customer, phone: null }]);
+          setCustomers((prev) => [...prev, customer]);
           form.setValue("customerId", customer.id, { shouldValidate: true });
         }}
       />

@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
-import { createAuditLog, toAuditJson } from "@/lib/audit-log";
+import type { Prisma } from "@/generated/prisma/client";
+import { requirePermission } from "@/lib/guards";
+import { createAuditLog, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { planContract, type CommissionSource } from "@/lib/contract/plan";
 import { roundEur } from "@/lib/contract/pricing";
+import { EUR, isListPriceManual } from "@/lib/money";
+import { normalizePhoneInput } from "@/lib/phone-validation";
 import { toStoredApartmentFeatures } from "./apartment-features";
 import {
   saleFormSchema,
@@ -18,11 +21,15 @@ import {
 
 export async function createCustomerQuick(input: CustomerQuickValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("customer.write");
     const parsed = customerQuickSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
+
+    // Müşteri telefonu: girilirse ülke kodu zorunlu (Müşteri Kartı ile aynı kural).
+    const phone = normalizePhoneInput(parsed.data.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     const initialNote = parsed.data.notes?.trim();
     const customer = await prisma.customer.create({
@@ -30,7 +37,7 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
         companyId: user.companyId,
         name: parsed.data.name,
         nationality: parsed.data.nationality || null,
-        phone: parsed.data.phone || null,
+        phone: phone.value,
         email: parsed.data.email || null,
         // The note is history-tracked (CustomerNote), so persist any initial
         // note as the first history entry rather than a scalar column.
@@ -48,7 +55,7 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
 
     return {
       success: true as const,
-      customer: { id: customer.id, name: customer.name },
+      customer: { id: customer.id, name: customer.name, phone: customer.phone },
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -58,7 +65,14 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
 // Kaydedilecek fiyat KAYNAK alanları — tek-daireli bir planContract ile çözülür
 // (aynı yuvarlama + "komisyon yalnız ACENTE_ILE" + Liste Net otomatik/manuel
 // kuralı; formül tekrarı yok). Baz fiyat / indirimler saklanmaz.
-function computeSalePricing(data: SaleFormValues) {
+// Dönen anahtarlar DOĞRUDAN Prisma Sale alan adlarıdır (sale.update data'sına
+// yayılır). Tip açıkça Prisma'dan alınır: TypeScript yayılan (spread) nesnede
+// fazla anahtarı yakalamaz — 2026-09-28 yeniden adlandırmasında buradaki eski
+// "...Eur" anahtarları derleyiciden kaçıp satış düzenlemeyi bozmuştu.
+function computeSalePricing(data: SaleFormValues): Pick<
+  Prisma.SaleUncheckedUpdateInput,
+  "listPriceGross" | "listPriceGrossManual" | "listPriceNet" | "listPriceNetManual" | "salePrice" | "commissionAmount"
+> & { commissionAmount: number } {
   const [planned] = planContract({
     salesChannel: data.salesChannel ?? "FIRMA_DIREKT",
     paymentEntryMode: "DAIRE_BAZLI",
@@ -67,12 +81,12 @@ function computeSalePricing(data: SaleFormValues) {
     daires: [{ key: "0", ...data, installments: [] }],
   }).daires;
   return {
-    listPriceGrossEur: roundEur(data.listPriceGrossEur),
+    listPriceGross: roundEur(data.listPriceGrossEur),
     listPriceGrossManual: data.listPriceGrossManual,
-    listPriceNetEur: planned.listPriceNetEur,
+    listPriceNet: planned.listPriceNetEur,
     listPriceNetManual: data.listPriceNetManual,
-    salePriceEur: planned.salePriceEur,
-    commissionAmountEur: planned.commissionAmountEur,
+    salePrice: planned.salePriceEur,
+    commissionAmount: planned.commissionAmountEur,
   };
 }
 
@@ -140,20 +154,23 @@ async function validateSaleReferences(
 
 export async function updateSale(saleId: string, input: SaleFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("sale.edit");
     const existingSale = await prisma.sale.findUnique({ where: { id: saleId } });
     if (!existingSale || existingSale.companyId !== user.companyId) {
       return { error: "Satış bulunamadı." };
     }
     // Faz 5c: an İPTAL contract is read-only — reject edits to its sales.
+    // Sözleşme para birimi de okunur (sarı uyarı kuralı, aşağıda).
+    let contractCurrency = EUR;
     if (existingSale.contractId) {
       const parentContract = await prisma.contract.findUnique({
         where: { id: existingSale.contractId },
-        select: { cancelledAt: true },
+        select: { cancelledAt: true, currency: true },
       });
       if (isContractCancelled(parentContract)) {
         return { error: CONTRACT_CANCELLED_ERROR };
       }
+      contractCurrency = parentContract?.currency ?? EUR;
     }
 
     const parsed = saleFormSchema.safeParse(input);
@@ -168,11 +185,17 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     if ("error" in refs) return refs;
 
     const pricing = computeSalePricing(data);
+    // Sarı uyarı: elle değişti YA DA sözleşme birimi ≠ dairenin liste fiyatı birimi.
+    pricing.listPriceGrossManual = isListPriceManual(
+      data.listPriceGrossManual,
+      contractCurrency,
+      refs.apartment.listPriceCurrency
+    );
     // A negotiated-total (CONTRACT_DISTRIBUTED) commission stays so only while the
     // user leaves it untouched; editing it here makes it a MANUAL figure.
     const commissionSource: CommissionSource =
       existingSale.commissionSource === "CONTRACT_DISTRIBUTED" &&
-      roundEur(Number(existingSale.commissionAmountEur)) === pricing.commissionAmountEur
+      roundEur(Number(existingSale.commissionAmount)) === pricing.commissionAmount
         ? "CONTRACT_DISTRIBUTED"
         : "MANUAL";
     const isAgentChannel = data.salesChannel === "ACENTE_ILE";
@@ -203,8 +226,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
           contractDate: data.contractDate,
           ...pricing,
           commissionSource,
-          extraWorksAmountEur: data.extraWorksAmountEur,
-          deliveryDelayPenaltyEur: data.deliveryDelayPenaltyEur,
+          extraWorksAmount: data.extraWorksAmountEur,
+          deliveryDelayPenalty: data.deliveryDelayPenaltyEur,
           masrafKimOder: data.masrafKimOder ?? null,
           // "Yok" -> [] ; otherwise the selected catalog option names.
           apartmentFeatures: toStoredApartmentFeatures(data.apartmentFeatures),
@@ -213,7 +236,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
             create: data.installments.map((inst, index) => ({
               installmentNo: index + 1,
               dueDate: inst.dueDate,
-              amountEur: inst.amountEur,
+              amount: inst.amountEur,
             })),
           },
         },
@@ -241,8 +264,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       entityType: "SALE",
       entityId: saleId,
       entityName: `${refs.customer.name} - ${refs.apartment.unitNo}`,
-      oldValues: toAuditJson(existingSale),
-      newValues: toAuditJson(updated),
+      oldValues: toAuditJsonWithCurrency(existingSale, contractCurrency),
+      newValues: toAuditJsonWithCurrency(updated, contractCurrency),
     });
 
     return { success: true as const, saleId };

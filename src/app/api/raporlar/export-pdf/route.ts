@@ -1,10 +1,11 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-import { registerPdfFonts } from "@/lib/pdf/fonts";
+import { checkPermissionRoute } from "@/lib/guards";
+import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { ReportPdfDocument } from "@/lib/pdf/report-pdf-document";
 import type { LogoImage } from "@/lib/pdf/sozlesme-fisi-document";
 import {
@@ -90,12 +91,9 @@ function validateModel(body: unknown): { model: ReportPdfModel; filename: string
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
-  // GEÇİCİ (2026-09-11): SATIS 403 kaldırıldı — SATIS şu an FINANS/YONETICI ile eşit
-  // erişimli (kullanıcı kararı). KALICI hâlde SATIS burada 403 almalı:
-  //   if (user.role === "SATIS") return new NextResponse("Forbidden", { status: 403 });
-  // Kapsamlı rol/yetki yeniden yapılandırması planlanıyor — bkz. CLAUDE.md "Roles".
+  const auth = await checkPermissionRoute("reports.export");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   let body: unknown;
   try {
@@ -120,7 +118,7 @@ export async function POST(req: Request) {
   });
   const logo = await loadLogo(company?.logoUrl ?? null);
 
-  registerPdfFonts();
+  await ensurePdfFontsReady();
   const buffer = await renderToBuffer(
     ReportPdfDocument({ model, company: { name: company?.name ?? "", logo } })
   );
@@ -129,7 +127,7 @@ export async function POST(req: Request) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Disposition": contentDisposition(filename),
       "Cache-Control": "no-store",
     },
   });

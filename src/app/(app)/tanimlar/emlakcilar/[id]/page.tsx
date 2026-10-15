@@ -1,8 +1,13 @@
 import { notFound } from "next/navigation";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
-import { getAgentSalesWithCommission } from "@/lib/agent-commissions";
+import {
+  getAgentSalesWithCommission,
+  loadAgentCommissionPayments,
+  loadAgentCommissionTargets,
+} from "@/lib/agent-commissions";
 import { AcenteKartiClient } from "./acente-karti-client";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +28,7 @@ export default async function AcenteKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
-  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
+  const user = await requirePermissionPage("definitions.view");
 
   const { id } = await params;
   const [agent, currencyOptions] = await Promise.all([
@@ -60,15 +63,22 @@ export default async function AcenteKartiPage({
     notFound();
   }
 
-  const [signatureUrl, salesCommissions] = await Promise.all([
+  const [signatureUrl, salesCommissions, commissionPayments, commissionTargets] = await Promise.all([
     safePresign(agent.signatureCircularKey),
     getAgentSalesWithCommission(agent.id, user.companyId),
+    loadAgentCommissionPayments(agent.id, user.companyId),
+    // "Komisyon Ödemesi Ekle" seçicisi — yalnız yazabilen kullanıcıya.
+    can(user.role, "payment.write") ? loadAgentCommissionTargets(agent.id, user.companyId) : Promise.resolve([]),
   ]);
 
   return (
     <AcenteKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "definitions.write")}
+      canPay={can(user.role, "payment.write")}
+      canNote={can(user.role, "note.add")}
+      commissionTargets={commissionTargets}
       currencyOptions={currencyOptions.map((c) => c.name)}
+      commissionPayments={commissionPayments}
       salesCommissions={salesCommissions.map((s) => ({
         id: s.id,
         contractId: s.contractId,
@@ -80,6 +90,11 @@ export default async function AcenteKartiPage({
         commissionAmountEur: s.commissionAmountEur,
         commissionPaidEur: s.commissionPaidEur,
         commissionRemainingEur: s.commissionRemainingEur,
+        currency: s.currency,
+        salePrice: s.salePrice,
+        commissionAmount: s.commissionAmount,
+        commissionPaid: s.commissionPaid,
+        commissionRemaining: s.commissionRemaining,
       }))}
       agent={{
         id: agent.id,

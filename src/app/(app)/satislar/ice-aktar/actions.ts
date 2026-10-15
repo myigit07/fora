@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
@@ -48,8 +48,7 @@ function parseWorkbookWithTimeout(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
 
 export async function importSales(formData: FormData) {
   try {
-    // requireFinans() throws for YONETICI/SATIS — Excel import is FINANS-only.
-    const user = await requireFinans();
+    const user = await requirePermission("sale.import");
 
     checkRateLimit(`import-sales:${user.id}`, { max: 5, windowMs: 10 * 60 * 1000 });
 
@@ -98,7 +97,7 @@ export async function importSales(formData: FormData) {
         select: {
           id: true,
           name: true,
-          apartments: { select: { id: true, unitNo: true, status: true, listPriceEur: true } },
+          apartments: { select: { id: true, unitNo: true, status: true, listPrice: true } },
         },
       }),
       prisma.agent.findMany({
@@ -113,7 +112,7 @@ export async function importSales(formData: FormData) {
         name: p.name,
         apartments: p.apartments.map((a) => ({
           ...a,
-          listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+          listPriceEur: a.listPrice == null ? null : Number(a.listPrice),
         })),
       })),
       agents,
@@ -158,7 +157,8 @@ export async function importSales(formData: FormData) {
               contractNumber,
               contractDate: row.contractDate!,
               paymentEntryMode: "DAIRE_BAZLI",
-              customers: { create: { customerId: customer.id, sortOrder: 0 } },
+              // Tek alıcı → mülkiyet payı 100.
+              customers: { create: { customerId: customer.id, sortOrder: 0, ownershipPercent: 100 } },
             },
           });
 
@@ -170,21 +170,21 @@ export async function importSales(formData: FormData) {
               apartmentId: row.apartmentId!,
               agentId: row.agentId || null,
               contractDate: row.contractDate!,
-              listPriceGrossEur: row.listPriceGrossEur!,
+              listPriceGross: row.listPriceGrossEur!,
               listPriceGrossManual: row.listPriceGrossManual!,
-              listPriceNetEur: row.listPriceNetEur!,
+              listPriceNet: row.listPriceNetEur!,
               listPriceNetManual: row.listPriceNetManual!,
-              salePriceEur: row.salePriceEur!,
-              commissionAmountEur: row.commissionAmountEur!,
+              salePrice: row.salePriceEur!,
+              commissionAmount: row.commissionAmountEur!,
               commissionSource: "MANUAL",
-              extraWorksAmountEur: row.extraWorksAmountEur!,
+              extraWorksAmount: row.extraWorksAmountEur!,
               notes: row.notes || null,
               createdById: user.id,
               installments: {
                 create: (row.installments ?? []).map((inst) => ({
                   installmentNo: inst.installmentNo,
                   dueDate: inst.dueDate,
-                  amountEur: inst.amountEur,
+                  amount: inst.amountEur,
                 })),
               },
             },

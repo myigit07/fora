@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { formatBuyerNameList, saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 
 // A DAIRE_BAZLI / legacy sale matches as its own per-apartment row (per-sale
@@ -39,7 +39,7 @@ const SEARCH_MATCH_LIMIT = 24;
 const SEARCH_RESULT_LIMIT = 8;
 
 export async function searchSales(query: string): Promise<SaleSearchResult[]> {
-  const user = await requireUser();
+  const user = await requirePermission("search.use");
   const trimmed = query.trim();
   if (!trimmed) return [];
 

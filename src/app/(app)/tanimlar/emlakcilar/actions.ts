@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
 import { uploadFile, deleteFile } from "@/lib/storage";
+import { normalizePhoneInput, resolvePhoneForWrite } from "@/lib/phone-validation";
 import {
   bankAccountSchema,
   normalizeBankCode,
@@ -31,18 +32,21 @@ async function getOwnedAgent(id: string, companyId: string) {
 
 export async function createAgent(input: AgentFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const parsed = agentSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
+    // Acente telefonu: müşteriyle aynı kural — girilirse ülke kodu zorunlu.
+    const phone = normalizePhoneInput(parsed.data.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     const agent = await prisma.agent.create({
       data: {
         companyId: user.companyId,
         name: parsed.data.name,
         firmName: parsed.data.firmName || null,
-        phone: parsed.data.phone || null,
+        phone: phone.value,
         email: parsed.data.email || null,
       },
     });
@@ -75,7 +79,7 @@ export async function createAgent(input: AgentFormValues) {
 
 export async function updateAgent(id: string, input: AgentFormValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const parsed = agentSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -85,13 +89,16 @@ export async function updateAgent(id: string, input: AgentFormValues) {
     if (!existing || existing.companyId !== user.companyId) {
       return { error: "Acente bulunamadı." };
     }
+    // Değişmeyen kayıtlı telefon doğrulanmadan korunur.
+    const phone = resolvePhoneForWrite(parsed.data.phone, existing.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     const updated = await prisma.agent.update({
       where: { id },
       data: {
         name: parsed.data.name,
         firmName: parsed.data.firmName || null,
-        phone: parsed.data.phone || null,
+        phone: phone.value,
         email: parsed.data.email || null,
       },
     });
@@ -118,7 +125,7 @@ export async function updateAgent(id: string, input: AgentFormValues) {
 
 export async function deleteAgent(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.delete");
     const existing = await prisma.agent.findUnique({
       where: { id },
       include: { _count: { select: { sales: true, commissionPayments: true } } },
@@ -158,7 +165,7 @@ export async function deleteAgent(id: string) {
 // only — both coexist, mirroring updateProject vs updateProjectCard.
 export async function updateAgentCard(id: string, input: AgentCardValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const existing = await getOwnedAgent(id, user.companyId);
     if (!existing) {
       return { error: "Acente bulunamadı." };
@@ -168,13 +175,16 @@ export async function updateAgentCard(id: string, input: AgentCardValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const d = parsed.data;
+    // Değişmeyen kayıtlı telefon doğrulanmadan korunur.
+    const phone = resolvePhoneForWrite(d.phone, existing.phone, "COUNTRY_CODE_REQUIRED");
+    if (!phone.ok) return { error: phone.error };
 
     const updated = await prisma.agent.update({
       where: { id },
       data: {
         name: d.name,
         firmName: d.firmName || null,
-        phone: d.phone || null,
+        phone: phone.value,
         email: d.email || null,
         taxNo: d.taxNo || null,
         legalAddress: d.legalAddress || null,
@@ -208,7 +218,7 @@ export async function updateAgentCard(id: string, input: AgentCardValues) {
 // limits. Best-effort cleanup of the previous object mirrors the customer files.
 export async function uploadAgentSignatureCircular(formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const id = String(formData.get("agentId") ?? "");
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
@@ -266,7 +276,7 @@ export async function uploadAgentSignatureCircular(formData: FormData) {
 
 export async function removeAgentSignatureCircular(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const agent = await getOwnedAgent(id, user.companyId);
     if (!agent) {
       return { error: "Acente bulunamadı." };
@@ -311,7 +321,7 @@ export async function removeAgentSignatureCircular(id: string) {
 // stays queryable as history ("Acente Not Tarihçesi" modal).
 export async function addAgentNote(agentId: string, input: AgentNoteValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("note.add");
     const parsed = agentNoteSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz not." };
@@ -354,7 +364,7 @@ export async function addAgentNote(agentId: string, input: AgentNoteValues) {
 // currency catalog + IBAN normalisation are reused, never forked.
 export async function addAgentBankAccount(agentId: string, input: BankAccountValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const agent = await getOwnedAgent(agentId, user.companyId);
     if (!agent) {
       return { error: "Acente bulunamadı." };
@@ -417,7 +427,7 @@ export async function addAgentBankAccount(agentId: string, input: BankAccountVal
 
 export async function deleteAgentBankAccount(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const existing = await prisma.agentBankAccount.findUnique({
       where: { id },
       include: { agent: { select: { companyId: true, name: true } } },
@@ -454,7 +464,7 @@ export async function addAgentOfficeAddress(
   input: AgentOfficeAddressValues
 ) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const agent = await getOwnedAgent(agentId, user.companyId);
     if (!agent) {
       return { error: "Acente bulunamadı." };
@@ -501,7 +511,7 @@ export async function addAgentOfficeAddress(
 
 export async function deleteAgentOfficeAddress(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("definitions.write");
     const existing = await prisma.agentOfficeAddress.findUnique({
       where: { id },
       include: { agent: { select: { companyId: true, name: true } } },

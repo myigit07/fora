@@ -1,17 +1,11 @@
-import { redirect } from "next/navigation";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
 import { prisma } from "@/lib/prisma";
 import { LogKayitlariClient } from "./log-kayitlari-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function LogKayitlariPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS de erişebilir — FINANS/YONETICI ile eşit (kullanıcı
-  // kararı). KALICI hâlde son `&& user.role !== "SATIS"` kaldırılmalı. bkz. CLAUDE.md.
-  if (user.role !== "YONETICI" && user.role !== "FINANS" && user.role !== "SATIS") {
-    redirect("/");
-  }
+  const user = await requirePermissionPage("auditLog.view");
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());

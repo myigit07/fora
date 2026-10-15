@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Money } from "@/components/ui/money";
+import { MoneyWithEur } from "@/components/ui/money";
 
 type FisiRow = {
   key: string;
@@ -22,6 +22,8 @@ type FisiRow = {
   customerNames: string;
   unitNos: string;
   total: number;
+  currency: string;
+  totalEur: number;
   status: "AKTIF" | "IPTAL";
 };
 
@@ -76,7 +78,9 @@ export function MusteriFisiClient({ rows }: { rows: FisiRow[] }) {
                 <TableCell className="font-medium">{r.contractLabel}</TableCell>
                 <TableCell>{r.customerNames}</TableCell>
                 <TableCell>{r.unitNos}</TableCell>
-                <TableCell><Money value={r.total} /></TableCell>
+                <TableCell>
+                  <MoneyWithEur value={r.total} currency={r.currency} eur={r.totalEur} />
+                </TableCell>
                 <TableCell>
                   <Badge variant={r.status === "AKTIF" ? "success" : "danger"}>
                     {r.status === "AKTIF" ? "Aktif" : "İptal"}

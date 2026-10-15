@@ -1,14 +1,12 @@
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { MusterilerClient } from "./musteriler-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function MusterilerPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
-  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
-  // yönlendirilmeli (Müşteri Kartı PII içerir). bkz. CLAUDE.md "Roles".
+  const user = await requirePermissionPage("customer.view");
 
   // Base customer list (every customer, incl. those with no sales) + ALL company
   // sales with their full buyer set, so each customer is attributed every sale
@@ -109,7 +107,7 @@ export default async function MusterilerPage() {
       customers={rows}
       projectOptions={projectOptions}
       nationalityOptions={nationalityOptions}
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "customer.write")}
     />
   );
 }

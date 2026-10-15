@@ -18,10 +18,14 @@ export const APARTMENT_COLUMNS = {
   netAreaM2: "Net m²",
   bathroomCount: "Banyo Adedi",
   balconyCount: "Balkon Adedi",
-  listPriceEur: "Liste Fiyatı (EUR)",
+  listPriceEur: "Liste Fiyatı (Brüt) (EUR)",
   // Yalnız Müsait / Rezerve — "Satıldı" içe aktarmayla verilemez (gerçek satıştan
   // türetilir). Boş bırakılırsa Müsait kabul edilir.
   status: "Durum (Müsait/Rezerve)",
 } as const;
+
+// Eski şablon başlığı — Liste Fiyatı (Brüt) için hâlâ kabul edilir (doldurulmuş
+// eski şablonlar içe aktarılmaya devam eder).
+export const LEGACY_APARTMENT_LIST_PRICE_HEADER = "Liste Fiyatı (EUR)";
 
 export const APARTMENT_HEADER_ROW = Object.values(APARTMENT_COLUMNS);

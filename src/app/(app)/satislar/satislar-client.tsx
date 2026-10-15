@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -41,10 +41,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Money } from "@/components/ui/money";
+import { Money, MoneyWithEur } from "@/components/ui/money";
+import { toEur } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { PERCENT_RANGE_OPTIONS } from "@/lib/sale-filter-options";
 import { toRangeStartParam, toRangeEndParam } from "@/lib/date-range";
+import {
+  endListRestore,
+  readListFilters,
+  writeListFilters,
+} from "@/lib/list-filter-storage";
+import { querySatislarList, type SatislarListFilters } from "./list-actions";
+import type { SatislarPageData } from "./list-data";
 
 // One apartment line item (a Sale). Shared by null-contract single rows and by
 // the daire lines of a multi-sale contract group.
@@ -61,8 +69,14 @@ export type SaleLine = {
   floor: number;
   m2: string;
   contractDate: string;
+  // Satış fiyatı SÖZLEŞME biriminde (alan adındaki "Eur" eski).
   salePriceEur: string;
-  collectedEur: number;
+  currency: string;
+  eurRate: number;
+  // Satış fiyatının EUR karşılığı (sözleşme kuruyla daire payı, kuruş-tam).
+  salePriceInEur: number;
+  // Tahsil edilen — sözleşme para biriminde (borçtan düşen; ORTAK'ta dairenin payı).
+  collected: number;
   currentSalesRepNames: string | null;
   agentName: string | null;
   status: "AKTIF" | "IPTAL";
@@ -102,7 +116,7 @@ function toDateInputValue(v: string) {
 
 function collectedPercentOf(line: SaleLine): number {
   const price = Number(line.salePriceEur);
-  return price > 0 ? Math.round((line.collectedEur / price) * 100) : 0;
+  return price > 0 ? Math.round((line.collected / price) * 100) : 0;
 }
 
 // The 11 per-row cells (Müşteri → Durum). Rendered for every row; the leading
@@ -110,7 +124,7 @@ function collectedPercentOf(line: SaleLine): number {
 function LineCells({ line }: { line: SaleLine }) {
   const salePrice = Number(line.salePriceEur);
   const collectedPercent = collectedPercentOf(line);
-  const remaining = salePrice - line.collectedEur;
+  const remaining = salePrice - line.collected;
   return (
     <>
       <TableCell className="font-medium">
@@ -151,9 +165,15 @@ function LineCells({ line }: { line: SaleLine }) {
       <TableCell>{line.floor}</TableCell>
       <TableCell>{line.m2}</TableCell>
       <TableCell>{line.agentName ?? "Direkt Satış"}</TableCell>
-      <TableCell><Money value={salePrice} /></TableCell>
+      {/* Sözleşme biriminde + EUR dışıysa soluk EUR parantezi — liste çok sütunlu,
+          parantez alt satırda (sütun genişlemez; satır zaten çok satırlı). */}
+      <TableCell>
+        <MoneyWithEur value={salePrice} currency={line.currency} eur={line.salePriceInEur} stacked />
+      </TableCell>
       <TableCell>%{collectedPercent}</TableCell>
-      <TableCell><Money value={remaining} /></TableCell>
+      <TableCell>
+        <MoneyWithEur value={remaining} currency={line.currency} eur={toEur(remaining, line.eurRate)} stacked />
+      </TableCell>
       <TableCell>
         <Badge variant={line.status === "AKTIF" ? "success" : "danger"}>
           {line.status === "AKTIF" ? "Aktif" : "İptal"}
@@ -170,6 +190,7 @@ function ContractCell({
   rep,
   date,
   total,
+  currency,
   rowSpan,
   thick,
   cancelled,
@@ -178,6 +199,7 @@ function ContractCell({
   rep: string | null;
   date: string;
   total: number;
+  currency: string;
   rowSpan: number;
   thick: boolean;
   cancelled?: boolean;
@@ -207,85 +229,127 @@ function ContractCell({
         </div>
         <div className="flex items-center gap-2">
           <Banknote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <Money value={total} className="font-bold" />
+          {/* Toplam: yalnız sözleşme birimi — parantez YOK. */}
+          <Money value={total} currency={currency} className="font-bold" />
         </div>
       </div>
     </TableCell>
   );
 }
 
+const LIST_KEY = "satislar";
+
+const EMPTY_FILTERS: SatislarListFilters = {
+  projectId: "",
+  agentId: "",
+  type: "",
+  from: "",
+  to: "",
+  customer: "",
+  unitNo: "",
+  showCancelled: false,
+  percentRange: "",
+  sozlesmeNo: "",
+  salesRep: "",
+  minTutar: "",
+  maxTutar: "",
+};
+
+// sessionStorage'daki kayıt: uygulanmış filtreler + sayfa + "Zaman Aralığı" seçimi.
+type StoredListState = { filters: SatislarListFilters; page: number; timeRange: string };
+
+const isEmptyFilters = (f: SatislarListFilters) =>
+  Object.values(f).every((v) => v === "" || v === false);
+
 export function SatislarClient({
-  groups,
-  total,
-  page,
+  initial,
   pageSize,
   projects,
   agents,
   types,
   salesReps,
   canCreate,
-  filters,
+  canImport,
 }: {
-  groups: SaleGroup[];
-  total: number;
-  page: number;
+  initial: SatislarPageData;
   pageSize: number;
   projects: Option[];
   agents: Option[];
   types: string[];
   salesReps: Option[];
+  /** sale.create — Yeni Satış Ekle. */
   canCreate: boolean;
-  filters: {
-    projectId: string;
-    agentId: string;
-    type: string;
-    from: string;
-    to: string;
-    customer: string;
-    unitNo: string;
-    showCancelled: boolean;
-    percentRange: string;
-    sozlesmeNo: string;
-    salesRep: string;
-    minTutar: string;
-    maxTutar: string;
-  };
+  /** sale.import — Excel'den İçe Aktar. */
+  canImport: boolean;
 }) {
   const router = useRouter();
-  const [projectId, setProjectId] = useState(filters.projectId);
-  const [agentId, setAgentId] = useState(filters.agentId);
-  const [type, setType] = useState(filters.type);
-  const [from, setFrom] = useState<Date | undefined>(toDateInputValue(filters.from));
-  const [to, setTo] = useState<Date | undefined>(toDateInputValue(filters.to));
-  const [customer, setCustomer] = useState(filters.customer);
-  const [unitNo, setUnitNo] = useState(filters.unitNo);
+  const [projectId, setProjectId] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [type, setType] = useState("");
+  const [from, setFrom] = useState<Date | undefined>(undefined);
+  const [to, setTo] = useState<Date | undefined>(undefined);
+  const [customer, setCustomer] = useState("");
+  const [unitNo, setUnitNo] = useState("");
   const [timeRange, setTimeRange] = useState("all");
-  const [showCancelled, setShowCancelled] = useState(filters.showCancelled);
-  const [percentRange, setPercentRange] = useState(filters.percentRange);
-  const [sozlesmeNo, setSozlesmeNo] = useState(filters.sozlesmeNo);
-  const [salesRep, setSalesRep] = useState(filters.salesRep);
-  const [minTutar, setMinTutar] = useState(filters.minTutar);
-  const [maxTutar, setMaxTutar] = useState(filters.maxTutar);
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [percentRange, setPercentRange] = useState("");
+  const [sozlesmeNo, setSozlesmeNo] = useState("");
+  const [salesRep, setSalesRep] = useState("");
+  const [minTutar, setMinTutar] = useState("");
+  const [maxTutar, setMaxTutar] = useState("");
+
+  // Gösterilen liste + ona ait (uygulanmış) filtreler. Excel dışa aktarma da
+  // uygulanmış filtreleri kullanır → ekrandaki listeyle aynı kayıtlar.
+  const [data, setData] = useState<SatislarPageData>(initial);
+  const [applied, setApplied] = useState<SatislarListFilters>(EMPTY_FILTERS);
+  // Kayıtlı filtre geri yüklenirken tablo yerine iskelet (filtresiz veri görünmez).
+  const [restoring, setRestoring] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const { groups, total, page } = data;
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+  function currentFilters(): SatislarListFilters {
+    return {
+      projectId,
+      agentId,
+      type,
+      from: from ? toRangeStartParam(from) : "",
+      to: to ? toRangeEndParam(to) : "",
+      customer,
+      unitNo,
+      showCancelled,
+      percentRange,
+      sozlesmeNo,
+      salesRep,
+      minTutar,
+      maxTutar,
+    };
+  }
+
+  // Listeyi sunucu aksiyonuyla iste; yalnız en son isteğin sonucu uygulanır.
+  async function runQuery(f: SatislarListFilters, nextPage: number, range = timeRange) {
+    const id = ++requestId.current;
+    const res = await querySatislarList(f, nextPage);
+    if (id !== requestId.current) return;
+    if ("error" in res) {
+      setLoadError(res.error);
+      return;
+    }
+    setLoadError(null);
+    setData(res.data);
+    setApplied(f);
+    writeListFilters(
+      LIST_KEY,
+      isEmptyFilters(f) && res.data.page === 1
+        ? null
+        : ({ filters: f, page: res.data.page, timeRange: range } satisfies StoredListState)
+    );
+  }
+
   function applyFilters(nextPage = 1) {
-    const params = new URLSearchParams();
-    if (projectId) params.set("projectId", projectId);
-    if (agentId) params.set("agentId", agentId);
-    if (type) params.set("type", type);
-    if (from) params.set("from", toRangeStartParam(from));
-    if (to) params.set("to", toRangeEndParam(to));
-    if (customer) params.set("customer", customer);
-    if (unitNo) params.set("unitNo", unitNo);
-    if (showCancelled) params.set("showCancelled", "1");
-    if (percentRange) params.set("percentRange", percentRange);
-    if (sozlesmeNo) params.set("sozlesmeNo", sozlesmeNo);
-    if (salesRep) params.set("salesRep", salesRep);
-    if (minTutar) params.set("minTutar", minTutar);
-    if (maxTutar) params.set("maxTutar", maxTutar);
-    if (nextPage > 1) params.set("page", String(nextPage));
-    router.push(`/satislar?${params.toString()}`);
+    void runQuery(currentFilters(), nextPage);
   }
 
   function clearFilters() {
@@ -303,24 +367,27 @@ export function SatislarClient({
     setSalesRep("");
     setMinTutar("");
     setMaxTutar("");
-    router.push("/satislar");
+    // Filtresiz 1. sayfa; kayıt silinir (runQuery boş filtrede kaydı kaldırır).
+    void runQuery(EMPTY_FILTERS, 1, "all");
   }
 
+  // Excel dışa aktarma: ekranda uygulanmış filtrelerle aynı sorgu (API isteği,
+  // adres çubuğunda görünmez).
   function buildExportQuery() {
     const params = new URLSearchParams();
-    if (filters.projectId) params.set("projectId", filters.projectId);
-    if (filters.agentId) params.set("agentId", filters.agentId);
-    if (filters.type) params.set("type", filters.type);
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
-    if (filters.customer) params.set("customer", filters.customer);
-    if (filters.unitNo) params.set("unitNo", filters.unitNo);
-    if (filters.showCancelled) params.set("showCancelled", "1");
-    if (filters.percentRange) params.set("percentRange", filters.percentRange);
-    if (filters.sozlesmeNo) params.set("sozlesmeNo", filters.sozlesmeNo);
-    if (filters.salesRep) params.set("salesRep", filters.salesRep);
-    if (filters.minTutar) params.set("minTutar", filters.minTutar);
-    if (filters.maxTutar) params.set("maxTutar", filters.maxTutar);
+    if (applied.projectId) params.set("projectId", applied.projectId);
+    if (applied.agentId) params.set("agentId", applied.agentId);
+    if (applied.type) params.set("type", applied.type);
+    if (applied.from) params.set("from", applied.from);
+    if (applied.to) params.set("to", applied.to);
+    if (applied.customer) params.set("customer", applied.customer);
+    if (applied.unitNo) params.set("unitNo", applied.unitNo);
+    if (applied.showCancelled) params.set("showCancelled", "1");
+    if (applied.percentRange) params.set("percentRange", applied.percentRange);
+    if (applied.sozlesmeNo) params.set("sozlesmeNo", applied.sozlesmeNo);
+    if (applied.salesRep) params.set("salesRep", applied.salesRep);
+    if (applied.minTutar) params.set("minTutar", applied.minTutar);
+    if (applied.maxTutar) params.set("maxTutar", applied.maxTutar);
     return params.toString();
   }
 
@@ -340,10 +407,87 @@ export function SatislarClient({
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFirstRender = useRef(true);
+  // Geri yüklemede metin kutularının dolması, otomatik (debounce) filtrelemeyi
+  // tetikleyip kayıtlı sayfayı 1'e sıfırlamasın.
+  const skipNextDebounce = useRef(false);
+
+  // Kayıtlı filtreyi geri yükle (ilk boyamadan önce: filtresiz liste görünmez).
+  // Artık var olmayan değerler (silinmiş proje/acente/temsilci/tip) sessizce düşer.
+  useLayoutEffect(() => {
+    const stored = readListFilters<Partial<StoredListState>>(LIST_KEY);
+    if (!stored?.filters) {
+      endListRestore();
+      return;
+    }
+    const s: SatislarListFilters = { ...EMPTY_FILTERS, ...stored.filters };
+    const text = (v: unknown) => (typeof v === "string" ? v : "");
+    const date = (v: unknown) =>
+      typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "";
+    const f: SatislarListFilters = {
+      projectId: projects.some((p) => p.id === s.projectId) ? s.projectId : "",
+      agentId: agents.some((a) => a.id === s.agentId) ? s.agentId : "",
+      type: types.includes(s.type) ? s.type : "",
+      salesRep: salesReps.some((r) => r.id === s.salesRep) ? s.salesRep : "",
+      percentRange: PERCENT_RANGE_OPTIONS.some((o) => o.value === s.percentRange)
+        ? s.percentRange
+        : "",
+      from: date(s.from),
+      to: date(s.to),
+      customer: text(s.customer),
+      unitNo: text(s.unitNo),
+      sozlesmeNo: text(s.sozlesmeNo),
+      minTutar: text(s.minTutar),
+      maxTutar: text(s.maxTutar),
+      showCancelled: s.showCancelled === true,
+    };
+    const range = TIME_RANGE_OPTIONS.some((o) => o.value === stored.timeRange)
+      ? (stored.timeRange as string)
+      : "all";
+    const storedPage = Number(stored.page) || 1;
+
+    skipNextDebounce.current = !!(f.customer || f.unitNo || f.sozlesmeNo);
+    // sessionStorage yalnız tarayıcıda okunur; ilk state'e koymak hydration
+    // uyuşmazlığı yaratır — bu yüzden geri yükleme efektte (ilk boyamadan önce).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProjectId(f.projectId);
+    setAgentId(f.agentId);
+    setType(f.type);
+    setFrom(toDateInputValue(f.from));
+    setTo(toDateInputValue(f.to));
+    setCustomer(f.customer);
+    setUnitNo(f.unitNo);
+    setTimeRange(range);
+    setShowCancelled(f.showCancelled);
+    setPercentRange(f.percentRange);
+    setSozlesmeNo(f.sozlesmeNo);
+    setSalesRep(f.salesRep);
+    setMinTutar(f.minTutar);
+    setMaxTutar(f.maxTutar);
+
+    if (isEmptyFilters(f) && storedPage <= 1) {
+      // Kayıttaki her şey düştü → sunucunun filtresiz listesi zaten doğru.
+      skipNextDebounce.current = false;
+      writeListFilters(LIST_KEY, null);
+      endListRestore();
+      return;
+    }
+    setRestoring(true);
+    void runQuery(f, storedPage, range).finally(() => {
+      setRestoring(false);
+      endListRestore();
+    });
+    return () => endListRestore();
+    // Yalnız ilk yüklemede.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
+      return;
+    }
+    if (skipNextDebounce.current) {
+      skipNextDebounce.current = false;
       return;
     }
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -397,6 +541,7 @@ export function SatislarClient({
               rep={rep}
               date={date}
               total={groupTotal}
+              currency={lines[0].currency}
               rowSpan={lines.length}
               thick={thick}
               cancelled={cancelled}
@@ -425,21 +570,21 @@ export function SatislarClient({
                   Excel İle Dışarı Aktar
                 </Button>
               </a>
+              {canImport && (
+                <Link href="/satislar/ice-aktar">
+                  <Button variant="outline">
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Excel&apos;den İçe Aktar
+                  </Button>
+                </Link>
+              )}
               {canCreate && (
-                <>
-                  <Link href="/satislar/ice-aktar">
-                    <Button variant="outline">
-                      <FileSpreadsheet className="h-4 w-4" />
-                      Excel&apos;den İçe Aktar
-                    </Button>
-                  </Link>
-                  <Link href="/satislar/yeni">
-                    <Button>
-                      <Plus className="h-4 w-4" />
-                      Yeni Satış Ekle
-                    </Button>
-                  </Link>
-                </>
+                <Link href="/satislar/yeni">
+                  <Button>
+                    <Plus className="h-4 w-4" />
+                    Yeni Satış Ekle
+                  </Button>
+                </Link>
               )}
             </>
           }
@@ -448,7 +593,7 @@ export function SatislarClient({
 
       <FadeIn delay={0.08} className="relative z-10 card-surface p-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Sözleşme No</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -462,7 +607,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Müşteri Adı</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -476,7 +621,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Daire No</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -490,7 +635,7 @@ export function SatislarClient({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Güncel Satış Temsilcisi</span>
             <Select
               value={salesRep || ALL}
@@ -516,7 +661,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Proje</span>
             <Select
               value={projectId || ALL}
@@ -542,7 +687,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Daire Tipi</span>
             <Select value={type || ALL} onValueChange={(v) => setType(v && v !== ALL ? v : "")}>
               <SelectTrigger className="w-full">
@@ -559,7 +704,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Acente</span>
             <Select
               value={agentId || ALL}
@@ -583,7 +728,7 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Tahsilat Yüzdesi</span>
             <Select
               value={percentRange || ALL}
@@ -609,8 +754,8 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Min Sözleşme Tutarı (€)</span>
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
+            <span className="text-xs text-muted-foreground">Min Sözleşme Tutarı (EUR karşılığı)</span>
             <Input
               type="number"
               inputMode="numeric"
@@ -621,8 +766,8 @@ export function SatislarClient({
               className="w-full"
             />
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">Max Sözleşme Tutarı (€)</span>
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
+            <span className="text-xs text-muted-foreground">Max Sözleşme Tutarı (EUR karşılığı)</span>
             <Input
               type="number"
               inputMode="numeric"
@@ -634,7 +779,7 @@ export function SatislarClient({
             />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Zaman Aralığı</span>
             <Select value={timeRange} onValueChange={(v) => applyTimeRange(v ?? "all")}>
               <SelectTrigger className="w-full">
@@ -654,11 +799,11 @@ export function SatislarClient({
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Sözleşme Tarihi (Baş.)</span>
             <DatePicker value={from} onChange={setFrom} placeholder="Başlangıç" />
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col justify-end gap-1.5">
             <span className="text-xs text-muted-foreground">Sözleşme Tarihi (Bitiş)</span>
             <DatePicker value={to} onChange={setTo} placeholder="Bitiş" />
           </div>
@@ -683,6 +828,27 @@ export function SatislarClient({
         </div>
       </FadeIn>
 
+      {/* Geri yükleme iskeleti — globals.css [data-list-restore] ile ilk HTML'de de görünür. */}
+      <div
+        data-list-skeleton
+        aria-busy="true"
+        aria-label="Liste yükleniyor"
+        className={cn("relative z-10 card-surface p-3", restoring ? "block" : "hidden")}
+      >
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-8 animate-pulse rounded-md bg-muted" />
+          ))}
+        </div>
+      </div>
+
+      {loadError && (
+        <p className="relative z-10 text-sm text-danger-text" role="alert">
+          {loadError}
+        </p>
+      )}
+
+      <div data-list-results className={cn("space-y-4", restoring && "hidden")}>
       <FadeIn delay={0.14} className="relative z-10 card-surface">
         <Table>
           <TableHeader>
@@ -746,6 +912,7 @@ export function SatislarClient({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

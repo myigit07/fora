@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Money } from "@/components/ui/money";
+import { currencySymbol } from "@/lib/money";
 import { EXPENSE_PAYER_LABELS, EXPENSE_PAYERS } from "@/lib/labels";
 import { withCurrent } from "@/lib/with-current";
 import { addSaleExpenseItem, deleteSaleExpenseItem } from "./actions";
@@ -32,11 +33,14 @@ export function SaleExpenseItems({
   items,
   expenseOptions,
   canEdit,
+  currency = "EUR",
 }: {
   saleId: string;
   items: ExpenseItemRow[];
   expenseOptions: string[];
   canEdit: boolean;
+  /** Sözleşme para birimi (masraf tutarları bu birimde). */
+  currency?: string;
 }) {
   const router = useRouter();
   const [expenseItem, setExpenseItem] = useState("");
@@ -111,7 +115,7 @@ export function SaleExpenseItems({
                 </Badge>
               </div>
               <div className="flex items-center gap-3">
-                <Money value={item.amountEur} className="text-sm font-semibold" />
+                <Money value={item.amountEur} currency={currency} className="text-sm font-semibold" />
                 {canEdit && (
                   <Button
                     variant="ghost"
@@ -171,7 +175,7 @@ export function SaleExpenseItems({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-muted-foreground">Tutar (€)</label>
+            <label className="text-xs text-muted-foreground">Tutar ({currencySymbol(currency)})</label>
             <div className="w-32">
               <NumberInput decimals={2} value={amount} onChange={setAmount} />
             </div>

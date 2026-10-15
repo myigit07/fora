@@ -5,8 +5,9 @@
 # the commit (it has already succeeded by the time this runs) and neither
 # touches git history or the network:
 #   1. codebase-memory graph refresh — keep the local knowledge graph in sync.
-#   2. CLAUDE.md reminder — nag if a "significant" area changed without a
-#      matching CLAUDE.md edit.
+#   2. Docs guard — (a) warn when CLAUDE.md exceeds its size budget, and
+#      (b) remind to update the owning doc IN PLACE when a "significant" area
+#      changed without touching CLAUDE.md / .claude/rules/ / docs/.
 #
 # Install with:  npm run hooks:install   (or)  bash scripts/hooks/install.sh
 
@@ -58,13 +59,32 @@ refresh_codebase_memory() {
 }
 refresh_codebase_memory
 
-# ── 2) CLAUDE.md staleness reminder ───────────────────────────────────────
-# Files changed in the commit just made.
+# ── 2) Docs guard ─────────────────────────────────────────────────────────
+# ANSI yellow if the terminal supports it.
+y=''; r=''
+if [ -t 1 ]; then y="$(printf '\033[33m')"; r="$(printf '\033[0m')"; fi
+
+# 2a) Size budget — CLAUDE.md is loaded into EVERY session, so it must stay
+# small. Checked on every commit, whether or not CLAUDE.md changed.
+root="$(git rev-parse --show-toplevel 2>/dev/null)"
+max_chars=30000
+if [ -n "$root" ] && [ -f "$root/CLAUDE.md" ]; then
+  size="$(wc -m < "$root/CLAUDE.md" 2>/dev/null | tr -d ' ')"
+  if [ -n "$size" ] && [ "$size" -gt "$max_chars" ]; then
+    printf '%s\n' "${y}┌─ CLAUDE.md size warning ─────────────────────────────────────${r}"
+    printf '%s\n' "${y}│ CLAUDE.md is ${size} chars (budget ${max_chars}).${r}"
+    printf '%s\n' "${y}│ Move area detail to .claude/rules/<area>.md (paths:) or docs/,${r}"
+    printf '%s\n' "${y}│ and delete history (phases, dates, 'fixed bug' notes).${r}"
+    printf '%s\n' "${y}└──────────────────────────────────────────────────────────────${r}"
+  fi
+fi
+
+# 2b) Staleness reminder. Files changed in the commit just made.
 changed="$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
 [ -z "$changed" ] && exit 0
 
-# If CLAUDE.md was part of this commit, assume it was kept in sync — no nag.
-echo "$changed" | grep -q '^CLAUDE\.md$' && exit 0
+# If any project doc was part of this commit, assume it was kept in sync.
+echo "$changed" | grep -qE '^(CLAUDE\.md|\.claude/rules/.*\.md|docs/.*\.md)$' && exit 0
 
 # Patterns whose changes usually need to be reflected in CLAUDE.md.
 significant="$(printf '%s\n' "$changed" | grep -E \
@@ -73,8 +93,8 @@ significant="$(printf '%s\n' "$changed" | grep -E \
   -e '/actions\.ts$' \
   -e '^src/app/.*/page\.tsx$' \
   -e '^src/app/api/.*/route\.ts$' \
-  -e '^src/lib/(whatsapp|audit-log|auth|guards|session|rate-limit|admin-secret|notification|pdf/|excel/|tcmb|installment-status)' \
-  -e '^src/middleware\.ts$' \
+  -e '^src/lib/(whatsapp|audit-log|auth|guards|session|rate-limit|admin-secret|admin-session|notification|pdf/|excel/|tcmb|installment-status|money/|contract/|reports/|storage/|payments|contract-rate|date-range)' \
+  -e '^src/proxy\.ts$' \
   -e '^\.env\.example$' \
   -e '^package\.json$' \
   -e '^next\.config\.mjs$' \
@@ -82,14 +102,11 @@ significant="$(printf '%s\n' "$changed" | grep -E \
 
 [ -z "$significant" ] && exit 0
 
-# ANSI yellow if the terminal supports it.
-y=''; r=''
-if [ -t 1 ]; then y="$(printf '\033[33m')"; r="$(printf '\033[0m')"; fi
-
-printf '%s\n' "${y}┌─ CLAUDE.md reminder ─────────────────────────────────────────${r}"
-printf '%s\n' "${y}│ This commit changed significant areas but did NOT touch${r}"
-printf '%s\n' "${y}│ CLAUDE.md. If it added/changed a model, route, action,${r}"
-printf '%s\n' "${y}│ integration, env var, or role rule, update CLAUDE.md too.${r}"
+printf '%s\n' "${y}┌─ Docs reminder ──────────────────────────────────────────────${r}"
+printf '%s\n' "${y}│ Significant areas changed; no CLAUDE.md / .claude/rules /${r}"
+printf '%s\n' "${y}│ docs change. If behavior changed, update the file that owns${r}"
+printf '%s\n' "${y}│ the area IN PLACE: rewrite the old sentence, don't append.${r}"
+printf '%s\n' "${y}│ No history (phases, dates, 'fixed bug') — git log has it.${r}"
 printf '%s\n' "${y}│${r}"
 printf '%s\n' "${y}│ Changed & flagged:${r}"
 printf '%s\n' "$significant" | sed "s/^/${y}│   • ${r}/"

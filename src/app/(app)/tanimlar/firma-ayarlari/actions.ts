@@ -3,14 +3,16 @@
 import { revalidatePath } from "next/cache";
 import PizZip from "pizzip";
 import { prisma } from "@/lib/prisma";
-import { requireFinans } from "@/lib/guards";
+import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import {
   uploadFile,
   DOCX_ONLY_TYPES,
   MAX_DOCX_SIZE_BYTES,
 } from "@/lib/storage";
-import { companyCardSchema, type CompanyCardValues } from "./schema";
+import { companyCardSchema, parseStringArray, type CompanyCardValues } from "./schema";
+import { normalizePhoneInput } from "@/lib/phone-validation";
+import { parseContractLanguage } from "@/lib/contract/language";
 import {
   companyBankAccountSchema,
   normalizeBankCode,
@@ -43,14 +45,14 @@ function hasImageSignature(buffer: Buffer, mimeType: string): boolean {
 // caller's company before use.
 export async function updateCompanyCard(input: CompanyCardValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
     const parsed = companyCardSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const d = parsed.data;
 
-    const phones = (d.contactPhones ?? []).map((p) => p.trim()).filter(Boolean);
+    const inputPhones = (d.contactPhones ?? []).map((p) => p.trim()).filter(Boolean);
     const emails = (d.contactEmails ?? []).map((e) => e.trim()).filter(Boolean);
     const userIds = Array.from(new Set(d.salesContactUserIds ?? []));
 
@@ -66,8 +68,23 @@ export async function updateCompanyCard(input: CompanyCardValues) {
 
     const existing = await prisma.company.findUnique({
       where: { id: user.companyId },
-      select: { name: true, address: true },
+      select: { name: true, address: true, contactPhones: true },
     });
+
+    // Firma telefonları: ülke kodu zorunlu. Kayıtlı listede aynen bulunan
+    // (değiştirilmemiş) numara doğrulanmadan korunur; yeni/değişen numara
+    // doğrulanıp uluslararası biçimde saklanır.
+    const storedPhones = new Set(parseStringArray(existing?.contactPhones).map((p) => p.trim()));
+    const phones: string[] = [];
+    for (const [i, raw] of inputPhones.entries()) {
+      if (storedPhones.has(raw)) {
+        phones.push(raw);
+        continue;
+      }
+      const phone = normalizePhoneInput(raw, "COUNTRY_CODE_REQUIRED", `İletişim No ${i + 1}`);
+      if (!phone.ok) return { error: phone.error };
+      if (phone.value) phones.push(phone.value);
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.company.update({
@@ -118,7 +135,7 @@ export async function updateCompanyCard(input: CompanyCardValues) {
 
 export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
     const parsed = companyBankAccountSchema.safeParse(input);
     if (!parsed.success) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
@@ -184,7 +201,7 @@ export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
 
 export async function deleteCompanyBankAccount(id: string) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
     const existing = await prisma.companyBankAccount.findUnique({ where: { id } });
     if (!existing || existing.companyId !== user.companyId) {
       return { error: "Banka hesabı bulunamadı." };
@@ -214,7 +231,7 @@ export async function deleteCompanyBankAccount(id: string) {
 
 export async function uploadCompanyLogo(formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
 
     const file = formData.get("file");
     if (!(file instanceof File)) {
@@ -283,13 +300,18 @@ function isValidDocx(bytes: Uint8Array): boolean {
 // objects are intentionally retained (history), never hard-deleted.
 export async function uploadContractTemplate(formData: FormData) {
   try {
-    const user = await requireFinans();
+    const user = await requirePermission("company.edit");
 
-    // TEKLI (single-sale) vs TOPLU (multi-apartment bundle) — a company keeps one
-    // active template PER type. Default to TEKLI so an older caller that omits the
-    // field keeps the pre-existing single-template behavior.
+    // TEKLI (single-sale) vs TOPLU (multi-apartment bundle) × Sözleşme dili
+    // (TR / TR_RU / TR_EN) — a company keeps one active template PER (type,
+    // language) slot. Default to TEKLI so an older caller that omits the field
+    // keeps the pre-existing single-template behavior; the language is required.
     const rawType = formData.get("type");
     const templateType = rawType === "TOPLU" ? "TOPLU" : "TEKLI";
+    const language = parseContractLanguage(formData.get("language"));
+    if (!language) {
+      return { error: "Şablon dili seçilmedi." };
+    }
 
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
@@ -317,16 +339,17 @@ export async function uploadContractTemplate(formData: FormData) {
     const originalFileName = (file.name || "sablon.docx").slice(0, 255);
 
     const created = await prisma.$transaction(async (tx) => {
-      // Deactivate only the SAME type's active template — the other type's active
-      // template must stay untouched (single-sale and bundle templates coexist).
+      // Deactivate only the SAME slot's (type + language) active template — every
+      // other slot's active template stays untouched (all six coexist).
       await tx.contractTemplate.updateMany({
-        where: { companyId: user.companyId, type: templateType, isActive: true },
+        where: { companyId: user.companyId, type: templateType, language, isActive: true },
         data: { isActive: false },
       });
       return tx.contractTemplate.create({
         data: {
           companyId: user.companyId,
           type: templateType,
+          language,
           fileKey: result.key,
           originalFileName,
           uploadedByName: user.name,
@@ -346,7 +369,11 @@ export async function uploadContractTemplate(formData: FormData) {
       entityType: "CONTRACT_TEMPLATE",
       entityId: created.id,
       entityName: originalFileName,
-      metadata: { fileKey: result.key, type: templateType },
+      metadata: {
+        fileKey: result.key,
+        type: templateType,
+        language,
+      },
     });
 
     return { success: true as const };

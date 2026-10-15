@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
+import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { EmlakciListDocument } from "@/lib/pdf/emlakcilar-document";
 
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
+  const auth = await checkPermissionRoute("definitions.exportList");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const [company, agents] = await Promise.all([
     prisma.company.findUnique({ where: { id: user.companyId } }),
@@ -23,6 +24,7 @@ export async function GET() {
     return new NextResponse("Not found", { status: 404 });
   }
 
+  await ensurePdfFontsReady();
   const buffer = await renderToBuffer(
     EmlakciListDocument({
       data: {
@@ -36,7 +38,7 @@ export async function GET() {
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="acente-listesi.pdf"`,
+      "Content-Disposition": contentDisposition("acente-listesi.pdf"),
     },
   });
 }

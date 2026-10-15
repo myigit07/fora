@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import * as XLSX from "xlsx";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
 import {
   SALE_HEADER_ROW,
   INSTALLMENT_HEADER_ROW,
@@ -9,12 +10,8 @@ import {
 } from "@/lib/excel/sale-import-columns";
 
 export async function GET() {
-  const user = await getCurrentUser();
-  // GEÇİCİ (2026-09-11): SATIS de şablon indirebilir (FINANS ile eşit yazma, kullanıcı
-  // kararı); YONETICI salt-okunur engelli kalır. KALICI hâlde: user.role !== "FINANS".
-  if (!user || (user.role !== "FINANS" && user.role !== "SATIS")) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
+  const auth = await checkPermissionRoute("sale.import");
+  if ("response" in auth) return auth.response;
 
   const wb = XLSX.utils.book_new();
 
@@ -30,7 +27,7 @@ export async function GET() {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="satis-sablonu.xlsx"`,
+      "Content-Disposition": contentDisposition("satis-sablonu.xlsx"),
     },
   });
 }

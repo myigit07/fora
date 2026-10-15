@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QuickCollectionDialog } from "@/components/quick-collection-dialog";
 import { QuickSaleDialog } from "@/components/quick-sale-dialog";
-import { NAV_ITEMS } from "./nav-items";
+import { NAV_ITEMS, navItemsFor } from "./nav-items";
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -43,9 +43,7 @@ export function SidebarNav({
     return match?.label ?? null;
   });
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.roles || (!!userRole && item.roles.includes(userRole))
-  );
+  const visibleItems = navItemsFor(userRole);
 
   function renderItem(item: (typeof visibleItems)[number]) {
         const Icon = item.icon;

@@ -22,12 +22,20 @@ import {
   type ContractEditData,
 } from "./contract-actions";
 import { AddDaireForm } from "./add-daire-form";
+import { customerComboboxOption } from "./buyers-field";
+import {
+  equalOwnershipSplit,
+  ownershipSharesError,
+  redistributeOwnership,
+} from "@/lib/contract/ownership-split";
 
 type BuyerDraft = { customerId: string; name: string; ownershipPercent: number | undefined };
 
-// FINANS-only "Sözleşmeyi Düzenle" surface (Sözleşme Kartı). v2: buyers are managed
-// ONCE at the contract level (they apply to every daire) — add/remove/reorder/pay.
-// Daire add/remove is also here. All writes go through the Part C server actions.
+// "Sözleşmeyi Düzenle" (Sözleşme Kartı) iki bölüm, iki yetki — TEK action (getContractEditData):
+//   • Alıcılar & Mülkiyet Payları — contract.buyersFeatures.edit (FINANS, SATIS).
+//     v2: alıcılar sözleşme genelidir (tüm dairelere uygulanır) — ekle/çıkar/sırala/pay.
+//   • Daireler (ekle/çıkar) — yalnız sunucu `apartments` döndürdüğünde (contract.manage: FINANS).
+// Hangi bölümün görüneceğine sunucunun döndürdüğü veri karar verir; istemci bayrağı yok.
 export function ContractEditDialog({
   contractId,
   saleId,
@@ -38,19 +46,25 @@ export function ContractEditDialog({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<ContractEditData | null>(null);
+  const [buyersData, setBuyersData] = useState<ContractEditData | null>(null);
+  // Daireler bölümü: yalnız contract.manage yetkisinde sunucu doldurur.
+  const data = buyersData?.apartments ?? null;
   const [busy, setBusy] = useState(false);
   const [addingDaire, setAddingDaire] = useState(false);
   const [confirmRemoveSale, setConfirmRemoveSale] = useState<string | null>(null);
   // Local editable buyer draft (customerId + name + ownership%). Saved as a whole.
   const [buyerDraft, setBuyerDraft] = useState<BuyerDraft[]>([]);
 
+  // Eski (payı boş) sözleşme: eşit bölüşümle ön-doldurulur ki kaydetme %100
+  // kontrolünden geçsin. Payı kayıtlı olanlar aynen yüklenir.
   function seedDraft(d: ContractEditData) {
+    const allNull = d.buyers.every((b) => b.ownershipPercent == null);
+    const eq = equalOwnershipSplit(d.buyers.length);
     setBuyerDraft(
-      d.buyers.map((b) => ({
+      d.buyers.map((b, i) => ({
         customerId: b.customerId,
         name: b.name,
-        ownershipPercent: b.ownershipPercent ?? undefined,
+        ownershipPercent: allNull ? eq[i] : b.ownershipPercent ?? undefined,
       }))
     );
   }
@@ -59,10 +73,10 @@ export function ContractEditDialog({
     const result = await getContractEditData(contractId);
     if ("error" in result) {
       toast.error(result.error);
-      setData(null);
+      setBuyersData(null);
       return;
     }
-    setData(result);
+    setBuyersData(result);
     seedDraft(result);
   }
 
@@ -72,17 +86,8 @@ export function ContractEditDialog({
     setLoading(true);
     setAddingDaire(false);
     setConfirmRemoveSale(null);
-    getContractEditData(contractId)
-      .then((result) => {
-        if ("error" in result) {
-          toast.error(result.error);
-          setData(null);
-        } else {
-          setData(result);
-          seedDraft(result);
-        }
-      })
-      .finally(() => setLoading(false));
+    refresh().finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, contractId]);
 
   async function run(
@@ -102,23 +107,39 @@ export function ContractEditDialog({
     return true;
   }
 
-  const nameOf = (id: string) => data?.options.customers.find((c) => c.id === id)?.name ?? id;
+  const nameOf = (id: string) => buyersData?.customers.find((c) => c.id === id)?.name ?? id;
 
   const multi = buyerDraft.length >= 2;
-  const evenSplit = buyerDraft.length > 0 ? Math.round((100 / buyerDraft.length) * 100) / 100 : 0;
-  const anyPct = buyerDraft.some((b) => b.ownershipPercent != null);
+  const sharesError = ownershipSharesError(buyerDraft.map((b) => b.ownershipPercent));
   const pctSum = buyerDraft.reduce((s, b) => s + (b.ownershipPercent ?? 0), 0);
 
-  const buyerCandidates = (data?.options.customers ?? []).filter(
+  const buyerCandidates = (buyersData?.customers ?? []).filter(
     (c) => !buyerDraft.some((b) => b.customerId === c.id)
   );
 
+  // Ekle/çıkar: paylar otomatikse (eşit/boş) yeniden eşit bölünür; elle
+  // değiştirildiyse korunur (yeni alıcı boş başlar) — sihirbazla aynı kural.
   function addBuyer(id: string) {
     if (!id || buyerDraft.some((b) => b.customerId === id)) return;
-    setBuyerDraft((prev) => [...prev, { customerId: id, name: nameOf(id), ownershipPercent: undefined }]);
+    setBuyerDraft((prev) => {
+      const next = [...prev, { customerId: id, name: nameOf(id), ownershipPercent: undefined }];
+      const shares = redistributeOwnership(
+        prev.map((b) => b.ownershipPercent),
+        next.map((_, i) => (i < prev.length ? i : -1))
+      );
+      return next.map((b, i) => ({ ...b, ownershipPercent: shares[i] }));
+    });
   }
   function removeBuyer(id: string) {
-    setBuyerDraft((prev) => prev.filter((b) => b.customerId !== id));
+    setBuyerDraft((prev) => {
+      const keep = prev.map((_, i) => i).filter((i) => prev[i].customerId !== id);
+      const shares = redistributeOwnership(prev.map((b) => b.ownershipPercent), keep);
+      return keep.map((pi, i) => ({ ...prev[pi], ownershipPercent: shares[i] }));
+    });
+  }
+  function resetEqual() {
+    const eq = equalOwnershipSplit(buyerDraft.length);
+    setBuyerDraft((prev) => prev.map((b, i) => ({ ...b, ownershipPercent: eq[i] })));
   }
   function setPercent(id: string, pct: number | undefined) {
     setBuyerDraft((prev) => prev.map((b) => (b.customerId === id ? { ...b, ownershipPercent: pct } : b)));
@@ -127,6 +148,11 @@ export function ContractEditDialog({
   async function saveBuyers() {
     if (buyerDraft.length === 0) {
       toast.error("En az bir alıcı gerekli.");
+      return;
+    }
+    if (sharesError) {
+      toast.error(sharesError);
+      document.getElementById("contract-buyers-section")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     await run(
@@ -145,7 +171,7 @@ export function ContractEditDialog({
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
-            Sözleşmeyi Düzenle{data ? ` — ${data.contract.contractNumber}` : ""}
+            Sözleşmeyi Düzenle{buyersData ? ` — ${buyersData.contract.contractNumber}` : ""}
           </DialogTitle>
         </DialogHeader>
 
@@ -156,14 +182,14 @@ export function ContractEditDialog({
           </div>
         )}
 
-        {!loading && data && (
+        {!loading && buyersData && (
           <div className="space-y-6">
             {/* --- Alıcılar (sözleşme geneli) --- */}
-            <section className="space-y-3">
+            <section id="contract-buyers-section" className="space-y-3">
               <h3 className="text-sm font-semibold">Alıcılar & Mülkiyet Payları</h3>
               <p className="text-xs text-muted-foreground">
                 Alıcılar sözleşme genelidir; sözleşmedeki tüm dairelere uygulanır. Paylar
-                yalnızca bilgilendirme amaçlıdır.
+                bilgi amaçlıdır; birden fazla alıcıda toplam %100 olmalıdır.
               </p>
               <div className="flex flex-wrap gap-2">
                 {buyerDraft.map((b) => (
@@ -177,11 +203,10 @@ export function ContractEditDialog({
                         <span className="w-16">
                           <NumberInput
                             decimals={2}
+                            emptyAsNaN
                             value={b.ownershipPercent}
-                            onChange={(v) =>
-                              setPercent(b.customerId, v == null || Number.isNaN(v) ? undefined : v)
-                            }
-                            placeholder={String(evenSplit)}
+                            onChange={(v) => setPercent(b.customerId, Number.isFinite(v) ? v : undefined)}
+                            aria-label={`${b.name} mülkiyet payı (%)`}
                             className="h-6 px-1.5 text-right text-xs"
                           />
                         </span>
@@ -203,17 +228,24 @@ export function ContractEditDialog({
                 ))}
               </div>
 
-              {multi && anyPct && (
-                <p className="text-xs text-muted-foreground">
-                  Pay toplamı: %{Math.round(pctSum * 100) / 100} (bilgilendirme amaçlı; %100 zorunlu değil)
-                </p>
+              {multi && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className={sharesError ? "text-danger-text" : "text-muted-foreground"}>
+                    Pay toplamı: %{(Math.round(pctSum * 100) / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetEqual}
+                    className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    Eşit böl
+                  </button>
+                </div>
               )}
+              {multi && sharesError && <p className="text-xs text-danger-text">{sharesError}</p>}
 
               <Combobox
-                options={buyerCandidates.map((c) => ({
-                  value: c.id,
-                  label: c.phone ? `${c.name} — ${c.phone}` : c.name,
-                }))}
+                options={buyerCandidates.map(customerComboboxOption)}
                 value=""
                 onChange={(v) => v && addBuyer(v)}
                 placeholder="Alıcı ekle"
@@ -226,7 +258,8 @@ export function ContractEditDialog({
               </div>
             </section>
 
-            {/* --- Daireler --- */}
+            {/* --- Daireler (yalnız contract.manage) --- */}
+            {data && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Daireler ({data.sales.length})</h3>
@@ -306,6 +339,7 @@ export function ContractEditDialog({
                 <div className="rounded-lg border bg-muted/20 p-4">
                   <AddDaireForm
                     contractId={contractId}
+                    contractCurrency={data.contract.currency}
                     salesChannel={data.contract.salesChannel}
                     mode={data.contract.paymentEntryMode}
                     projects={data.options.projects}
@@ -321,6 +355,7 @@ export function ContractEditDialog({
                 </div>
               )}
             </section>
+            )}
           </div>
         )}
       </DialogContent>

@@ -46,14 +46,31 @@ export const EXPENSE_PAYER_RU_LABELS: Record<string, string> = {
   SATICI: "Продавец",
 };
 
+// English labels for the ExpensePayer enum — {masraf_kim_oder_en} on the English
+// side of a Turkish-English (TR-EN) template.
+export const EXPENSE_PAYER_EN_LABELS: Record<string, string> = {
+  ALICI: "Buyer",
+  SATICI: "Seller",
+};
+
 export const EXPENSE_PAYERS = ["ALICI", "SATICI"] as const;
+
+// YALNIZ ödeme formu ve ödeme listeleri (tahsilat / komisyon ödemesi / ek iş
+// tahsilatı): elle girilen değer bir KUR değil, sözleşme para birimindeki
+// karşılık TUTARIdır. Sözleşme Kuru (sihirbaz) ve Log Kayıtları bu etiketleri
+// değil EXCHANGE_RATE_TYPE_LABELS'ı kullanır.
+export const PAYMENT_RATE_MODE_LABELS: Record<string, string> = {
+  MERKEZ_BANKASI: "Merkez Bankası Kuru",
+  MANUEL: "Manuel Karşılık",
+};
 
 export const EXCHANGE_RATE_TYPE_LABELS: Record<string, string> = {
   MERKEZ_BANKASI: "Merkez Bankası Kuru",
   MANUEL: "Manuel Kur",
 };
 
-export const CURRENCY_OPTIONS = ["EUR", "TRY", "USD", "GBP", "RUB"] as const;
+// Ödeme para birimi seçenekleri artık firma CurrencyOption kataloğu ∩ TCMB
+// (src/lib/payments.ts getPaymentCurrencyOptions); eski sabit liste kaldırıldı.
 
 export const NOTIFICATION_EVENT_LABELS: Record<string, string> = {
   YENI_SATIS: "Yeni Satış",

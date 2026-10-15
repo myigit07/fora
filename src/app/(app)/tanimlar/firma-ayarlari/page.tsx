@@ -1,9 +1,11 @@
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
 import { ROLE_LABELS } from "@/lib/labels";
 import { FirmaAyarlariClient } from "./firma-ayarlari-client";
 import { parseStringArray } from "./schema";
+import { CONTRACT_LANGUAGES } from "@/lib/contract/language";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +21,7 @@ async function safePresign(key: string | null): Promise<string | null> {
 }
 
 export default async function FirmaAyarlariPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — SATIS şu an FINANS/YONETICI
-  // ile eşit erişimli (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye
-  // yönlendirilmeli (Firma Kartı banka/IBAN içerir). YONETICI salt-okunur. bkz. CLAUDE.md "Roles".
+  const user = await requirePermissionPage("company.view");
 
   const [company, users, currencyOptions, contractTemplate] = await Promise.all([
     prisma.company.findUniqueOrThrow({
@@ -66,6 +65,7 @@ export default async function FirmaAyarlariPage() {
       select: {
         id: true,
         type: true,
+        language: true,
         fileKey: true,
         originalFileName: true,
         uploadedByName: true,
@@ -74,29 +74,32 @@ export default async function FirmaAyarlariPage() {
     }),
   ]);
 
-  // One active template per type (TEKLI single-sale / TOPLU multi-apartment).
-  const tekliTemplate = contractTemplate.find((t) => t.type === "TEKLI") ?? null;
-  const topluTemplate = contractTemplate.find((t) => t.type === "TOPLU") ?? null;
-  const [tekliTemplateUrl, topluTemplateUrl] = await Promise.all([
-    safePresign(tekliTemplate?.fileKey ?? null),
-    safePresign(topluTemplate?.fileKey ?? null),
-  ]);
-  const toTemplateProp = (
-    t: typeof tekliTemplate,
-    url: string | null
-  ) =>
-    t
-      ? {
-          originalFileName: t.originalFileName,
-          uploadedByName: t.uploadedByName,
-          uploadedAt: t.uploadedAt.toISOString(),
-          downloadUrl: url,
-        }
-      : null;
+  // One active template per slot: (TEKLI single-sale / TOPLU multi-apartment) ×
+  // Sözleşme dili (TR / TR_RU / TR_EN) — six independent slots.
+  const templateSlots = await Promise.all(
+    (["TEKLI", "TOPLU"] as const).flatMap((type) =>
+      CONTRACT_LANGUAGES.map(async (language) => {
+        const t = contractTemplate.find((x) => x.type === type && x.language === language) ?? null;
+        const url = await safePresign(t?.fileKey ?? null);
+        return {
+          type,
+          language,
+          template: t
+            ? {
+                originalFileName: t.originalFileName,
+                uploadedByName: t.uploadedByName,
+                uploadedAt: t.uploadedAt.toISOString(),
+                downloadUrl: url,
+              }
+            : null,
+        };
+      })
+    )
+  );
 
   return (
     <FirmaAyarlariClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "company.edit")}
       company={{
         name: company.name,
         logoUrl: company.logoUrl,
@@ -113,8 +116,7 @@ export default async function FirmaAyarlariPage() {
         isActive: u.isActive,
       }))}
       currencyOptions={currencyOptions.map((c) => c.name)}
-      tekliTemplate={toTemplateProp(tekliTemplate, tekliTemplateUrl)}
-      topluTemplate={toTemplateProp(topluTemplate, topluTemplateUrl)}
+      templateSlots={templateSlots}
     />
   );
 }

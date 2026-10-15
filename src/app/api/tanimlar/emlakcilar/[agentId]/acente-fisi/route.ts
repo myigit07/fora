@@ -1,16 +1,20 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-import {
-  computeInstallmentAllocations,
-  isOverdueStatus,
-} from "@/lib/installment-status";
-import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { checkPermissionRoute } from "@/lib/guards";
+import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { calcCommissionRate } from "@/lib/contract/pricing";
-import { buildOrtakLedgers } from "@/lib/contract/ortak-report-ledgers";
+import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
+import { loadAgentCommissionPayments } from "@/lib/agent-commissions";
+import {
+  describeCommissionPaymentFilters,
+  filterCommissionPayments,
+  parseCommissionPaymentFilters,
+} from "@/lib/commission-payment-list";
+import { saleOverdueAmount, saleOverdueContract } from "@/app/(app)/raporlar/aggregations";
 import {
   AcenteFisiDocument,
   type AcenteFisiSale,
@@ -32,20 +36,12 @@ async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
 }
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
-  // Commission data must never reach SATIS — same posture as everywhere else.
-  // GEÇİCİ (2026-09-11): SATIS de indirebilir (komisyon görünürlüğü dahil) — FINANS/
-  // YONETICI ile eşit (kullanıcı kararı). KALICI hâlde son `&& user.role !== "SATIS"`
-  // kaldırılmalı (SATIS tekrar 403 alır). bkz. CLAUDE.md "Roles".
-  if (user.role !== "FINANS" && user.role !== "YONETICI" && user.role !== "SATIS") {
-    return new NextResponse("Forbidden", { status: 403 });
-  }
+  const auth = await checkPermissionRoute("agent.fisi");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const { agentId } = await params;
   const agent = await prisma.agent.findUnique({
@@ -60,95 +56,53 @@ export async function GET(
   // fiche spec). Channel filter matches the Satış Kartı commission gate + the
   // shared getAgentSalesWithCommission helper, so commission visibility stays
   // consistent everywhere (legacy null/direct-channel rows are excluded).
-  const sales = await prisma.sale.findMany({
-    where: {
-      agentId: agent.id,
-      companyId: user.companyId,
-      status: "AKTIF",
-      salesChannel: "ACENTE_ILE",
-    },
-    include: {
-      project: { select: { name: true } },
-      apartment: { select: { unitNo: true, type: true } },
-      // v2: buyer name(s) from the contract's uniform buyer list.
-      // paymentEntryMode drives the ORTAK ledger distribution below.
-      contract: {
-        select: {
-          paymentEntryMode: true,
-          customers: {
-            orderBy: { sortOrder: "asc" },
-            select: { customer: { select: { name: true } } },
-          },
-        },
-      },
-      installments: { orderBy: { installmentNo: "asc" } },
-      collections: { select: { amountEur: true } },
-      commissionPayments: { select: { amountEur: true } },
-    },
-    orderBy: { contractDate: "asc" },
+  // Çoklu para birimi (commit 7): TEK rapor yükleyicisi — Raporlar/Genel Bakış/
+  // Acente Kartı ile aynı EUR çevirisi ve ORTAK dağıtımı. Fiş birden fazla
+  // sözleşmeyi topladığı için tutarlar EUR: fiyat/komisyon/kalan/vadesi geçmiş
+  // sözleşme kuruyla, tahsil edilen ve ödenen komisyon gerçek EUR.
+  const sales = await loadSalesForReports(user.companyId, {
+    agentId: agent.id,
+    status: "AKTIF",
+    salesChannel: "ACENTE_ILE",
   });
 
-  // ORTAK sözleşmelerde taksit/tahsilat Contract seviyesinde (saleId NULL) durur,
-  // bu yüzden sale.installments / sale.collections BOŞ gelir — düzeltilmeden ORTAK
-  // satışlar fişte €0 tahsilat/tam kalan gösterirdi. Rapor/dashboard/WhatsApp ile
-  // aynı paylaşımlı mantığı kullanarak sözleşme-seviyesi figürleri dairelere
-  // satış-fiyatı oranıyla kuruş-tam dağıtıyoruz (yalnız görüntü; hiçbir şey
-  // kalıcı yazılmaz). DAIRE_BAZLI satışlar kendi Sale-bağlı satırlarını kullanır.
-  const ortakLedgers = await buildOrtakLedgers(user.companyId, sales);
+  const fisiSales: AcenteFisiSale[] = sales.map((s) => ({
+    projectName: s.projectName,
+    unitNo: s.unitNo,
+    contractDate: s.contractDate,
+    customerName: s.customerName,
+    apartmentType: s.apartmentType,
+    salePriceEur: s.salePriceEur,
+    collectedEur: s.collectedEur,
+    overdueEur: saleOverdueAmount(s),
+    overdue: saleOverdueContract(s),
+    remainingCollectionEur: Math.max(0, s.remainingEur),
+    commissionAmountEur: s.commissionAmountEur,
+    // Oran saklanmaz — girilen komisyon / satış fiyatından türetilir (bilgi amaçlı).
+    commissionRate: calcCommissionRate(s.commissionAmountEur, s.salePriceEur),
+    commissionPaidEur: s.commissionPaidEur,
+    commissionRemainingEur: s.commissionRemainingEur,
+    // Satırlar sözleşme biriminde (+ EUR); TOPLAM EUR.
+    currency: s.currency,
+    salePrice: s.salePrice,
+    collected: s.collectedContract,
+    remainingCollection: Math.max(0, s.remaining),
+    commissionAmount: s.commissionAmount,
+    commissionPaid: s.commissionPaid,
+    commissionRemaining: s.commissionRemaining,
+  }));
 
-  const fisiSales: AcenteFisiSale[] = sales.map((s) => {
-    const salePriceEur = Number(s.salePriceEur);
-    // ORTAK sözleşme satışı → dağıtılmış sözleşme-seviyesi defter; aksi hâlde
-    // (DAIRE_BAZLI / legacy) Sale'e bağlı kendi satırları.
-    const ortakLedger =
-      s.contract?.paymentEntryMode === "ORTAK" ? ortakLedgers.get(s.id) : undefined;
-    const collectedEur = ortakLedger
-      ? ortakLedger.totalCollected
-      : s.collections.reduce((sum, c) => sum + Number(c.amountEur), 0);
-    const installmentRows = ortakLedger
-      ? ortakLedger.installments.map((i) => ({
-          id: i.id,
-          dueDate: i.dueDate,
-          amountEur: i.amountEur,
-          installmentNo: 0,
-        }))
-      : s.installments.map((i) => ({
-          id: i.id,
-          dueDate: i.dueDate,
-          amountEur: Number(i.amountEur),
-          installmentNo: i.installmentNo,
-        }));
-    const { byId } = computeInstallmentAllocations(installmentRows, collectedEur);
-    // Vadesi geçen tutar = gecikmiş taksitlerin KALAN bakiyesi (FIFO dağıtımı).
-    const overdueEur = installmentRows.reduce((sum, i) => {
-      const a = byId[i.id];
-      return a && isOverdueStatus(a.status) ? sum + a.remaining : sum;
-    }, 0);
-    const commissionAmountEur = Number(s.commissionAmountEur);
-    const commissionPaidEur = s.commissionPayments.reduce(
-      (sum, p) => sum + Number(p.amountEur),
-      0
-    );
-    return {
-      projectName: s.project.name,
-      unitNo: s.apartment.unitNo,
-      contractDate: s.contractDate,
-      customerName: saleBuyerDisplayName(s),
-      apartmentType: s.apartment.type,
-      salePriceEur,
-      collectedEur,
-      overdueEur,
-      remainingCollectionEur: Math.max(0, salePriceEur - collectedEur),
-      commissionAmountEur,
-      // Oran saklanmaz — girilen komisyon / satış fiyatından türetilir (bilgi amaçlı).
-      commissionRate: calcCommissionRate(commissionAmountEur, salePriceEur),
-      commissionPaidEur,
-      commissionRemainingEur: commissionAmountEur - commissionPaidEur,
-    };
-  });
+  // "Komisyon Ödemeleri": Acente Kartı'ndaki tabloyla AYNI kapsam ve AYNI filtre
+  // fonksiyonu — PDF ekranda görüleni basar; filtre varsa küçük not eklenir.
+  const searchParams = new URL(req.url).searchParams;
+  const paymentFilters = parseCommissionPaymentFilters((k) => searchParams.get(k));
+  const allPayments = await loadAgentCommissionPayments(agent.id, user.companyId);
+  const payments = filterCommissionPayments(allPayments, paymentFilters);
+  const paymentFilterNote = describeCommissionPaymentFilters(paymentFilters, allPayments);
 
   const logo = await loadLogo(agent.company.logoUrl);
 
+  await ensurePdfFontsReady();
   const buffer = await renderToBuffer(
     AcenteFisiDocument({
       data: {
@@ -167,6 +121,18 @@ export async function GET(
         firmaSignatureName: agent.company.name,
         acenteSignatureName: agent.name,
         sales: fisiSales,
+        payments: payments.map((p) => ({
+          paymentDate: p.paymentDate,
+          projectName: p.projectName,
+          unitNo: p.unitNo,
+          customerName: p.customerName,
+          originalAmount: p.originalAmount,
+          originalCurrency: p.originalCurrency,
+          amountEur: p.amountEur,
+          paymentMethod: p.paymentMethod,
+          cancelled: p.cancelled,
+        })),
+        paymentFilterNote,
         generatedAt: new Date(),
       },
     })
@@ -176,7 +142,7 @@ export async function GET(
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="acente-fisi-${safeName}.pdf"`,
+      "Content-Disposition": contentDisposition(`acente-fisi-${safeName}.pdf`),
     },
   });
 }

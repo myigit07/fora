@@ -8,6 +8,8 @@ import {
   NOTIFICATION_EVENT_LABELS,
 } from "@/lib/labels";
 import { formatEUR, formatMarketRate } from "@/lib/format";
+import { EUR, formatMoney, formatRate } from "@/lib/money";
+import { CONTRACT_LANGUAGE_LABELS } from "@/lib/contract/language";
 
 // Türkçe alan adları — audit log old/new değerlerindeki (Prisma satırı +
 // metadata) anahtarlar için. Bilinmeyen anahtarlar ham haliyle gösterilir.
@@ -29,6 +31,22 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   salePriceEur: "Satış Fiyatı",
   commissionAmountEur: "Komisyon Tutarı",
   extraWorksAmountEur: "Ek İşler Tutarı",
+  // Para-birimi-nötr adlar (çoklu para birimi, 2026-09-28 yeniden adlandırması).
+  // Eski "...Eur" anahtarları yukarıda KALIR: eski log kayıtları onları taşır.
+  listPriceGross: "Liste Fiyatı (Brüt)",
+  listPriceNet: "Liste Fiyatı (Net)",
+  salePrice: "Satış Fiyatı",
+  commissionAmount: "Komisyon Tutarı",
+  extraWorksAmount: "Ek İşler Tutarı",
+  deliveryDelayPenalty: "Gecikme Cezası",
+  deliveryDelayPenaltyEur: "Gecikme Cezası",
+  negotiatedCommissionTotal: "Toplam Komisyon (Pazarlıklı)",
+  negotiatedCommissionTotalEur: "Toplam Komisyon (Pazarlıklı)",
+  // Para birimi değişikliği (changeContractCurrency): düz metin özetler.
+  installmentsSummary: "Taksitler",
+  expenseItemsSummary: "Masraf Kalemleri",
+  listPrice: "Liste Fiyatı (Brüt)",
+  listPriceEur: "Liste Fiyatı (Brüt)",
   status: "Durum",
   notes: "Not",
   // Daire
@@ -39,6 +57,9 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   areaM2: "M²",
   // Müşteri / Acente / Kullanıcı / Firma
   name: "Ad",
+  // Katalogların çeviri adları (Daire / Site / Dükkan Özellikleri)
+  nameRu: "Rusça Adı",
+  nameEn: "İngilizce Adı",
   nationality: "Uyruk",
   phone: "Telefon",
   email: "E-posta",
@@ -52,11 +73,27 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   paymentDate: "Ödeme Tarihi",
   dueDate: "Vade Tarihi",
   installmentNo: "Taksit No",
-  amountEur: "Tutar",
+  amountEur: "EUR Karşılığı",
+  amount: "Tutar",
+  contractAmount: "Tutar",
   originalAmount: "Orijinal Tutar",
   originalCurrency: "Para Birimi",
   exchangeRateType: "Kur Türü",
   exchangeRate: "Kur",
+  // Sözleşme para birimi / kuru (çoklu para birimi)
+  currency: "Para Birimi",
+  listPriceCurrency: "Liste Fiyatı Para Birimi",
+  eurRate: "Sözleşme Kuru",
+  rateSource: "Kur Tipi",
+  rateDate: "Kur Tarihi",
+  manualEurTotal: "Manuel EUR Toplamı",
+  // Para birimi değiştirme — silinen kayıt özeti (metadata)
+  deletedCollections: "Silinen Tahsilatlar",
+  deletedCollectionsItems: "Silinen Tahsilat Kayıtları",
+  deletedExtraWorksCollections: "Silinen Ek İş Tahsilatları",
+  deletedExtraWorksCollectionsItems: "Silinen Ek İş Tahsilatı Kayıtları",
+  deletedCommissionPayments: "Silinen Komisyon Ödemeleri",
+  deletedCommissionPaymentsItems: "Silinen Komisyon Ödemesi Kayıtları",
   paymentMethod: "Ödeme Yöntemi",
   // WhatsApp / bildirim
   phoneNumber: "Telefon Numarası",
@@ -74,12 +111,35 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   mimeType: "Dosya Türü",
   totalRows: "Toplam Satır",
   createdCount: "Oluşturulan Kayıt",
+  // Sözleşme üretimi / şablon yükleme: seçilen sözleşme dili
+  language: "Sözleşme Dili",
 };
 
 // İç/teknik alanlar — kullanıcıya gösterilmez.
 const HIDDEN_FIELDS = new Set(["id", "companyId", "saleId", "createdById", "createdAt"]);
 
-const DATE_FIELDS = new Set(["contractDate", "collectionDate", "paymentDate", "dueDate"]);
+const DATE_FIELDS = new Set([
+  "contractDate",
+  "collectionDate",
+  "paymentDate",
+  "dueDate",
+  "rateDate",
+]);
+
+// Para alanları. Eski kayıtlar "...Eur" anahtarlarını taşır (endsWith("Eur")
+// yakalar); yeniden adlandırılmış para-birimi-nötr anahtarlar burada listelenir.
+const MONEY_FIELDS = new Set([
+  "listPriceGross",
+  "listPriceNet",
+  "salePrice",
+  "commissionAmount",
+  "extraWorksAmount",
+  "deliveryDelayPenalty",
+  "negotiatedCommissionTotal",
+  "listPrice",
+  "amount",
+  "contractAmount",
+]);
 
 // Enum değerlerinin Türkçe karşılıkları, alan bazında.
 const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = {
@@ -91,6 +151,8 @@ const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = {
   role: ROLE_LABELS,
   paymentMethod: PAYMENT_METHOD_LABELS,
   exchangeRateType: EXCHANGE_RATE_TYPE_LABELS,
+  rateSource: EXCHANGE_RATE_TYPE_LABELS,
+  language: CONTRACT_LANGUAGE_LABELS,
   notificationEventType: NOTIFICATION_EVENT_LABELS,
   reason: {
     user_not_found: "Kullanıcı bulunamadı",
@@ -121,7 +183,20 @@ function truncate(value: string): string {
     : value;
 }
 
-export function formatAuditValue(field: string, value: unknown): string {
+/**
+ * Kaydın para birimi: MONEY_FIELDS değerleri bu birimde yazılır. Kaynak sırası:
+ * kaydın kendi `currency` alanı (ör. Sözleşme), log anına eklenen gizli
+ * `_currency` (Satış/Tahsilat/Komisyon — sözleşme birimi; toAuditJsonWithCurrency).
+ * Daire "Liste Fiyatı" kendi `listPriceCurrency`'sini kullanır. Bilinmiyorsa
+ * (eski kayıtlar — hepsi EUR'du) undefined → eskisi gibi EUR.
+ */
+function recordCurrency(rec: Record<string, unknown> | null, field: string): string | undefined {
+  if (!rec) return undefined;
+  const v = field === "listPrice" ? rec.listPriceCurrency : (rec.currency ?? rec._currency);
+  return typeof v === "string" && v ? v : undefined;
+}
+
+export function formatAuditValue(field: string, value: unknown, currency?: string): string {
   if (value === null || value === undefined || value === "") return "—";
 
   if (typeof value === "boolean") {
@@ -130,7 +205,19 @@ export function formatAuditValue(field: string, value: unknown): string {
   }
 
   if (typeof value === "number") {
-    if (field.endsWith("Eur")) return formatEUR(value);
+    // Sözleşme biriminde saklanan para alanları; EUR (ya da bilinmeyen) → eskisi gibi.
+    if (MONEY_FIELDS.has(field) && currency && currency !== EUR) {
+      return formatMoney(value, currency);
+    }
+    if (field.endsWith("Eur") || MONEY_FIELDS.has(field) || field === "manualEurTotal") {
+      return formatEUR(value);
+    }
+    if (field === "eurRate") {
+      // Sözleşme kuru X→EUR saklanır; "1 EUR = 1,1376 USD" olarak gösterilir.
+      // EUR sözleşmede kur yoktur (ör. para birimi EUR'a değiştirildiğinde).
+      if (currency === EUR) return "—";
+      return (currency && formatRate(value, currency)) || `1 EUR = ${formatMarketRate(value)}`;
+    }
     if (field === "exchangeRate") {
       // Stored foreign→EUR; shown in market convention (1 EUR = X foreign).
       // The currency code appears on its own "Para Birimi" line in the same entry.
@@ -154,7 +241,7 @@ export function formatAuditValue(field: string, value: unknown): string {
   }
 
   if (Array.isArray(value)) {
-    return truncate(value.map((v) => formatAuditValue(field, v)).join(", "));
+    return truncate(value.map((v) => formatAuditValue(field, v, currency)).join(", "));
   }
 
   // Nadir iç içe nesneler (ör. include edilmiş ilişki) — ham JSON yerine
@@ -212,8 +299,14 @@ export function computeAuditChanges(
     changes.push({
       field: key,
       label: AUDIT_FIELD_LABELS[key] ?? key,
-      oldValue: oldRec && key in oldRec ? formatAuditValue(key, oldV) : null,
-      newValue: newRec && key in newRec ? formatAuditValue(key, newV) : null,
+      oldValue:
+        oldRec && key in oldRec
+          ? formatAuditValue(key, oldV, recordCurrency(oldRec, key) ?? recordCurrency(newRec, key))
+          : null,
+      newValue:
+        newRec && key in newRec
+          ? formatAuditValue(key, newV, recordCurrency(newRec, key) ?? recordCurrency(oldRec, key))
+          : null,
     });
   }
   return changes;

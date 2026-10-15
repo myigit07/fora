@@ -20,12 +20,15 @@ export async function reconcileContractPrimaryBuyer(
   const links = await tx.contractCustomer.findMany({
     where: { contractId },
     orderBy: { sortOrder: "asc" },
-    select: { customerId: true },
+    select: { customerId: true, ownershipPercent: true },
   });
   const ids = links.map((l) => l.customerId);
 
   if (ids.length === 0) {
-    await tx.contractCustomer.create({ data: { contractId, customerId: newPrimaryId, sortOrder: 0 } });
+    // Tek alıcı → mülkiyet payı 100.
+    await tx.contractCustomer.create({
+      data: { contractId, customerId: newPrimaryId, sortOrder: 0, ownershipPercent: 100 },
+    });
   } else if (ids[0] === newPrimaryId) {
     // Already primary — nothing to do.
   } else if (ids.includes(newPrimaryId)) {
@@ -35,10 +38,14 @@ export async function reconcileContractPrimaryBuyer(
     }
   } else {
     // New primary not among buyers → replace the old primary slot with it.
+    // Yeni alıcı eski birincil alıcının YERİNİ alır → onun mülkiyet payını devralır
+    // (paylar toplamı %100 kalır).
     const oldPrimary = ids[0];
     await tx.contractCustomer.deleteMany({ where: { contractId, customerId: oldPrimary } });
     const rest = ids.filter((id) => id !== oldPrimary);
-    await tx.contractCustomer.create({ data: { contractId, customerId: newPrimaryId, sortOrder: 0 } });
+    await tx.contractCustomer.create({
+      data: { contractId, customerId: newPrimaryId, sortOrder: 0, ownershipPercent: links[0].ownershipPercent },
+    });
     for (let i = 0; i < rest.length; i++) {
       await tx.contractCustomer.updateMany({ where: { contractId, customerId: rest[i] }, data: { sortOrder: i + 1 } });
     }

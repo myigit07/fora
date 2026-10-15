@@ -51,10 +51,15 @@ export type NumberInputProps = Omit<
   value: number | undefined | null
   onChange: (value: number) => void
   decimals?: number
+  /**
+   * Boşaltılan kutu 0 yerine NaN bildirir (çağıran "boş" olarak ele alır).
+   * Varsayılan false: mevcut alanlar boşu 0 olarak almaya devam eder.
+   */
+  emptyAsNaN?: boolean
 }
 
 const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
-  ({ value, onChange, decimals = 2, onFocus, onBlur, ...props }, ref) => {
+  ({ value, onChange, decimals = 2, emptyAsNaN = false, onFocus, onBlur, ...props }, ref) => {
     const [display, setDisplay] = React.useState(() => formatForDisplay(value, decimals))
     const [focused, setFocused] = React.useState(false)
 
@@ -86,7 +91,7 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
 
           const { display: newDisplay, numeric } = sanitizeAndFormat(input.value, decimals)
           setDisplay(newDisplay)
-          onChange(numeric)
+          onChange(emptyAsNaN && newDisplay === "" ? Number.NaN : numeric)
 
           requestAnimationFrame(() => {
             const pos = Math.max(0, newDisplay.length - charsAfterCursor)

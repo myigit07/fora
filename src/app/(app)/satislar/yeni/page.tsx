@@ -1,21 +1,18 @@
-import { redirect } from "next/navigation";
 import { PlusCircle } from "lucide-react";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
 import { Spotlight } from "@/components/ui/spotlight";
 import { FadeIn } from "@/components/ui/fade-in";
 import { ContractForm } from "../contract-form";
+import { getPaymentCurrencyOptions } from "@/lib/payments";
+import { EUR } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
 export default async function YeniSatisPage() {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS de erişebilir (FINANS ile eşit yazma, kullanıcı kararı);
-  // YONETICI salt-okunur engelli kalır. KALICI hâlde: if (user.role !== "FINANS").
-  if (user.role !== "FINANS" && user.role !== "SATIS") {
-    redirect("/");
-  }
+  const user = await requirePermissionPage("sale.create");
 
   const [
     projects,
@@ -25,6 +22,7 @@ export default async function YeniSatisPage() {
     companyUsers,
     companyAuthorities,
     featureOptions,
+    currencyOptions,
   ] = await Promise.all([
     prisma.project.findMany({
       where: { companyId: user.companyId },
@@ -45,7 +43,8 @@ export default async function YeniSatisPage() {
         unitNo: true,
         type: true,
         floor: true,
-        listPriceEur: true,
+        listPrice: true,
+        listPriceCurrency: true,
         status: true,
       },
       orderBy: [{ floor: "asc" }, { unitNo: "asc" }],
@@ -87,10 +86,19 @@ export default async function YeniSatisPage() {
       select: { name: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    // Sözleşme para birimi seçenekleri (katalog ∩ TCMB; EUR her zaman dahil).
+    getPaymentCurrencyOptions(user.companyId, [EUR]),
   ]);
 
   return (
-    <div className="relative space-y-4">
+    // data-contract-wizard-page: layout'taki <main> "overflow-y-auto" taşır ama
+    // kaymaz (sayfa pencerede kayar); bu, main'i sticky'nin bağlandığı kaydırma
+    // kabı yapıp sağdaki Sözleşme Özeti'nin yapışmasını engeller. Aşağıdaki kural
+    // YALNIZ bu sayfa açıkken (işaret main içindeyken) main'in dikey overflow'unu
+    // kaldırır; x ekseni "clip" (kaydırma kabı oluşturmaz, yatay taşmayı keser).
+    // Küresel layout'a dokunmaz.
+    <div className="relative space-y-4" data-contract-wizard-page>
+      <style>{"main:has([data-contract-wizard-page]){overflow-y:visible;overflow-x:clip}"}</style>
       <Spotlight className="opacity-60" />
       <FadeIn className="relative z-10">
         <PageHeader icon={PlusCircle} title="Yeni Satış" description="Yeni bir daire satışı (sözleşme) oluşturun." />
@@ -98,15 +106,21 @@ export default async function YeniSatisPage() {
       <div className="relative z-10">
         <ContractForm
           projects={projects}
-          apartments={apartments.map((a) => ({
+          // listPrice (Prisma Decimal) yayılıma girmez: Client Component'e yalnız
+          // düz değerler geçebilir — sayıya çevrilmiş hali listPriceEur'dur.
+          apartments={apartments.map(({ listPrice, ...a }) => ({
             ...a,
-            listPriceEur: a.listPriceEur == null ? null : Number(a.listPriceEur),
+            listPriceEur: listPrice == null ? null : Number(listPrice),
+            listPriceCurrency: a.listPriceCurrency,
           }))}
           customers={customers}
           agents={agents}
           salesReps={companyUsers}
           companyAuthorities={companyAuthorities}
           apartmentFeatureOptions={featureOptions.map((o) => o.name)}
+          currencyOptions={currencyOptions}
+          canCreateAgent={can(user.role, "definitions.write")}
+          showSummary
         />
       </div>
     </div>

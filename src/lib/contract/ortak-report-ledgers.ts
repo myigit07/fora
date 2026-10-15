@@ -21,7 +21,7 @@ export async function buildOrtakLedgers(
   sales: {
     id: string;
     contractId: string | null;
-    salePriceEur: unknown;
+    salePrice: unknown;
     apartment: { unitNo: string };
     contract: { paymentEntryMode?: string | null } | null;
   }[]
@@ -36,7 +36,7 @@ export async function buildOrtakLedgers(
     const arr = byContract.get(s.contractId) ?? [];
     arr.push({
       id: s.id,
-      salePriceEur: Number(s.salePriceEur),
+      salePriceEur: Number(s.salePrice),
       unitNo: s.apartment.unitNo,
     });
     byContract.set(s.contractId, arr);
@@ -50,12 +50,13 @@ export async function buildOrtakLedgers(
     select: {
       id: true,
       contractNumber: true,
-      installments: { select: { id: true, dueDate: true, amountEur: true } },
+      installments: { select: { id: true, dueDate: true, amount: true } },
       collections: {
         select: {
           id: true,
           collectionDate: true,
           amountEur: true,
+          contractAmount: true,
           paymentMethod: true,
         },
         orderBy: { collectionDate: "desc" },
@@ -70,12 +71,13 @@ export async function buildOrtakLedgers(
       c.installments.map((i) => ({
         id: i.id,
         dueDate: i.dueDate,
-        amountEur: Number(i.amountEur),
+        amountEur: Number(i.amount),
       })),
       c.collections.map((col) => ({
         id: col.id,
         date: col.collectionDate,
         amountEur: Number(col.amountEur),
+        contractAmount: Number(col.contractAmount),
         paymentMethod: col.paymentMethod,
       })),
       c.contractNumber

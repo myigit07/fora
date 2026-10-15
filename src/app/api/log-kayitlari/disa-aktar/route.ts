@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contentDisposition } from "@/lib/http/content-disposition";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { checkPermissionRoute } from "@/lib/guards";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
@@ -11,15 +12,9 @@ import { buildAuditLogWhere } from "@/lib/audit-log-filters";
 const MAX_EXPORT_ROWS = 10_000;
 
 export async function GET(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
-  }
-  // GEÇİCİ (2026-09-11): SATIS de erişebilir — FINANS/YONETICI ile eşit (kullanıcı
-  // kararı). KALICI hâlde son `&& user.role !== "SATIS"` kaldırılmalı. bkz. CLAUDE.md.
-  if (user.role !== "YONETICI" && user.role !== "FINANS" && user.role !== "SATIS") {
-    return new NextResponse("Forbidden", { status: 403 });
-  }
+  const auth = await checkPermissionRoute("auditLog.view");
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
 
   const sp = req.nextUrl.searchParams;
   const actionParam = sp.get("action");
@@ -59,7 +54,7 @@ export async function GET(req: NextRequest) {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="log-kayitlari.xlsx"`,
+      "Content-Disposition": contentDisposition("log-kayitlari.xlsx"),
     },
   });
 }

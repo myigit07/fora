@@ -35,11 +35,20 @@ export type ManagedListConfig = {
   // Turkish noun used in validation/error messages, e.g. "masraf kalemi".
   noun: string;
   auditEntityType: AuditEntityTypeArg;
-  // Opt-in: this catalog's model carries an optional `nameRu` column (only
-  // ApartmentFeatureOption today). When true, create accepts a `nameRu` form
-  // field and updateManagedListItemNameRu may edit it. All other catalogs leave
-  // this unset and behave exactly as before (name-only).
+  // Opt-in: this catalog's model carries the optional translated-name columns
+  // `nameRu` + `nameEn` (the three feature catalogs: Daire / Site / Dükkan
+  // Özellikleri → contract {*_ru} / {*_en} tags). When true, create accepts
+  // `nameRu` / `nameEn` form fields and updateManagedListItemLocalizedName may
+  // edit them. All other catalogs leave this unset and behave exactly as before
+  // (name-only).
   supportsNameRu?: boolean;
+};
+
+// Translated display-name columns a catalog row may carry (see supportsNameRu).
+export type LocalizedNameField = "nameRu" | "nameEn";
+const LOCALIZED_NAME_LABEL: Record<LocalizedNameField, string> = {
+  nameRu: "Rusça",
+  nameEn: "İngilizce",
 };
 
 type ManagedListRecord = {
@@ -47,6 +56,7 @@ type ManagedListRecord = {
   companyId: string;
   name: string;
   nameRu?: string | null;
+  nameEn?: string | null;
   isActive: boolean;
   sortOrder: number;
 };
@@ -63,11 +73,22 @@ interface ManagedListModel {
     select?: { sortOrder: true };
   }): Promise<{ sortOrder: number } | ManagedListRecord | null>;
   create(args: {
-    data: { companyId: string; name: string; sortOrder: number; nameRu?: string | null };
+    data: {
+      companyId: string;
+      name: string;
+      sortOrder: number;
+      nameRu?: string | null;
+      nameEn?: string | null;
+    };
   }): Promise<ManagedListRecord>;
   update(args: {
     where: { id: string };
-    data: { isActive?: boolean; sortOrder?: number; nameRu?: string | null };
+    data: {
+      isActive?: boolean;
+      sortOrder?: number;
+      nameRu?: string | null;
+      nameEn?: string | null;
+    };
   }): Promise<ManagedListRecord>;
   findMany(args: {
     where: { companyId: string };
@@ -84,10 +105,10 @@ function getModel(key: ManagedListModelKey): ManagedListModel {
 // session cookie, checked via hasAdminSession above).
 const companyIdSchema = z.string().min(1, "Şirket bulunamadı.");
 
-// Optional Russian name (only meaningful for catalogs with supportsNameRu).
+// Optional translated name (only meaningful for catalogs with supportsNameRu).
 // A blank/whitespace value stores NULL so "not set" stays distinct from "".
-function parseNameRu(formData: FormData): string | null {
-  const raw = formData.get("nameRu");
+function parseLocalizedName(formData: FormData, field: LocalizedNameField): string | null {
+  const raw = formData.get(field);
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed.slice(0, 120) : null;
@@ -138,13 +159,14 @@ export async function createManagedListItem(
     orderBy: { sortOrder: "desc" },
     select: { sortOrder: true },
   })) as { sortOrder: number } | null;
-  const nameRu = config.supportsNameRu ? parseNameRu(formData) : null;
+  const nameRu = config.supportsNameRu ? parseLocalizedName(formData, "nameRu") : null;
+  const nameEn = config.supportsNameRu ? parseLocalizedName(formData, "nameEn") : null;
   const created = await model.create({
     data: {
       companyId,
       name: parsed.data.name,
       sortOrder: (last?.sortOrder ?? -1) + 1,
-      ...(config.supportsNameRu ? { nameRu } : {}),
+      ...(config.supportsNameRu ? { nameRu, nameEn } : {}),
     },
   });
 
@@ -157,7 +179,7 @@ export async function createManagedListItem(
     newValues: {
       name: created.name,
       sortOrder: created.sortOrder,
-      ...(config.supportsNameRu ? { nameRu } : {}),
+      ...(config.supportsNameRu ? { nameRu, nameEn } : {}),
     },
     metadata: { source: "admin_panel" },
   });
@@ -279,20 +301,21 @@ export async function reorderManagedListItem(
   return { success: true };
 }
 
-// Edits the optional Russian name of an existing row. Only used by catalogs with
-// supportsNameRu (ApartmentFeatureOption) so existing rows — including the seeded
-// defaults — can be given a Russian name without re-creating them. A blank value
-// clears it back to NULL.
-export async function updateManagedListItemNameRu(
+// Edits an optional translated name (Rusça / İngilizce) of an existing row. Only
+// used by catalogs with supportsNameRu (the three feature catalogs) so existing
+// rows — including the seeded defaults — can be given a translation without
+// re-creating them. A blank value clears it back to NULL.
+export async function updateManagedListItemLocalizedName(
   key: ManagedListModelKey,
   config: ManagedListConfig,
+  field: LocalizedNameField,
   formData: FormData
 ): Promise<AdminActionState> {
   if (!(await hasAdminSession())) {
     return { error: "Yetkisiz erişim." };
   }
   if (!config.supportsNameRu) {
-    return { error: "Bu liste Rusça adı desteklemiyor." };
+    return { error: `Bu liste ${LOCALIZED_NAME_LABEL[field]} adı desteklemiyor.` };
   }
 
   const companyParsed = companyIdSchema.safeParse(formData.get("companyId"));
@@ -305,7 +328,7 @@ export async function updateManagedListItemNameRu(
   if (!idParsed.success) {
     return { error: "Kayıt bulunamadı." };
   }
-  const nameRu = parseNameRu(formData);
+  const value = parseLocalizedName(formData, field);
 
   const model = getModel(key);
   // Scope by companyId so an admin viewing company A can't edit company B's row.
@@ -318,7 +341,7 @@ export async function updateManagedListItemNameRu(
 
   const updated = await model.update({
     where: { id: idParsed.data },
-    data: { nameRu },
+    data: { [field]: value },
   });
 
   await createAuditLog({
@@ -327,9 +350,9 @@ export async function updateManagedListItemNameRu(
     entityType: config.auditEntityType,
     entityId: updated.id,
     entityName: updated.name,
-    oldValues: { nameRu: existing.nameRu ?? null },
-    newValues: { nameRu },
-    metadata: { source: "admin_panel", field: "nameRu" },
+    oldValues: { [field]: existing[field] ?? null },
+    newValues: { [field]: value },
+    metadata: { source: "admin_panel", field },
   });
 
   return { success: true };

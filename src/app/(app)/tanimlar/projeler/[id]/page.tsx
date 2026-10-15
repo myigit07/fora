@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { requireUserPage } from "@/lib/guards";
+import { requirePermissionPage } from "@/lib/guards";
+import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { parseSiteFeatures } from "../site-features";
 import { parseStoreFeatures } from "../store-features";
@@ -12,9 +13,7 @@ export default async function ProjeKartiPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUserPage();
-  // GEÇİCİ (2026-09-11): SATIS erişim kısıtı kaldırıldı — FINANS/YONETICI ile eşit
-  // erişim (kullanıcı kararı). KALICI hâlde SATIS /musteri-fisi'ye. bkz. CLAUDE.md.
+  const user = await requirePermissionPage("definitions.view");
 
   const { id } = await params;
   const project = await prisma.project.findUnique({
@@ -71,7 +70,7 @@ export default async function ProjeKartiPage({
 
   return (
     <ProjeKartiClient
-      canEdit={user.role !== "YONETICI"}
+      canEdit={can(user.role, "definitions.write")}
       totalApartments={project._count.apartments}
       typeBreakdown={typeBreakdown}
       siteFeatureOptions={siteFeatureOptions}

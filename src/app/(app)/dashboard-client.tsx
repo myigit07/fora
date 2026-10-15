@@ -35,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatEUR, formatPercent } from "@/lib/format";
-import { Money } from "@/components/ui/money";
+import { EurWithContract, Money } from "@/components/ui/money";
 import {
   computeDashboardTotals,
   computePerProjectDashboardSummary,
@@ -114,6 +114,8 @@ export function DashboardClient({
     eur?: boolean;
     /** Ağırlıklı indirim oranı — tutarla aynı satırda, kartın sağ kenarında. */
     rate?: number;
+    /** Kur farkı (EUR) — "Tahsil Edilen" kartında tutarın altında küçük satır. */
+    fxDiff?: number;
     tone: CardTone;
     icon: LucideIcon;
   }[] = [
@@ -126,7 +128,9 @@ export function DashboardClient({
     { label: "Toplam Komisyon", value: totals.totalCommissionEur, eur: true, tone: "brand", icon: HandCoins },
     // Alt sıra (soldan sağa)
     { label: "Toplam Baz Fiyat", value: totals.totalBasePriceEur, eur: true, tone: "brand", icon: Banknote },
-    { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, tone: "success", icon: Wallet },
+    // Tahsil Edilen = gerçek EUR (tahsilat günü kuru); altında Kur Farkı. Eşitlik:
+    // Toplam Satış = Tahsil Edilen − Kur Farkı + Kalan Alacak.
+    { label: "Tahsil Edilen", value: totals.totalCollectedEur, eur: true, fxDiff: totals.totalFxDiffEur, tone: "success", icon: Wallet },
     { label: "Kalan Alacak", value: totals.totalRemainingEur, eur: true, tone: "brand", icon: ReceiptText },
     { label: "Vadesi Geçmiş Tutar", value: totals.totalOverdueEur, eur: true, tone: "danger", icon: AlertTriangle },
     { label: "Toplam Satış Adedi", value: totals.totalSalesCount, tone: "brand", icon: Building2 },
@@ -195,9 +199,32 @@ export function DashboardClient({
                   </span>
                 )}
               </div>
+              {c.fxDiff !== undefined && (
+                <p
+                  className={cn(
+                    "mt-[2px] text-[11px] leading-tight tabular-nums",
+                    Math.round(c.fxDiff) > 0
+                      ? "text-success-text"
+                      : Math.round(c.fxDiff) < 0
+                        ? "text-danger-text"
+                        : "text-muted-foreground"
+                  )}
+                >
+                  Kur Farkı{" "}
+                  <span className="font-money">
+                    {Math.round(c.fxDiff) > 0 ? "+" : Math.round(c.fxDiff) < 0 ? "−" : ""}
+                    {formatEUR(Math.abs(c.fxDiff))}
+                  </span>
+                </p>
+              )}
             </div>
           ))}
         </div>
+        {/* Karar 7 dipnotu — raporlar ve Genel Bakış her zaman EUR. */}
+        <p className="text-[11px] text-muted-foreground">
+          Kalan tutarlar sözleşme kuruyla EUR&apos;ya çevrilir. Tahsil edilen tutarlar tahsilat
+          günü kuruyladır; aradaki fark Kur Farkı&apos;dır.
+        </p>
 
         <section className={PANEL}>
           <div className="mb-[6px] flex items-center justify-between text-[12px]/[16px]">
@@ -290,7 +317,10 @@ export function DashboardClient({
                     </TableCell>
                     <TableCell className="font-medium">{s.customerName}</TableCell>
                     <TableCell>{s.currentSalesRepNames ?? "—"}</TableCell>
-                    <TableCell><Money value={s.salePriceEur} /></TableCell>
+                    {/* Yarım genişlik kompakt tablo: sözleşme tutarı alt satırda. */}
+                    <TableCell>
+                      <EurWithContract eur={s.salePriceEur} value={s.salePrice} currency={s.currency} stacked />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -337,7 +367,9 @@ export function DashboardClient({
                     </TableCell>
                     <TableCell className="font-medium">{c.customerName}</TableCell>
                     <TableCell>{c.currentSalesRepNames ?? "—"}</TableCell>
-                    <TableCell><Money value={c.amountEur} /></TableCell>
+                    <TableCell>
+                      <EurWithContract eur={c.amountEur} value={c.contractAmount} currency={c.currency} stacked />
+                    </TableCell>
                     <TableCell>{c.paymentMethod === "BANKA" ? "Banka" : "Nakit"}</TableCell>
                   </TableRow>
                 ))}

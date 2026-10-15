@@ -104,6 +104,25 @@ html:has(.legacy-theme) {
 }
 
 @layer utilities {
+  /* Base UI, açık bir popup'ın (Combobox/Popover/Select) tetikleyicisinin HEMEN
+     ARDINA görünmez öğeler ekler: odak koruyucular ([data-base-ui-focus-guard]) ve
+     bir span[aria-owns] — hepsi position:fixed, yer kaplamaz. Tetikleyici bir
+     space-y-* kabının son çocuğuysa artık "son çocuk" olmadığı için space-y'nin alt
+     boşluğunu alır → içerik popup açıkken birkaç px kayar, kapanınca geri döner
+     (ör. Yeni Satış "İlk Satış Temsilcisi" / "Alıcı(lar)": +7px). Bu kural, ARDINDA
+     YALNIZ bu Base UI öğeleri bulunan öğeyi fiilen son çocuk sayar ve space-y alt
+     boşluğunu sıfırlar. Ardında gerçek kardeşler varsa eşleşmez (boşluklar korunur).
+     Özgüllük bilerek düşük (0,1,0): Tailwind'in :where() tabanlı space-y kuralını
+     yener, mb-* sınıflarıyla eşit kalır. */
+  :where(
+      [class*="space-y-"]
+        > :not([data-base-ui-focus-guard], span[aria-owns]):not(
+          :has(~ :not([data-base-ui-focus-guard], span[aria-owns]))
+        )
+    ):has(~ [data-base-ui-focus-guard]) {
+    margin-block-end: 0;
+  }
+
   .text-balance {
     text-wrap: balance;
   }
@@ -652,6 +671,16 @@ label:has(> [data-slot="checkbox"]) > input[type="checkbox"] {
 }
 .compact-forms .text-sm:is(.text-warning-text, .text-danger-text, .text-destructive) {
   font-size: max(12px, 0.8125rem);
+}
+
+/* Liste filtresi geri yükleme (lib/list-filter-storage): sessionStorage'da kayıtlı
+   filtre varken sayfanın ilk HTML'i <html data-list-restore> ile gelir; filtreli
+   sonuç gelene kadar sonuçlar gizli, iskelet görünür (filtresiz veri görünmez). */
+html[data-list-restore] [data-list-results] {
+  display: none;
+}
+html[data-list-restore] [data-list-skeleton] {
+  display: block;
 }
 
 /* ============================================================================

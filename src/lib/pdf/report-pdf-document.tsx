@@ -12,6 +12,7 @@ import {
   View,
 } from "@react-pdf/renderer";
 import type { LogoImage } from "./sozlesme-fisi-document";
+import { trUp } from "./text";
 import type {
   ReportPdfModel,
   ReportPdfPie,
@@ -92,7 +93,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     color: SLATE_600,
     fontWeight: 700,
-    textTransform: "uppercase",
   },
   kpiValue: { fontSize: 12, fontWeight: 700, color: NAVY, marginTop: 2 },
 
@@ -326,7 +326,7 @@ function SectionView({
         <View style={styles.kpiRow}>
           {section.kpis.map((k, i) => (
             <View key={i} style={styles.kpiCard}>
-              <Text style={styles.kpiLabel}>{k.label}</Text>
+              <Text style={styles.kpiLabel}>{trUp(k.label)}</Text>
               <Text style={styles.kpiValue}>{k.value}</Text>
             </View>
           ))}
@@ -371,7 +371,7 @@ export function ReportPdfDocument({
             <Text style={styles.companyName}>{company.name}</Text>
           </View>
           <View style={styles.headerRight}>
-            <Text style={styles.formTitle}>{model.title.toLocaleUpperCase("tr")}</Text>
+            <Text style={styles.formTitle}>{trUp(model.title)}</Text>
             {model.subtitle && <Text style={styles.headerSub}>{model.subtitle}</Text>}
           </View>
         </View>

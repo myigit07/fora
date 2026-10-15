@@ -245,6 +245,9 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in
   `firma-ayarlari/actions.ts`, `.xlsx` in `ice-aktar/actions.ts`); sanitize Excel cells against
   formula injection (`src/lib/excel/sanitize-cell.ts`).
+- **Server logs carry no personal data** (Railway logs live in the US): never pass phone numbers,
+  e-mails, message bodies or raw error objects/messages to `console.*` — use `maskPhone` /
+  `errorSummary` (name + code only) from `src/lib/log-safe.ts`.
 - Text filters use `contains` + `mode: "insensitive"`; Turkish collation order differences are
   cosmetic — don't add per-query collation.
 - Path alias `@/*` → `src/*`.

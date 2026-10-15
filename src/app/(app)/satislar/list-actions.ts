@@ -3,6 +3,7 @@
 import { requirePermission } from "@/lib/guards";
 import type { SalesFilterParams } from "@/lib/sale-filters";
 import { loadSatislarPage, type SatislarPageData } from "./list-data";
+import { errorSummary } from "@/lib/log-safe";
 
 // Satış Sözleşmeleri filtre + sayfalama. Filtreler URL'de değil, sekmenin
 // sessionStorage'ında tutulur; liste bu aksiyonla istenir (sayfa ilk açılışta
@@ -61,7 +62,7 @@ export async function querySatislarList(
     );
     return { data };
   } catch (e) {
-    console.error("[querySatislarList]", e);
+    console.error("[querySatislarList]", errorSummary(e));
     return { error: "Liste yüklenemedi. Lütfen tekrar deneyin." };
   }
 }

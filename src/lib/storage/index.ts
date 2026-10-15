@@ -11,6 +11,7 @@ import {
   type AllowedMimeType,
   type UploadConstraints,
 } from "./validation";
+import { errorSummary } from "@/lib/log-safe";
 
 export * from "./validation";
 
@@ -61,7 +62,7 @@ export async function uploadFile(params: {
     );
     return { ok: true, key, mimeType: validation.mimeType };
   } catch (e) {
-    console.error("R2 yükleme hatası:", e);
+    console.error("R2 yükleme hatası:", errorSummary(e));
     return { ok: false, error: "Dosya yüklenemedi." };
   }
 }

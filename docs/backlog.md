@@ -45,7 +45,6 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   Not: `src/app/(app)/raporlar/agents-report-tab.tsx` gerçek uygulama kodudur (grep yanlış pozitifi).
 - **Şirket başına kullanıcı (koltuk) sınırı** — fiyat katmanlarına bağlı; tek kullanıcı oluşturma
   yolu olan `/admin` `createUserAction`'da uygulanmalı.
-- **`whatsapp-notify.ts` geçici `[whatsapp-notify]` debug izlemesini kaldır** (dosyada TODO).
 - **`Sale.contractId` NOT NULL + sözleşmesiz-satış fallback temizliği.** Her satış artık
   sözleşmeye sarılı, ama şema hâlâ nullable (`prisma/schema.prisma`) ve ~12 yerde
   `contractId ? /sozlesmeler/… : "/satislar"` türü fallback var (ör. `header-search.tsx`,

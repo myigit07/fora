@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import type { AuditAction, AuditEntityType, Role, Prisma } from "@/generated/prisma/client";
+import { errorSummary } from "@/lib/log-safe";
 
 type AuditLogInput = {
   companyId?: string | null;
@@ -58,7 +59,7 @@ export async function createAuditLog(input: AuditLogInput): Promise<void> {
       },
     });
   } catch (e) {
-    console.error("Denetim kaydı yazılamadı:", e);
+    console.error("Denetim kaydı yazılamadı:", errorSummary(e));
   }
 }
 

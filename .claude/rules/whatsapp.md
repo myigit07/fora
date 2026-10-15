@@ -41,4 +41,5 @@ Update IN PLACE; no history.
   numbers.
 - Gated by `NotificationSetting` (missing row = enabled).
 - NEVER throws; missing Twilio env = silent no-op.
-- There is temporary `[whatsapp-notify]` debug tracing (TODO in the file) — see `docs/backlog.md`.
+- Logs: only Twilio rejections, as `[whatsapp-notify] <event> gönderilemedi (***NNN)` with
+  `maskPhone` + `errorSummary` (`src/lib/log-safe.ts`) — never the full number or the message body.

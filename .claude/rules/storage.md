@@ -18,8 +18,18 @@ Update IN PLACE; no history.
   the object KEY. Persist keys, never URLs. `constraints` `{maxBytes?, allowedTypes?}` tighten limits
   per field.
 - `getPresignedDownloadUrl(key, expiresInSeconds = 3600)`: the bucket stays PRIVATE.
+  Presign only on guarded pages; a file with its own permission key is presigned only behind it
+  (passport PDF → `can(role, "customer.passport.download")`, enforced by `test:guard-coverage`).
 - `getFileBytes(key)`: server-side reads (templates, floor plans).
-- `deleteFile(key)`.
+- `deleteFile(key)` (throws). `deleteFileBestEffort(key, context)`: never throws, logs only context +
+  `errorSummary`; use it AFTER a DB delete so an R2 failure never fails the delete.
+
+## Deletion
+- Deleting a row that owns an R2 key also deletes the object (DB first, then best-effort R2):
+  `deleteApartment` → `planKey`, `deleteAgent` → `signatureCircularKey`. Replacing/removing a file
+  deletes the previous object the same way.
+- `GeneratedContract`, `SignedContractUpload` and `ContractTemplate` objects are kept by design
+  (history). There is no buyer/company/contract delete path today.
 
 ## Validation (`validation.ts`)
 - Validation is by content signature (magic bytes), not the declared MIME type. A contradicting

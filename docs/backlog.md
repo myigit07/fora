@@ -23,6 +23,8 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
     `postgres-volume` (staging, sfo, 2026-09-14)
   - silinmiş olarak işaretlenen eski `fora-volume` instance'ları (sfo; production `85622ed3…`,
     staging `4af8b104…`), hâlâ duruyorsa
+  - staging `Postgres-EU` üzerindeki yerel geliştirme TCP proxy'si (`405d3838…`, 2026-10-15):
+    gerek kalmayınca kapatılmalı (yerel `.env` `DATABASE_URL` bu proxy'yi kullanıyor)
 - **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular
   (müşteri yorumları/istatistikler, paket içerikleri, sosyal bağlantılar), Gizlilik + Kullanım
   Koşulları sayfaları ve gerçek müşteri görüşleri hazır olduktan sonra.
@@ -43,7 +45,6 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   Not: `src/app/(app)/raporlar/agents-report-tab.tsx` gerçek uygulama kodudur (grep yanlış pozitifi).
 - **Şirket başına kullanıcı (koltuk) sınırı** — fiyat katmanlarına bağlı; tek kullanıcı oluşturma
   yolu olan `/admin` `createUserAction`'da uygulanmalı.
-- **`whatsapp-notify.ts` geçici `[whatsapp-notify]` debug izlemesini kaldır** (dosyada TODO).
 - **`Sale.contractId` NOT NULL + sözleşmesiz-satış fallback temizliği.** Her satış artık
   sözleşmeye sarılı, ama şema hâlâ nullable (`prisma/schema.prisma`) ve ~12 yerde
   `contractId ? /sozlesmeler/… : "/satislar"` türü fallback var (ör. `header-search.tsx`,
@@ -56,3 +57,12 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - Komisyon ödemesi toplamı Komisyon tutarını aşabiliyor (Kalan eksiye düşüyor); Sözleşme Kartı ve Acente Kartı'nda engellemeyen bir uyarı eklenmeli.
 - İzlenmeyen `brag-output-*/render.cjs` dosyası `npm run lint`'te hata veriyor; `brag-output*` klasörleri
   lint'ten hariç tutulmalı (eslint ignores) ya da klasörler silinmeli.
+- **Sessiz `catch {}` R2 silmeleri `deleteFileBestEffort`'a geçmeli** (hata log'a özetle düşsün):
+  `musteriler/actions.ts` (fotoğraf/pasaport değiştir-kaldır), `emlakcilar/actions.ts` (imza
+  sirküleri değiştir-kaldır), `daireler/actions.ts` (plan değiştir, oluşturma geri alma).
+- **Server action'lar uygulama içindeki kullanıcıya ham `e.message` döndürüyor** (`{ error: e instanceof
+  Error ? e.message : … }` kalıbı, ör. `tanimlar/*/actions.ts`): Prisma/SDK ayrıntısı ekrana çıkabilir;
+  bilinen hatalar dışında genel mesaj + `errorSummary` log'u.
+- **Alıcı/sözleşme silme eklenirse R2 temizliği:** `GeneratedContract` / `SignedContractUpload` satırları
+  cascade ile silinir ama `fileKey` nesneleri R2'de kalır; silme yolu önce anahtarları toplayıp DB
+  silmesinden sonra `deleteFileBestEffort` ile silmeli.

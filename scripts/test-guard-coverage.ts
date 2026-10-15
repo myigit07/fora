@@ -165,4 +165,23 @@ test("eski geçici SATIS işareti kalmadı", () => {
   assert.deepEqual(offenders.map(rel), []);
 });
 
+test("pasaport bağlantısı yalnız customer.passport.download ile üretiliyor", () => {
+  // Pasaport PDF'i için presign eden her çağrının hemen öncesinde haritadaki kendi
+  // anahtarı (can(...) "customer.passport.download") kontrol edilmeli; sayfanın genel
+  // "customer.view" guard'ı yetmez.
+  const PRESIGN = /\b(?:safePresign|getPresignedDownloadUrl)\(\s*[\w.?]*passportPdfKey\b/g;
+  let sites = 0;
+  const offenders: string[] = [];
+  for (const f of files) {
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(PRESIGN)) {
+      sites += 1;
+      const before = src.slice(Math.max(0, (m.index ?? 0) - 300), m.index);
+      if (!before.includes('"customer.passport.download"')) offenders.push(`${rel(f)}: ${m[0]}`);
+    }
+  }
+  assert.ok(sites >= 1, "pasaport presign çağrısı bulunamadı (regex bozuldu mu?)");
+  assert.deepEqual(offenders, []);
+});
+
 console.log(`\n${passed} test geçti.`);

@@ -1,6 +1,7 @@
 import twilio from "twilio";
 import { prisma } from "@/lib/prisma";
 import type { NotificationEventType } from "@/generated/prisma/client";
+import { errorSummary, maskPhone } from "@/lib/log-safe";
 
 /**
  * Sends a WhatsApp notification to every number authorized for the given
@@ -23,23 +24,15 @@ export async function sendWhatsAppNotification(
   message: string
 ): Promise<void> {
   try {
-    // TODO: temporary debug tracing ([whatsapp-notify] lines) — remove once
-    // the "notifications not arriving" issue is confirmed fixed in production.
-    console.log(`[whatsapp-notify] ${eventType} companyId=${companyId}: başladı`);
-
     const setting = await prisma.notificationSetting.findUnique({
       where: { companyId_eventType: { companyId, eventType } },
     });
-    console.log(
-      `[whatsapp-notify] ayar: ${setting ? `enabled=${setting.enabled}` : "kayıt yok (varsayılan: açık)"}`
-    );
     if (setting && !setting.enabled) return;
 
     const recipients = await prisma.whatsAppAuthorization.findMany({
       where: { companyId, role: { in: ["YONETICI", "FINANS"] } },
       select: { phoneNumber: true },
     });
-    console.log(`[whatsapp-notify] alıcı sayısı: ${recipients.length}`);
     if (recipients.length === 0) return;
 
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
@@ -62,21 +55,17 @@ export async function sendWhatsAppNotification(
         })
       )
     );
+    // Only Twilio rejections are logged; delivery status of accepted messages is in
+    // Twilio Console > Monitor > Logs > Messaging.
     results.forEach((result, i) => {
       if (result.status === "rejected") {
         console.error(
-          `[whatsapp-notify] gönderilemedi (${recipients[i].phoneNumber}):`,
-          result.reason
-        );
-      } else {
-        // Twilio accepted the message — delivery can still fail async (see
-        // Twilio Console > Monitor > Logs > Messaging for the final status).
-        console.log(
-          `[whatsapp-notify] Twilio kabul etti (${recipients[i].phoneNumber}): sid=${result.value.sid} status=${result.value.status}`
+          `[whatsapp-notify] ${eventType} gönderilemedi (${maskPhone(recipients[i].phoneNumber)}):`,
+          errorSummary(result.reason)
         );
       }
     });
   } catch (e) {
-    console.error("WhatsApp bildirimi gönderilemedi:", e);
+    console.error("[whatsapp-notify] bildirim gönderilemedi:", errorSummary(e));
   }
 }

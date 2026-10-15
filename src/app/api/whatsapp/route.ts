@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import twilio from "twilio";
-import { answerWhatsAppQuestion, hasAnyCompanyMapping } from "@/lib/whatsapp-ai";
+import {
+  answerWhatsAppQuestion,
+  hasAnyCompanyMapping,
+  WHATSAPP_FALLBACK_MESSAGE,
+} from "@/lib/whatsapp-ai";
+import { errorSummary } from "@/lib/log-safe";
 
 function authorizedNumbers() {
   return new Set(
@@ -49,24 +54,33 @@ export async function POST(req: Request) {
 
   const twiml = new twilio.twiml.MessagingResponse();
 
-  // Legacy single-tenant gate: only applies when no numbers have been added
-  // via the /admin panel yet. Unauthorized senders get an empty TwiML
-  // response (no reply), rather than an error that would confirm the bot's
-  // existence to unknown numbers. Once any number is mapped in the DB,
-  // whatsapp-ai.ts's own "number not found" check takes over (it replies
-  // with an explicit unauthorized message instead), so every number reaches
-  // it here.
-  if (!(await hasAnyCompanyMapping()) && !authorizedNumbers().has(from)) {
+  // Past the signature check every failure still answers with TwiML (generic
+  // text, 200) instead of a 500 with no reply; the real error is only logged
+  // as errorSummary (no number, no message body).
+  try {
+    // Legacy single-tenant gate: only applies when no numbers have been added
+    // via the /admin panel yet. Unauthorized senders get an empty TwiML
+    // response (no reply), rather than an error that would confirm the bot's
+    // existence to unknown numbers. Once any number is mapped in the DB,
+    // whatsapp-ai.ts's own "number not found" check takes over (it replies
+    // with an explicit unauthorized message instead), so every number reaches
+    // it here.
+    if (!(await hasAnyCompanyMapping()) && !authorizedNumbers().has(from)) {
+      return xmlResponse(twiml);
+    }
+
+    if (!body) {
+      twiml.message("Lütfen bir soru yazın.");
+      return xmlResponse(twiml);
+    }
+
+    const answer = await answerWhatsAppQuestion(body, from);
+    twiml.message(answer);
     return xmlResponse(twiml);
+  } catch (e) {
+    console.error("[whatsapp] istek işlenemedi:", errorSummary(e));
+    const fallback = new twilio.twiml.MessagingResponse();
+    fallback.message(WHATSAPP_FALLBACK_MESSAGE);
+    return xmlResponse(fallback);
   }
-
-  if (!body) {
-    twiml.message("Lütfen bir soru yazın.");
-    return xmlResponse(twiml);
-  }
-
-  const answer = await answerWhatsAppQuestion(body, from);
-  twiml.message(answer);
-
-  return xmlResponse(twiml);
 }

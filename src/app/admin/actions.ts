@@ -12,6 +12,7 @@ import {
 } from "@/lib/admin-session";
 import { createAuditLog } from "@/lib/audit-log";
 import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
+import { errorSummary } from "@/lib/log-safe";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -351,7 +352,7 @@ export async function addWhatsAppNumberAction(
   try {
     await sendWhatsAppWelcomeMessage(phoneNumber);
   } catch (e) {
-    console.error("WhatsApp karşılama mesajı gönderilemedi:", e);
+    console.error("WhatsApp karşılama mesajı gönderilemedi:", errorSummary(e));
   }
 
   return { success: true };

@@ -11,6 +11,7 @@ import {
   type AllowedMimeType,
   type UploadConstraints,
 } from "./validation";
+import { errorSummary } from "@/lib/log-safe";
 
 export * from "./validation";
 
@@ -61,7 +62,7 @@ export async function uploadFile(params: {
     );
     return { ok: true, key, mimeType: validation.mimeType };
   } catch (e) {
-    console.error("R2 yükleme hatası:", e);
+    console.error("R2 yükleme hatası:", errorSummary(e));
     return { ok: false, error: "Dosya yüklenemedi." };
   }
 }
@@ -101,4 +102,18 @@ export async function deleteFile(key: string): Promise<void> {
   await getR2Client().send(
     new DeleteObjectCommand({ Bucket: getR2Bucket(), Key: key })
   );
+}
+
+/**
+ * Deletes an object after its DB row is already gone: never throws, so an R2
+ * failure can't undo or fail the DB delete. Logs only `context` + errorSummary
+ * (no key, no message). An orphaned object is left behind in that case.
+ */
+export async function deleteFileBestEffort(key: string | null | undefined, context: string): Promise<void> {
+  if (!key) return;
+  try {
+    await deleteFile(key);
+  } catch (e) {
+    console.error(`R2 silme başarısız (${context}):`, errorSummary(e));
+  }
 }

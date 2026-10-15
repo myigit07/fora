@@ -7,6 +7,15 @@ import { EUR, formatMoney } from "@/lib/money";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { Prisma, type Role } from "@/generated/prisma/client";
+import { errorSummary } from "@/lib/log-safe";
+
+/**
+ * Sent to the WhatsApp user whenever answering fails. Raw error messages never
+ * leave the server (they can carry internal details); the real error is logged
+ * via errorSummary (name + code only).
+ */
+export const WHATSAPP_FALLBACK_MESSAGE =
+  "Şu anda yanıt veremiyorum, lütfen biraz sonra tekrar deneyin.";
 
 // Commission data is only exposed to numbers explicitly registered at
 // FINANS/YONETICI level (see admin/actions.ts) — never to a bare legacy
@@ -615,13 +624,14 @@ export async function queryApartmentAvailability(
   };
 }
 
+// A failing tool returns a generic result to the model (which may quote it to
+// the user) — never the raw error message.
 async function toolResult(fn: () => Promise<unknown>): Promise<string> {
   try {
     return JSON.stringify(await fn());
   } catch (e) {
-    return JSON.stringify({
-      hata: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu.",
-    });
+    console.error("[whatsapp-asistan] araç hatası:", errorSummary(e));
+    return JSON.stringify({ hata: "Bu veri şu anda alınamadı." });
   }
 }
 
@@ -840,8 +850,7 @@ export async function answerWhatsAppQuestion(question: string, phone: string): P
     );
     return textBlock?.text.trim() || "Bir cevap oluşturulamadı, lütfen tekrar deneyin.";
   } catch (e) {
-    return e instanceof Error
-      ? `Bir hata oluştu: ${e.message}`
-      : "Beklenmeyen bir hata oluştu.";
+    console.error("[whatsapp-asistan] yanıt üretilemedi:", errorSummary(e));
+    return WHATSAPP_FALLBACK_MESSAGE;
   }
 }

@@ -24,6 +24,9 @@ Update IN PLACE; no history.
   number's config). Each phone must join the sandbox with the `join <code>` message; participation
   expires after ~72 h of inactivity → re-send the join code. If Twilio receives messages but never
   calls the app (no `/api/whatsapp` in Railway HTTP logs, no Twilio alert), check that field first.
+- Errors after the signature check never become a 500 or a raw message: the route answers 200 with
+  `WHATSAPP_FALLBACK_MESSAGE` (`whatsapp-ai.ts`) and logs only `errorSummary`. The assistant does the
+  same, and a failing tool returns a generic `{ hata }` to the model.
 
 ## Assistant (`src/lib/whatsapp-ai.ts`)
 - Runs `anthropic.beta.messages.toolRunner` (model `claude-sonnet-5`) over READ-ONLY tools: sales /

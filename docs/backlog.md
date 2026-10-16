@@ -15,15 +15,15 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   ile doğrulandı, gerçek bir veritabanına geri yükleme testi yapılmadı (Hobby'de Railway yedeği yok).
 - **Railway'de servis bölgesi değiştirilince volume önce boş oluşturulabiliyor**; içeriğin sonradan
   kopyalanıp kopyalanmadığı doğrulanmadı. Bölge değişiminden önce volume içeriği yedeklenmeli.
-- **Eski kaynakların temizliği** (EU West taşıması birkaç gün sorunsuz çalıştıktan sonra; her silme
-  ayrı onayla):
-  - production: eski `Postgres-2YWH` servisi (sfo) ve volume'ü `postgres-volume-BdqE`
-  - staging: eski `Postgres` servisi (sfo) ve volume'ü `postgres-volume-avY3` (servisteki eski TCP
-    proxy de servisle birlikte gider)
-  - bağlı olmayan iki postgres volume'ü: `postgres-volume-A4r_` (production, sfo, 2026-09-15) ve
-    `postgres-volume` (staging, sfo, 2026-09-14)
-  - silinmiş olarak işaretlenen eski `fora-volume` instance'ları (sfo; production `85622ed3…`,
-    staging `4af8b104…`), hâlâ duruyorsa
+- **railway.json ayarları artık Railway servis ayarlarında (yapıldı):** builder, start komutu,
+  healthcheck ve restart politikası `fora` servisine (production + staging) girildi; `railway.json`
+  staging'den kaldırıldı, production'daki kopya bir sonraki master sürümüyle gider.
+- **Eski kaynakların temizliği** (her silme ayrı onayla):
+  - production: eski `Postgres-2YWH` servisi (sfo) ve volume'ü `postgres-volume-BdqE` — gece
+    yedeklerinin düzenli çalıştığı doğrulandıktan sonra silinecek (plan: 2026-10-18)
+  - bağlı olmayan postgres volume'leri (sfo): `postgres-volume-avY3` (staging; eski staging
+    `Postgres` servisi 2026-10-16'da silindi), `postgres-volume-A4r_` (production) ve
+    `postgres-volume` (staging) — silme onaylı, Railway panelinden yapılacak
   - staging `Postgres-EU` üzerindeki yerel geliştirme TCP proxy'si (`405d3838…`, 2026-10-15):
     gerek kalmayınca kapatılmalı (yerel `.env` `DATABASE_URL` bu proxy'yi kullanıyor)
 - **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular

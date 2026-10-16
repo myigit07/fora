@@ -4,7 +4,7 @@
 // auth-gated root path (`/`), which redirects unauthenticated traffic to
 // /login and therefore can't return 200 to a probe.
 //
-// `railway.json` points `healthcheckPath` here. Exempted from the auth
+// The Railway service setting `healthcheckPath` points here. Exempted from the auth
 // middleware in src/proxy.ts (isPublicPath) so it isn't redirected.
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

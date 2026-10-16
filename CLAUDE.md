@@ -202,7 +202,7 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, `TZ`.
 - Security headers + CSP in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS;
   `script-src`/`style-src` `'unsafe-inline'` is a documented tradeoff for next-themes/Framer/Vanta/
-  tsParticles; `'unsafe-eval'` dev-only). Config: `railway.json`, `prisma.config.ts`.
+  tsParticles; `'unsafe-eval'` dev-only). Config: Railway service settings (no `railway.json`), `prisma.config.ts`.
 - **One development machine** (holds `C:\MFP`); other computers connect via Chrome Remote Desktop.
   `C:\MFP-ESKI` is an old copy — never treat it as a live checkout. Commit/push only with the user's
   approval.
@@ -220,7 +220,7 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   migrated DB until then (drops/renames break it). Never edit or delete an applied migration folder.
 - **Write-mode scripts** in `scripts/` (`--apply` repairs, `seed-yigit.ts`, `f3-reseed-contracts.ts`)
   only with the user's explicit go-ahead; prefer dry-run.
-- **`Postgres-2YWH` is the PRODUCTION database** — never put its URL in a local `.env`, never touch it.
+- **`Postgres-EU-prod` is the PRODUCTION database** (staging: `Postgres-EU`) — never put its URL in a local `.env`, never touch it.
 
 ## Conventions
 

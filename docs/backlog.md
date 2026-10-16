@@ -18,12 +18,11 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - **railway.json ayarları artık Railway servis ayarlarında (yapıldı):** builder, start komutu,
   healthcheck ve restart politikası `fora` servisine (production + staging) girildi; `railway.json`
   staging'den kaldırıldı, production'daki kopya bir sonraki master sürümüyle gider.
-- **Eski kaynakların temizliği** (her silme ayrı onayla):
+- **Eski kaynakların temizliği** (her silme ayrı onayla). 2026-10-16'da silindi: eski staging
+  `Postgres` servisi ve volume'leri `postgres-volume-avY3`, `postgres-volume-A4r_`, `postgres-volume`
+  (Railway volume'leri 48 saat bekletip 2026-10-18'de kalıcı siler). Kalan:
   - production: eski `Postgres-2YWH` servisi (sfo) ve volume'ü `postgres-volume-BdqE` — gece
-    yedeklerinin düzenli çalıştığı doğrulandıktan sonra silinecek (plan: 2026-10-18)
-  - bağlı olmayan postgres volume'leri (sfo): `postgres-volume-avY3` (staging; eski staging
-    `Postgres` servisi 2026-10-16'da silindi), `postgres-volume-A4r_` (production) ve
-    `postgres-volume` (staging) — silme onaylı, Railway panelinden yapılacak
+    yedeklerinin düzenli çalıştığı doğrulandıktan sonra, 2026-10-18 civarı silinecek
   - staging `Postgres-EU` üzerindeki yerel geliştirme TCP proxy'si (`405d3838…`, 2026-10-15):
     gerek kalmayınca kapatılmalı (yerel `.env` `DATABASE_URL` bu proxy'yi kullanıyor)
 - **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular

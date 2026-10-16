@@ -9,9 +9,10 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   production'a eklenir. Gerçek veriden önce SATIS rolünün geçici geniş erişimi gözden geçirilmeli.
 - **Twilio Sandbox yerine production WhatsApp numarası** (onaylı gönderici); webhook
   `https://app.forapp.online/api/whatsapp` (POST), `TWILIO_WHATSAPP_NUMBER` güncellenir.
-- **Gerçek veriden önce yedekleme:** Railway Pro (yönetilen yedekler) ya da Railway dışındaki bir
-  depolamaya zamanlanmış otomatik `pg_dump`. Yedekler geri yükleme ile doğrulanmalı (Hobby'de
-  Railway yedeği yok).
+- **Gerçek veriden önce yedekleme:** production için zamanlanmış yerel `pg_dump` kuruldu (her gün,
+  son 14 gün + son 8 pazar saklanır; yalnız yerel PC'de, Railway'e geçici proxy ile bağlanır).
+  Kalan riskler: tek makine, site dışı (off-site) kopya yok; geri yükleme yalnız `pg_restore --list`
+  ile doğrulandı, gerçek bir veritabanına geri yükleme testi yapılmadı (Hobby'de Railway yedeği yok).
 - **Railway'de servis bölgesi değiştirilince volume önce boş oluşturulabiliyor**; içeriğin sonradan
   kopyalanıp kopyalanmadığı doğrulanmadı. Bölge değişiminden önce volume içeriği yedeklenmeli.
 - **Eski kaynakların temizliği** (EU West taşıması birkaç gün sorunsuz çalıştıktan sonra; her silme

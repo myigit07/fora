@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { validSessionClaims } from "@/lib/session-policy";
 import { can, homeFor, pagePermissionFor } from "@/lib/permissions";
 
 // IMPORTANT: middleware/proxy runs in a constrained (Edge-bundled) runtime.
@@ -56,7 +57,10 @@ export async function proxy(req: NextRequest) {
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
-  if (!token) {
+  // Claims only (no DB here): a token without session claims (issued before they
+  // existed) or past the absolute lifetime is treated as no session. Logout /
+  // session-version revocation is enforced by getCurrentUser (DB).
+  if (!token || !validSessionClaims(token)) {
     const loginUrl = new URL("/login", req.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);

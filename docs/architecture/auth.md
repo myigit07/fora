@@ -3,8 +3,27 @@
 Çekirdek kurallar CLAUDE.md'dedir. Burası uygulama ayrıntısıdır; **yerinde** güncelleyin.
 
 ## NextAuth (`src/lib/auth.ts`)
-- NextAuth **v4**, `CredentialsProvider`, JWT strateji, 8 saat `maxAge`. `companyId` + `role`
-  callback'lerde JWT/session'a kopyalanır. v4'te `trustHost` yoktur (o Auth.js v5).
+- NextAuth **v4**, `CredentialsProvider`, JWT strateji. `companyId` + `role` callback'lerde
+  JWT/session'a kopyalanır. v4'te `trustHost` yoktur (o Auth.js v5).
+
+## Oturum ömrü ve iptali (`src/lib/session-policy.ts`, `src/lib/session.ts`)
+- **Kayan süre (ölçüldü):** v4 her `/api/auth/session` çağrısında JWT'yi yeni `exp` (şimdi + 8 sa) ve
+  yeni `jti` ile yeniden üretip cookie'yi uzatır; sayfa/RSC istekleri uzatmaz. `jwt.maxAge` ayrıca
+  verilmezse girişte basılan token'ın kendi `exp`'i 30 gündür (yalnız cookie 8 sa'te düşer) — bu
+  yüzden `session.maxAge` ve `jwt.maxAge` ikisi de `SESSION_IDLE_SECONDS` (8 sa).
+- **Mutlak ömür:** girişte JWT'ye `authTime` yazılır, tazelemede değişmez; girişten
+  `SESSION_ABSOLUTE_SECONDS` (12 sa) sonra token hem `proxy.ts`'te (yalnız claim) hem
+  `getCurrentUser`'da reddedilir (`validSessionClaims`).
+- **Tüm cihazlar:** JWT'deki `sv` = girişteki `users.session_version`. Şifre değişikliği,
+  pasifleştirme ve /admin "Tüm oturumları sonlandır" bunu +1 yapar → kullanıcının bütün oturumları
+  biter (yeniden giriş hemen mümkün; pasifleştirmede tekrar aktif etmek eski oturumu diriltmez).
+- **Tek cihaz (çıkış):** her girişte rastgele `sid` claim'i; NextAuth `events.signOut` bu `sid`'i
+  `user_session_revocations`'a yazar (`expiresAt` = giriş + mutlak ömür, sonra her çıkışta silinir).
+  NextAuth'un kendi `jti`'si her tazelemede değiştiği için kullanılamaz. Çoklu cihaz serbesttir.
+- **Tek sorgu:** `getCurrentUser` token'ı `getToken` ile çözer ve kontrolleri mevcut kullanıcı
+  sorgusunun `where`'ine katar (`isActive`, `sessionVersion`, `sessionRevocations: { none: { sid } }`)
+  — ek sorgu yok. Bu claim'ler olmadan basılmış (eski) token'lar reddedilir: herkes bir kez yeniden
+  giriş yapar.
 - `NEXTAUTH_SECRET` yoksa açılışta THROW eder (güvensiz varsayılana düşmez).
 - Sabit `DUMMY_PASSWORD_HASH` bcrypt süresini eşitler → login e-posta keşfine kullanılamaz.
   bcrypt maliyeti `BCRYPT_COST` = 12 (`src/lib/password-policy`); daha düşük maliyetli eski hash'ler
@@ -25,7 +44,8 @@
 - Şifre politikası (`passwordPolicyError`, `src/lib/password-policy`): en az 12 karakter, en fazla
   72 bayt, yaygın şifre listesinde olmayan (SecLists NCSC 100k'nın 12+ karakterlik kısmı), en az 5
   farklı karakter, e-posta/ad içermeyen. Şifre yalnız `/admin`'de atanır (oluşturma + güncelleme).
-- Her login/logout (başarılı + başarısız, nedeniyle) audit log'a yazılır.
+- Her login/logout (başarılı + başarısız, nedeniyle) audit log'a yazılır; oturum sonlandırma
+  `SESSIONS_REVOKED`, şifre değişikliği `PASSWORD_CHANGED` (`sessionsEnded: true`, maskeli IP).
 
 ## Sayfa / layout korumaları
 - `src/app/(app)/layout.tsx` `getCurrentUser()` → yoksa `redirect("/login")` (tüm uygulama kabuğu).
@@ -36,7 +56,7 @@
 - `/login` zaten girişli kullanıcıyı `app/login/page.tsx` içinde `getCurrentUser` ile yönlendirir
   (pasifleştirilmiş hesap null döner, döngü olmaz).
 - `proxy.ts` (Next 16'da `middleware.ts`'in yeni adı): yalnız JWT-şekli kapısı (`getToken`, jose,
-  edge): oturumsuz → `/login`; rolün açamayacağı sayfa (`pagePermissionFor` + `can`, JWT'deki rol)
+  edge): oturumsuz, oturum claim'leri eksik ya da mutlak ömrü dolmuş → `/login`; rolün açamayacağı sayfa (`pagePermissionFor` + `can`, JWT'deki rol)
   → `homeFor(role)` (SATIS → `/satislar`) — yalnız erken yönlendirme, asıl kontrol sayfadadır;
   `/admin*`, `/api/admin*` doğrudan geçer; oturumsuz açık yollar yalnızca `/login`, `/api/auth*`,
   `/api/health`, `/robots.txt` ve `/api/whatsapp*` (Twilio imzasıyla korunur). `/hakkinda` dahil

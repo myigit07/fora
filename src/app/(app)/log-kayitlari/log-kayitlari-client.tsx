@@ -55,7 +55,7 @@ const GREEN_ACTIONS = new Set([
   "IMPORT",
   "WHATSAPP_NUMBER_ADDED",
 ]);
-const BLUE_ACTIONS = new Set(["UPDATE", "PASSWORD_CHANGED", "LOGO_UPLOADED"]);
+const BLUE_ACTIONS = new Set(["UPDATE", "PASSWORD_CHANGED", "SESSIONS_REVOKED", "LOGO_UPLOADED"]);
 
 function actionBadgeClass(action: string) {
   if (RED_ACTIONS.has(action)) return "border-danger-border bg-danger-bg text-danger-text";

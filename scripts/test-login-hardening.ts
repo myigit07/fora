@@ -1,7 +1,8 @@
 // Standalone unit tests for the login-hardening helpers: safe post-login redirect
 // (src/lib/safe-redirect.ts), trusted client IP (src/lib/client-ip.ts), password
 // policy (src/lib/password-policy) and the failed-login buckets
-// (src/lib/login-limits.ts + src/lib/rate-limit.ts). Run with
+// (src/lib/login-limits.ts + src/lib/rate-limit.ts), app session claims
+// (src/lib/session-policy.ts). Run with
 // `npm run test:login-hardening` (tsx). Any failing assertion exits non-zero.
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
@@ -20,6 +21,7 @@ import {
 } from "../src/lib/login-limits";
 import { ADMIN_SESSION_SECONDS, createAdminToken, verifyAdminToken } from "../src/lib/admin-session";
 import { checkRateLimit, rateLimitBucketCount } from "../src/lib/rate-limit";
+import { SESSION_ABSOLUTE_SECONDS, validSessionClaims } from "../src/lib/session-policy";
 
 let passed = 0;
 function test(name: string, fn: () => void): void {
@@ -164,6 +166,20 @@ test("admin token: imza, iat/exp/jti, süre dolumu, kurcalama", () => {
   assert.equal(verifyAdminToken(`${p}.${sig}.x`, secret, now + 10), null);
   assert.equal(verifyAdminToken("eskistatikhmac0123", secret, now + 10), null, "eski format reddedilir");
   assert.equal(verifyAdminToken(undefined, secret, now), null);
+});
+
+test("uygulama oturumu: mutlak ömür, eksik claim (eski token) reddedilir", () => {
+  const now = 1_800_000_000;
+  const ok = { sid: "s1", authTime: now - 60, sv: 0 };
+  assert.deepEqual(validSessionClaims(ok, now), ok);
+  assert.equal(validSessionClaims({ ...ok, authTime: now - SESSION_ABSOLUTE_SECONDS + 1 }, now)?.sid, "s1");
+  assert.equal(validSessionClaims({ ...ok, authTime: now - SESSION_ABSOLUTE_SECONDS }, now), null, "tam sınırda reddedilir");
+  assert.equal(validSessionClaims({ ...ok, authTime: now + 3600 }, now), null, "gelecek tarihli giriş");
+  assert.equal(validSessionClaims({ authTime: now, sv: 0 }, now), null, "sid yok");
+  assert.equal(validSessionClaims({ sid: "s1", sv: 0 }, now), null, "authTime yok (eski token)");
+  assert.equal(validSessionClaims({ sid: "s1", authTime: now }, now), null, "sv yok");
+  assert.equal(validSessionClaims({ ...ok, sv: "0" }, now), null, "sv sayı olmalı");
+  assert.equal(validSessionClaims(null, now), null);
 });
 
 console.log(`\n${passed} test geçti.`);

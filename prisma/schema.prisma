@@ -88,6 +88,7 @@ enum AuditAction {
   CONTRACT_GENERATED
   CONTRACT_CANCELLED
   SIGNED_CONTRACT_UPLOADED
+  SESSIONS_REVOKED
 }
 
 enum AuditEntityType {
@@ -237,31 +238,36 @@ model CompanyBankAccount {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  companyId    String   @map("company_id")
-  company      Company  @relation(fields: [companyId], references: [id])
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         Role
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id             String   @id @default(cuid())
+  companyId      String   @map("company_id")
+  company        Company  @relation(fields: [companyId], references: [id])
+  name           String
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  role           Role
+  isActive       Boolean  @default(true) @map("is_active")
+  // Copied into the JWT at login; getCurrentUser rejects a token whose copy differs.
+  // Incremented on password change, deactivation and "Tüm oturumları sonlandır"
+  // → ends every session of the user on every device.
+  sessionVersion Int      @default(0) @map("session_version")
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  createdSales          Sale[]                    @relation("SaleCreatedBy")
-  companyAuthoritySales Sale[]                    @relation("SaleCompanyAuthority")
-  auditLogs             AuditLog[]
-  customerNotes         CustomerNote[]
-  apartmentNotes        ApartmentNote[]
-  agentNotes            AgentNote[]
-  contractNotes         ContractNote[]
-  salesContactFor       CompanySalesContact[]
-  cancelledContracts    Contract[]                @relation("ContractCancelledBy")
-  signedContractUploads SignedContractUpload[]
-  whatsAppAuthorizations WhatsAppAuthorization[] @relation("WhatsAppAuthorizationUser")
-  initialSalesRepFor    ContractInitialSalesRep[]
-  currentSalesRepFor    ContractCurrentSalesRep[]
-  salesRepHistoryAbout  ContractSalesRepHistory[] @relation("SalesRepHistoryUser")
-  salesRepHistoryBy     ContractSalesRepHistory[] @relation("SalesRepHistoryChangedBy")
+  sessionRevocations     UserSessionRevocation[]
+  createdSales           Sale[]                    @relation("SaleCreatedBy")
+  companyAuthoritySales  Sale[]                    @relation("SaleCompanyAuthority")
+  auditLogs              AuditLog[]
+  customerNotes          CustomerNote[]
+  apartmentNotes         ApartmentNote[]
+  agentNotes             AgentNote[]
+  contractNotes          ContractNote[]
+  salesContactFor        CompanySalesContact[]
+  cancelledContracts     Contract[]                @relation("ContractCancelledBy")
+  signedContractUploads  SignedContractUpload[]
+  whatsAppAuthorizations WhatsAppAuthorization[]   @relation("WhatsAppAuthorizationUser")
+  initialSalesRepFor     ContractInitialSalesRep[]
+  currentSalesRepFor     ContractCurrentSalesRep[]
+  salesRepHistoryAbout   ContractSalesRepHistory[] @relation("SalesRepHistoryUser")
+  salesRepHistoryBy      ContractSalesRepHistory[] @relation("SalesRepHistoryChangedBy")
 
   @@map("users")
 }
@@ -603,10 +609,10 @@ model Sale {
   generatedContracts    GeneratedContract[]
   bundledContractLinks  GeneratedContractSale[]
 
-  @@index([contractId])
   // One AKTIF sale per apartment (partial unique index); İPTAL rows are unconstrained,
   // so a freed apartment can be sold again. See src/lib/contract/apartment-availability.ts.
   @@unique([apartmentId], map: "sales_apartment_id_active_key", where: { status: "AKTIF" })
+  @@index([contractId])
   @@map("sales")
 }
 
@@ -1327,4 +1333,19 @@ model AdminSessionRevocation {
 
   @@index([expiresAt])
   @@map("admin_session_revocations")
+}
+
+// Logged-out app sessions (one device): the JWT's `sid` claim, rejected by
+// getCurrentUser until `expiresAt` (= login + absolute session lifetime, after
+// which the token is dead anyway), then pruned on the next logout.
+model UserSessionRevocation {
+  sid       String   @id
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime @default(now()) @map("revoked_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_session_revocations")
 }

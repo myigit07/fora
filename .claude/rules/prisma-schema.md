@@ -94,6 +94,10 @@ IN PLACE; no migration history.
 - **WhatsAppInboundMessage / WhatsAppDailyUsage:** webhook limits (`src/lib/whatsapp-limits.ts`):
   processed Twilio `MessageSid`s (PK; pruned after 180 days) and a per-company AI question counter
   keyed by Istanbul day string `YYYY-MM-DD` (Cascade on company delete).
+- **User.sessionVersion / UserSessionRevocation:** app session revocation
+  (`docs/architecture/auth.md`): `sessionVersion` is copied into the JWT at login (bump = end all
+  devices); `user_session_revocations` holds logged-out JWT `sid`s until `expiresAt`, pruned on
+  logout (Cascade on user delete).
 - **AdminSessionRevocation:** logged-out /admin token `jti`s (rejected until `expiresAt`, then
   pruned on the next logout). Global, not company-scoped.
 - **AuditLog `entityType: ADMIN`:** /admin login/logout/export rows; `companyId` is null.

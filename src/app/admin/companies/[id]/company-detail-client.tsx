@@ -12,6 +12,7 @@ import { ROLE_LABELS, NOTIFICATION_EVENT_LABELS } from "@/lib/labels";
 import {
   updateCompanyAction,
   updateUserAction,
+  endAllUserSessionsAction,
   addWhatsAppNumberAction,
   removeWhatsAppNumberAction,
   assignWhatsAppNumberUserAction,
@@ -104,14 +105,16 @@ function SubmitButton({
   label,
   pendingLabel,
   size,
+  variant,
 }: {
   label: string;
   pendingLabel: string;
   size?: "sm" | "default";
+  variant?: "ghost";
 }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" size={size} disabled={pending}>
+    <Button type="submit" size={size} variant={variant} disabled={pending}>
       {pending ? pendingLabel : label}
     </Button>
   );
@@ -146,6 +149,31 @@ function CompanyNameEditor({
       <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
         İptal
       </Button>
+    </form>
+  );
+}
+
+// Ends every session of the user on every device; they can log in again at once.
+function EndSessionsButton({ userId }: { userId: string }) {
+  const [state, action] = useActionState(endAllUserSessionsAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Kullanıcının tüm oturumları sonlandırıldı.");
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+  }, [state]);
+
+  return (
+    <form action={action} className="inline">
+      <input type="hidden" name="userId" value={userId} />
+      <SubmitButton
+        label="Tüm oturumları sonlandır"
+        pendingLabel="Sonlandırılıyor..."
+        size="sm"
+        variant="ghost"
+      />
     </form>
   );
 }
@@ -233,6 +261,7 @@ function UserRowItem({ user, onChanged }: { user: UserRowData; onChanged: () => 
         </Badge>
       </td>
       <td className="p-2 text-right">
+        <EndSessionsButton userId={user.id} />
         <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
           Düzenle
         </Button>

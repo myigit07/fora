@@ -5,6 +5,7 @@ declare module "next-auth" {
     id: string;
     companyId: string;
     role: Role;
+    sessionVersion: number;
   }
 
   interface Session {
@@ -23,5 +24,10 @@ declare module "next-auth/jwt" {
     id: string;
     companyId: string;
     role: Role;
+    // Session claims set at login (src/lib/auth.ts). Optional because tokens issued
+    // before they existed lack them — always read via validSessionClaims.
+    sid?: string;
+    authTime?: number;
+    sv?: number;
   }
 }

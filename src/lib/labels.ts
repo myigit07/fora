@@ -95,6 +95,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   USER_CREATED: "Kullanıcı Oluşturuldu",
   USER_DEACTIVATED: "Kullanıcı Pasifleştirildi",
   PASSWORD_CHANGED: "Şifre Değiştirildi",
+  SESSIONS_REVOKED: "Oturumlar Sonlandırıldı",
   WHATSAPP_NUMBER_ADDED: "WhatsApp Numarası Eklendi",
   CONTRACT_GENERATED: "Sözleşme Oluşturuldu",
   SIGNED_CONTRACT_UPLOADED: "İmzalı Sözleşme Yüklendi",

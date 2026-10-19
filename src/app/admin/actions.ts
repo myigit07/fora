@@ -305,6 +305,10 @@ export async function updateUserAction(
   const passwordHash = passwordChanged
     ? await bcrypt.hash(parsed.data.password!, BCRYPT_COST)
     : undefined;
+  // A new password or a deactivation ends every existing session of the user on
+  // every device (getCurrentUser compares the JWT's copy of sessionVersion) — so
+  // a stolen cookie does not survive the reset, nor a later reactivation.
+  const endSessions = passwordChanged || (user.isActive && !isActive);
 
   const updated = await prisma.user.update({
     where: { id: parsed.data.userId },
@@ -314,6 +318,7 @@ export async function updateUserAction(
       role: parsed.data.role,
       isActive,
       ...(passwordHash ? { passwordHash } : {}),
+      ...(endSessions ? { sessionVersion: { increment: 1 } } : {}),
     },
   });
 
@@ -329,7 +334,7 @@ export async function updateUserAction(
     // passwordHash is intentionally never included in audit log values.
     oldValues: { name: user.name, email: user.email, role: user.role, isActive: user.isActive },
     newValues: { name: updated.name, email: updated.email, role: updated.role, isActive: updated.isActive },
-    metadata: { source: "admin_panel" },
+    metadata: { source: "admin_panel", ...(endSessions ? { sessionsEnded: true } : {}) },
   });
 
   if (passwordChanged) {
@@ -339,9 +344,45 @@ export async function updateUserAction(
       entityType: "USER",
       entityId: updated.id,
       entityName,
-      metadata: { source: "admin_panel" },
+      metadata: { source: "admin_panel", sessionsEnded: true, ip: maskIp(await getClientIp()) },
     });
   }
+
+  return { success: true };
+}
+
+// "Tüm oturumları sonlandır": ends every session of the user on every device
+// (sessionVersion + 1). The user can log in again right away.
+export async function endAllUserSessionsAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!(await hasAdminSession())) {
+    return { error: "Yetkisiz erişim." };
+  }
+  const userId = formData.get("userId");
+  if (typeof userId !== "string" || !userId) {
+    return { error: "Kullanıcı bulunamadı." };
+  }
+  const updated = await prisma.user
+    .update({
+      where: { id: userId },
+      data: { sessionVersion: { increment: 1 } },
+      select: { id: true, name: true, email: true, companyId: true },
+    })
+    .catch(() => null);
+  if (!updated) {
+    return { error: "Kullanıcı bulunamadı." };
+  }
+
+  await createAuditLog({
+    companyId: updated.companyId,
+    action: "SESSIONS_REVOKED",
+    entityType: "USER",
+    entityId: updated.id,
+    entityName: `${updated.name} (${updated.email})`,
+    metadata: { source: "admin_panel", scope: "all_devices", ip: maskIp(await getClientIp()) },
+  });
 
   return { success: true };
 }

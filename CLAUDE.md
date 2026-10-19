@@ -58,7 +58,10 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
   (pattern: fetch by id, then `row.companyId !== user.companyId` → error).
 - **Auth** (details: `docs/architecture/auth.md`): use `getCurrentUser` (`src/lib/session.ts`) and
   the guards in `src/lib/guards.ts` — never `getServerSession` directly. `getCurrentUser` re-reads the
-  user from the DB on every call (null if missing/inactive → deactivation is immediate).
+  user from the DB on every call (null if missing/inactive → deactivation is immediate) and, in the
+  same query, enforces session revocation: 12 h absolute lifetime (`authTime`), `sessionVersion`
+  (password change / deactivation / admin "Tüm oturumları sonlandır" end every device) and the
+  per-device logout `sid` (`src/lib/session-policy.ts`).
   `requireUserPage()` / `requirePermissionPage()` only in pages, never in a `"use server"` action.
   Authoritative access control is per page/action/route (DB-verified role); middleware is
   defense-in-depth; **render-gating is not access control** — every action re-checks its permission

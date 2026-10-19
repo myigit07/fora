@@ -1,11 +1,14 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { createAuditLog } from "@/lib/audit-log";
 import { getClientIp } from "@/lib/client-ip";
 import { blockingLoginLimit, loginLimits, recordLoginFailure, recordLoginSuccess } from "@/lib/login-limits";
 import { BCRYPT_COST } from "@/lib/password-policy";
+import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from "@/lib/session-policy";
+import { errorSummary } from "@/lib/log-safe";
 
 // NextAuth silently falls back to a hash of public, non-secret config
 // (sha256 of the URL + authOptions shape) when no secret is configured —
@@ -27,9 +30,13 @@ const DUMMY_PASSWORD_HASH = bcrypt.hashSync("no-such-user-timing-guard", BCRYPT_
 
 export const authOptions: NextAuthOptions = {
   secret: NEXTAUTH_SECRET,
-  // 8 hours (one working day) rather than NextAuth's 30-day default — bounds
-  // how long a leaked/stale token stays valid for a finance app.
-  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
+  // 8 hours idle (one working day) rather than NextAuth's 30-day default. NextAuth
+  // slides it on every /api/auth/session refresh, so the absolute bound is the
+  // `authTime` claim (SESSION_ABSOLUTE_SECONDS, src/lib/session-policy.ts).
+  // jwt.maxAge must be set too: without it the token minted at login carries a
+  // 30-day `exp` (only the cookie expires after 8 h — a copied value outlives it).
+  session: { strategy: "jwt", maxAge: SESSION_IDLE_SECONDS },
+  jwt: { maxAge: SESSION_IDLE_SECONDS },
   pages: {
     signIn: "/login",
   },
@@ -116,16 +123,23 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           companyId: user.companyId,
           role: user.role,
+          sessionVersion: user.sessionVersion,
         };
       },
     }),
   ],
   callbacks: {
     async jwt({ token, user }) {
+      // Only at login. `sid` identifies this device's session (logout revokes it),
+      // `authTime` is never refreshed (absolute lifetime), `sv` is checked against
+      // users.session_version in getCurrentUser (src/lib/session.ts).
       if (user) {
         token.id = user.id;
         token.companyId = user.companyId;
         token.role = user.role;
+        token.sid = randomUUID();
+        token.authTime = Math.floor(Date.now() / 1000);
+        token.sv = user.sessionVersion;
       }
       return token;
     },
@@ -138,6 +152,25 @@ export const authOptions: NextAuthOptions = {
   },
   events: {
     async signOut({ token }) {
+      // Ends ONLY this device's session (other devices stay logged in): the sid is
+      // rejected until the session could not be valid anyway, then pruned here.
+      if (token?.sid && token.id && typeof token.authTime === "number") {
+        try {
+          await prisma.userSessionRevocation.createMany({
+            data: [
+              {
+                sid: token.sid,
+                userId: token.id,
+                expiresAt: new Date((token.authTime + SESSION_ABSOLUTE_SECONDS) * 1000),
+              },
+            ],
+            skipDuplicates: true,
+          });
+          await prisma.userSessionRevocation.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+        } catch (e) {
+          console.error("[auth] oturum kapatma kaydı yazılamadı:", errorSummary(e));
+        }
+      }
       await createAuditLog({
         companyId: token?.companyId ?? null,
         userId: token?.id ?? null,

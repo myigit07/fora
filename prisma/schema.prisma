@@ -168,6 +168,7 @@ model Company {
   agents                  Agent[]
   sales                   Sale[]
   whatsAppAuthorizations  WhatsAppAuthorization[]
+  whatsAppDailyUsage      WhatsAppDailyUsage[]
   auditLogs               AuditLog[]
   commissionPayments      CommissionPayment[]
   notificationSettings    NotificationSetting[]
@@ -767,6 +768,32 @@ model WhatsAppAuthorization {
 
   @@index([userId])
   @@map("whatsapp_authorizations")
+}
+
+// Twilio MessageSids already taken by the webhook (claimed BEFORE any work, so a
+// Twilio retry or a replayed signed request — Twilio signatures carry no timestamp —
+// never triggers a second AI call/answer). In the DB so it survives redeploys;
+// rows older than WHATSAPP_LIMITS.sidRetentionDays are pruned by the webhook.
+model WhatsAppInboundMessage {
+  messageSid String   @id @map("message_sid")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("whatsapp_inbound_messages")
+}
+
+// Per-company AI question counter per Istanbul calendar day (`day` = YYYY-MM-DD,
+// istanbulDateKey). Incremented atomically before each AI call; in the DB so the
+// daily budget is not reset by a redeploy.
+model WhatsAppDailyUsage {
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  day       String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([companyId, day])
+  @@map("whatsapp_daily_usage")
 }
 
 // Per-company on/off switch for each WhatsApp notification event type

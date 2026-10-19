@@ -7,8 +7,9 @@ import { EUR, formatMoney } from "@/lib/money";
 import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { Prisma, type Role } from "@/generated/prisma/client";
-import { errorSummary } from "@/lib/log-safe";
+import { errorSummary, maskPhone } from "@/lib/log-safe";
 import { canSeeCommissionData, resolveWhatsAppAccess } from "@/lib/whatsapp-access";
+import { consumeCompanyDailyBudget, WHATSAPP_BUDGET_MESSAGE } from "@/lib/whatsapp-limits";
 
 /**
  * Sent to the WhatsApp user whenever answering fails. Raw error messages never
@@ -17,6 +18,21 @@ import { canSeeCommissionData, resolveWhatsAppAccess } from "@/lib/whatsapp-acce
  */
 export const WHATSAPP_FALLBACK_MESSAGE =
   "Şu anda yanıt veremiyorum, lütfen biraz sonra tekrar deneyin.";
+
+/** Sent when the answer hit the tool-loop cap or the wall-clock limit. */
+export const WHATSAPP_INCOMPLETE_MESSAGE =
+  "Bu soruyu zamanında yanıtlayamadım. Lütfen soruyu daha kısa veya belirli yazıp tekrar deneyin.";
+
+// The reply is returned synchronously as TwiML, so the whole answer must finish
+// well inside Twilio's ~15 s webhook timeout (DB lookups + Twilio round trip
+// included): at most MAX_TOOL_ITERATIONS model requests and ANSWER_TIMEOUT_MS
+// wall clock, then WHATSAPP_INCOMPLETE_MESSAGE.
+export const MAX_TOOL_ITERATIONS = 5;
+export const ANSWER_TIMEOUT_MS = 11_000;
+
+class AnswerTimeoutError extends Error {
+  name = "AnswerTimeoutError";
+}
 
 import {
   computeDashboardTotals,
@@ -768,40 +784,80 @@ function buildTools(companyId: string, role: Role | null) {
   ];
 }
 
-export async function answerWhatsAppQuestion(question: string, phone: string): Promise<string> {
+/**
+ * The reply text for one inbound message, or null for "send no reply" (a limit
+ * notice already went out in this window).
+ */
+export async function answerWhatsAppQuestion(question: string, phone: string): Promise<string | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const resolved = await resolveWhatsAppAccess(phone);
     if (!resolved) return WHATSAPP_UNAUTHORIZED_MESSAGE;
     const { company, role } = resolved;
 
+    const budget = await consumeCompanyDailyBudget(company.id, phone);
+    if (budget.limited) {
+      if (budget.notify) {
+        console.warn(`[whatsapp-asistan] şirket günlük soru sınırı doldu (${maskPhone(phone)})`);
+      }
+      return budget.notify ? WHATSAPP_BUDGET_MESSAGE : null;
+    }
+
     const today = new Date().toISOString().slice(0, 10);
 
-    const finalMessage = await anthropic.beta.messages.toolRunner({
-      model: "claude-sonnet-5",
-      max_tokens: 1024,
-      thinking: { type: "adaptive" },
-      output_config: { effort: "medium" },
-      system: SYSTEM_PROMPT,
-      tools: buildTools(company.id, role),
-      messages: [
-        {
-          role: "user",
-          content:
-            `Şirket: ${company.name}. Bugünün tarihi: ${today}.\n` +
-            `Soruyu yanıtlamak için uygun aracı/araçları çağır, sonra sonuçlara ` +
-            `dayanarak Türkçe cevap ver. Bu bir WhatsApp mesajı olduğu için markdown ` +
-            `kullanma, düz metin ve kısa paragraflar kullan.\n\n` +
-            `Kullanıcının sorusu: ${question}`,
-        },
-      ],
+    // The abort cancels the in-flight model request; the race also covers time
+    // spent inside a (read-only) tool, which the signal cannot interrupt.
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new AnswerTimeoutError());
+        controller.abort();
+      }, ANSWER_TIMEOUT_MS);
     });
 
+    const runner = anthropic.beta.messages.toolRunner(
+      {
+        max_iterations: MAX_TOOL_ITERATIONS,
+        model: "claude-sonnet-5",
+        max_tokens: 1024,
+        thinking: { type: "adaptive" },
+        output_config: { effort: "medium" },
+        system: SYSTEM_PROMPT,
+        tools: buildTools(company.id, role),
+        messages: [
+          {
+            role: "user",
+            content:
+              `Şirket: ${company.name}. Bugünün tarihi: ${today}.\n` +
+              `Soruyu yanıtlamak için uygun aracı/araçları çağır, sonra sonuçlara ` +
+              `dayanarak Türkçe cevap ver. Bu bir WhatsApp mesajı olduğu için markdown ` +
+              `kullanma, düz metin ve kısa paragraflar kullan.\n\n` +
+              `Kullanıcının sorusu: ${question}`,
+          },
+        ],
+      },
+      { signal: controller.signal }
+    );
+    const finalMessage = await Promise.race([runner, timedOut]);
+
+    // Still asking for tools after MAX_TOOL_ITERATIONS → the loop was cut off.
+    if (finalMessage.stop_reason === "tool_use") {
+      console.warn(`[whatsapp-asistan] araç döngüsü sınırına ulaşıldı (${maskPhone(phone)})`);
+      return WHATSAPP_INCOMPLETE_MESSAGE;
+    }
     const textBlock = finalMessage.content.find(
       (block): block is Anthropic.TextBlock => block.type === "text"
     );
     return textBlock?.text.trim() || "Bir cevap oluşturulamadı, lütfen tekrar deneyin.";
   } catch (e) {
+    if (e instanceof AnswerTimeoutError) {
+      console.warn(`[whatsapp-asistan] yanıt süresi aşıldı (${maskPhone(phone)})`);
+      return WHATSAPP_INCOMPLETE_MESSAGE;
+    }
     console.error("[whatsapp-asistan] yanıt üretilemedi:", errorSummary(e));
     return WHATSAPP_FALLBACK_MESSAGE;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
 }

@@ -20,6 +20,19 @@ Update IN PLACE; no history.
   if the user exists, `isActive`, same company and current role ≠ SATIS. Unknown, unlinked or
   inactive/SATIS-linked numbers all get the same `WHATSAPP_UNAUTHORIZED_MESSAGE`. There is no
   env-var fallback (`WHATSAPP_AUTHORIZED_NUMBERS` was removed).
+- **Limits** (`src/lib/whatsapp-limits.ts`, `WHATSAPP_LIMITS`), in this order after the signature:
+  1. `MessageSid` claimed in `whatsapp_inbound_messages` BEFORE any work — a Twilio retry or a
+     replayed signed request (Twilio signatures carry no timestamp) gets an empty 200, no AI call.
+     DB, not memory, so it survives redeploys.
+  2. Per-number 20 messages/hour (in-memory `rate-limit.ts`; also unknown numbers; a redeploy
+     resetting an hourly window is acceptable).
+  3. Per-company 200 AI questions per Istanbul day (`whatsapp_daily_usage`, atomic upsert-increment
+     right before the AI call — DB so a redeploy can't reset the daily budget).
+  A limit notice is sent ONCE per window (per number); further limited messages get an empty TwiML
+  reply (Twilio bills every reply). Logged with `maskPhone` only.
+- **Answer time:** the reply is synchronous TwiML, so the assistant stops after
+  `MAX_TOOL_ITERATIONS` (5) model requests or `ANSWER_TIMEOUT_MS` (11 s, abort + race) — inside
+  Twilio's ~15 s webhook timeout — and answers `WHATSAPP_INCOMPLETE_MESSAGE`.
 - **Twilio Sandbox** (current number): the webhook is set under Twilio Console › Messaging › Try it
   out › Send a WhatsApp message › **Sandbox settings › "When a message comes in"** (not on a phone
   number's config). Each phone must join the sandbox with the `join <code>` message; participation

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import twilio from "twilio";
 import { answerWhatsAppQuestion, WHATSAPP_FALLBACK_MESSAGE } from "@/lib/whatsapp-ai";
-import { errorSummary } from "@/lib/log-safe";
+import { errorSummary, maskPhone } from "@/lib/log-safe";
+import {
+  checkNumberRateLimit,
+  claimMessageSid,
+  WHATSAPP_RATE_LIMIT_MESSAGE,
+} from "@/lib/whatsapp-limits";
 
 function xmlResponse(twiml: InstanceType<typeof twilio.twiml.MessagingResponse>) {
   return new NextResponse(twiml.toString(), {
@@ -47,14 +52,32 @@ export async function POST(req: Request) {
   // Access (number → linked active, non-SATIS user) is decided per message in
   // answerWhatsAppQuestion via src/lib/whatsapp-access.ts; there is no env-var
   // fallback — a number must be registered and linked to a user in /admin.
+  // Limits (src/lib/whatsapp-limits.ts): a MessageSid is processed once (Twilio
+  // retry / replay → empty 200, no second AI call); then the per-number hourly
+  // rate limit; the company's daily AI budget is checked inside the assistant.
+  // A limit notice goes once per window — otherwise an empty reply (no charge).
   try {
+    const messageSid = params.MessageSid ?? "";
+    if (!messageSid || !(await claimMessageSid(messageSid))) {
+      return xmlResponse(twiml);
+    }
+
+    const rate = checkNumberRateLimit(from);
+    if (rate.limited) {
+      if (rate.notify) {
+        console.warn(`[whatsapp] numara saatlik mesaj sınırına ulaştı (${maskPhone(from)})`);
+        twiml.message(WHATSAPP_RATE_LIMIT_MESSAGE);
+      }
+      return xmlResponse(twiml);
+    }
+
     if (!body) {
       twiml.message("Lütfen bir soru yazın.");
       return xmlResponse(twiml);
     }
 
     const answer = await answerWhatsAppQuestion(body, from);
-    twiml.message(answer);
+    if (answer) twiml.message(answer);
     return xmlResponse(twiml);
   } catch (e) {
     console.error("[whatsapp] istek işlenemedi:", errorSummary(e));

@@ -91,6 +91,9 @@ IN PLACE; no migration history.
 - **WhatsAppAuthorization:** `phoneNumber` unique (one owner at a time); `userId` → a user of the
   same company (SetNull; NULL = not linked, never served). No role column — the bot reads the
   linked user's `isActive`/`role` live (`src/lib/whatsapp-access.ts`).
+- **WhatsAppInboundMessage / WhatsAppDailyUsage:** webhook limits (`src/lib/whatsapp-limits.ts`):
+  processed Twilio `MessageSid`s (PK; pruned after 180 days) and a per-company AI question counter
+  keyed by Istanbul day string `YYYY-MM-DD` (Cascade on company delete).
 - **AdminSessionRevocation:** logged-out /admin token `jti`s (rejected until `expiresAt`, then
   pruned on the next logout). Global, not company-scoped.
 - **AuditLog `entityType: ADMIN`:** /admin login/logout/export rows; `companyId` is null.

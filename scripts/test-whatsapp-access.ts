@@ -1,9 +1,11 @@
 // Standalone unit tests for the WhatsApp access rules (src/lib/whatsapp-access.ts):
 // a number is served only while its linked user is active, in the same company and
-// not SATIS; the commission tool follows the user's CURRENT role; linking checks.
+// not SATIS; the commission tool follows the user's CURRENT role; linking checks;
+// the per-number hourly limit (src/lib/whatsapp-limits.ts) notifies once per window.
 // Run with `npm run test:whatsapp-access` (tsx). Any failing assertion exits non-zero.
 import assert from "node:assert/strict";
 import { canSeeCommissionData, servedWhatsAppRole, whatsAppLinkError } from "../src/lib/whatsapp-access";
+import { checkNumberRateLimit, WHATSAPP_LIMITS } from "../src/lib/whatsapp-limits";
 
 let passed = 0;
 function test(name: string, fn: () => void): void {
@@ -41,6 +43,16 @@ test("bağlama kontrolü: aynı şirket, aktif, SATIS değil", () => {
   assert.match(whatsAppLinkError(user({ companyId: "c2" }), "c1")!, /bulunamadı/);
   assert.match(whatsAppLinkError(user({ isActive: false }), "c1")!, /Pasif/);
   assert.match(whatsAppLinkError(user({ role: "SATIS" }), "c1")!, /Satış/);
+});
+
+test("numara başına saatlik sınır: sınırdan sonra yalnız ilk mesajda uyarı", () => {
+  const phone = "+905550000099";
+  for (let i = 0; i < WHATSAPP_LIMITS.perNumberPerHour; i++) {
+    assert.deepEqual(checkNumberRateLimit(phone), { limited: false });
+  }
+  assert.deepEqual(checkNumberRateLimit(phone), { limited: true, notify: true });
+  assert.deepEqual(checkNumberRateLimit(phone), { limited: true, notify: false });
+  assert.deepEqual(checkNumberRateLimit("+905550000098"), { limited: false });
 });
 
 console.log(`\n${passed} test geçti.`);

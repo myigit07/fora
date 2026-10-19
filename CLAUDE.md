@@ -29,7 +29,7 @@ npm run test:permissions | test:guard-coverage   # role × key matrix; every act
 npm run test:login-hardening   # callbackUrl, client IP, password policy, login buckets (docs/architecture/auth.md)
 npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimension>, row caps, __proto__
 npm run test:pdf-limits        # image header checks, logo re-encode, render semaphore, report budget
-npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS)
+npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS), hourly limit
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 

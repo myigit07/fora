@@ -104,8 +104,9 @@ export async function SaleCard({
           },
         },
       },
-      agent: true,
-      companyAuthority: true,
+      // Only the shown name — never load full User/Agent rows (passwordHash etc.).
+      agent: { select: { name: true } },
+      companyAuthority: { select: { name: true } },
       // Yalnız toplam (daire Fiyat Özeti'ndeki Tahsilat Durumu çubuğu).
       collections: { select: { contractAmount: true } },
       extraWorksCollections: { orderBy: { collectionDate: "desc" } },

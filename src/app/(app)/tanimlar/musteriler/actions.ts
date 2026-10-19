@@ -76,6 +76,8 @@ const CONTRACT_SALE_INCLUDE = {
       // saleId null) — Contract.installments returns exactly those (empty for a
       // DAIRE_BAZLI contract), feeding the top-level {#taksitler} inside {#ortak_mi}.
       paymentEntryMode: true,
+      // Read-only lock: a cancelled contract's sale never gets a new document.
+      cancelledAt: true,
       // Word para etiketleri sözleşme biriminde ({para_birimi}).
       currency: true,
       installments: {
@@ -466,13 +468,16 @@ export async function generateBundledContract(
       return { error: "Müşteri bulunamadı." };
     }
 
-    // Faz 5c: when invoked from a Sözleşme Kartı, a cancelled (read-only) contract
-    // cannot generate new documents.
+    // When invoked from a Sözleşme Kartı the client-sent contractId tags the
+    // history row, so it must be THIS company's contract (else a document could be
+    // attached to another tenant's / an unrelated contract's history) and not
+    // cancelled (read-only). Every selected sale must belong to it (checked below).
     if (contractId) {
       const parent = await prisma.contract.findFirst({
         where: { id: contractId, companyId: user.companyId },
         select: { cancelledAt: true },
       });
+      if (!parent) return { error: "Sözleşme bulunamadı." };
       if (isContractCancelled(parent)) return { error: CONTRACT_CANCELLED_ERROR };
     }
 
@@ -495,6 +500,14 @@ export async function generateBundledContract(
     });
     if (sales.length !== uniqueIds.length) {
       return { error: "Seçilen satışların bazıları bu müşteriye ait değil." };
+    }
+    // Cancel is the single lock: no new document for any sale of a cancelled contract
+    // (the Müşteri Kartı flow passes no contractId, so the parent check above is not enough).
+    if (sales.some((s) => isContractCancelled(s.contract))) {
+      return { error: CONTRACT_CANCELLED_ERROR };
+    }
+    if (contractId && sales.some((s) => s.contractId !== contractId)) {
+      return { error: "Seçilen satışların tümü bu sözleşmeye ait olmalıdır." };
     }
     // v2: every included sale must carry its contract's buyer list. If any is empty
     // we stop rather than silently falling back to the primary buyer.

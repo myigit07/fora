@@ -670,10 +670,6 @@ export async function createAgentCommissionPayment(
     const sale = await getOwnedSale(saleId, user.companyId);
     if (!sale || sale.agentId !== agentId) return { error: "Bu acenteye ait bir satış bulunamadı." };
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
-    if (sale.status !== "AKTIF") return { error: "Bu satış aktif değil; komisyon ödemesi girilemez." };
-    if (sale.salesChannel !== "ACENTE_ILE") {
-      return { error: "Komisyon ödemesi yalnız Acente İle Satış kanalındaki satışlara girilebilir." };
-    }
     return await writeCommissionPayment(user, sale, input);
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
@@ -684,13 +680,19 @@ type OwnedSale = NonNullable<Awaited<ReturnType<typeof getOwnedSale>>>;
 type FinansUser = Awaited<ReturnType<typeof requirePermission>>;
 
 // Komisyon ödemesi oluşturmanın TEK yazma yolu (Satış/Sözleşme Kartı ve Acente
-// Kartı). Çağıran yetki + sahiplik + iptal kilidini zaten doğrulamıştır.
+// Kartı). Çağıran yetki + sahiplik + iptal kilidini zaten doğrulamıştır; satışın
+// AKTİF ve kanalının ACENTE_ILE olması (komisyon yalnız bu kanala bağlıdır, acente
+// varlığına değil) burada, iki giriş noktası için de bir kez kontrol edilir.
 async function writeCommissionPayment(
   user: FinansUser,
   sale: OwnedSale,
   input: CommissionPaymentFormValues
 ) {
   const saleId = sale.id;
+  if (sale.status !== "AKTIF") return { error: "Bu satış aktif değil; komisyon ödemesi girilemez." };
+  if (sale.salesChannel !== "ACENTE_ILE") {
+    return { error: "Komisyon ödemesi yalnız Acente İle Satış kanalındaki satışlara girilebilir." };
+  }
   if (!sale.agentId) return { error: "Bu satışa bağlı bir acente yok." };
 
   const parsed = commissionPaymentSchema.safeParse(input);

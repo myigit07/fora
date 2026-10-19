@@ -167,15 +167,17 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
     // Faz 5c: an İPTAL contract is read-only — reject edits to its sales.
     // Sözleşme para birimi de okunur (sarı uyarı kuralı, aşağıda).
     let contractCurrency = EUR;
+    let isOrtak = false;
     if (existingSale.contractId) {
       const parentContract = await prisma.contract.findUnique({
         where: { id: existingSale.contractId },
-        select: { cancelledAt: true, currency: true },
+        select: { cancelledAt: true, currency: true, paymentEntryMode: true },
       });
       if (isContractCancelled(parentContract)) {
         return { error: CONTRACT_CANCELLED_ERROR };
       }
       contractCurrency = parentContract?.currency ?? EUR;
+      isOrtak = parentContract?.paymentEntryMode === "ORTAK";
     }
 
     const parsed = saleFormSchema.safeParse(input);
@@ -183,6 +185,22 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
     }
     const data = parsed.data;
+
+    // ORTAK: the shared plan lives on the Contract (never per-Sale installments) and
+    // every daire must stay in the contract's single project. Price/commission and
+    // the other per-daire fields stay editable — ORTAK per-daire figures are derived
+    // on read from the price ratio, nothing per-daire is persisted from them.
+    if (isOrtak) {
+      if (data.installments.length > 0) {
+        return {
+          error:
+            "Bu daire ORTAK ödeme planlı bir sözleşmeye ait; taksitler sözleşme seviyesindedir, daire bazında taksit girilemez.",
+        };
+      }
+      if (data.projectId !== existingSale.projectId) {
+        return { error: "ORTAK ödeme planlı sözleşmede daire yalnız aynı projeden seçilebilir." };
+      }
+    }
 
     const refs = await validateSaleReferences(data, user.companyId, {
       allowApartmentId: existingSale.apartmentId,

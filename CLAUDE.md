@@ -130,7 +130,8 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 - **Calendar days are Europe/Istanbul** (`src/lib/date-range.ts`, `istanbulDateKey`). Never use
   `new Date("YYYY-MM-DD")` for filters or `getDate()`/`getFullYear()` for rate dates.
 - **Apartment status shown is derived** from active-sale existence (`deriveDisplayStatus`); only
-  MUSAIT/REZERVE are hand-set. REZERVE daireler remain sellable.
+  MUSAIT/REZERVE are hand-set. REZERVE daireler remain sellable. At most ONE AKTIF sale per apartment
+  (partial unique index + in-tx `lockApartmentsForActiveSale`; see `satislar-sozlesmeler.md`).
 - **Catalogs** (7, company-scoped) are never deleted, only deactivated; dropdowns use `withCurrent`.
   New companies get defaults from `src/lib/catalog-provisioning.ts`.
 - **Append-only history tables:** CustomerNote / ApartmentNote / AgentNote / ContractNote,

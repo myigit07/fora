@@ -7,6 +7,11 @@ import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJsonWithCurrency } from "@/lib/audit-log";
 import { reconcileContractPrimaryBuyer } from "@/lib/contract/sync-customers";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
+import {
+  ActiveSaleConflictError,
+  activeSaleConflictMessage,
+  lockApartmentsForActiveSale,
+} from "@/lib/contract/apartment-availability";
 import { planContract, type CommissionSource } from "@/lib/contract/plan";
 import { roundEur } from "@/lib/contract/pricing";
 import { EUR, isListPriceManual } from "@/lib/money";
@@ -202,6 +207,10 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
 
     const updated = await prisma.$transaction(async (tx) => {
       if (existingSale.apartmentId !== data.apartmentId) {
+        const taken = await lockApartmentsForActiveSale(tx, [data.apartmentId], {
+          exceptSaleId: saleId,
+        });
+        if (taken) throw new ActiveSaleConflictError(taken);
         await tx.apartment.update({
           where: { id: existingSale.apartmentId },
           data: { status: "MUSAIT" },
@@ -270,6 +279,8 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
 
     return { success: true as const, saleId };
   } catch (e) {
+    const conflict = activeSaleConflictMessage(e);
+    if (conflict) return { error: conflict };
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }

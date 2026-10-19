@@ -16,6 +16,11 @@ import { validateCurrencyChange, type CurrencyChangeShape } from "@/lib/contract
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { ownershipSharesError, ownershipSharesForWrite } from "@/lib/contract/ownership-split";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
+import {
+  ActiveSaleConflictError,
+  activeSaleConflictMessage,
+  lockApartmentsForActiveSale,
+} from "@/lib/contract/apartment-availability";
 import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
 import { formatMoney, isListPriceManual, formatRate, toEur } from "@/lib/money";
 import { getPaymentCurrencyOptions } from "@/lib/payments";
@@ -182,6 +187,10 @@ export async function createContract(input: ContractFormValues) {
     });
 
     const result = await prisma.$transaction(async (tx) => {
+      // Re-check availability under row locks: the check above ran outside this tx.
+      const taken = await lockApartmentsForActiveSale(tx, data.daires.map((d) => d.apartmentId));
+      if (taken) throw new ActiveSaleConflictError(taken);
+
       const { contractNumber } = await reserveContractNumber(tx, user.companyId, data.contractDate);
 
       const contract = await tx.contract.create({
@@ -314,6 +323,8 @@ export async function createContract(input: ContractFormValues) {
       contractNumber: result.contract.contractNumber,
     };
   } catch (e) {
+    const conflict = activeSaleConflictMessage(e);
+    if (conflict) return { error: conflict };
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }
@@ -613,6 +624,9 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
     const pd = plan.daires[0];
 
     const sale = await prisma.$transaction(async (tx) => {
+      const taken = await lockApartmentsForActiveSale(tx, [d.apartmentId]);
+      if (taken) throw new ActiveSaleConflictError(taken);
+
       const created = await tx.sale.create({
         data: {
           companyId: user.companyId,
@@ -675,6 +689,8 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
 
     return { success: true as const, saleId: sale.id };
   } catch (e) {
+    const conflict = activeSaleConflictMessage(e);
+    if (conflict) return { error: conflict };
     return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
   }
 }

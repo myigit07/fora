@@ -8,6 +8,11 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import {
+  ActiveSaleConflictError,
+  activeSaleConflictMessage,
+  lockApartmentsForActiveSale,
+} from "@/lib/contract/apartment-availability";
+import {
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
   SATISLAR_SHEET,
@@ -128,6 +133,9 @@ export async function importSales(formData: FormData) {
       if (row.errors.length > 0) continue;
       try {
         await prisma.$transaction(async (tx) => {
+          const taken = await lockApartmentsForActiveSale(tx, [row.apartmentId!]);
+          if (taken) throw new ActiveSaleConflictError(taken);
+
           const apartment = await tx.apartment.findUnique({
             where: { id: row.apartmentId! },
           });
@@ -199,7 +207,7 @@ export async function importSales(formData: FormData) {
       } catch (e) {
         skipped.push({
           rowIndex: row.rowIndex,
-          errors: [e instanceof Error ? e.message : "Bilinmeyen hata."],
+          errors: [activeSaleConflictMessage(e) ?? (e instanceof Error ? e.message : "Bilinmeyen hata.")],
         });
       }
     }

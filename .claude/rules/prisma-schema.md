@@ -28,6 +28,10 @@ IN PLACE; no migration history.
 ## Invariants by model
 - **Sale**
   - Belongs to a Contract (`contractId`, SetNull, nullable for safety).
+  - At most ONE AKTIF Sale per apartment: partial unique index `sales_apartment_id_active_key`
+    (`@@unique([apartmentId], where: { status: "AKTIF" })`, preview feature `partialIndexes`). İPTAL
+    rows are unconstrained. The generated `SaleWhereUniqueInput` lists `apartmentId` — never
+    `findUnique` by it (it is unique only among AKTIF rows).
   - No buyer column and no rep columns (`customerId`, `salesRepId`, `salesManagerId` were dropped).
   - `companyAuthorityId` ("Firma Yetkilisi") must come from the company's `CompanySalesContact` pool.
   - Pricing columns: see `satislar-sozlesmeler.md`. Derived values are never columns.

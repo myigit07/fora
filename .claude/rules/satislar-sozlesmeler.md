@@ -265,6 +265,12 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   - Steps 2–4 use `PricingGroup` boxes / daire cards instead.
 - **Reserved daireler:** REZERVE daireler are selectable ("· Rezerve" tag, non-blocking warning). The
   server rejects only SATILDI.
+- **One AKTIF sale per daire:** every path that creates a Sale or moves it to another apartment
+  (`createContract`, `addApartmentToContract`, Excel import, `updateSale`) calls
+  `lockApartmentsForActiveSale` (`src/lib/contract/apartment-availability.ts`) inside its transaction
+  (row lock + AKTIF-sale check) and maps conflicts via `activeSaleConflictMessage`; the partial unique
+  index is the DB backstop (P2002 → "Bu daire için zaten aktif bir satış var."). New write paths must
+  do the same.
 
 ## Pricing (single source `src/lib/contract/pricing.ts`, `npm run test:pricing`)
 - **Stored inputs:**

@@ -4,8 +4,9 @@
 // to match the spec.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -600,6 +601,9 @@ model Sale {
   bundledContractLinks  GeneratedContractSale[]
 
   @@index([contractId])
+  // One AKTIF sale per apartment (partial unique index); İPTAL rows are unconstrained,
+  // so a freed apartment can be sold again. See src/lib/contract/apartment-availability.ts.
+  @@unique([apartmentId], map: "sales_apartment_id_active_key", where: { status: "AKTIF" })
   @@map("sales")
 }
 

@@ -28,6 +28,7 @@
     "test:currency-change": "tsx scripts/test-currency-change.ts",
     "test:dates": "tsx scripts/test-dates.ts",
     "test:guard-coverage": "tsx scripts/test-guard-coverage.ts",
+    "test:login-hardening": "tsx scripts/test-login-hardening.ts",
     "test:money": "tsx scripts/test-money.ts",
     "test:ownership": "tsx scripts/test-ownership-split.ts",
     "test:payments": "tsx scripts/test-payments.ts",

@@ -26,6 +26,7 @@ npm run generate:favicon
 # Pure tsx + node:assert tests (non-zero exit on failure):
 npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition | test:apartment-status | test:currency-change | test:ownership | test:phone | test:commission-payments
 npm run test:permissions | test:guard-coverage   # role × key matrix; every action/route/page guarded (see Roles)
+npm run test:login-hardening   # callbackUrl, client IP, password policy, login buckets (docs/architecture/auth.md)
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 

@@ -2,8 +2,10 @@ import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
+import { getClientIp } from "@/lib/client-ip";
+import { blockingLoginLimit, loginLimits, recordLoginFailure, recordLoginSuccess } from "@/lib/login-limits";
+import { BCRYPT_COST } from "@/lib/password-policy";
 
 // NextAuth silently falls back to a hash of public, non-secret config
 // (sha256 of the URL + authOptions shape) when no secret is configured —
@@ -19,8 +21,9 @@ if (!NEXTAUTH_SECRET) {
 // Computed once at module load so authorize() always pays the same bcrypt
 // cost whether or not the submitted email matches a user — otherwise the
 // early-return-on-not-found path is measurably faster and lets an attacker
-// enumerate registered emails by timing login responses.
-const DUMMY_PASSWORD_HASH = bcrypt.hashSync("no-such-user-timing-guard", 10);
+// enumerate registered emails by timing login responses. Same cost as new
+// hashes; older cost-10 hashes are upgraded on their next successful login.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("no-such-user-timing-guard", BCRYPT_COST);
 
 export const authOptions: NextAuthOptions = {
   secret: NEXTAUTH_SECRET,
@@ -43,16 +46,20 @@ export const authOptions: NextAuthOptions = {
         }
 
         const email = credentials.email.toLowerCase();
-        try {
-          checkRateLimit(`login:${email}`, { max: 5, windowMs: 15 * 60 * 1000 });
-        } catch (e) {
-          await createAuditLog({
-            userEmail: email,
-            action: "LOGIN",
-            entityType: "USER",
-            metadata: { success: false, reason: "rate_limited" },
-          });
-          throw e;
+        const limits = loginLimits(email, await getClientIp());
+        // Gate before any DB/bcrypt/audit work; a block is audited once per window,
+        // so rejected attempts can't grow audit_logs without bound.
+        const blocked = blockingLoginLimit(limits);
+        if (blocked) {
+          if (blocked.firstBlock) {
+            await createAuditLog({
+              userEmail: email,
+              action: "LOGIN",
+              entityType: "USER",
+              metadata: { success: false, reason: "rate_limited", bucket: blocked.key.split(":")[0] },
+            });
+          }
+          throw new Error(blocked.message);
         }
 
         const user = await prisma.user.findUnique({
@@ -65,6 +72,7 @@ export const authOptions: NextAuthOptions = {
         );
 
         if (!user || !user.isActive || !isValidPassword) {
+          recordLoginFailure(limits);
           await createAuditLog({
             companyId: user?.companyId ?? null,
             userId: user?.id ?? null,
@@ -79,6 +87,15 @@ export const authOptions: NextAuthOptions = {
             },
           });
           return null;
+        }
+
+        recordLoginSuccess(limits);
+        // Transparent upgrade of hashes made with a lower cost (e.g. 10 → 12).
+        if (bcrypt.getRounds(user.passwordHash) < BCRYPT_COST) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { passwordHash: await bcrypt.hash(credentials.password, BCRYPT_COST) },
+          });
         }
 
         await createAuditLog({

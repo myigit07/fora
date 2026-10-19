@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { LightBeamButton } from "@/components/ui/light-beam-button";
+import { safeCallbackUrl } from "@/lib/safe-redirect";
 import { Input } from "@/components/ui/input";
 import {
   Form,
@@ -50,8 +51,7 @@ export function LoginForm() {
       return;
     }
 
-    const callbackUrl = searchParams.get("callbackUrl") || "/";
-    router.push(callbackUrl);
+    router.push(safeCallbackUrl(searchParams.get("callbackUrl")));
     router.refresh();
   }
 

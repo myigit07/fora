@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import type { AuditAction, AuditEntityType, Role, Prisma } from "@/generated/prisma/client";
 import { errorSummary } from "@/lib/log-safe";
+import { clientIpFrom } from "@/lib/client-ip";
 
 type AuditLogInput = {
   companyId?: string | null;
@@ -21,9 +22,8 @@ type AuditLogInput = {
 async function requestContext() {
   try {
     const h = await headers();
-    const forwardedFor = h.get("x-forwarded-for");
     return {
-      ipAddress: forwardedFor?.split(",")[0]?.trim() || h.get("x-real-ip") || null,
+      ipAddress: clientIpFrom(h),
       userAgent: h.get("user-agent"),
     };
   } catch {

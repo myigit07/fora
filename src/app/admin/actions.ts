@@ -13,6 +13,7 @@ import {
 import { createAuditLog } from "@/lib/audit-log";
 import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
 import { errorSummary } from "@/lib/log-safe";
+import { BCRYPT_COST, passwordPolicyError } from "@/lib/password-policy";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -121,8 +122,12 @@ const userSchema = z
     name: z.string().min(2, "Ad soyad en az 2 karakter olmalıdır."),
     email: z.string().email("Geçerli bir e-posta adresi girin."),
     role: roleEnum,
-    password: z.string().min(8, "Şifre en az 8 karakter olmalıdır."),
+    password: z.string(),
     passwordConfirm: z.string(),
+  })
+  .superRefine((data, ctx) => {
+    const policy = passwordPolicyError(data.password, data);
+    if (policy) ctx.addIssue({ code: "custom", message: policy, path: ["password"] });
   })
   .refine((data) => data.password === data.passwordConfirm, {
     message: "Şifreler eşleşmiyor.",
@@ -161,7 +166,7 @@ export async function createUserAction(
     return { error: "Bu e-posta adresi zaten kullanılıyor." };
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
   const created = await prisma.user.create({
     data: { companyId, name, email, passwordHash, role },
   });
@@ -182,8 +187,9 @@ export async function createUserAction(
 
 // Admin, uygulama içi (kaldırılan) Kullanıcılar sayfasının TÜM yeteneklerini burada
 // karşılar: ad + e-posta düzenleme (pasif → gerçek hesap dönüştürme dahil), rol/aktiflik
-// ve YENİ ŞİFRE atama (Part D). Şifre alanı boş bırakılırsa mevcut şifre KORUNUR; mevcut
-// şifre asla görüntülenmez/çözülmez — yalnızca üzerine yazılır (hash'lenerek).
+// ve YENİ ŞİFRE atama (Part D). İki şifre alanı da boş bırakılırsa mevcut şifre KORUNUR;
+// yalnız biri doluysa istek reddedilir. Mevcut şifre asla görüntülenmez/çözülmez —
+// yalnızca üzerine yazılır (hash'lenerek).
 const updateUserSchema = z
   .object({
     userId: z.string().min(1, "Kullanıcı bulunamadı."),
@@ -193,9 +199,15 @@ const updateUserSchema = z
     password: z.string().optional(),
     passwordConfirm: z.string().optional(),
   })
-  .refine((data) => !data.password || data.password.length >= 8, {
-    message: "Şifre en az 8 karakter olmalıdır.",
-    path: ["password"],
+  .refine((data) => !data.password === !data.passwordConfirm, {
+    message:
+      "Yeni şifre ve tekrarı birlikte doldurulmalıdır (şifreyi değiştirmeyecekseniz ikisini de boş bırakın).",
+    path: ["passwordConfirm"],
+  })
+  .superRefine((data, ctx) => {
+    if (!data.password) return;
+    const policy = passwordPolicyError(data.password, data);
+    if (policy) ctx.addIssue({ code: "custom", message: policy, path: ["password"] });
   })
   .refine((data) => !data.password || data.password === data.passwordConfirm, {
     message: "Şifreler eşleşmiyor.",
@@ -242,7 +254,7 @@ export async function updateUserAction(
 
   const passwordChanged = !!parsed.data.password;
   const passwordHash = passwordChanged
-    ? await bcrypt.hash(parsed.data.password!, 10)
+    ? await bcrypt.hash(parsed.data.password!, BCRYPT_COST)
     : undefined;
 
   const updated = await prisma.user.update({

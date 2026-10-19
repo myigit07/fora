@@ -29,7 +29,9 @@ Update IN PLACE; no history.
   - **Kullanıcılar** (`updateUserAction`): name/email/role/active + set a new password. This is the
     ONLY user-management surface: users are created (`/admin/users/new`) and edited only here. The
     app has no user-creating action and no passive (login-less) users; its temsilci pickers just
-    list the company's active users. Passwords are never shown, only overwritten.
+    list the company's active users. Passwords are never shown, only overwritten. A new password
+    needs BOTH fields (both empty = keep the old one; one filled = server rejects) and must pass
+    `passwordPolicyError` (`src/lib/password-policy`, also on create); hashed with `BCRYPT_COST`.
   - Telefon Numaraları (WhatsApp authorizations, FINANS/YONETICI only).
   - Bildirim Ayarları (`NotificationSetting`).
   - The seven catalogs.

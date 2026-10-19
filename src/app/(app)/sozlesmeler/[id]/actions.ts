@@ -7,6 +7,7 @@ import { createAuditLog } from "@/lib/audit-log";
 import { uploadFile, MAX_FILE_SIZE_BYTES, PDF_ONLY_TYPES } from "@/lib/storage";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
 import { contractNoteSchema, type ContractNoteValues } from "./schema";
+import { actionErrorMessage } from "@/lib/action-error";
 
 // Stored display name cap — the original name is only a label; the R2 key is a UUID.
 const MAX_FILE_NAME_LENGTH = 200;
@@ -80,7 +81,7 @@ export async function uploadSignedContract(formData: FormData) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "sozlesmeler/[id]/actions:uploadSignedContract") };
   }
 }
 
@@ -159,7 +160,7 @@ export async function addCurrentSalesRep(contractId: string, userId: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "sozlesmeler/[id]/actions:addCurrentSalesRep") };
   }
 }
 
@@ -213,7 +214,7 @@ export async function removeCurrentSalesRep(contractId: string, userId: string) 
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "sozlesmeler/[id]/actions:removeCurrentSalesRep") };
   }
 }
 
@@ -264,6 +265,6 @@ export async function addContractNote(contractId: string, input: ContractNoteVal
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "sozlesmeler/[id]/actions:addContractNote") };
   }
 }

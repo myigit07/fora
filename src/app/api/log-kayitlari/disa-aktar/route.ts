@@ -6,6 +6,7 @@ import { checkPermissionRoute } from "@/lib/guards";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
+import { auditDataAccess, exportScope } from "@/lib/audit-access";
 
 // Hard cap so a filterless export can't build an unbounded in-memory workbook
 // — mirrors MAX_EXPORT_ROWS in /api/admin/logs/export.
@@ -49,6 +50,15 @@ export async function GET(req: NextRequest) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Log Kayıtları");
   const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "AUDIT_LOG",
+    kind: "log-kayitlari-excel",
+    format: "xlsx",
+    rowCount: rows.length,
+    scope: exportScope((k) => sp.get(k), ["userId", "action", "dateFrom", "dateTo"]),
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

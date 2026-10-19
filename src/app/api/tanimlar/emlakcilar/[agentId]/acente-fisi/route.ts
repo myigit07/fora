@@ -16,6 +16,7 @@ import { saleOverdueAmount, saleOverdueContract } from "@/app/(app)/raporlar/agg
 import { AcenteFisiDocument, type AcenteFisiSale } from "@/lib/pdf/acente-fisi-document";
 import { loadCompanyLogo } from "@/lib/pdf/company-logo";
 import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
+import { auditDataAccess } from "@/lib/audit-access";
 
 export async function GET(
   req: Request,
@@ -120,6 +121,17 @@ export async function GET(
     })
   ));
   if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "AGENT",
+    kind: "acente-fisi",
+    format: "pdf",
+    entityId: agent.id,
+    entityName: agent.firmName || agent.name,
+    rowCount: fisiSales.length,
+    scope: { paymentRows: payments.length, paymentFilter: payments.length !== allPayments.length },
+  });
 
   const safeName = (agent.firmName || agent.name).replace(/[^\p{L}\p{N}_-]+/gu, "-");
   return new NextResponse(new Uint8Array(buffer), {

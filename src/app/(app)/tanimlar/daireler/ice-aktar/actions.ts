@@ -12,6 +12,7 @@ import {
 } from "@/lib/excel/apartment-import-columns";
 import { validateApartmentRows } from "./import-parser";
 import { readXlsxSheetsSafely } from "@/lib/excel/safe-xlsx";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export async function importApartments(formData: FormData) {
   try {
@@ -143,6 +144,6 @@ export async function importApartments(formData: FormData) {
       skipped: skipped.sort((a, b) => a.rowIndex - b.rowIndex),
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/ice-aktar/actions:importApartments") };
   }
 }

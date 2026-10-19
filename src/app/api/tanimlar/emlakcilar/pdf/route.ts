@@ -6,6 +6,7 @@ import { checkPermissionRoute } from "@/lib/guards";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
 import { EmlakciListDocument } from "@/lib/pdf/emlakcilar-document";
+import { auditDataAccess } from "@/lib/audit-access";
 
 export async function GET() {
   const auth = await checkPermissionRoute("definitions.exportList");
@@ -36,6 +37,14 @@ export async function GET() {
     })
   ));
   if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "AGENT",
+    kind: "acente-listesi-pdf",
+    format: "pdf",
+    rowCount: agents.length,
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

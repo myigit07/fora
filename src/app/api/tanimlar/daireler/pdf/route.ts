@@ -7,6 +7,7 @@ import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
 import { DaireListDocument } from "@/lib/pdf/daireler-document";
 import { deriveDisplayStatus } from "@/lib/apartment-status";
+import { auditDataAccess } from "@/lib/audit-access";
 
 export async function GET(req: NextRequest) {
   const auth = await checkPermissionRoute("definitions.exportList");
@@ -62,6 +63,16 @@ export async function GET(req: NextRequest) {
     })
   ));
   if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "PROJECT",
+    kind: "daire-listesi-pdf",
+    format: "pdf",
+    entityId: project.id,
+    entityName: project.name,
+    rowCount: apartments.length,
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

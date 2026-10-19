@@ -30,20 +30,26 @@ export function whatsAppLinkError(user: LinkedUser, companyId: string): string |
   return null;
 }
 
-export async function resolveWhatsAppAccess(
-  phone: string
-): Promise<{ company: { id: string; name: string }; role: Role } | null> {
+export type WhatsAppAccess = {
+  company: { id: string; name: string };
+  role: Role;
+  user: { id: string; name: string; email: string };
+};
+
+export async function resolveWhatsAppAccess(phone: string): Promise<WhatsAppAccess | null> {
   const auth = await prisma.whatsAppAuthorization.findUnique({
     where: { phoneNumber: phone },
     select: {
       companyId: true,
       company: { select: { id: true, name: true } },
-      user: { select: { isActive: true, role: true, companyId: true } },
+      user: { select: { id: true, name: true, email: true, isActive: true, role: true, companyId: true } },
     },
   });
-  if (!auth) return null;
+  if (!auth?.user) return null;
   const role = servedWhatsAppRole(auth);
-  return role ? { company: auth.company, role } : null;
+  if (!role) return null;
+  const { id, name, email } = auth.user;
+  return { company: auth.company, role, user: { id, name, email } };
 }
 
 /** Numbers that receive company notifications (linked, active, FINANS/YONETICI). */

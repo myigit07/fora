@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requirePermissionPage } from "@/lib/guards";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { getPresignedDownloadUrl } from "@/lib/storage";
+import { sensitiveFileLink } from "@/lib/file-links";
 import {
   getAgentSalesWithCommission,
   loadAgentCommissionPayments,
@@ -11,17 +11,6 @@ import {
 import { AcenteKartiClient } from "./acente-karti-client";
 
 export const dynamic = "force-dynamic";
-
-// Presigning throws if R2 is unconfigured or the SDK errors — the card must
-// still render (fields, notes) without the file, so failures degrade to null.
-async function safePresign(key: string | null): Promise<string | null> {
-  if (!key) return null;
-  try {
-    return await getPresignedDownloadUrl(key);
-  } catch {
-    return null;
-  }
-}
 
 export default async function AcenteKartiPage({
   params,
@@ -64,7 +53,8 @@ export default async function AcenteKartiPage({
   }
 
   const [signatureUrl, salesCommissions, commissionPayments, commissionTargets] = await Promise.all([
-    safePresign(agent.signatureCircularKey),
+    // İmza sirküleri opens only through the audited /api/dosyalar route.
+    Promise.resolve(agent.signatureCircularKey ? sensitiveFileLink("imza-sirkuleri", agent.id) : null),
     getAgentSalesWithCommission(agent.id, user.companyId),
     loadAgentCommissionPayments(agent.id, user.companyId),
     // "Komisyon Ödemesi Ekle" seçicisi — yalnız yazabilen kullanıcıya.

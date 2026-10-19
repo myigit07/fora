@@ -53,6 +53,11 @@ Update IN PLACE; no history.
 - A SATIS user can never be linked (admin check) and is never served even if their role changes
   later — the bot can't leak commission.
 
+- **Audit:** one `WHATSAPP_QUESTION` / `WHATSAPP` row per question of a served number — company,
+  linked user, masked phone, `outcome` (answered / budget_limited / tool_limit / timeout / error),
+  `durationMs`; NEVER the question or answer text. Unknown/unlinked numbers and silent (already
+  notified) limit hits write no row; per-number rate limiting is only logged (`maskPhone`).
+
 ## Notifications (`whatsapp-notify.ts`, `notification-templates.ts`, `whatsapp-welcome.ts`)
 - Sale / collection / cancellation / commission events fan out to the company's numbers whose
   linked user is active and FINANS/YONETICI (`whatsAppNotificationRecipients`).

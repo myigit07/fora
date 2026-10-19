@@ -89,6 +89,8 @@ enum AuditAction {
   CONTRACT_CANCELLED
   SIGNED_CONTRACT_UPLOADED
   SESSIONS_REVOKED
+  DOWNLOAD
+  WHATSAPP_QUESTION
 }
 
 enum AuditEntityType {
@@ -114,6 +116,9 @@ enum AuditEntityType {
   GENERATED_CONTRACT
   CONTRACT
   ADMIN
+  REPORT
+  AUDIT_LOG
+  WHATSAPP
 }
 
 // Sözleşme (Contract) payment/installment mode (v2) — decided once per contract

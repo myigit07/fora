@@ -20,6 +20,8 @@ import {
 } from "@/lib/excel/sale-import-columns";
 import { validateImportRows } from "./import-parser";
 import { readXlsxSheetsSafely } from "@/lib/excel/safe-xlsx";
+import { UserError } from "@/lib/user-error";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export async function importSales(formData: FormData) {
   try {
@@ -92,7 +94,7 @@ export async function importSales(formData: FormData) {
             where: { id: row.apartmentId! },
           });
           if (!apartment || apartment.status !== "MUSAIT") {
-            throw new Error("Daire artık müsait değil.");
+            throw new UserError("Daire artık müsait değil.");
           }
 
           const customer = await tx.customer.create({
@@ -159,7 +161,7 @@ export async function importSales(formData: FormData) {
       } catch (e) {
         skipped.push({
           rowIndex: row.rowIndex,
-          errors: [activeSaleConflictMessage(e) ?? (e instanceof Error ? e.message : "Bilinmeyen hata.")],
+          errors: [activeSaleConflictMessage(e) ?? (actionErrorMessage(e, "satislar/ice-aktar/actions:importSales"))],
         });
       }
     }
@@ -191,6 +193,6 @@ export async function importSales(formData: FormData) {
       skipped: skipped.sort((a, b) => a.rowIndex - b.rowIndex),
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/ice-aktar/actions:importSales") };
   }
 }

@@ -1,3 +1,4 @@
+import { UserError } from "@/lib/user-error";
 type Bucket = { count: number; resetAt: number; blockLogged: boolean };
 type Limit = { max: number; windowMs: number };
 
@@ -50,7 +51,7 @@ export function checkRateLimit(key: string, { max, windowMs }: Limit): void {
     buckets.set(key, { count: 1, resetAt: now + windowMs, blockLogged: false });
     return;
   }
-  if (bucket.count >= max) throw new Error(retryMessage(bucket.resetAt, now));
+  if (bucket.count >= max) throw new UserError(retryMessage(bucket.resetAt, now));
   bucket.count += 1;
 }
 

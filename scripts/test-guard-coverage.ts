@@ -165,23 +165,33 @@ test("eski geçici SATIS işareti kalmadı", () => {
   assert.deepEqual(offenders.map(rel), []);
 });
 
-test("pasaport bağlantısı yalnız customer.passport.download ile üretiliyor", () => {
-  // Pasaport PDF'i için presign eden her çağrının hemen öncesinde haritadaki kendi
-  // anahtarı (can(...) "customer.passport.download") kontrol edilmeli; sayfanın genel
-  // "customer.view" guard'ı yetmez.
-  const PRESIGN = /\b(?:safePresign|getPresignedDownloadUrl)\(\s*[\w.?]*passportPdfKey\b/g;
-  let sites = 0;
+test("hassas dosyalar yalnız /api/dosyalar üzerinden (yetki + audit) açılıyor", () => {
+  // Pasaport, üretilen/imzalı sözleşme ve imza sirküleri hiçbir sayfada/action'da
+  // presign edilmez; yalnız api/dosyalar route'u kendi yetki anahtarıyla presign eder.
+  const SENSITIVE =
+    /\b(?:safePresign|getPresignedDownloadUrl)\(\s*[\w.?]*(?:passportPdfKey|signatureCircularKey|\bg\.fileKey|\bu\.fileKey)\b/g;
   const offenders: string[] = [];
   for (const f of files) {
     const src = readFileSync(f, "utf8");
-    for (const m of src.matchAll(PRESIGN)) {
-      sites += 1;
-      const before = src.slice(Math.max(0, (m.index ?? 0) - 300), m.index);
-      if (!before.includes('"customer.passport.download"')) offenders.push(`${rel(f)}: ${m[0]}`);
-    }
+    for (const m of src.matchAll(SENSITIVE)) offenders.push(`${rel(f)}: ${m[0]}`);
   }
-  assert.ok(sites >= 1, "pasaport presign çağrısı bulunamadı (regex bozuldu mu?)");
   assert.deepEqual(offenders, []);
+
+  const route = files.find((f) => rel(f).replace(/\\/g, "/").endsWith("api/dosyalar/[tur]/[id]/route.ts"));
+  assert.ok(route, "api/dosyalar route'u bulunamadı");
+  const src = readFileSync(route, "utf8");
+  for (const [kind, key] of [
+    ["pasaport", "customer.passport.download"],
+    ["uretilen-sozlesme", "contract.download"],
+    ["imzali-sozlesme", "contract.download"],
+    ["imza-sirkuleri", "definitions.view"],
+  ] as const) {
+    const block = src.slice(src.indexOf(`${kind.includes("-") ? `"${kind}"` : kind}:`));
+    assert.ok(block.length > 0 && block.includes(`permission: "${key}"`), `${kind} → ${key}`);
+    assert.ok(block.indexOf(`permission: "${key}"`) < block.indexOf("async load"), `${kind} anahtarı yanlış`);
+  }
+  assert.ok(src.includes("checkPermissionRoute(kind.permission)"));
+  assert.ok(src.includes('action: "DOWNLOAD"'));
 });
 
 console.log(`\n${passed} test geçti.`);

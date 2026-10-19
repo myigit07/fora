@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { can, homeFor, NO_PERMISSION_ERROR, type PermissionCheck } from "@/lib/permissions";
+import { UserError } from "@/lib/user-error";
 
 type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
@@ -11,7 +12,7 @@ type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 export async function requirePermission(check: PermissionCheck): Promise<CurrentUser> {
   const user = await requireUser();
   if (!can(user.role, check)) {
-    throw new Error(NO_PERMISSION_ERROR);
+    throw new UserError(NO_PERMISSION_ERROR);
   }
   return user;
 }
@@ -46,7 +47,7 @@ export async function checkPermissionRoute(
 export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) {
-    throw new Error("Oturum bulunamadı.");
+    throw new UserError("Oturum bulunamadı.");
   }
   return user;
 }

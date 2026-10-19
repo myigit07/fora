@@ -23,6 +23,7 @@ import {
   type SaleFormValues,
   type CustomerQuickValues,
 } from "./sale-schema";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export async function createCustomerQuick(input: CustomerQuickValues) {
   try {
@@ -63,7 +64,7 @@ export async function createCustomerQuick(input: CustomerQuickValues) {
       customer: { id: customer.id, name: customer.name, phone: customer.phone },
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/actions:createCustomerQuick") };
   }
 }
 
@@ -299,7 +300,7 @@ export async function updateSale(saleId: string, input: SaleFormValues) {
   } catch (e) {
     const conflict = activeSaleConflictMessage(e);
     if (conflict) return { error: conflict };
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/actions:updateSale") };
   }
 }
 

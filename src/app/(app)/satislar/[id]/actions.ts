@@ -49,6 +49,7 @@ import {
   type SaleExpenseItemValues,
   type SaleApartmentFeaturesValues,
 } from "./schema";
+import { actionErrorMessage } from "@/lib/action-error";
 
 async function getOwnedSale(saleId: string, companyId: string) {
   const sale = await prisma.sale.findUnique({
@@ -183,7 +184,7 @@ export async function getPaymentFormContext(target: PaymentTarget, keepCurrency?
     ]);
     return { success: true as const, contractCurrency: contract.currency, currencyOptions };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:getPaymentFormContext") };
   }
 }
 
@@ -215,13 +216,13 @@ export async function previewPayment(target: PaymentTarget, input: PaymentFormVa
     } catch (e) {
       // resolvePaymentAmounts'un "karşılığı girin" hataları: eksik elle giriş.
       return {
-        missing: e instanceof Error ? e.message : "Eksik bilgi.",
+        missing: actionErrorMessage(e, "satislar/[id]/actions:previewPayment"),
         tcmbStatus: rates.tcmbStatus,
         contractCurrency: contract.currency,
       };
     }
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:previewPayment") };
   }
 }
 
@@ -297,7 +298,7 @@ export async function createCollection(
 
     return { success: true as const, collection: serializeCollection(created) };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:createCollection") };
   }
 }
 
@@ -353,7 +354,7 @@ export async function updateCollection(
 
     return { success: true as const, collection: serializeCollection(updated) };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:updateCollection") };
   }
 }
 
@@ -384,7 +385,7 @@ export async function deleteCollection(saleId: string, collectionId: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:deleteCollection") };
   }
 }
 
@@ -481,7 +482,7 @@ export async function createContractCollection(
 
     return { success: true as const, collection: serializeCollection(created) };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:createContractCollection") };
   }
 }
 
@@ -556,7 +557,7 @@ export async function updateContractCollection(
 
     return { success: true as const, collection: serializeCollection(updated) };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:updateContractCollection") };
   }
 }
 
@@ -587,7 +588,7 @@ export async function deleteContractCollection(contractId: string, collectionId:
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:deleteContractCollection") };
   }
 }
 
@@ -636,7 +637,7 @@ export async function createExtraWorksCollection(
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:createExtraWorksCollection") };
   }
 }
 
@@ -651,7 +652,7 @@ export async function createCommissionPayment(
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
     return await writeCommissionPayment(user, sale, input);
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:createCommissionPayment") };
   }
 }
 
@@ -672,7 +673,7 @@ export async function createAgentCommissionPayment(
     if (isContractCancelled(sale.contract)) return { error: CONTRACT_CANCELLED_ERROR };
     return await writeCommissionPayment(user, sale, input);
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:createAgentCommissionPayment") };
   }
 }
 
@@ -823,7 +824,7 @@ export async function updateCommissionPayment(
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:updateCommissionPayment") };
   }
 }
 
@@ -853,7 +854,7 @@ export async function deleteCommissionPayment(saleId: string, paymentId: string)
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:deleteCommissionPayment") };
   }
 }
 
@@ -913,7 +914,7 @@ export async function addSaleExpenseItem(saleId: string, input: SaleExpenseItemV
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:addSaleExpenseItem") };
   }
 }
 
@@ -958,7 +959,7 @@ export async function deleteSaleExpenseItem(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:deleteSaleExpenseItem") };
   }
 }
 
@@ -1000,7 +1001,7 @@ export async function updateSaleApartmentFeatures(
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:updateSaleApartmentFeatures") };
   }
 }
 
@@ -1208,6 +1209,6 @@ export async function generateContract(saleId: string, language: ContractLanguag
       warnings: planWarnings,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/[id]/actions:generateContract") };
   }
 }

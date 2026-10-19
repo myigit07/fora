@@ -8,7 +8,8 @@ import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { Prisma, type Role } from "@/generated/prisma/client";
 import { errorSummary, maskPhone } from "@/lib/log-safe";
-import { canSeeCommissionData, resolveWhatsAppAccess } from "@/lib/whatsapp-access";
+import { canSeeCommissionData, resolveWhatsAppAccess, type WhatsAppAccess } from "@/lib/whatsapp-access";
+import { createAuditLog } from "@/lib/audit-log";
 import { consumeCompanyDailyBudget, WHATSAPP_BUDGET_MESSAGE } from "@/lib/whatsapp-limits";
 
 /**
@@ -784,6 +785,25 @@ function buildTools(companyId: string, role: Role | null) {
   ];
 }
 
+type QuestionOutcome = "answered" | "budget_limited" | "tool_limit" | "timeout" | "error";
+
+// One audit row per question of a served number — metadata only (who, masked
+// phone, outcome, duration), NEVER the question or answer text. The daily usage
+// counter (whatsapp_daily_usage) only counts per company; this says who asked
+// and how it ended. Silent (already-notified) limit hits write no row.
+async function auditQuestion(access: WhatsAppAccess, phone: string, outcome: QuestionOutcome, startedAt: number) {
+  await createAuditLog({
+    companyId: access.company.id,
+    userId: access.user.id,
+    userEmail: access.user.email,
+    userRole: access.role,
+    action: "WHATSAPP_QUESTION",
+    entityType: "WHATSAPP",
+    entityName: maskPhone(phone),
+    metadata: { phone: maskPhone(phone), outcome, durationMs: Date.now() - startedAt },
+  });
+}
+
 /**
  * The reply text for one inbound message, or null for "send no reply" (a limit
  * notice already went out in this window).
@@ -791,14 +811,18 @@ function buildTools(companyId: string, role: Role | null) {
 export async function answerWhatsAppQuestion(question: string, phone: string): Promise<string | null> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const startedAt = Date.now();
+  let access: WhatsAppAccess | null = null;
+  let outcome: QuestionOutcome | null = null;
   try {
-    const resolved = await resolveWhatsAppAccess(phone);
-    if (!resolved) return WHATSAPP_UNAUTHORIZED_MESSAGE;
-    const { company, role } = resolved;
+    access = await resolveWhatsAppAccess(phone);
+    if (!access) return WHATSAPP_UNAUTHORIZED_MESSAGE;
+    const { company, role } = access;
 
     const budget = await consumeCompanyDailyBudget(company.id, phone);
     if (budget.limited) {
       if (budget.notify) {
+        outcome = "budget_limited";
         console.warn(`[whatsapp-asistan] şirket günlük soru sınırı doldu (${maskPhone(phone)})`);
       }
       return budget.notify ? WHATSAPP_BUDGET_MESSAGE : null;
@@ -842,22 +866,27 @@ export async function answerWhatsAppQuestion(question: string, phone: string): P
 
     // Still asking for tools after MAX_TOOL_ITERATIONS → the loop was cut off.
     if (finalMessage.stop_reason === "tool_use") {
+      outcome = "tool_limit";
       console.warn(`[whatsapp-asistan] araç döngüsü sınırına ulaşıldı (${maskPhone(phone)})`);
       return WHATSAPP_INCOMPLETE_MESSAGE;
     }
+    outcome = "answered";
     const textBlock = finalMessage.content.find(
       (block): block is Anthropic.TextBlock => block.type === "text"
     );
     return textBlock?.text.trim() || "Bir cevap oluşturulamadı, lütfen tekrar deneyin.";
   } catch (e) {
     if (e instanceof AnswerTimeoutError) {
+      outcome = "timeout";
       console.warn(`[whatsapp-asistan] yanıt süresi aşıldı (${maskPhone(phone)})`);
       return WHATSAPP_INCOMPLETE_MESSAGE;
     }
+    outcome = "error";
     console.error("[whatsapp-asistan] yanıt üretilemedi:", errorSummary(e));
     return WHATSAPP_FALLBACK_MESSAGE;
   } finally {
     clearTimeout(timer);
     controller.abort();
+    if (access && outcome) await auditQuestion(access, phone, outcome, startedAt);
   }
 }

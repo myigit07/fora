@@ -12,6 +12,7 @@ import {
 } from "./schema";
 import { parseSiteFeatures } from "./site-features";
 import { parseStoreFeatures } from "./store-features";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export async function createProject(input: ProjectFormValues) {
   try {
@@ -44,7 +45,7 @@ export async function createProject(input: ProjectFormValues) {
 
     return { success: true as const, id: created.id };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/projeler/actions:createProject") };
   }
 }
 
@@ -88,7 +89,7 @@ export async function updateProject(id: string, input: ProjectFormValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/projeler/actions:updateProject") };
   }
 }
 
@@ -149,7 +150,7 @@ export async function updateProjectCard(id: string, input: ProjectCardFormValues
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/projeler/actions:updateProjectCard") };
   }
 }
 
@@ -187,6 +188,6 @@ export async function deleteProject(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/projeler/actions:deleteProject") };
   }
 }

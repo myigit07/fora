@@ -18,8 +18,15 @@ Update IN PLACE; no history.
   the object KEY. Persist keys, never URLs. `constraints` `{maxBytes?, allowedTypes?}` tighten limits
   per field.
 - `getPresignedDownloadUrl(key, expiresInSeconds = 3600)`: the bucket stays PRIVATE.
-  Presign only on guarded pages; a file with its own permission key is presigned only behind it
-  (passport PDF → `can(role, "customer.passport.download")`, enforced by `test:guard-coverage`).
+  Presign only on guarded pages, and only NON-sensitive files (floor plan, contract templates,
+  customer photo shown inline as an avatar — auditing every render would be noise).
+- **Sensitive files** open only via `GET /api/dosyalar/[tur]/[id]` (`sensitiveFileLink`,
+  `src/lib/file-links.ts`): permission key + tenant check → ONE `DOWNLOAD` audit row → 302 to a
+  60 s presigned URL (`Cache-Control: no-store`). Kinds: `pasaport` (`customer.passport.download`;
+  identity document), `uretilen-sozlesme` + `imzali-sozlesme` (`contract.download`; buyer identity,
+  signatures, prices), `imza-sirkuleri` (`definitions.view`; signatories' signatures + ID numbers).
+  Another company's id → 404, nothing audited. `test:guard-coverage` fails if a page presigns any
+  of these keys.
 - `getFileBytes(key)`: server-side reads (templates, floor plans).
 - `deleteFile(key)` (throws). `deleteFileBestEffort(key, context)`: never throws, logs only context +
   `errorSummary`; use it AFTER a DB delete so an R2 failure never fails the delete.

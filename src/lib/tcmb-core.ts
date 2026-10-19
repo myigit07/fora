@@ -8,6 +8,7 @@
 
 // Takvim günü kuralı TEK yerde: src/lib/date-range.ts (APP_TIME_ZONE).
 import { istanbulDateKey } from "@/lib/date-range";
+import { UserError } from "@/lib/user-error";
 
 export { istanbulDateKey };
 
@@ -90,7 +91,7 @@ export function parseTcmbBulletin(xml: string): TcmbBulletin | null {
   return rates.EUR ? { bulletinDate, rates } : null;
 }
 
-export class TcmbCurrencyNotFoundError extends Error {
+export class TcmbCurrencyNotFoundError extends UserError {
   constructor(code: string) {
     super(`Bu para birimi (${code}) için Merkez Bankası kuru bulunamadı. Lütfen manuel kur girin.`);
     this.name = "TcmbCurrencyNotFoundError";

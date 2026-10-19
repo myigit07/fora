@@ -10,6 +10,7 @@ import { CONTRACT_CURRENCY_SELECTION_ENABLED, EUR, deriveManualRate, roundMoney 
 import { getTcmbEurRate, TcmbUnavailableError, type TcmbDeps } from "@/lib/tcmb";
 import { keyToDbDate, TcmbCurrencyNotFoundError } from "@/lib/tcmb-core";
 import { getPaymentCurrencyOptions } from "@/lib/payments";
+import { UserError } from "@/lib/user-error";
 
 export type ContractRateMode = "MERKEZ_BANKASI" | "MANUEL";
 
@@ -42,11 +43,11 @@ export const EUR_CONTRACT_RATE: ContractRateFields = {
 export async function assertContractCurrencyAllowed(companyId: string, currency: string): Promise<void> {
   if (currency === EUR) return;
   if (!CONTRACT_CURRENCY_SELECTION_ENABLED) {
-    throw new Error("EUR dışı sözleşme henüz etkin değil.");
+    throw new UserError("EUR dışı sözleşme henüz etkin değil.");
   }
   const allowed = await getPaymentCurrencyOptions(companyId);
   if (!allowed.includes(currency)) {
-    throw new Error(`"${currency}" sözleşme para birimi olarak kullanılamaz.`);
+    throw new UserError(`"${currency}" sözleşme para birimi olarak kullanılamaz.`);
   }
 }
 
@@ -62,7 +63,7 @@ export async function resolveContractRate(
 
   if (input.rateMode === "MANUEL") {
     if (input.manualEurTotal == null || !(input.manualEurTotal > 0)) {
-      throw new Error("Manuel kur için Satış Fiyatı'nın EUR karşılığını girin.");
+      throw new UserError("Manuel kur için Satış Fiyatı'nın EUR karşılığını girin.");
     }
     const eurTotal = roundMoney(input.manualEurTotal);
     return {
@@ -85,7 +86,7 @@ export async function resolveContractRate(
     };
   } catch (e) {
     if (e instanceof TcmbUnavailableError || e instanceof TcmbCurrencyNotFoundError) {
-      throw new Error(
+      throw new UserError(
         "Merkez Bankası kuru alınamadı. Manuel kura geçip Satış Fiyatı'nın EUR karşılığını girin."
       );
     }

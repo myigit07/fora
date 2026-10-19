@@ -8,6 +8,7 @@ import { computeInstallmentAllocations } from "@/lib/installment-status";
 import { ContractFisiDocument } from "@/lib/pdf/sozlesme-fisi-document";
 import { loadCompanyLogo } from "@/lib/pdf/company-logo";
 import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
+import { auditDataAccess } from "@/lib/audit-access";
 import { formatContractRateInfo } from "@/lib/money";
 
 // Unified contract-level Müşteri Bilgilendirme Formu (all apartments + buyers +
@@ -196,6 +197,16 @@ export async function GET(
     })
   ));
   if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "CONTRACT",
+    kind: "musteri-fisi",
+    format: "pdf",
+    entityId: contract.id,
+    entityName: contract.contractNumber,
+    rowCount: contract.sales.length,
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

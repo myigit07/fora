@@ -8,6 +8,7 @@ import { ReportPdfDocument } from "@/lib/pdf/report-pdf-document";
 import { loadCompanyLogo } from "@/lib/pdf/company-logo";
 import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { auditDataAccess } from "@/lib/audit-access";
 import { CHART_IMAGE_LIMITS, imageSizeError, readImageSize } from "@/lib/image-size";
 import {
   REPORT_PDF_LIMITS,
@@ -159,6 +160,18 @@ export async function POST(req: Request) {
     renderToBuffer(ReportPdfDocument({ model, company: { name: company?.name ?? "", logo } }))
   );
   if (buffer instanceof NextResponse) return buffer;
+
+  // The model is client-built: record only the report title (the report's name)
+  // and its size — never table contents or the subtitle (filter labels/names).
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "REPORT",
+    kind: "rapor-pdf",
+    format: "pdf",
+    entityName: model.title.slice(0, 120),
+    rowCount: model.sections.reduce((n, s) => n + (s.table?.rows.length ?? 0), 0),
+    scope: { sections: model.sections.length },
+  });
 
   return new NextResponse(buffer as unknown as BodyInit, {
     status: 200,

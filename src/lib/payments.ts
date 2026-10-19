@@ -12,6 +12,7 @@ import {
   keyToDbDate,
   TcmbCurrencyNotFoundError,
 } from "@/lib/tcmb-core";
+import { UserError } from "@/lib/user-error";
 /** Ödeme formu girdisi (satislar/[id]/schema.ts paymentFormSchema ile aynı şekil). */
 export interface PaymentFormValues {
   date: Date;
@@ -164,6 +165,6 @@ export async function assertPaymentCurrencyAllowed(
 ): Promise<void> {
   const allowed = await getPaymentCurrencyOptions(companyId, keep);
   if (!allowed.includes(currency)) {
-    throw new Error(`"${currency}" para birimi kullanılamaz.`);
+    throw new UserError(`"${currency}" para birimi kullanılamaz.`);
   }
 }

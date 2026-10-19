@@ -36,6 +36,7 @@ import {
   type CustomerFormValues,
   type CustomerNoteValues,
 } from "./schema";
+import { actionErrorMessage } from "@/lib/action-error";
 
 // Contract include shape (mirrors the single-sale generateContract include) so
 // each sale satisfies ContractSaleInput for the bundled fill engine.
@@ -168,7 +169,7 @@ export async function createCustomer(input: CustomerFormValues) {
 
     return { success: true as const, id: customer.id };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:createCustomer") };
   }
 }
 
@@ -242,7 +243,7 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:updateCustomer") };
   }
 }
 
@@ -321,7 +322,7 @@ export async function uploadCustomerPhoto(formData: FormData) {
     const user = await requirePermission("customer.write");
     return await uploadCustomerFile(user, formData, "photo");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:uploadCustomerPhoto") };
   }
 }
 
@@ -330,7 +331,7 @@ export async function uploadCustomerPassportPdf(formData: FormData) {
     const user = await requirePermission("customer.write");
     return await uploadCustomerFile(user, formData, "passport");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:uploadCustomerPassportPdf") };
   }
 }
 
@@ -378,7 +379,7 @@ export async function removeCustomerPhoto(id: string) {
     const user = await requirePermission("customer.write");
     return await removeCustomerFile(user, id, "photo");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:removeCustomerPhoto") };
   }
 }
 
@@ -387,7 +388,7 @@ export async function removeCustomerPassportPdf(id: string) {
     const user = await requirePermission("customer.write");
     return await removeCustomerFile(user, id, "passport");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:removeCustomerPassportPdf") };
   }
 }
 
@@ -431,7 +432,7 @@ export async function addCustomerNote(customerId: string, input: CustomerNoteVal
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:addCustomerNote") };
   }
 }
 
@@ -636,6 +637,6 @@ export async function generateBundledContract(
       warnings: planWarnings,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:generateBundledContract") };
   }
 }

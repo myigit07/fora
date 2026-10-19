@@ -30,6 +30,7 @@ npm run test:login-hardening   # callbackUrl, client IP, password policy, login 
 npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimension>, row caps, __proto__
 npm run test:pdf-limits        # image header checks, logo re-encode, render semaphore, report budget
 npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS), hourly limit
+npm run test:action-error      # client error text: UserError verbatim, else generic + reference code (log: code + errorSummary)
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -51,7 +52,10 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
   guard (`requirePermission(key)`, see Roles) → zod `safeParse` (surface `parsed.error.issues[0]?.message`)
   → every Prisma query scoped by `user.companyId` → `prisma.$transaction` when >1 write must be
   atomic → `revalidatePath`. Return `{ error }` or `{ success: true, ... }` — never throw across the
-  boundary. `src/app/api/**/route.ts` only where raw HTTP is required (NextAuth, Twilio webhook,
+  boundary. **Never return `e.message`:** a deliberate user-facing message is a `UserError`
+  (`src/lib/user-error.ts`, pure — lib code like `money`/`contract-rate`/guards throws it); every
+  catch returns `actionErrorMessage(e, "<file>:<fn>")` (`src/lib/action-error.ts`): UserError text
+  verbatim, anything else → "Bir hata oluştu (kod: XXXXXX)…" + the same code logged with errorSummary. `src/app/api/**/route.ts` only where raw HTTP is required (NextAuth, Twilio webhook,
   Excel/PDF downloads, `/api/health`).
 - **Multi-tenancy is manual.** No automatic scoping layer: every query filters/verifies `companyId`;
   re-verify every client-supplied id (project/apartment/customer/agent/user) against the company
@@ -79,9 +83,14 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 - **Audit** (`createAuditLog`, `src/lib/audit-log.ts`) and **WhatsApp notify**
   (`sendWhatsAppNotification`) are best-effort and **never throw**; call them from mutating actions
   like `satislar/actions.ts` does (helpers: `toAuditJson`, `toAuditJsonWithCurrency`,
-  `getSaleAuditLabel`). Never put secrets (`passwordHash`) into `oldValues`/`newValues`.
+  `getSaleAuditLabel`). Never put secrets (`passwordHash`) into `oldValues`/`newValues`. Every
+  export/PDF route writes ONE `EXPORT` row and every sensitive-file open ONE `DOWNLOAD` row via
+  `auditDataAccess` (`src/lib/audit-access.ts`: kind, row count/scope, masked IP — never content,
+  free-text filters only as "set"); never audit page renders.
 - **Uploads** go to private Cloudflare R2 (`src/lib/storage/`): persist object keys, serve via
-  presigned URLs, validate by magic bytes (not declared MIME). Server Actions body limit is 12 MB
+  presigned URLs, validate by magic bytes (not declared MIME). Sensitive files (passport, generated /
+  signed contracts, imza sirküleri) are NEVER presigned on a page: link `sensitiveFileLink`
+  (`src/lib/file-links.ts`) → `api/dosyalar/[tur]/[id]` (permission + tenant check, audit, 60 s URL). Server Actions body limit is 12 MB
   (> 10 MB max upload). Details: `.claude/rules/storage.md`.
 
 ## Folder map (`src/`)

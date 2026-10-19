@@ -99,6 +99,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   WHATSAPP_NUMBER_ADDED: "WhatsApp Numarası Eklendi",
   CONTRACT_GENERATED: "Sözleşme Oluşturuldu",
   SIGNED_CONTRACT_UPLOADED: "İmzalı Sözleşme Yüklendi",
+  DOWNLOAD: "Dosya Açıldı",
+  WHATSAPP_QUESTION: "WhatsApp Sorusu",
 };
 
 export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
@@ -121,4 +123,7 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   GENERATED_CONTRACT: "Oluşturulan Sözleşme",
   CONTRACT: "Sözleşme",
   ADMIN: "Admin Paneli",
+  REPORT: "Rapor",
+  AUDIT_LOG: "Log Kaydı",
+  WHATSAPP: "WhatsApp",
 };

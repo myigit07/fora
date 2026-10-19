@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { UserError } from "@/lib/user-error";
 
 // One apartment = at most one AKTIF sale. The DB enforces it with the partial
 // unique index below (migration 20261019120000_sale_active_apartment_unique); the
@@ -38,7 +39,7 @@ export function isActiveSaleConflict(e: unknown): boolean {
 }
 
 // Thrown inside a transaction to roll it back with a user-facing message.
-export class ActiveSaleConflictError extends Error {}
+export class ActiveSaleConflictError extends UserError {}
 
 // Maps either conflict form to its user-facing message (null = some other error).
 export function activeSaleConflictMessage(e: unknown): string | null {

@@ -20,6 +20,7 @@ import {
 } from "@/lib/bank-account-schema";
 import { imageSizeError, LOGO_UPLOAD_LIMITS } from "@/lib/image-size";
 import { reencodeLogo } from "@/lib/logo-reencode";
+import { actionErrorMessage } from "@/lib/action-error";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -131,7 +132,7 @@ export async function updateCompanyCard(input: CompanyCardValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:updateCompanyCard") };
   }
 }
 
@@ -197,7 +198,7 @@ export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:addCompanyBankAccount") };
   }
 }
 
@@ -227,7 +228,7 @@ export async function deleteCompanyBankAccount(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:deleteCompanyBankAccount") };
   }
 }
 
@@ -285,7 +286,7 @@ export async function uploadCompanyLogo(formData: FormData) {
 
     return { success: true as const, logoUrl };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:uploadCompanyLogo") };
   }
 }
 
@@ -387,6 +388,6 @@ export async function uploadContractTemplate(formData: FormData) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:uploadContractTemplate") };
   }
 }

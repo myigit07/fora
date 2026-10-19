@@ -19,7 +19,12 @@ import {
 } from "../src/lib/image-size";
 import { LOGO_MAX_SIDE, reencodeLogo } from "../src/lib/logo-reencode";
 import { loadCompanyLogo } from "../src/lib/pdf/company-logo";
-import { acquirePdfRenderSlot, MAX_CONCURRENT_PDF_RENDERS } from "../src/lib/pdf/render-slot";
+import {
+  acquirePdfRenderSlot,
+  MAX_CONCURRENT_PDF_RENDERS,
+  PDF_RENDER_FAILED_MESSAGE,
+  withPdfRenderSlot,
+} from "../src/lib/pdf/render-slot";
 import { ensurePdfFontsReady } from "../src/lib/pdf/fonts";
 import { ReportPdfDocument } from "../src/lib/pdf/report-pdf-document";
 import { REPORT_PDF_LIMITS, type ReportPdfModel } from "../src/lib/pdf/report-pdf-model";
@@ -137,6 +142,18 @@ async function main() {
     assert.ok(d); d!();
   });
 
+  await test("render hatası boş 500 değil, temiz Türkçe mesaj döner", async () => {
+    const res = await withPdfRenderSlot(async () => {
+      throw new Error("unsupported number: -1e22 (müşteri adı gibi belge metni)");
+    });
+    assert.ok(res instanceof Response);
+    assert.equal(res.status, 500);
+    assert.equal(await res.text(), PDF_RENDER_FAILED_MESSAGE);
+    // the slot is released after a failure
+    const slot = await acquirePdfRenderSlot(10);
+    assert.ok(slot); slot!();
+  });
+
   await test("bütçe sınırındaki rapor PDF'inin render süresi (event-loop bloğu) sınırlı", async () => {
     await ensurePdfFontsReady();
     const cols = Math.floor(REPORT_PDF_LIMITS.maxTotalCells / REPORT_PDF_LIMITS.maxTotalRows);
@@ -154,17 +171,11 @@ async function main() {
     let last = Date.now();
     const iv = setInterval(() => { const now = Date.now(); maxBlock = Math.max(maxBlock, now - last - 20); last = now; }, 20);
     const t0 = Date.now();
-    let outcome = "ok";
-    try {
-      await renderToBuffer(ReportPdfDocument({ model, company: { name: "Test", logo: null } }));
-    } catch (e) {
-      // Known, pre-existing @react-pdf failure on multi-page tables ("unsupported
-      // number" in clipBorderTop) — tracked separately; the budget bounds the time either way.
-      outcome = `hata: ${(e as Error).message.slice(0, 40)}`;
-    }
+    const pdf = await renderToBuffer(ReportPdfDocument({ model, company: { name: "Test", logo: null } }));
     clearInterval(iv);
     const ms = Date.now() - t0;
-    console.log(`    (${REPORT_PDF_LIMITS.maxTotalRows} satır × ${cols} sütun: ${ms} ms, en uzun blok ${maxBlock} ms; ${outcome})`);
+    console.log(`    (${REPORT_PDF_LIMITS.maxTotalRows} satır × ${cols} sütun: ${ms} ms, en uzun blok ${maxBlock} ms, ${Math.round(pdf.length / 1024)} KB)`);
+    assert.ok(pdf.length > 1000);
     assert.ok(ms < 6000, `${ms} ms`);
   });
 

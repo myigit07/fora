@@ -42,11 +42,18 @@ const PIE_OUTER_R = 72;
 const PIE_INNER_R = 42;
 const PIE_LABEL_STYLE = { fontFamily: "Jakarta", fontSize: 8.5 } as const;
 
+// @react-pdf 4.5.1 (#3416 / #3452): a RELATIVE lineHeight inherited by text inside a
+// `fixed` element is re-resolved on every pagination pass — on long reports it
+// overflows ("unsupported number" crash) and the footer text / `render` page number
+// is never drawn even on short ones. So the Page carries no lineHeight; each text
+// style sets the SAME absolute value the old Page-level 1.15 resolved to (9 pt × 1.15),
+// which keeps the body layout pixel-identical. The footer texts must stay without one.
+const TEXT_LH = "10.35pt";
 const styles = StyleSheet.create({
   page: {
     fontFamily: "Jakarta",
     fontSize: 9,
-    lineHeight: 1.15,
+    // NO lineHeight on the Page (see TEXT_LH).
     color: SLATE_800,
     backgroundColor: PAGE_BG,
     paddingTop: 84,
@@ -66,16 +73,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logo: { height: 30, marginRight: 10 },
-  companyName: { fontSize: 14, fontWeight: 700, color: "#ffffff" },
+  companyName: { lineHeight: TEXT_LH, fontSize: 14, fontWeight: 700, color: "#ffffff" },
   headerRight: { alignItems: "flex-end", maxWidth: 260 },
-  formTitle: { fontSize: 8, letterSpacing: 1.5, color: GOLD, fontWeight: 600 },
-  headerSub: { fontSize: 7.5, color: "#cbd5e1", marginTop: 3, textAlign: "right" },
+  formTitle: { lineHeight: TEXT_LH, fontSize: 8, letterSpacing: 1.5, color: GOLD, fontWeight: 600 },
+  headerSub: { lineHeight: TEXT_LH, fontSize: 7.5, color: "#cbd5e1", marginTop: 3, textAlign: "right" },
   body: { paddingHorizontal: 30 },
 
   section: { marginBottom: 16 },
-  sectionHeading: { fontSize: 11, fontWeight: 700, color: NAVY, marginBottom: 2 },
-  sectionDesc: { fontSize: 8, color: SLATE_500, marginBottom: 6 },
-  note: { fontSize: 8, color: SLATE_500, marginTop: 4 },
+  sectionHeading: { lineHeight: TEXT_LH, fontSize: 11, fontWeight: 700, color: NAVY, marginBottom: 2 },
+  sectionDesc: { lineHeight: TEXT_LH, fontSize: 8, color: SLATE_500, marginBottom: 6 },
+  note: { lineHeight: TEXT_LH, fontSize: 8, color: SLATE_500, marginTop: 4 },
 
   // KPI chips row
   kpiRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
@@ -89,12 +96,13 @@ const styles = StyleSheet.create({
     minWidth: 150,
   },
   kpiLabel: {
+    lineHeight: TEXT_LH,
     fontSize: 7,
     letterSpacing: 0.8,
     color: SLATE_600,
     fontWeight: 700,
   },
-  kpiValue: { fontSize: 12, fontWeight: 700, color: NAVY, marginTop: 2 },
+  kpiValue: { lineHeight: TEXT_LH, fontSize: 12, fontWeight: 700, color: NAVY, marginTop: 2 },
 
   chartWrap: { alignItems: "center", marginBottom: 8 },
 
@@ -106,15 +114,18 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
   },
-  th: { color: "#ffffff", fontSize: 7.5, fontWeight: 600, paddingHorizontal: 6, paddingVertical: 5 },
+  th: { lineHeight: TEXT_LH, color: "#ffffff", fontSize: 7.5, fontWeight: 600, paddingHorizontal: 6, paddingVertical: 5 },
   tRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: ROW_LINE },
   tRowAlt: { backgroundColor: CELL_BG },
-  td: { fontSize: 8, paddingHorizontal: 6, paddingVertical: 4, color: SLATE_800 },
+  td: { lineHeight: TEXT_LH, fontSize: 8, paddingHorizontal: 6, paddingVertical: 4, color: SLATE_800 },
   tTotal: { flexDirection: "row", borderTopWidth: 1.5, borderTopColor: GOLD, backgroundColor: CELL_BG },
-  tdTotal: { fontSize: 8.5, fontWeight: 700, paddingHorizontal: 6, paddingVertical: 5, color: NAVY },
+  tdTotal: { lineHeight: TEXT_LH, fontSize: 8.5, fontWeight: 700, paddingHorizontal: 6, paddingVertical: 5, color: NAVY },
   right: { textAlign: "right" },
 
   footer: {
+    // Explicit height on a fixed, bottom-anchored element (@react-pdf #3416 pattern;
+    // defensive — the crash itself came from the inherited lineHeight, see TEXT_LH).
+    height: 34, // 1 border + 2 × 12 padding + one 7 pt text line
     position: "absolute",
     bottom: 0,
     left: 0,

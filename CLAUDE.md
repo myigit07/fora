@@ -250,6 +250,10 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   header-checked with `imageSizeError` (`src/lib/image-size.ts`) BEFORE decode (png-js/sharp allocate
   width × height × 4). Rendering blocks the event loop — keep `REPORT_PDF_LIMITS` budgets
   (`npm run test:pdf-limits`).
+  Never set a RELATIVE `lineHeight` on a Page (or any ancestor of a `fixed` element): @react-pdf
+  4.5.1 re-resolves it per page, so `fixed` footers / `render` page numbers vanish and long documents
+  crash ("unsupported number") — put an absolute `lineHeight` on the text styles instead
+  (`TEXT_LH` in `report-pdf-document.tsx`). `test:pdf-text` renders > 12-page variants.
   Uppercase PDF text only via `trUp` (`src/lib/pdf/text.ts`, tr-TR) — never `textTransform: "uppercase"`
   (locale-less: "Fiyat" → "FIYAT" instead of "FİYAT").
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in

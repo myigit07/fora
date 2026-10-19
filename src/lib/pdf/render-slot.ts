@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { errorSummary } from "@/lib/log-safe";
 
 // Process-wide limit on concurrent @react-pdf renders (CPU + memory heavy, and
 // largely synchronous on the event loop). Every PDF route acquires a slot; a
@@ -55,12 +56,24 @@ export function pdfBusyResponse(): NextResponse {
   });
 }
 
-/** Runs `render` inside a slot; returns the 503 response when busy. */
+export const PDF_RENDER_FAILED_MESSAGE = "PDF oluşturulamadı, lütfen daha az veriyle tekrar deneyin.";
+
+/**
+ * Runs `render` inside a slot. Returns the 503 response when busy, and a clean
+ * Turkish 500 (logged with errorSummary — never the message, which can carry
+ * document text) when @react-pdf throws, instead of an empty error response.
+ */
 export async function withPdfRenderSlot<T>(render: () => Promise<T>): Promise<T | NextResponse> {
   const releaseSlot = await acquirePdfRenderSlot();
   if (!releaseSlot) return pdfBusyResponse();
   try {
     return await render();
+  } catch (e) {
+    console.error("[pdf] render failed", errorSummary(e));
+    return new NextResponse(PDF_RENDER_FAILED_MESSAGE, {
+      status: 500,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
   } finally {
     releaseSlot();
   }

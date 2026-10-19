@@ -119,4 +119,5 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   CONTRACT_TEMPLATE: "Sözleşme Şablonu",
   GENERATED_CONTRACT: "Oluşturulan Sözleşme",
   CONTRACT: "Sözleşme",
+  ADMIN: "Admin Paneli",
 };

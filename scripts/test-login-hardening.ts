@@ -9,11 +9,16 @@ import { safeCallbackUrl } from "../src/lib/safe-redirect";
 import { clientIpFrom } from "../src/lib/client-ip";
 import { BCRYPT_COST, MIN_PASSWORD_LENGTH, passwordPolicyError } from "../src/lib/password-policy";
 import {
+  adminLoginLimits,
+  blockingLimit,
   blockingLoginLimit,
   loginLimits,
+  maskIp,
+  recordFailure,
   recordLoginFailure,
   recordLoginSuccess,
 } from "../src/lib/login-limits";
+import { ADMIN_SESSION_SECONDS, createAdminToken, verifyAdminToken } from "../src/lib/admin-session";
 import { checkRateLimit, rateLimitBucketCount } from "../src/lib/rate-limit";
 
 let passed = 0;
@@ -123,6 +128,42 @@ test(`bcrypt maliyeti ${BCRYPT_COST}; eski 10 maliyetli hash doğrulanmaya devam
   const h10 = bcrypt.hashSync("eski-sifre-örnek", 10);
   assert.equal(bcrypt.compareSync("eski-sifre-örnek", h10), true);
   console.log(`    (bu makinede cost 12: hash ${hashMs.toFixed(0)} ms, compare ${compareMs.toFixed(0)} ms)`);
+});
+
+test("admin girişi: IP başına 5 hata, tüm IP'lerde toplam 20 hata", () => {
+  const a = adminLoginLimits("198.51.100.20");
+  for (let i = 0; i < 5; i++) {
+    assert.equal(blockingLimit(a), null);
+    recordFailure(a);
+  }
+  assert.ok(blockingLimit(a)?.key.startsWith("admin-login-ip:"));
+  for (let i = 0; i < 15; i++) recordFailure(adminLoginLimits(`10.1.${i}.1`));
+  assert.equal(blockingLimit(adminLoginLimits("10.9.9.8"))?.key, "admin-login-all");
+});
+
+test("IP maskeleme", () => {
+  assert.equal(maskIp("203.0.113.7"), "203.0.113.x");
+  assert.equal(maskIp("2001:db8:85a3:8d3:1319:8a2e:370:7348"), "2001:db8:85a3:x");
+  assert.equal(maskIp(null), null);
+});
+
+test("admin token: imza, iat/exp/jti, süre dolumu, kurcalama", () => {
+  const secret = "test-admin-secret-0123456789";
+  const now = 1_800_000_000;
+  const { token, payload } = createAdminToken(secret, now);
+  assert.equal(payload.exp - payload.iat, ADMIN_SESSION_SECONDS);
+  assert.match(payload.jti, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(verifyAdminToken(token, secret, now + 10), payload);
+  assert.notEqual(createAdminToken(secret, now).payload.jti, payload.jti, "her girişte yeni jti");
+  assert.equal(verifyAdminToken(token, secret, payload.exp), null, "süresi dolmuş");
+  assert.equal(verifyAdminToken(token, "baska-secret-0123456789abcd", now + 10), null, "secret değişti");
+  const [p, sig] = token.split(".");
+  const forged = Buffer.from(JSON.stringify({ ...payload, exp: payload.exp + 86_400 })).toString("base64url");
+  assert.equal(verifyAdminToken(`${forged}.${sig}`, secret, now + 10), null, "payload kurcalandı");
+  assert.equal(verifyAdminToken(`${p}.${sig}x`, secret, now + 10), null, "imza kurcalandı");
+  assert.equal(verifyAdminToken(`${p}.${sig}.x`, secret, now + 10), null);
+  assert.equal(verifyAdminToken("eskistatikhmac0123", secret, now + 10), null, "eski format reddedilir");
+  assert.equal(verifyAdminToken(undefined, secret, now), null);
 });
 
 console.log(`\n${passed} test geçti.`);

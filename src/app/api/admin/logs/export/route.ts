@@ -6,6 +6,7 @@ import { hasAdminSession } from "@/lib/admin-session";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_TYPE_LABELS, ROLE_LABELS } from "@/lib/labels";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
+import { createAuditLog } from "@/lib/audit-log";
 
 // Hard cap so a filterless export from a large deployment can't build an
 // unbounded in-memory workbook — matches the spirit of the Excel-import row
@@ -46,6 +47,13 @@ export async function GET(req: NextRequest) {
       "IP Adresi": l.ipAddress ?? "-",
     })
   );
+
+  await createAuditLog({
+    action: "EXPORT",
+    entityType: "ADMIN",
+    entityName: "Denetim kayıtları (Excel)",
+    metadata: { source: "admin_panel", rows: rows.length, filters: Object.fromEntries(sp.entries()) },
+  });
 
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();

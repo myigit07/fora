@@ -15,10 +15,21 @@ Update IN PLACE; no history.
 ## Auth
 - `/admin` sits outside the company/session model; the data it manages is company-scoped.
 - **Login:** POST `/admin/login` (`loginAdminAction`) → `startAdminSession` validates `ADMIN_SECRET`
-  (`isValidAdminSecret`, constant-time `timingSafeEqual`) and sets a short-lived signed HttpOnly cookie — an HMAC of a
-  marker keyed by the secret, never the secret itself.
-- **Gate:** every `/admin/*` page/action + `api/admin/logs/export` calls `hasAdminSession()`.
-- **Logout:** `logoutAdminAction` → `endAdminSession`.
+  (`isValidAdminSecret`, constant-time `timingSafeEqual`) and sets the session cookie
+  (`__Host-fora_admin` in production; HttpOnly, Secure, SameSite=Strict, Path=/, 8h). Its value is a
+  token `base64url({v,iat,exp,jti}).HMAC-SHA256(ADMIN_SECRET)` — never the secret itself.
+- **Login limits + audit:** failed secrets are rate-limited before the check (`adminLoginLimits`:
+  5 / 15 min per IP, 20 / hour across all IPs; `src/lib/login-limits.ts`). Every login (success,
+  `invalid_secret`, one `rate_limited` row per window) and logout is audited as `entityType: ADMIN`
+  with a masked IP in metadata (no companyId → tenants never see these rows).
+- **Gate:** every `/admin/*` page/action + `api/admin/logs/export` calls `hasAdminSession()`, which
+  verifies the signature and the absolute `exp` server-side and rejects a revoked `jti`.
+- **Logout:** `logoutAdminAction` → `endAdminSession` writes the `jti` to `AdminSessionRevocation`
+  (a replayed cookie is rejected), prunes expired rows, clears the cookie. Rotating `ADMIN_SECRET`
+  invalidates every token.
+- **Audit coverage:** every admin mutation writes an audit row (company create/rename, users,
+  WhatsApp numbers, notification settings, catalog add/toggle/reorder/translations) and the audit
+  Excel export logs `EXPORT` / `ADMIN`.
 - There is no `?secret=` query param. `proxy.ts` lets `/admin*` pass through.
 
 ## Routes

@@ -112,6 +112,7 @@ enum AuditEntityType {
   CONTRACT_TEMPLATE
   GENERATED_CONTRACT
   CONTRACT
+  ADMIN
 }
 
 // Sözleşme (Contract) payment/installment mode (v2) — decided once per contract
@@ -1284,4 +1285,15 @@ model ContractCounter {
 
   @@unique([companyId, year])
   @@map("contract_counters")
+}
+
+// Logged-out /admin session tokens (src/lib/admin-session.ts). A token whose jti is
+// listed here is rejected even before its exp; rows are pruned once expired.
+model AdminSessionRevocation {
+  jti       String   @id
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime @default(now()) @map("revoked_at")
+
+  @@index([expiresAt])
+  @@map("admin_session_revocations")
 }

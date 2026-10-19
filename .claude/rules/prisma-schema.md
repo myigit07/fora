@@ -89,4 +89,7 @@ IN PLACE; no migration history.
   store secrets (`passwordHash`).
 - **NotificationSetting:** a missing row = enabled.
 - **WhatsAppAuthorization:** `role` is FINANS/YONETICI only.
+- **AdminSessionRevocation:** logged-out /admin token `jti`s (rejected until `expiresAt`, then
+  pruned on the next logout). Global, not company-scoped.
+- **AuditLog `entityType: ADMIN`:** /admin login/logout/export rows; `companyId` is null.
 - **TcmbRate:** a global (not company-scoped) bulletin cache with a `unit` column (JPY per 100).

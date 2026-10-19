@@ -14,6 +14,9 @@ import { createAuditLog } from "@/lib/audit-log";
 import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
 import { errorSummary } from "@/lib/log-safe";
 import { BCRYPT_COST, passwordPolicyError } from "@/lib/password-policy";
+import { getClientIp } from "@/lib/client-ip";
+import { adminLoginLimits, blockingLimit, maskIp, recordFailure } from "@/lib/login-limits";
+import { clearRateLimit } from "@/lib/rate-limit";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -29,15 +32,47 @@ export async function loginAdminAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
+  const ip = await getClientIp();
+  const limits = adminLoginLimits(ip);
+  // Gate before the secret check; a block is audited once per window.
+  const blocked = blockingLimit(limits);
+  if (blocked) {
+    if (blocked.firstBlock) {
+      await createAuditLog({
+        action: "LOGIN",
+        entityType: "ADMIN",
+        entityName: "Admin paneli",
+        metadata: { success: false, reason: "rate_limited", bucket: blocked.key.split(":")[0], ip: maskIp(ip) },
+      });
+    }
+    return { error: blocked.message };
+  }
+
   const ok = await startAdminSession(formData.get("secret") as string | null);
+  await createAuditLog({
+    action: "LOGIN",
+    entityType: "ADMIN",
+    entityName: "Admin paneli",
+    metadata: ok
+      ? { success: true, ip: maskIp(ip) }
+      : { success: false, reason: "invalid_secret", ip: maskIp(ip) },
+  });
   if (!ok) {
+    recordFailure(limits);
     return { error: "Geçersiz anahtar." };
   }
+  clearRateLimit(limits[0].key);
   redirect("/admin");
 }
 
 export async function logoutAdminAction(): Promise<void> {
   await endAdminSession();
+  await createAuditLog({
+    action: "LOGOUT",
+    entityType: "ADMIN",
+    entityName: "Admin paneli",
+    metadata: { ip: maskIp(await getClientIp()) },
+  });
   redirect("/admin/login");
 }
 
@@ -112,6 +147,19 @@ export async function updateCompanyAction(
     where: { id: parsed.data.companyId },
     data: { name: parsed.data.name },
   });
+
+  if (company.name !== parsed.data.name) {
+    await createAuditLog({
+      companyId: company.id,
+      action: "UPDATE",
+      entityType: "COMPANY",
+      entityId: company.id,
+      entityName: parsed.data.name,
+      oldValues: { name: company.name },
+      newValues: { name: parsed.data.name },
+      metadata: { source: "admin_panel" },
+    });
+  }
 
   return { success: true };
 }

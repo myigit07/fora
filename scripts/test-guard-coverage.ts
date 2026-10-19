@@ -141,7 +141,7 @@ test("eski guard'lar hiçbir yerde kullanılmıyor (requireFinans, requireNonSat
   // İzinli yerler: haritanın kendisi; admin paneli (rol ATAR ve gösterir, uygulama
   // yetkisi değildir); WhatsApp alt sistemi (numaraya bağlı kendi FINANS/YONETICI
   // kuralı, uygulama girişinden bağımsız — bkz. .claude/rules/whatsapp.md).
-  const ALLOWED = (r: string) => r === "lib/permissions.ts" || r.startsWith("app/admin/") || r === "lib/whatsapp-ai.ts";
+  const ALLOWED = (r: string) => r === "lib/permissions.ts" || r.startsWith("app/admin/") || r === "lib/whatsapp-access.ts";
   const ROLE = `["'](?:YONETICI|FINANS|SATIS)["']`;
   const patterns = [
     new RegExp(`\\b\\w*[rR]ole\\s*(?:===|!==)\\s*${ROLE}`, "g"), // role / userRole === "FINANS"

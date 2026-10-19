@@ -12,7 +12,8 @@ import {
 } from "@/lib/admin-session";
 import { createAuditLog } from "@/lib/audit-log";
 import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
-import { errorSummary } from "@/lib/log-safe";
+import { errorSummary, maskPhone } from "@/lib/log-safe";
+import { whatsAppLinkError } from "@/lib/whatsapp-access";
 import { BCRYPT_COST, passwordPolicyError } from "@/lib/password-policy";
 import { getClientIp } from "@/lib/client-ip";
 import { adminLoginLimits, blockingLimit, maskIp, recordFailure } from "@/lib/login-limits";
@@ -350,15 +351,21 @@ const phoneNumberSchema = z
   .trim()
   .regex(/^\+\d{8,15}$/, "Telefon numarası +90xxxxxxxxx formatında olmalıdır.");
 
-// WhatsApp numbers are intentionally restricted to FINANS/YONETICI — never
-// SATIS, since SATIS must never see commission data and the bot's tools can
-// surface it (see whatsapp-ai.ts's canSeeCommissionData).
-const whatsAppRoleEnum = z.enum(["FINANS", "YONETICI"]);
+// A WhatsApp number always belongs to ONE user of the same company (active, never
+// SATIS — SATIS must never see commission data, see whatsapp-access.ts). The bot
+// reads that user's status/role live, so deactivating the user cuts access at once.
+async function loadLinkTarget(userId: string, companyId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, role: true, isActive: true, companyId: true },
+  });
+  return { user, error: whatsAppLinkError(user, companyId) };
+}
 
 const addWhatsAppNumberSchema = z.object({
   companyId: z.string().min(1, "Şirket bulunamadı."),
   phoneNumber: phoneNumberSchema,
-  role: whatsAppRoleEnum,
+  userId: z.string().min(1, "Kullanıcı seçin."),
 });
 
 export async function addWhatsAppNumberAction(
@@ -372,31 +379,33 @@ export async function addWhatsAppNumberAction(
   const parsed = addWhatsAppNumberSchema.safeParse({
     companyId: formData.get("companyId"),
     phoneNumber: formData.get("phoneNumber"),
-    role: formData.get("role"),
+    userId: formData.get("userId"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
-  const { companyId, phoneNumber, role } = parsed.data;
+  const { companyId, phoneNumber, userId } = parsed.data;
 
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) {
     return { error: "Şirket bulunamadı." };
   }
+  const target = await loadLinkTarget(userId, companyId);
+  if (target.error) return { error: target.error };
 
   const existing = await prisma.whatsAppAuthorization.findUnique({ where: { phoneNumber } });
   if (existing) {
     return {
       error:
         existing.companyId === companyId
-          ? "Bu numara zaten bu şirkete tanımlı."
+          ? "Bu numara zaten bu şirkete tanımlı — listeden başka bir kullanıcıya atayabilirsiniz."
           : "Bu numara başka bir şirkete tanımlı.",
     };
   }
 
   const created = await prisma.whatsAppAuthorization.create({
-    data: { companyId, phoneNumber, role },
+    data: { companyId, phoneNumber, userId },
   });
 
   await createAuditLog({
@@ -404,8 +413,8 @@ export async function addWhatsAppNumberAction(
     action: "WHATSAPP_NUMBER_ADDED",
     entityType: "COMPANY",
     entityId: created.id,
-    entityName: phoneNumber,
-    newValues: { phoneNumber, role },
+    entityName: maskPhone(phoneNumber),
+    newValues: { phone: maskPhone(phoneNumber), user: { id: target.user!.id, name: target.user!.name } },
     metadata: { source: "admin_panel" },
   });
 
@@ -503,9 +512,51 @@ export async function removeWhatsAppNumberAction(
     action: "DELETE",
     entityType: "COMPANY",
     entityId: existing.id,
-    entityName: existing.phoneNumber,
-    oldValues: { phoneNumber: existing.phoneNumber, role: existing.role },
+    entityName: maskPhone(existing.phoneNumber),
+    oldValues: { phone: maskPhone(existing.phoneNumber), userId: existing.userId },
     metadata: { source: "admin_panel" },
+  });
+
+  return { success: true };
+}
+
+const assignWhatsAppNumberSchema = z.object({
+  id: z.string().min(1, "Kayıt bulunamadı."),
+  userId: z.string().min(1, "Kullanıcı seçin."),
+});
+
+// Link / reassign a number to a user of the same company. Always allowed — also
+// when the current owner is deactivated or the row was never linked.
+export async function assignWhatsAppNumberUserAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!(await hasAdminSession())) {
+    return { error: "Yetkisiz erişim." };
+  }
+  const parsed = assignWhatsAppNumberSchema.safeParse({ id: formData.get("id"), userId: formData.get("userId") });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+  }
+  const existing = await prisma.whatsAppAuthorization.findUnique({
+    where: { id: parsed.data.id },
+    include: { user: { select: { id: true, name: true } } },
+  });
+  if (!existing) return { error: "Kayıt bulunamadı." };
+  const target = await loadLinkTarget(parsed.data.userId, existing.companyId);
+  if (target.error) return { error: target.error };
+
+  await prisma.whatsAppAuthorization.update({ where: { id: existing.id }, data: { userId: parsed.data.userId } });
+
+  await createAuditLog({
+    companyId: existing.companyId,
+    action: "UPDATE",
+    entityType: "COMPANY",
+    entityId: existing.id,
+    entityName: maskPhone(existing.phoneNumber),
+    oldValues: { phone: maskPhone(existing.phoneNumber), user: existing.user },
+    newValues: { phone: maskPhone(existing.phoneNumber), user: { id: target.user!.id, name: target.user!.name } },
+    metadata: { source: "admin_panel", field: "whatsappNumberUser" },
   });
 
   return { success: true };

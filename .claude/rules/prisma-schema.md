@@ -88,7 +88,9 @@ IN PLACE; no migration history.
 - **AuditLog:** `companyId` / `userId` are nullable. `entityType` / `entityId` are loose (no FK). Never
   store secrets (`passwordHash`).
 - **NotificationSetting:** a missing row = enabled.
-- **WhatsAppAuthorization:** `role` is FINANS/YONETICI only.
+- **WhatsAppAuthorization:** `phoneNumber` unique (one owner at a time); `userId` → a user of the
+  same company (SetNull; NULL = not linked, never served). No role column — the bot reads the
+  linked user's `isActive`/`role` live (`src/lib/whatsapp-access.ts`).
 - **AdminSessionRevocation:** logged-out /admin token `jti`s (rejected until `expiresAt`, then
   pruned on the next logout). Global, not company-scoped.
 - **AuditLog `entityType: ADMIN`:** /admin login/logout/export rows; `companyId` is null.

@@ -29,6 +29,7 @@ npm run test:permissions | test:guard-coverage   # role × key matrix; every act
 npm run test:login-hardening   # callbackUrl, client IP, password policy, login buckets (docs/architecture/auth.md)
 npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimension>, row caps, __proto__
 npm run test:pdf-limits        # image header checks, logo re-encode, render semaphore, report budget
+npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS)
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -175,9 +176,11 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 - **Tests:** `npm run test:permissions` checks the map against a hand-written role × key fixture of
   the approved matrix; `npm run test:guard-coverage` fails if any server action / route handler / app
   page lacks its guard (admin uses `hasAdminSession`, public routes are listed) or if a hand-written
-  role comparison appears outside `permissions.ts`, `app/admin/**` and `lib/whatsapp-ai.ts`.
+  role comparison appears outside `permissions.ts`, `app/admin/**` and `lib/whatsapp-access.ts`.
 - **Temsilci pickers** list the company's active users (any role). Users are created only in `/admin`.
-- `WhatsAppAuthorization.role` is FINANS/YONETICI only (never SATIS) — a separate subsystem.
+- WhatsApp numbers (`WhatsAppAuthorization`) belong to a user of the same company; the bot serves a
+  number only while that user is active and NOT SATIS (status/role read live,
+  `src/lib/whatsapp-access.ts`) — deactivating the user cuts WhatsApp access at once.
 
 ## Deployment
 
@@ -202,8 +205,8 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 - **`TZ=Europe/Istanbul`** is set on staging (dates are stored as Turkish local midnight). **It MUST
   be added to production before the next production release.**
 - **Env vars** (`.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `ADMIN_SECRET`,
-  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`, `WHATSAPP_AUTHORIZED_NUMBERS`
-  (legacy fallback), `ANTHROPIC_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`,
+  `ANTHROPIC_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, `TZ`.
 - Security headers + CSP in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS;
   `script-src`/`style-src` `'unsafe-inline'` is a documented tradeoff for next-themes/Framer/Vanta/

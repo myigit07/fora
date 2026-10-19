@@ -8,6 +8,7 @@ import { loadSalesForReports } from "@/lib/reports/sales-for-reports";
 import { parseRangeStart, parseRangeEnd } from "@/lib/date-range";
 import { Prisma, type Role } from "@/generated/prisma/client";
 import { errorSummary } from "@/lib/log-safe";
+import { canSeeCommissionData, resolveWhatsAppAccess } from "@/lib/whatsapp-access";
 
 /**
  * Sent to the WhatsApp user whenever answering fails. Raw error messages never
@@ -17,13 +18,6 @@ import { errorSummary } from "@/lib/log-safe";
 export const WHATSAPP_FALLBACK_MESSAGE =
   "Şu anda yanıt veremiyorum, lütfen biraz sonra tekrar deneyin.";
 
-// Commission data is only exposed to numbers explicitly registered at
-// FINANS/YONETICI level (see admin/actions.ts) — never to a bare legacy
-// mapping (role: null below), since that predates per-number role
-// assignment and defaults to the least-privileged behavior.
-function canSeeCommissionData(role: Role | null): boolean {
-  return role === "FINANS" || role === "YONETICI";
-}
 import {
   computeDashboardTotals,
   computePerProjectDashboardSummary,
@@ -53,47 +47,8 @@ dayanan basit hesaplamalardır, istatistiksel bir model değildir — sonuçlar�
 araçların döndürdüğü güven/uyarı notunu da kullanıcıya ilet. Analitik sorularda yalnızca
 sayıları sıralamakla yetinme, verilerden çıkan anlamlı gözlemleri de kısaca paylaş.`;
 
-/**
- * Phone-to-company mapping for multi-tenant WhatsApp support. The
- * `whatsapp_authorizations` table (managed from the /admin panel) is the
- * only mapping mechanism — if it has any rows at all, an unmapped phone is
- * unauthorized. If it's empty (nothing has been added via /admin yet), the
- * bot falls back to the original single-tenant behavior (resolveCompany()
- * picks the first company), gated solely by WHATSAPP_AUTHORIZED_NUMBERS.
- */
-export async function hasAnyCompanyMapping(): Promise<boolean> {
-  return (await prisma.whatsAppAuthorization.count()) > 0;
-}
-
-export async function resolveCompany() {
-  return prisma.company.findFirst({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true },
-  });
-}
-
-async function resolveCompanyForPhone(
-  phone: string
-): Promise<{ company: { id: string; name: string }; role: Role | null } | null> {
-  const dbAuth = await prisma.whatsAppAuthorization.findUnique({
-    where: { phoneNumber: phone },
-    select: { role: true, company: { select: { id: true, name: true } } },
-  });
-  if (dbAuth) return { company: dbAuth.company, role: dbAuth.role };
-
-  if (await hasAnyCompanyMapping()) {
-    // The table is in use (other numbers are mapped) but this one isn't.
-    return null;
-  }
-
-  // Legacy single-tenant mode: WHATSAPP_AUTHORIZED_NUMBERS already gated
-  // this sender in route.ts, so just serve the one company on record. No
-  // per-number role was ever assigned here, so role stays null (least
-  // privilege — no commission tool) until the number is migrated to an
-  // explicit /admin registration.
-  const company = await resolveCompany();
-  return company ? { company, role: null } : null;
-}
+/** Reply for any number that is not served (unknown, unlinked, user inactive/SATIS). */
+export const WHATSAPP_UNAUTHORIZED_MESSAGE = "Bu numara için yetkili bir şirket bulunamadı.";
 
 // Satır bazlı tutar: raporlarla aynı — EUR + EUR dışı sözleşmede "(120.000 USD)".
 // Toplamlar yalnız EUR (farklı birimler toplanmaz).
@@ -815,12 +770,8 @@ function buildTools(companyId: string, role: Role | null) {
 
 export async function answerWhatsAppQuestion(question: string, phone: string): Promise<string> {
   try {
-    const resolved = await resolveCompanyForPhone(phone);
-    if (!resolved) {
-      return (await hasAnyCompanyMapping())
-        ? "Bu numara için yetkili bir şirket bulunamadı."
-        : "Şu anda kayıtlı bir şirket bulunamadı.";
-    }
+    const resolved = await resolveWhatsAppAccess(phone);
+    if (!resolved) return WHATSAPP_UNAUTHORIZED_MESSAGE;
     const { company, role } = resolved;
 
     const today = new Date().toISOString().slice(0, 10);

@@ -1,20 +1,7 @@
 import { NextResponse } from "next/server";
 import twilio from "twilio";
-import {
-  answerWhatsAppQuestion,
-  hasAnyCompanyMapping,
-  WHATSAPP_FALLBACK_MESSAGE,
-} from "@/lib/whatsapp-ai";
+import { answerWhatsAppQuestion, WHATSAPP_FALLBACK_MESSAGE } from "@/lib/whatsapp-ai";
 import { errorSummary } from "@/lib/log-safe";
-
-function authorizedNumbers() {
-  return new Set(
-    (process.env.WHATSAPP_AUTHORIZED_NUMBERS ?? "")
-      .split(",")
-      .map((n) => n.trim())
-      .filter(Boolean)
-  );
-}
 
 function xmlResponse(twiml: InstanceType<typeof twilio.twiml.MessagingResponse>) {
   return new NextResponse(twiml.toString(), {
@@ -57,18 +44,10 @@ export async function POST(req: Request) {
   // Past the signature check every failure still answers with TwiML (generic
   // text, 200) instead of a 500 with no reply; the real error is only logged
   // as errorSummary (no number, no message body).
+  // Access (number → linked active, non-SATIS user) is decided per message in
+  // answerWhatsAppQuestion via src/lib/whatsapp-access.ts; there is no env-var
+  // fallback — a number must be registered and linked to a user in /admin.
   try {
-    // Legacy single-tenant gate: only applies when no numbers have been added
-    // via the /admin panel yet. Unauthorized senders get an empty TwiML
-    // response (no reply), rather than an error that would confirm the bot's
-    // existence to unknown numbers. Once any number is mapped in the DB,
-    // whatsapp-ai.ts's own "number not found" check takes over (it replies
-    // with an explicit unauthorized message instead), so every number reaches
-    // it here.
-    if (!(await hasAnyCompanyMapping()) && !authorizedNumbers().has(from)) {
-      return xmlResponse(twiml);
-    }
-
     if (!body) {
       twiml.message("Lütfen bir soru yazın.");
       return xmlResponse(twiml);

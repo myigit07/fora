@@ -43,7 +43,10 @@ Update IN PLACE; no history.
     list the company's active users. Passwords are never shown, only overwritten. A new password
     needs BOTH fields (both empty = keep the old one; one filled = server rejects) and must pass
     `passwordPolicyError` (`src/lib/password-policy`, also on create); hashed with `BCRYPT_COST`.
-  - Telefon Numaraları (WhatsApp authorizations, FINANS/YONETICI only).
+  - Telefon Numaraları (WhatsApp authorizations): each number is linked to an active, non-SATIS
+    user of the company (`addWhatsAppNumberAction`) and can be reassigned to another one at any
+    time (`assignWhatsAppNumberUserAction`, also when the old owner is deactivated). Add / reassign
+    / delete are audited with a masked phone and the old/new user.
   - Bildirim Ayarları (`NotificationSetting`).
   - The seven catalogs.
 - `/admin/users/new?companyId=…`: reachable only from a company's Kullanıcılar section. The company

@@ -14,11 +14,12 @@ Update IN PLACE; no history.
   `${NEXTAUTH_URL}/api/whatsapp`, not `req.url`. Twilio's webhook URL must therefore equal it
   (production: `https://app.forapp.online/api/whatsapp`, POST); a mismatch → 403.
 - The sender phone (Twilio `From` minus `whatsapp:`) must match a `WhatsAppAuthorization.phoneNumber`
-  exactly. Numbers are registered only in `/admin` › company › WhatsApp numbers, format
-  `+905xxxxxxxxx` (no spaces/leading 0), role FINANS or YONETICI. If the table has rows, an unmapped
-  number gets an explicit "unauthorized" reply. If the table is EMPTY, the route falls back to legacy
-  single-tenant mode gated by `WHATSAPP_AUTHORIZED_NUMBERS` and returns an **empty reply** (200, no
-  message) to any other sender — looks like "the bot is silent".
+  exactly. Numbers are registered only in `/admin` › company › Telefon Numaraları, format
+  `+905xxxxxxxxx` (no spaces/leading 0), and each is LINKED to a user of that company.
+- **Access = the linked user** (`src/lib/whatsapp-access.ts`, checked on EVERY message): served only
+  if the user exists, `isActive`, same company and current role ≠ SATIS. Unknown, unlinked or
+  inactive/SATIS-linked numbers all get the same `WHATSAPP_UNAUTHORIZED_MESSAGE`. There is no
+  env-var fallback (`WHATSAPP_AUTHORIZED_NUMBERS` was removed).
 - **Twilio Sandbox** (current number): the webhook is set under Twilio Console › Messaging › Try it
   out › Send a WhatsApp message › **Sandbox settings › "When a message comes in"** (not on a phone
   number's config). Each phone must join the sandbox with the `join <code>` message; participation
@@ -32,16 +33,16 @@ Update IN PLACE; no history.
 - Runs `anthropic.beta.messages.toolRunner` (model `claude-sonnet-5`) over READ-ONLY tools: sales /
   collection / project summaries, installment schedule, overdue & top customers, apartment
   availability, sales forecast, YoY.
-- The agent commission tool is offered ONLY to FINANS/YONETICI numbers and is withheld from `role:
-  null` (legacy) numbers.
+- The agent commission tool is offered ONLY when the linked user is CURRENTLY FINANS/YONETICI (role
+  read live, so a role change takes effect on the next message).
 - Data comes from `loadSalesForReports` + `raporlar/aggregations.ts`. Bare `YYYY-MM-DD` dates are
   Istanbul days (`parseRangeStart/End`).
-- `WhatsAppAuthorization.role` is FINANS/YONETICI only — never SATIS — so the bot can't leak
-  commission. This is independent of the app-login SATIS role.
+- A SATIS user can never be linked (admin check) and is never served even if their role changes
+  later — the bot can't leak commission.
 
 ## Notifications (`whatsapp-notify.ts`, `notification-templates.ts`, `whatsapp-welcome.ts`)
-- Sale / collection / cancellation / commission events fan out to the company's FINANS/YONETICI
-  numbers.
+- Sale / collection / cancellation / commission events fan out to the company's numbers whose
+  linked user is active and FINANS/YONETICI (`whatsAppNotificationRecipients`).
 - Gated by `NotificationSetting` (missing row = enabled).
 - NEVER throws; missing Twilio env = silent no-op.
 - Logs: only Twilio rejections, as `[whatsapp-notify] <event> gönderilemedi (***NNN)` with

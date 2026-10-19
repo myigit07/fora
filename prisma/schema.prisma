@@ -256,6 +256,7 @@ model User {
   salesContactFor       CompanySalesContact[]
   cancelledContracts    Contract[]                @relation("ContractCancelledBy")
   signedContractUploads SignedContractUpload[]
+  whatsAppAuthorizations WhatsAppAuthorization[] @relation("WhatsAppAuthorizationUser")
   initialSalesRepFor    ContractInitialSalesRep[]
   currentSalesRepFor    ContractCurrentSalesRep[]
   salesRepHistoryAbout  ContractSalesRepHistory[] @relation("SalesRepHistoryUser")
@@ -755,13 +756,16 @@ model WhatsAppAuthorization {
   id          String   @id @default(cuid())
   companyId   String   @map("company_id")
   company     Company  @relation(fields: [companyId], references: [id])
+  // One owner at a time; reassigning the number = changing userId on this row.
   phoneNumber String   @unique @map("phone_number")
-  // Access level granted to this number's WhatsApp questions. Restricted to
-  // FINANS/YONETICI at the application layer (see admin/actions.ts) — never
-  // SATIS, since SATIS must never see commission data (see CLAUDE.md).
-  role        Role     @default(FINANS)
+  // The user this number belongs to (same company). The bot serves the number only
+  // while that user is active and NOT SATIS — status and role are read LIVE from the
+  // user on every message. NULL = not linked → never served.
+  userId      String?  @map("user_id")
+  user        User?    @relation("WhatsAppAuthorizationUser", fields: [userId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now()) @map("created_at")
 
+  @@index([userId])
   @@map("whatsapp_authorizations")
 }
 

@@ -3,6 +3,9 @@ export const TAKSITLER_SHEET = "Taksitler";
 
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 1000;
+// Taksitler sheet: up to 200 installments for each of MAX_IMPORT_ROWS sales would be
+// 200k rows; real imports are far smaller, so cap at a level a FINANS file never hits.
+export const MAX_IMPORT_INSTALLMENT_ROWS = 20_000;
 
 export const SALE_COLUMNS = {
   siraNo: "Sıra No",

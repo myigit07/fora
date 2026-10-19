@@ -93,6 +93,17 @@ export function validateImportRows(
   const claimedApartmentIds = new Set<string>();
   const claimedSiraNos = new Set<number>();
 
+  // Group installment rows by their sale's Sıra No once (O(n)) instead of
+  // scanning the whole Taksitler sheet for every sale row (O(sales × installments)).
+  const installmentsBySiraNo = new Map<number, Record<string, unknown>[]>();
+  for (const r of installmentRawRows) {
+    const key = parseNumber(r[INSTALLMENT_COLUMNS.saleSiraNo]);
+    if (key === null) continue;
+    const list = installmentsBySiraNo.get(key);
+    if (list) list.push(r);
+    else installmentsBySiraNo.set(key, [r]);
+  }
+
   const rows: ValidatedSaleRow[] = saleRawRows.map((raw) => {
     const errors: string[] = [];
 
@@ -183,9 +194,7 @@ export function validateImportRows(
     const extraWorksAmountEur = parseNumber(raw[SALE_COLUMNS.extraWorksAmountEur]) ?? 0;
     if (extraWorksAmountEur < 0) errors.push("Ek İşler Tutarı negatif olamaz.");
 
-    const relatedInstallmentRaws = installmentRawRows.filter(
-      (r) => parseNumber(r[INSTALLMENT_COLUMNS.saleSiraNo]) === rowIndex
-    );
+    const relatedInstallmentRaws = [...(installmentsBySiraNo.get(rowIndex) ?? [])];
     const installments: ParsedInstallment[] = [];
     relatedInstallmentRaws
       .sort((a, b) => {

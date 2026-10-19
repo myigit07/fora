@@ -360,7 +360,9 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **Columns:** Liste Fiyatı (Brüt) (legacy "Liste Fiyatı (EUR)" accepted), optional Liste Fiyatı (Net)
   (blank → ×0,85, filled → manual), Satış Fiyatı, optional Komisyon Tutarı (only with an Acente),
   "Acente Adı" (legacy "Emlakçı Adı" accepted).
-- `.xlsx` is checked by content signature; cells are sanitized (`excel/sanitize-cell.ts`).
+- `.xlsx` is read via `readXlsxSheetsSafely` (`src/lib/excel/safe-xlsx.ts`, see CLAUDE.md "Untrusted
+  bytes"): Satışlar ≤ `MAX_IMPORT_ROWS` (1000), Taksitler ≤ `MAX_IMPORT_INSTALLMENT_ROWS` (20 000);
+  cells are sanitized on export (`excel/sanitize-cell.ts`).
 - ⚠️ Known gap: the importer doesn't set `salesChannel`, so imported commission stays hidden by the
   ACENTE_ILE gate.
 

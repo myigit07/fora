@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -12,29 +11,7 @@ import {
   MAX_APARTMENT_IMPORT_ROWS,
 } from "@/lib/excel/apartment-import-columns";
 import { validateApartmentRows } from "./import-parser";
-
-// .xlsx = zip → "PK\x03\x04" imzasıyla başlar (bkz. satış içe aktarma).
-const XLSX_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
-
-function hasXlsxSignature(buffer: ArrayBuffer): boolean {
-  if (buffer.byteLength < XLSX_SIGNATURE.length) return false;
-  const header = new Uint8Array(buffer, 0, XLSX_SIGNATURE.length);
-  return XLSX_SIGNATURE.every((byte, i) => header[i] === byte);
-}
-
-const XLSX_PARSE_TIMEOUT_MS = 15_000;
-
-function parseWorkbookWithTimeout(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
-  return Promise.race([
-    Promise.resolve().then(() => XLSX.read(buffer, { type: "array", cellDates: true })),
-    new Promise<XLSX.WorkBook>((_, reject) =>
-      setTimeout(
-        () => reject(new Error("Dosya işlenirken zaman aşımına uğradı.")),
-        XLSX_PARSE_TIMEOUT_MS
-      )
-    ),
-  ]);
-}
+import { readXlsxSheetsSafely } from "@/lib/excel/safe-xlsx";
 
 export async function importApartments(formData: FormData) {
   try {
@@ -53,28 +30,15 @@ export async function importApartments(formData: FormData) {
       return { error: "Dosya 5 MB'den küçük olmalıdır." };
     }
 
-    const buffer = await file.arrayBuffer();
-    if (!hasXlsxSignature(buffer)) {
-      return { error: "Geçersiz dosya formatı. Lütfen geçerli bir .xlsx dosyası yükleyin." };
-    }
-
-    let wb: XLSX.WorkBook;
-    try {
-      wb = await parseWorkbookWithTimeout(buffer);
-    } catch {
-      return { error: "Dosya okunamadı. Lütfen geçerli bir .xlsx dosyası yükleyin." };
-    }
-
-    const sheet = wb.Sheets[DAIRELER_SHEET];
-    if (!sheet) {
+    // Signature, decompressed-size + row caps and isolated, time-boxed parsing:
+    // readXlsxSheetsSafely (src/lib/excel/safe-xlsx.ts), same as the sales importer.
+    const parsed = await readXlsxSheetsSafely(await file.arrayBuffer(), [
+      { name: DAIRELER_SHEET, maxRows: MAX_APARTMENT_IMPORT_ROWS },
+    ]);
+    if (!parsed.ok) return { error: parsed.error };
+    const rawRows = parsed.sheets[DAIRELER_SHEET];
+    if (!rawRows) {
       return { error: `"${DAIRELER_SHEET}" sayfası bulunamadı.` };
-    }
-
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-      defval: null,
-    });
-    if (rawRows.length > MAX_APARTMENT_IMPORT_ROWS) {
-      return { error: `Tek seferde en fazla ${MAX_APARTMENT_IMPORT_ROWS} satır içe aktarılabilir.` };
     }
 
     const [projects, typeOptions, facadeOptions] = await Promise.all([

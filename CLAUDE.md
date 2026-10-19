@@ -27,6 +27,7 @@ npm run generate:favicon
 npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition | test:apartment-status | test:currency-change | test:ownership | test:phone | test:commission-payments
 npm run test:permissions | test:guard-coverage   # role × key matrix; every action/route/page guarded (see Roles)
 npm run test:login-hardening   # callbackUrl, client IP, password policy, login buckets (docs/architecture/auth.md)
+npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimension>, row caps, __proto__
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -246,8 +247,11 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   Uppercase PDF text only via `trUp` (`src/lib/pdf/text.ts`, tr-TR) — never `textTransform: "uppercase"`
   (locale-less: "Fiyat" → "FIYAT" instead of "FİYAT").
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in
-  `firma-ayarlari/actions.ts`, `.xlsx` in `ice-aktar/actions.ts`); sanitize Excel cells against
-  formula injection (`src/lib/excel/sanitize-cell.ts`).
+  `firma-ayarlari/actions.ts`); sanitize Excel cells against formula injection
+  (`src/lib/excel/sanitize-cell.ts`). Uploaded `.xlsx` is parsed ONLY via `readXlsxSheetsSafely`
+  (`src/lib/excel/safe-xlsx.ts`: zip signature, 50 MB decompressed cap, per-sheet row caps, killable
+  worker with timeout + heap limit, null-prototype rows) — never `XLSX.read` on the main thread.
+  `xlsx` is pinned to the official SheetJS tarball (cdn.sheetjs.com, not npm).
 - **Server logs carry no personal data** (Railway logs live in the US): never pass phone numbers,
   e-mails, message bodies or raw error objects/messages to `console.*` — use `maskPhone` /
   `errorSummary` (name + code only) from `src/lib/log-safe.ts`.

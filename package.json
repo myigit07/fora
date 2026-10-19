@@ -32,6 +32,7 @@
     "test:money": "tsx scripts/test-money.ts",
     "test:ownership": "tsx scripts/test-ownership-split.ts",
     "test:payments": "tsx scripts/test-payments.ts",
+    "test:pdf-limits": "tsx scripts/test-pdf-limits.ts",
     "test:pdf-text": "tsx scripts/test-pdf-text.tsx",
     "test:permissions": "tsx scripts/test-permissions.ts",
     "test:phone": "tsx scripts/test-phone.ts",

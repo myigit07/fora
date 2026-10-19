@@ -76,4 +76,12 @@ export const REPORT_PDF_LIMITS = {
   // Per-chart PNG data URL byte length (~2 MB) and whole-payload byte length.
   maxChartChars: 2_800_000,
   maxTotalChars: 14_000_000,
+  // Whole-document work budget. @react-pdf layout blocks the event loop for nearly
+  // the whole render and grows super-linearly (measured: 300 rows × 8 cols ≈ 1.4 s,
+  // 1500 rows ≈ 20 s, 40 × 100 rows ≈ 150 s), so the budget — not the per-object
+  // caps above — bounds one render to ~2–3 s. Re-measure with
+  // `npm run test:pdf-limits` before raising it.
+  maxTotalRows: 400,
+  maxTotalCells: 3200,
+  maxTotalChartPixels: 60_000_000,
 } as const;

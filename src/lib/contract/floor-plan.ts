@@ -6,6 +6,9 @@ import type { ContractImage } from "./fill";
 const MM_TO_PX = 96 / 25.4;
 const MAX_W_PX = Math.round(165 * MM_TO_PX); // ~624
 const MAX_H_PX = Math.round(245 * MM_TO_PX); // ~926
+// Large architectural scans are fine (e.g. 8000 × 6000 = 48 MP); beyond this a
+// plan is not embedded.
+const PLAN_SHARP_INPUT_PIXEL_LIMIT = 60_000_000;
 
 // Classify uploaded floor-plan bytes by content signature (magic bytes), not the
 // stored key/extension. Only png/jpg embed; pdf is flagged (not embedded yet).
@@ -71,7 +74,9 @@ export async function buildFloorPlanImages(
     }
     try {
       if (!sharp) sharp = (await import("sharp")).default;
-      const meta = await sharp(bytes).metadata();
+      // Explicit pixel cap (sharp's default is ~268 MP): a plan image declaring more
+      // is rejected from its header before decode and lands in the warning below.
+      const meta = await sharp(bytes, { limitInputPixels: PLAN_SHARP_INPUT_PIXEL_LIMIT }).metadata();
       const target = fitToPage(meta.width ?? 0, meta.height ?? 0);
       // Downscale-on-embed: re-encode at the fit-to-page pixel size instead of
       // embedding the original (up to 10 MB) full-res bytes — keeps the generated
@@ -79,7 +84,7 @@ export async function buildFloorPlanImages(
       // format as the source; fit:"inside" preserves aspect (never crops/stretches),
       // and the resized buffer's ACTUAL dimensions are what we hand the image
       // module, so on-page size matches the embedded pixels exactly.
-      const pipeline = sharp(bytes).resize(target.width, target.height, {
+      const pipeline = sharp(bytes, { limitInputPixels: PLAN_SHARP_INPUT_PIXEL_LIMIT }).resize(target.width, target.height, {
         fit: "inside",
         withoutEnlargement: false,
       });

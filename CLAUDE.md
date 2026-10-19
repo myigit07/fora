@@ -28,6 +28,7 @@ npm run test:contract | test:pricing | test:money | test:payments | test:contrac
 npm run test:permissions | test:guard-coverage   # role × key matrix; every action/route/page guarded (see Roles)
 npm run test:login-hardening   # callbackUrl, client IP, password policy, login buckets (docs/architecture/auth.md)
 npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimension>, row caps, __proto__
+npm run test:pdf-limits        # image header checks, logo re-encode, render semaphore, report budget
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -244,6 +245,11 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
 - **PDF routes** must `await ensurePdfFontsReady()` (`src/lib/pdf/fonts.ts`) before `renderToBuffer`:
   fontkit's process-wide glyph cache otherwise drops letters (S/G/F/N…) depending on render order.
   Never reset the font cache per render (not concurrency-safe). Check with `npm run test:pdf-text`.
+  Every render runs inside `withPdfRenderSlot` (`src/lib/pdf/render-slot.ts`, 2 concurrent, else 503);
+  the company logo comes only from `loadCompanyLogo` (`src/lib/pdf/company-logo.ts`); any other image is
+  header-checked with `imageSizeError` (`src/lib/image-size.ts`) BEFORE decode (png-js/sharp allocate
+  width × height × 4). Rendering blocks the event loop — keep `REPORT_PDF_LIMITS` budgets
+  (`npm run test:pdf-limits`).
   Uppercase PDF text only via `trUp` (`src/lib/pdf/text.ts`, tr-TR) — never `textTransform: "uppercase"`
   (locale-less: "Fiyat" → "FIYAT" instead of "FİYAT").
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in

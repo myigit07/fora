@@ -18,6 +18,8 @@ import {
   normalizeBankCode,
   type CompanyBankAccountValues,
 } from "@/lib/bank-account-schema";
+import { imageSizeError, LOGO_UPLOAD_LIMITS } from "@/lib/image-size";
+import { reencodeLogo } from "@/lib/logo-reencode";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -254,7 +256,14 @@ export async function uploadCompanyLogo(formData: FormData) {
     if (!hasImageSignature(buffer, file.type)) {
       return { error: "Dosya içeriği belirtilen görsel türüyle eşleşmiyor." };
     }
-    const logoUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
+    // Declared dimensions are checked from the header BEFORE any decode, then the
+    // image is re-encoded server-side; only the re-encoded bytes are stored.
+    const sizeError = imageSizeError(buffer, LOGO_UPLOAD_LIMITS, "Logo");
+    if (sizeError) return { error: sizeError };
+    const mime = file.type as "image/png" | "image/jpeg";
+    const reencoded = await reencodeLogo(buffer, mime);
+    if (!reencoded.ok) return { error: reencoded.error };
+    const logoUrl = `data:${mime};base64,${reencoded.data.toString("base64")}`;
     await prisma.company.update({
       where: { id: user.companyId },
       data: { logoUrl },
@@ -271,7 +280,7 @@ export async function uploadCompanyLogo(formData: FormData) {
       action: "LOGO_UPLOADED",
       entityType: "COMPANY",
       entityId: user.companyId,
-      metadata: { fileSizeBytes: buffer.length, mimeType: file.type },
+      metadata: { fileSizeBytes: buffer.length, storedBytes: reencoded.data.length, mimeType: file.type },
     });
 
     return { success: true as const, logoUrl };

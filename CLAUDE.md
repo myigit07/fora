@@ -17,7 +17,7 @@ commissions. All UI text, labels, validation messages and commit messages are in
 npm run dev                # next dev --webpack (predev cleans; dev:turbo = Turbopack, avoid — worker fork-bomb)
 npm run build / start / lint   # lint = eslint . (ESLint 9 flat config)
 npm run db:migrate         # prisma migrate dev — read "Staging DB — safety rules" first
-npm run db:seed            # FORBIDDEN on the staging DB (prisma/seed.ts wipes every table)
+npm run db:seed            # FORBIDDEN on the staging DB (wipes every table); needs SEED_PASSWORD, refuses non-localhost DBs
 npm run db:studio
 npm run hooks:install      # install scripts/hooks/post-commit into .git/hooks
 npm run reconcile:reports  # read-only: SQL totals = Genel Bakış = report rows (to the cent)
@@ -177,7 +177,8 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 
 ## Deployment
 
-- **Railway**, Nixpacks, Node 20 (`NIXPACKS_NODE_VERSION`, `.node-version`/`.nvmrc`). Start:
+- **Railway**, Nixpacks. Builds run **Node 24**: `NIXPACKS_NODE_VERSION` is unset and Nixpacks resolves
+  `engines.node` (`>=20.19.0`) to the newest major — `.node-version`/`.nvmrc` (20) do not pin it. Start:
   `prisma migrate deploy && npm run start`. **Healthcheck must stay on `/api/health`**
   (`src/app/api/health/route.ts`, unauthenticated 200) — `/` redirects to `/login` (307) and the
   probe then kills the container (full 502 outage).

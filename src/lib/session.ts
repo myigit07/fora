@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import { getToken } from "next-auth/jwt";
+import { getToken, type JWT } from "next-auth/jwt";
 import { prisma } from "@/lib/prisma";
 import { validSessionClaims } from "@/lib/session-policy";
 
@@ -19,6 +19,21 @@ export async function getCurrentUser() {
     >[0]["req"],
     secret: process.env.NEXTAUTH_SECRET,
   });
+  return loadSessionUser(token);
+}
+
+/**
+ * Thrown from the NextAuth jwt callback when /api/auth/session is asked to refresh
+ * a token that loadSessionUser rejects: NextAuth then answers `{}` (no session)
+ * and clears the cookie instead of echoing name/e-mail/role. Not an error — the
+ * auth logger (src/lib/auth.ts) drops it silently.
+ */
+export class SessionRevokedError extends Error {
+  name = "SessionRevokedError";
+}
+
+/** The user a decoded app JWT stands for, or null when the session is not valid. */
+export async function loadSessionUser(token: JWT | null) {
   const claims = validSessionClaims(token);
   if (!token?.id || !claims) {
     return null;

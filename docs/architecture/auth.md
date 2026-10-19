@@ -24,6 +24,9 @@
   sorgusunun `where`'ine katar (`isActive`, `sessionVersion`, `sessionRevocations: { none: { sid } }`)
   — ek sorgu yok. Bu claim'ler olmadan basılmış (eski) token'lar reddedilir: herkes bir kez yeniden
   giriş yapar.
+- **`/api/auth/session`:** tazelemede `jwt` callback aynı `loadSessionUser` kontrolünü yapar; geçersiz
+  token'da `SessionRevokedError` atar → NextAuth `{}` (oturumsuz) döner ve cookie'yi siler (ad /
+  e-posta / rol dönmez). NextAuth `logger.error` yalnız kod + `errorSummary` yazar; bu hata loglanmaz.
 - `NEXTAUTH_SECRET` yoksa açılışta THROW eder (güvensiz varsayılana düşmez).
 - Sabit `DUMMY_PASSWORD_HASH` bcrypt süresini eşitler → login e-posta keşfine kullanılamaz.
   bcrypt maliyeti `BCRYPT_COST` = 12 (`src/lib/password-policy`); daha düşük maliyetli eski hash'ler

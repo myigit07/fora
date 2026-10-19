@@ -9,6 +9,7 @@ import { blockingLoginLimit, loginLimits, recordLoginFailure, recordLoginSuccess
 import { BCRYPT_COST } from "@/lib/password-policy";
 import { SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from "@/lib/session-policy";
 import { errorSummary } from "@/lib/log-safe";
+import { loadSessionUser, SessionRevokedError } from "@/lib/session";
 
 // NextAuth silently falls back to a hash of public, non-secret config
 // (sha256 of the URL + authOptions shape) when no secret is configured —
@@ -39,6 +40,15 @@ export const authOptions: NextAuthOptions = {
   jwt: { maxAge: SESSION_IDLE_SECONDS },
   pages: {
     signIn: "/login",
+  },
+  // No personal data in server logs (CLAUDE.md): only the code + errorSummary; a
+  // rejected session refresh (SessionRevokedError) is expected and not logged.
+  logger: {
+    error(code, metadata) {
+      const err = metadata instanceof Error ? metadata : (metadata as { error?: unknown })?.error;
+      if (err instanceof SessionRevokedError || (err as Error | undefined)?.name === "SessionRevokedError") return;
+      console.error(`[next-auth][error][${code}]`, errorSummary(err ?? metadata));
+    },
   },
   providers: [
     CredentialsProvider({
@@ -140,6 +150,10 @@ export const authOptions: NextAuthOptions = {
         token.sid = randomUUID();
         token.authTime = Math.floor(Date.now() / 1000);
         token.sv = user.sessionVersion;
+      } else if (!(await loadSessionUser(token))) {
+        // Refresh of a revoked / expired / pre-claims token (/api/auth/session):
+        // answer "no session" instead of the user's name, e-mail and role.
+        throw new SessionRevokedError();
       }
       return token;
     },

@@ -69,3 +69,9 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - **R2 anahtarlarında şirket öneki eksik:** müşteri dosyaları `companies/<companyId>/…` altına taşındı;
   daire planı (`apartments/…`), acente imza sirküleri (`agents/…`) ve üretilen sözleşmeler aynı
   desene geçirilmeli (yalnız yeni yüklemeler; eski nesneler saklı anahtarla okunmaya devam eder).
+- **Prisma 8 ana sürüm yükseltmesi değerlendirmesi** (şu an 7.8): `npm audit --omit=dev`'te kalan
+  bulguların çoğu Prisma CLI zincirinden (`prisma`, `@prisma/config`, `@prisma/dev`, `hono`,
+  `@hono/node-server`, `valibot`, `mysql2`, `deepmerge-ts`, `fast-uri`) geliyor; yükseltme bunları da
+  kapatır. Kontrol listesi: sürüm notlarındaki kırıcı değişiklikler, `@prisma/adapter-pg` ve
+  `partialIndexes` önizleme özelliği, `prisma.config.ts`, üretilen istemci yolu (`src/generated/prisma`),
+  `prisma migrate deploy` başlangıç komutu; geçici DB'de tüm migration'lar + `reconcile:reports` + tüm `test:*`.

@@ -60,9 +60,12 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - **Sessiz `catch {}` R2 silmeleri `deleteFileBestEffort`'a geçmeli** (hata log'a özetle düşsün):
   `musteriler/actions.ts` (fotoğraf/pasaport değiştir-kaldır), `emlakcilar/actions.ts` (imza
   sirküleri değiştir-kaldır), `daireler/actions.ts` (plan değiştir, oluşturma geri alma).
-- **Server action'lar uygulama içindeki kullanıcıya ham `e.message` döndürüyor** (`{ error: e instanceof
-  Error ? e.message : … }` kalıbı, ör. `tanimlar/*/actions.ts`): Prisma/SDK ayrıntısı ekrana çıkabilir;
-  bilinen hatalar dışında genel mesaj + `errorSummary` log'u.
 - **Alıcı/sözleşme silme eklenirse R2 temizliği:** `GeneratedContract` / `SignedContractUpload` satırları
   cascade ile silinir ama `fileKey` nesneleri R2'de kalır; silme yolu önce anahtarları toplayıp DB
   silmesinden sonra `deleteFileBestEffort` ile silmeli.
+- **@react-pdf/renderer'ın pdfkit çatalı bakımsız** (`@react-pdf/pdfkit`): react-pdf 4.8.0 upstream
+  `pdfkit`e geçti. Yükseltme ayrıca değerlendirilecek — `test:pdf-text` + görsel karşılaştırma ve
+  `TEXT_LH` / font önbelleği (`ensurePdfFontsReady`) davranışı yeniden doğrulanmalı.
+- **R2 anahtarlarında şirket öneki eksik:** müşteri dosyaları `companies/<companyId>/…` altına taşındı;
+  daire planı (`apartments/…`), acente imza sirküleri (`agents/…`) ve üretilen sözleşmeler aynı
+  desene geçirilmeli (yalnız yeni yüklemeler; eski nesneler saklı anahtarla okunmaya devam eder).

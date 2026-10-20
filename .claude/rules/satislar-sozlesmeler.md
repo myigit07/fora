@@ -368,7 +368,9 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 
 ## Contract `.docx` generation
 - **Engine:** `src/lib/contract/fill.ts` (pure, no "use server"). Tag vocabulary + engine notes:
-  `docs/sozlesme-sablonu-etiketleri.md`.
+  `docs/sozlesme-sablonu-etiketleri.md`. `docxtemplater-image-module-free` pulls the abandoned
+  `xmldom` 0.1; `package.json` `overrides` swaps it for `@xmldom/xmldom` 0.8 LTS (same API; the
+  module only parses XML on its PowerPoint path). Don't drop the override.
 - **Generate actions:**
   - `generateContract(saleId, language)` / `generateBundledContract(…, contractId, language)`.
     A client-sent `contractId` must be the caller company's, not cancelled, and every selected sale

@@ -117,5 +117,10 @@
     "unrs-resolver@1.12.2": true,
     "esbuild@0.28.1": true,
     "@tsparticles/engine@4.3.2": true
+  },
+  "overrides": {
+    "docxtemplater-image-module-free": {
+      "xmldom": "npm:@xmldom/xmldom@0.8.15"
+    }
   }
 }

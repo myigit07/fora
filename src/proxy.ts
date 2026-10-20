@@ -34,10 +34,10 @@ function isPublicPath(pathname: string) {
   );
 }
 
-// Nonce CSP (src/lib/csp.ts), built per request. Rollout: Report-Only first,
-// next to the old enforced policy in next.config.mjs; switch CSP_MODE to
-// "enforce" (and drop the static one) only after a clean staging run.
-const CSP_MODE = "report-only" as CspMode;
+// Nonce CSP (src/lib/csp.ts), built per request and ENFORCED (the Report-Only
+// rollout ran clean on staging). "report-only" stays available for trying a
+// policy change first.
+const CSP_MODE = "enforce" as CspMode;
 const CSP_HEADER =
   CSP_MODE === "enforce" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
 

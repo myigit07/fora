@@ -1,21 +1,5 @@
-// LEGACY enforced CSP — kept only while the per-request nonce CSP built in
-// src/proxy.ts (src/lib/csp.ts) runs as Content-Security-Policy-Report-Only.
-// When that one is switched to enforce, delete this header.
-// React/Next dev mode needs eval() for HMR and source-mapped stack traces;
-// production bundles never do, so 'unsafe-eval' is dev-only.
-const isDev = process.env.NODE_ENV === "development";
-
-const CSP = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-].join("; ");
+// Content-Security-Policy is NOT here: it is built per request (nonce) in
+// src/proxy.ts (src/lib/csp.ts).
 
 const PERMISSIONS_POLICY = [
   "camera=()",
@@ -72,7 +56,6 @@ const nextConfig = {
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains; preload",
           },
-          { key: "Content-Security-Policy", value: CSP },
           // Browser features the app never uses.
           { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
           // The app must never be indexed (marketing site is a separate service).

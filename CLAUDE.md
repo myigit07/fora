@@ -226,8 +226,9 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
   `src/proxy.ts`** (`src/lib/csp.ts`, `npm run test:csp`): nonce + `'strict-dynamic'` script-src (no
   `'unsafe-inline'`; `'unsafe-eval'` dev-only), img-src `'self' data: blob:` + the R2 host. Every inline
   `<script>` needs `nonce={await getCspNonce()}` (`src/lib/csp-nonce.ts`). style-src keeps
-  `'unsafe-inline'` (style attributes). Rollout: `CSP_MODE` in `proxy.ts` is `report-only` next to the
-  legacy enforced CSP in `next.config.mjs` until a clean staging run. zod runs `jitless`
+  `'unsafe-inline'` (style attributes). Enforced (`CSP_MODE` in `proxy.ts`; set it to `report-only`
+  to trial a policy change on staging first), incl. `upgrade-insecure-requests`; there is no CSP in
+  `next.config.mjs`. A new external host (image, script, API) must be added in `csp.ts`. zod runs `jitless`
   (`components/zod-jitless.tsx`) so it never probes `new Function`. Config: Railway service settings
   (no `railway.json`), `prisma.config.ts`.
 - **One development machine** (holds `C:\MFP`); other computers connect via Chrome Remote Desktop.

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
 import { AUDIT_ACTION_LABELS } from "@/lib/labels";
+import { actionErrorMessage } from "@/lib/action-error";
 
 const PAGE_SIZE = 50;
 
@@ -86,6 +87,6 @@ export async function fetchCompanyAuditLogs(
       pageSize: PAGE_SIZE,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "log-kayitlari/actions:fetchCompanyAuditLogs") };
   }
 }

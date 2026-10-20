@@ -149,9 +149,11 @@ Update IN PLACE; no history.
     diverged from the shared agent dialog). IBAN/SWIFT are normalized.
   - `bankNameBranch` is deprecated: kept only for the legacy row, never written.
 - **Logo:** stored as a base64 data URI on `Company.logoUrl` — deliberately not migrated to R2.
+  Upload: header-checked (`LOGO_UPLOAD_LIMITS`) then re-encoded with sharp to ≤ 1000 px
+  (`src/lib/logo-reencode.ts`); only the re-encoded bytes are stored.
 - **Sözleşme Şablonları:** six slots (TEKLI/TOPLU × TR / TR_RU / TR_EN).
-  - Each slot is a separate `.docx` (`DOCX_ONLY_TYPES` + `MAX_DOCX_SIZE_BYTES` + a `word/document.xml`
-    pizzip check).
+  - Each slot is a separate `.docx` (`DOCX_ONLY_TYPES` + `MAX_DOCX_SIZE_BYTES` + zip-bomb guard
+    `docxZipError` + a `word/document.xml` pizzip check).
   - Uploading deactivates only the same slot's active row; old rows and R2 objects are retained.
 - **Access:** `company.view` (YONETICI read-only, FINANS) / `company.edit` (FINANS); SATIS none.
 - **Log link:** "Log Kayıtları" is linked at the bottom (not in the sidebar).

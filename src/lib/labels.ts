@@ -95,9 +95,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   USER_CREATED: "Kullanıcı Oluşturuldu",
   USER_DEACTIVATED: "Kullanıcı Pasifleştirildi",
   PASSWORD_CHANGED: "Şifre Değiştirildi",
+  SESSIONS_REVOKED: "Oturumlar Sonlandırıldı",
   WHATSAPP_NUMBER_ADDED: "WhatsApp Numarası Eklendi",
   CONTRACT_GENERATED: "Sözleşme Oluşturuldu",
   SIGNED_CONTRACT_UPLOADED: "İmzalı Sözleşme Yüklendi",
+  DOWNLOAD: "Dosya Açıldı",
+  WHATSAPP_QUESTION: "WhatsApp Sorusu",
 };
 
 export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
@@ -119,4 +122,8 @@ export const AUDIT_ENTITY_TYPE_LABELS: Record<string, string> = {
   CONTRACT_TEMPLATE: "Sözleşme Şablonu",
   GENERATED_CONTRACT: "Oluşturulan Sözleşme",
   CONTRACT: "Sözleşme",
+  ADMIN: "Admin Paneli",
+  REPORT: "Rapor",
+  AUDIT_LOG: "Log Kaydı",
+  WHATSAPP: "WhatsApp",
 };

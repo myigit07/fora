@@ -1,20 +1,12 @@
 import { NextResponse } from "next/server";
 import twilio from "twilio";
+import { answerWhatsAppQuestion, WHATSAPP_FALLBACK_MESSAGE } from "@/lib/whatsapp-ai";
+import { errorSummary, maskPhone } from "@/lib/log-safe";
 import {
-  answerWhatsAppQuestion,
-  hasAnyCompanyMapping,
-  WHATSAPP_FALLBACK_MESSAGE,
-} from "@/lib/whatsapp-ai";
-import { errorSummary } from "@/lib/log-safe";
-
-function authorizedNumbers() {
-  return new Set(
-    (process.env.WHATSAPP_AUTHORIZED_NUMBERS ?? "")
-      .split(",")
-      .map((n) => n.trim())
-      .filter(Boolean)
-  );
-}
+  checkNumberRateLimit,
+  claimMessageSid,
+  WHATSAPP_RATE_LIMIT_MESSAGE,
+} from "@/lib/whatsapp-limits";
 
 function xmlResponse(twiml: InstanceType<typeof twilio.twiml.MessagingResponse>) {
   return new NextResponse(twiml.toString(), {
@@ -57,15 +49,25 @@ export async function POST(req: Request) {
   // Past the signature check every failure still answers with TwiML (generic
   // text, 200) instead of a 500 with no reply; the real error is only logged
   // as errorSummary (no number, no message body).
+  // Access (number → linked active, non-SATIS user) is decided per message in
+  // answerWhatsAppQuestion via src/lib/whatsapp-access.ts; there is no env-var
+  // fallback — a number must be registered and linked to a user in /admin.
+  // Limits (src/lib/whatsapp-limits.ts): a MessageSid is processed once (Twilio
+  // retry / replay → empty 200, no second AI call); then the per-number hourly
+  // rate limit; the company's daily AI budget is checked inside the assistant.
+  // A limit notice goes once per window — otherwise an empty reply (no charge).
   try {
-    // Legacy single-tenant gate: only applies when no numbers have been added
-    // via the /admin panel yet. Unauthorized senders get an empty TwiML
-    // response (no reply), rather than an error that would confirm the bot's
-    // existence to unknown numbers. Once any number is mapped in the DB,
-    // whatsapp-ai.ts's own "number not found" check takes over (it replies
-    // with an explicit unauthorized message instead), so every number reaches
-    // it here.
-    if (!(await hasAnyCompanyMapping()) && !authorizedNumbers().has(from)) {
+    const messageSid = params.MessageSid ?? "";
+    if (!messageSid || !(await claimMessageSid(messageSid))) {
+      return xmlResponse(twiml);
+    }
+
+    const rate = checkNumberRateLimit(from);
+    if (rate.limited) {
+      if (rate.notify) {
+        console.warn(`[whatsapp] numara saatlik mesaj sınırına ulaştı (${maskPhone(from)})`);
+        twiml.message(WHATSAPP_RATE_LIMIT_MESSAGE);
+      }
       return xmlResponse(twiml);
     }
 
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
     }
 
     const answer = await answerWhatsAppQuestion(body, from);
-    twiml.message(answer);
+    if (answer) twiml.message(answer);
     return xmlResponse(twiml);
   } catch (e) {
     console.error("[whatsapp] istek işlenemedi:", errorSummary(e));

@@ -1,5 +1,3 @@
-import path from "node:path";
-import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -7,25 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { checkPermissionRoute } from "@/lib/guards";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
 import { computeInstallmentAllocations } from "@/lib/installment-status";
-import {
-  ContractFisiDocument,
-  type LogoImage,
-} from "@/lib/pdf/sozlesme-fisi-document";
+import { ContractFisiDocument } from "@/lib/pdf/sozlesme-fisi-document";
+import { loadCompanyLogo } from "@/lib/pdf/company-logo";
+import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
+import { auditDataAccess } from "@/lib/audit-access";
 import { formatContractRateInfo } from "@/lib/money";
-
-async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
-  const dataUriMatch = logoUrl?.match(/^data:image\/(png|jpeg);base64,(.+)$/);
-  if (dataUriMatch) {
-    const format = dataUriMatch[1] === "png" ? "png" : "jpg";
-    return { data: Buffer.from(dataUriMatch[2], "base64"), format };
-  }
-  try {
-    const data = await readFile(path.join(process.cwd(), "public", "fora-logo.png"));
-    return { data, format: "png" };
-  } catch {
-    return null;
-  }
-}
 
 // Unified contract-level Müşteri Bilgilendirme Formu (all apartments + buyers +
 // contract totals). Company-scoped like the per-sale route; NEVER includes any
@@ -169,10 +153,10 @@ export async function GET(
     remaining: Math.max(0, saleTotal - collectedTotal),
   };
 
-  const logo = await loadLogo(contract.company.logoUrl);
+  const logo = await loadCompanyLogo(contract.company.logoUrl);
 
   await ensurePdfFontsReady();
-  const buffer = await renderToBuffer(
+  const buffer = await withPdfRenderSlot(() => renderToBuffer(
     ContractFisiDocument({
       data: {
         company: { name: contract.company.name, logo },
@@ -211,7 +195,18 @@ export async function GET(
         generatedAt: new Date(),
       },
     })
-  );
+  ));
+  if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "CONTRACT",
+    kind: "musteri-fisi",
+    format: "pdf",
+    entityId: contract.id,
+    entityName: contract.contractNumber,
+    rowCount: contract.sales.length,
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

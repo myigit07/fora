@@ -12,7 +12,12 @@ import {
 } from "@/lib/admin-session";
 import { createAuditLog } from "@/lib/audit-log";
 import { provisionCompanyCatalogs } from "@/lib/catalog-provisioning";
-import { errorSummary } from "@/lib/log-safe";
+import { errorSummary, maskPhone } from "@/lib/log-safe";
+import { whatsAppLinkError } from "@/lib/whatsapp-access";
+import { BCRYPT_COST, passwordPolicyError } from "@/lib/password-policy";
+import { getClientIp } from "@/lib/client-ip";
+import { adminLoginLimits, blockingLimit, maskIp, recordFailure } from "@/lib/login-limits";
+import { clearRateLimit } from "@/lib/rate-limit";
 
 const ROLES = ["YONETICI", "FINANS", "SATIS"] as const;
 const roleEnum = z.enum(ROLES);
@@ -28,15 +33,47 @@ export async function loginAdminAction(
   _prevState: AdminActionState,
   formData: FormData
 ): Promise<AdminActionState> {
+  const ip = await getClientIp();
+  const limits = adminLoginLimits(ip);
+  // Gate before the secret check; a block is audited once per window.
+  const blocked = blockingLimit(limits);
+  if (blocked) {
+    if (blocked.firstBlock) {
+      await createAuditLog({
+        action: "LOGIN",
+        entityType: "ADMIN",
+        entityName: "Admin paneli",
+        metadata: { success: false, reason: "rate_limited", bucket: blocked.key.split(":")[0], ip: maskIp(ip) },
+      });
+    }
+    return { error: blocked.message };
+  }
+
   const ok = await startAdminSession(formData.get("secret") as string | null);
+  await createAuditLog({
+    action: "LOGIN",
+    entityType: "ADMIN",
+    entityName: "Admin paneli",
+    metadata: ok
+      ? { success: true, ip: maskIp(ip) }
+      : { success: false, reason: "invalid_secret", ip: maskIp(ip) },
+  });
   if (!ok) {
+    recordFailure(limits);
     return { error: "Geçersiz anahtar." };
   }
+  clearRateLimit(limits[0].key);
   redirect("/admin");
 }
 
 export async function logoutAdminAction(): Promise<void> {
   await endAdminSession();
+  await createAuditLog({
+    action: "LOGOUT",
+    entityType: "ADMIN",
+    entityName: "Admin paneli",
+    metadata: { ip: maskIp(await getClientIp()) },
+  });
   redirect("/admin/login");
 }
 
@@ -112,6 +149,19 @@ export async function updateCompanyAction(
     data: { name: parsed.data.name },
   });
 
+  if (company.name !== parsed.data.name) {
+    await createAuditLog({
+      companyId: company.id,
+      action: "UPDATE",
+      entityType: "COMPANY",
+      entityId: company.id,
+      entityName: parsed.data.name,
+      oldValues: { name: company.name },
+      newValues: { name: parsed.data.name },
+      metadata: { source: "admin_panel" },
+    });
+  }
+
   return { success: true };
 }
 
@@ -121,8 +171,12 @@ const userSchema = z
     name: z.string().min(2, "Ad soyad en az 2 karakter olmalıdır."),
     email: z.string().email("Geçerli bir e-posta adresi girin."),
     role: roleEnum,
-    password: z.string().min(8, "Şifre en az 8 karakter olmalıdır."),
+    password: z.string(),
     passwordConfirm: z.string(),
+  })
+  .superRefine((data, ctx) => {
+    const policy = passwordPolicyError(data.password, data);
+    if (policy) ctx.addIssue({ code: "custom", message: policy, path: ["password"] });
   })
   .refine((data) => data.password === data.passwordConfirm, {
     message: "Şifreler eşleşmiyor.",
@@ -161,7 +215,7 @@ export async function createUserAction(
     return { error: "Bu e-posta adresi zaten kullanılıyor." };
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
   const created = await prisma.user.create({
     data: { companyId, name, email, passwordHash, role },
   });
@@ -182,8 +236,9 @@ export async function createUserAction(
 
 // Admin, uygulama içi (kaldırılan) Kullanıcılar sayfasının TÜM yeteneklerini burada
 // karşılar: ad + e-posta düzenleme (pasif → gerçek hesap dönüştürme dahil), rol/aktiflik
-// ve YENİ ŞİFRE atama (Part D). Şifre alanı boş bırakılırsa mevcut şifre KORUNUR; mevcut
-// şifre asla görüntülenmez/çözülmez — yalnızca üzerine yazılır (hash'lenerek).
+// ve YENİ ŞİFRE atama (Part D). İki şifre alanı da boş bırakılırsa mevcut şifre KORUNUR;
+// yalnız biri doluysa istek reddedilir. Mevcut şifre asla görüntülenmez/çözülmez —
+// yalnızca üzerine yazılır (hash'lenerek).
 const updateUserSchema = z
   .object({
     userId: z.string().min(1, "Kullanıcı bulunamadı."),
@@ -193,9 +248,15 @@ const updateUserSchema = z
     password: z.string().optional(),
     passwordConfirm: z.string().optional(),
   })
-  .refine((data) => !data.password || data.password.length >= 8, {
-    message: "Şifre en az 8 karakter olmalıdır.",
-    path: ["password"],
+  .refine((data) => !data.password === !data.passwordConfirm, {
+    message:
+      "Yeni şifre ve tekrarı birlikte doldurulmalıdır (şifreyi değiştirmeyecekseniz ikisini de boş bırakın).",
+    path: ["passwordConfirm"],
+  })
+  .superRefine((data, ctx) => {
+    if (!data.password) return;
+    const policy = passwordPolicyError(data.password, data);
+    if (policy) ctx.addIssue({ code: "custom", message: policy, path: ["password"] });
   })
   .refine((data) => !data.password || data.password === data.passwordConfirm, {
     message: "Şifreler eşleşmiyor.",
@@ -242,8 +303,12 @@ export async function updateUserAction(
 
   const passwordChanged = !!parsed.data.password;
   const passwordHash = passwordChanged
-    ? await bcrypt.hash(parsed.data.password!, 10)
+    ? await bcrypt.hash(parsed.data.password!, BCRYPT_COST)
     : undefined;
+  // A new password or a deactivation ends every existing session of the user on
+  // every device (getCurrentUser compares the JWT's copy of sessionVersion) — so
+  // a stolen cookie does not survive the reset, nor a later reactivation.
+  const endSessions = passwordChanged || (user.isActive && !isActive);
 
   const updated = await prisma.user.update({
     where: { id: parsed.data.userId },
@@ -253,6 +318,7 @@ export async function updateUserAction(
       role: parsed.data.role,
       isActive,
       ...(passwordHash ? { passwordHash } : {}),
+      ...(endSessions ? { sessionVersion: { increment: 1 } } : {}),
     },
   });
 
@@ -268,7 +334,7 @@ export async function updateUserAction(
     // passwordHash is intentionally never included in audit log values.
     oldValues: { name: user.name, email: user.email, role: user.role, isActive: user.isActive },
     newValues: { name: updated.name, email: updated.email, role: updated.role, isActive: updated.isActive },
-    metadata: { source: "admin_panel" },
+    metadata: { source: "admin_panel", ...(endSessions ? { sessionsEnded: true } : {}) },
   });
 
   if (passwordChanged) {
@@ -278,9 +344,45 @@ export async function updateUserAction(
       entityType: "USER",
       entityId: updated.id,
       entityName,
-      metadata: { source: "admin_panel" },
+      metadata: { source: "admin_panel", sessionsEnded: true, ip: maskIp(await getClientIp()) },
     });
   }
+
+  return { success: true };
+}
+
+// "Tüm oturumları sonlandır": ends every session of the user on every device
+// (sessionVersion + 1). The user can log in again right away.
+export async function endAllUserSessionsAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!(await hasAdminSession())) {
+    return { error: "Yetkisiz erişim." };
+  }
+  const userId = formData.get("userId");
+  if (typeof userId !== "string" || !userId) {
+    return { error: "Kullanıcı bulunamadı." };
+  }
+  const updated = await prisma.user
+    .update({
+      where: { id: userId },
+      data: { sessionVersion: { increment: 1 } },
+      select: { id: true, name: true, email: true, companyId: true },
+    })
+    .catch(() => null);
+  if (!updated) {
+    return { error: "Kullanıcı bulunamadı." };
+  }
+
+  await createAuditLog({
+    companyId: updated.companyId,
+    action: "SESSIONS_REVOKED",
+    entityType: "USER",
+    entityId: updated.id,
+    entityName: `${updated.name} (${updated.email})`,
+    metadata: { source: "admin_panel", scope: "all_devices", ip: maskIp(await getClientIp()) },
+  });
 
   return { success: true };
 }
@@ -290,15 +392,21 @@ const phoneNumberSchema = z
   .trim()
   .regex(/^\+\d{8,15}$/, "Telefon numarası +90xxxxxxxxx formatında olmalıdır.");
 
-// WhatsApp numbers are intentionally restricted to FINANS/YONETICI — never
-// SATIS, since SATIS must never see commission data and the bot's tools can
-// surface it (see whatsapp-ai.ts's canSeeCommissionData).
-const whatsAppRoleEnum = z.enum(["FINANS", "YONETICI"]);
+// A WhatsApp number always belongs to ONE user of the same company (active, never
+// SATIS — SATIS must never see commission data, see whatsapp-access.ts). The bot
+// reads that user's status/role live, so deactivating the user cuts access at once.
+async function loadLinkTarget(userId: string, companyId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, role: true, isActive: true, companyId: true },
+  });
+  return { user, error: whatsAppLinkError(user, companyId) };
+}
 
 const addWhatsAppNumberSchema = z.object({
   companyId: z.string().min(1, "Şirket bulunamadı."),
   phoneNumber: phoneNumberSchema,
-  role: whatsAppRoleEnum,
+  userId: z.string().min(1, "Kullanıcı seçin."),
 });
 
 export async function addWhatsAppNumberAction(
@@ -312,31 +420,33 @@ export async function addWhatsAppNumberAction(
   const parsed = addWhatsAppNumberSchema.safeParse({
     companyId: formData.get("companyId"),
     phoneNumber: formData.get("phoneNumber"),
-    role: formData.get("role"),
+    userId: formData.get("userId"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
   }
 
-  const { companyId, phoneNumber, role } = parsed.data;
+  const { companyId, phoneNumber, userId } = parsed.data;
 
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) {
     return { error: "Şirket bulunamadı." };
   }
+  const target = await loadLinkTarget(userId, companyId);
+  if (target.error) return { error: target.error };
 
   const existing = await prisma.whatsAppAuthorization.findUnique({ where: { phoneNumber } });
   if (existing) {
     return {
       error:
         existing.companyId === companyId
-          ? "Bu numara zaten bu şirkete tanımlı."
+          ? "Bu numara zaten bu şirkete tanımlı — listeden başka bir kullanıcıya atayabilirsiniz."
           : "Bu numara başka bir şirkete tanımlı.",
     };
   }
 
   const created = await prisma.whatsAppAuthorization.create({
-    data: { companyId, phoneNumber, role },
+    data: { companyId, phoneNumber, userId },
   });
 
   await createAuditLog({
@@ -344,8 +454,8 @@ export async function addWhatsAppNumberAction(
     action: "WHATSAPP_NUMBER_ADDED",
     entityType: "COMPANY",
     entityId: created.id,
-    entityName: phoneNumber,
-    newValues: { phoneNumber, role },
+    entityName: maskPhone(phoneNumber),
+    newValues: { phone: maskPhone(phoneNumber), user: { id: target.user!.id, name: target.user!.name } },
     metadata: { source: "admin_panel" },
   });
 
@@ -443,9 +553,51 @@ export async function removeWhatsAppNumberAction(
     action: "DELETE",
     entityType: "COMPANY",
     entityId: existing.id,
-    entityName: existing.phoneNumber,
-    oldValues: { phoneNumber: existing.phoneNumber, role: existing.role },
+    entityName: maskPhone(existing.phoneNumber),
+    oldValues: { phone: maskPhone(existing.phoneNumber), userId: existing.userId },
     metadata: { source: "admin_panel" },
+  });
+
+  return { success: true };
+}
+
+const assignWhatsAppNumberSchema = z.object({
+  id: z.string().min(1, "Kayıt bulunamadı."),
+  userId: z.string().min(1, "Kullanıcı seçin."),
+});
+
+// Link / reassign a number to a user of the same company. Always allowed — also
+// when the current owner is deactivated or the row was never linked.
+export async function assignWhatsAppNumberUserAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  if (!(await hasAdminSession())) {
+    return { error: "Yetkisiz erişim." };
+  }
+  const parsed = assignWhatsAppNumberSchema.safeParse({ id: formData.get("id"), userId: formData.get("userId") });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form verisi." };
+  }
+  const existing = await prisma.whatsAppAuthorization.findUnique({
+    where: { id: parsed.data.id },
+    include: { user: { select: { id: true, name: true } } },
+  });
+  if (!existing) return { error: "Kayıt bulunamadı." };
+  const target = await loadLinkTarget(parsed.data.userId, existing.companyId);
+  if (target.error) return { error: target.error };
+
+  await prisma.whatsAppAuthorization.update({ where: { id: existing.id }, data: { userId: parsed.data.userId } });
+
+  await createAuditLog({
+    companyId: existing.companyId,
+    action: "UPDATE",
+    entityType: "COMPANY",
+    entityId: existing.id,
+    entityName: maskPhone(existing.phoneNumber),
+    oldValues: { phone: maskPhone(existing.phoneNumber), user: existing.user },
+    newValues: { phone: maskPhone(existing.phoneNumber), user: { id: target.user!.id, name: target.user!.name } },
+    metadata: { source: "admin_panel", field: "whatsappNumberUser" },
   });
 
   return { success: true };

@@ -4,8 +4,9 @@
 // to match the spec.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -87,6 +88,9 @@ enum AuditAction {
   CONTRACT_GENERATED
   CONTRACT_CANCELLED
   SIGNED_CONTRACT_UPLOADED
+  SESSIONS_REVOKED
+  DOWNLOAD
+  WHATSAPP_QUESTION
 }
 
 enum AuditEntityType {
@@ -111,6 +115,10 @@ enum AuditEntityType {
   CONTRACT_TEMPLATE
   GENERATED_CONTRACT
   CONTRACT
+  ADMIN
+  REPORT
+  AUDIT_LOG
+  WHATSAPP
 }
 
 // Sözleşme (Contract) payment/installment mode (v2) — decided once per contract
@@ -166,6 +174,7 @@ model Company {
   agents                  Agent[]
   sales                   Sale[]
   whatsAppAuthorizations  WhatsAppAuthorization[]
+  whatsAppDailyUsage      WhatsAppDailyUsage[]
   auditLogs               AuditLog[]
   commissionPayments      CommissionPayment[]
   notificationSettings    NotificationSetting[]
@@ -234,30 +243,36 @@ model CompanyBankAccount {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  companyId    String   @map("company_id")
-  company      Company  @relation(fields: [companyId], references: [id])
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         Role
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id             String   @id @default(cuid())
+  companyId      String   @map("company_id")
+  company        Company  @relation(fields: [companyId], references: [id])
+  name           String
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  role           Role
+  isActive       Boolean  @default(true) @map("is_active")
+  // Copied into the JWT at login; getCurrentUser rejects a token whose copy differs.
+  // Incremented on password change, deactivation and "Tüm oturumları sonlandır"
+  // → ends every session of the user on every device.
+  sessionVersion Int      @default(0) @map("session_version")
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  createdSales          Sale[]                    @relation("SaleCreatedBy")
-  companyAuthoritySales Sale[]                    @relation("SaleCompanyAuthority")
-  auditLogs             AuditLog[]
-  customerNotes         CustomerNote[]
-  apartmentNotes        ApartmentNote[]
-  agentNotes            AgentNote[]
-  contractNotes         ContractNote[]
-  salesContactFor       CompanySalesContact[]
-  cancelledContracts    Contract[]                @relation("ContractCancelledBy")
-  signedContractUploads SignedContractUpload[]
-  initialSalesRepFor    ContractInitialSalesRep[]
-  currentSalesRepFor    ContractCurrentSalesRep[]
-  salesRepHistoryAbout  ContractSalesRepHistory[] @relation("SalesRepHistoryUser")
-  salesRepHistoryBy     ContractSalesRepHistory[] @relation("SalesRepHistoryChangedBy")
+  sessionRevocations     UserSessionRevocation[]
+  createdSales           Sale[]                    @relation("SaleCreatedBy")
+  companyAuthoritySales  Sale[]                    @relation("SaleCompanyAuthority")
+  auditLogs              AuditLog[]
+  customerNotes          CustomerNote[]
+  apartmentNotes         ApartmentNote[]
+  agentNotes             AgentNote[]
+  contractNotes          ContractNote[]
+  salesContactFor        CompanySalesContact[]
+  cancelledContracts     Contract[]                @relation("ContractCancelledBy")
+  signedContractUploads  SignedContractUpload[]
+  whatsAppAuthorizations WhatsAppAuthorization[]   @relation("WhatsAppAuthorizationUser")
+  initialSalesRepFor     ContractInitialSalesRep[]
+  currentSalesRepFor     ContractCurrentSalesRep[]
+  salesRepHistoryAbout   ContractSalesRepHistory[] @relation("SalesRepHistoryUser")
+  salesRepHistoryBy      ContractSalesRepHistory[] @relation("SalesRepHistoryChangedBy")
 
   @@map("users")
 }
@@ -599,6 +614,9 @@ model Sale {
   generatedContracts    GeneratedContract[]
   bundledContractLinks  GeneratedContractSale[]
 
+  // One AKTIF sale per apartment (partial unique index); İPTAL rows are unconstrained,
+  // so a freed apartment can be sold again. See src/lib/contract/apartment-availability.ts.
+  @@unique([apartmentId], map: "sales_apartment_id_active_key", where: { status: "AKTIF" })
   @@index([contractId])
   @@map("sales")
 }
@@ -750,14 +768,43 @@ model WhatsAppAuthorization {
   id          String   @id @default(cuid())
   companyId   String   @map("company_id")
   company     Company  @relation(fields: [companyId], references: [id])
+  // One owner at a time; reassigning the number = changing userId on this row.
   phoneNumber String   @unique @map("phone_number")
-  // Access level granted to this number's WhatsApp questions. Restricted to
-  // FINANS/YONETICI at the application layer (see admin/actions.ts) — never
-  // SATIS, since SATIS must never see commission data (see CLAUDE.md).
-  role        Role     @default(FINANS)
+  // The user this number belongs to (same company). The bot serves the number only
+  // while that user is active and NOT SATIS — status and role are read LIVE from the
+  // user on every message. NULL = not linked → never served.
+  userId      String?  @map("user_id")
+  user        User?    @relation("WhatsAppAuthorizationUser", fields: [userId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now()) @map("created_at")
 
+  @@index([userId])
   @@map("whatsapp_authorizations")
+}
+
+// Twilio MessageSids already taken by the webhook (claimed BEFORE any work, so a
+// Twilio retry or a replayed signed request — Twilio signatures carry no timestamp —
+// never triggers a second AI call/answer). In the DB so it survives redeploys;
+// rows older than WHATSAPP_LIMITS.sidRetentionDays are pruned by the webhook.
+model WhatsAppInboundMessage {
+  messageSid String   @id @map("message_sid")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("whatsapp_inbound_messages")
+}
+
+// Per-company AI question counter per Istanbul calendar day (`day` = YYYY-MM-DD,
+// istanbulDateKey). Incremented atomically before each AI call; in the DB so the
+// daily budget is not reset by a redeploy.
+model WhatsAppDailyUsage {
+  companyId String   @map("company_id")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  day       String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([companyId, day])
+  @@map("whatsapp_daily_usage")
 }
 
 // Per-company on/off switch for each WhatsApp notification event type
@@ -1280,4 +1327,30 @@ model ContractCounter {
 
   @@unique([companyId, year])
   @@map("contract_counters")
+}
+
+// Logged-out /admin session tokens (src/lib/admin-session.ts). A token whose jti is
+// listed here is rejected even before its exp; rows are pruned once expired.
+model AdminSessionRevocation {
+  jti       String   @id
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime @default(now()) @map("revoked_at")
+
+  @@index([expiresAt])
+  @@map("admin_session_revocations")
+}
+
+// Logged-out app sessions (one device): the JWT's `sid` claim, rejected by
+// getCurrentUser until `expiresAt` (= login + absolute session lifetime, after
+// which the token is dead anyway), then pruned on the next logout.
+model UserSessionRevocation {
+  sid       String   @id
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime @default(now()) @map("revoked_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_session_revocations")
 }

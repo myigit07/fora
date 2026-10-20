@@ -6,7 +6,7 @@ import { Ban, Building2, Download, FileCheck, FileText, Layers, Users } from "lu
 import { requirePermissionPage } from "@/lib/guards";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { getPresignedDownloadUrl } from "@/lib/storage";
+import { sensitiveFileLink } from "@/lib/file-links";
 import { collectMissingContractFields } from "@/lib/contract/fill";
 import { Money, MoneyWithEur } from "@/components/ui/money";
 import { Badge } from "@/components/ui/badge";
@@ -183,15 +183,6 @@ const CONTRACT_SALE_INCLUDE = {
     },
   },
 } satisfies Prisma.SaleInclude;
-
-async function safePresign(key: string | null): Promise<string | null> {
-  if (!key) return null;
-  try {
-    return await getPresignedDownloadUrl(key);
-  } catch {
-    return null;
-  }
-}
 
 // Contract-level buyer rows (v2): one uniform buyer list for the whole contract,
 // with each buyer's ownership % (explicit, else even split).
@@ -421,6 +412,10 @@ export default async function SozlesmeKartiPage({
       label: `${s.project.name} — Daire ${s.apartment.unitNo}`,
     }));
 
+  // Generated / signed contract files open only through the audited /api/dosyalar
+  // route (never presigned at render).
+  const canDownloadContract = can(user.role, "contract.download");
+
   // Sözleşme Geçmişi — generated documents tagged with this contract.
   const generated = await prisma.generatedContract.findMany({
     where: { contractId: id },
@@ -428,7 +423,6 @@ export default async function SozlesmeKartiPage({
     select: {
       id: true,
       saleId: true,
-      fileKey: true,
       fileName: true,
       generatedAt: true,
       generatedByName: true,
@@ -444,7 +438,7 @@ export default async function SozlesmeKartiPage({
       bundled: g.saleId === null,
       // Sözleşme dili rozeti; dil seçicisinden önceki kayıtlarda null (rozet yok).
       language: g.language,
-      downloadUrl: await safePresign(g.fileKey),
+      downloadUrl: canDownloadContract ? sensitiveFileLink("uretilen-sozlesme", g.id) : null,
     }))
   );
 
@@ -454,7 +448,6 @@ export default async function SozlesmeKartiPage({
     orderBy: { uploadedAt: "desc" },
     select: {
       id: true,
-      fileKey: true,
       originalFileName: true,
       uploadedAt: true,
       uploadedByName: true,
@@ -467,7 +460,7 @@ export default async function SozlesmeKartiPage({
       fileName: u.originalFileName,
       uploadedAt: u.uploadedAt,
       uploadedByName: u.uploadedBy?.name ?? u.uploadedByName,
-      downloadUrl: await safePresign(u.fileKey),
+      downloadUrl: canDownloadContract ? sensitiveFileLink("imzali-sozlesme", u.id) : null,
     }))
   );
   // İmzalı sözleşme yükleme: contract.signed.upload (FINANS, SATIS); iptalli sözleşme salt-okunur.

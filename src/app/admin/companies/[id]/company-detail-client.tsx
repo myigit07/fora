@@ -12,8 +12,10 @@ import { ROLE_LABELS, NOTIFICATION_EVENT_LABELS } from "@/lib/labels";
 import {
   updateCompanyAction,
   updateUserAction,
+  endAllUserSessionsAction,
   addWhatsAppNumberAction,
   removeWhatsAppNumberAction,
+  assignWhatsAppNumberUserAction,
   toggleNotificationSettingAction,
   type AdminActionState,
 } from "../../actions";
@@ -43,9 +45,6 @@ import {
 const ROLE_OPTIONS = ["YONETICI", "FINANS", "SATIS"] as const;
 type Role = (typeof ROLE_OPTIONS)[number];
 
-// WhatsApp numbers are restricted to FINANS/YONETICI (see admin/actions.ts).
-const WHATSAPP_ROLE_OPTIONS = ["FINANS", "YONETICI"] as const;
-
 // Must stay in sync with NotificationEventType in prisma/schema.prisma.
 const NOTIFICATION_EVENT_TYPES = [
   "YENI_SATIS",
@@ -63,12 +62,26 @@ type UserRowData = {
   isActive: boolean;
 };
 
+// A number belongs to one user of the company; the bot serves it only while that
+// user is active and not SATIS (status/role read live — src/lib/whatsapp-access.ts).
 type WhatsAppNumberData = {
   id: string;
   phoneNumber: string;
-  role: Role;
+  user: { id: string; name: string; role: Role; isActive: boolean } | null;
   createdAt: string;
 };
+
+// Users a number may be linked to: active, never SATIS.
+function linkableUsers(users: UserRowData[]) {
+  return users.filter((u) => u.isActive && u.role !== "SATIS");
+}
+
+function whatsAppStatus(entry: WhatsAppNumberData): { label: string; variant: "success" | "neutral" | "outline" } {
+  if (!entry.user) return { label: "Bağlı değil — yanıt verilmez", variant: "outline" };
+  if (!entry.user.isActive) return { label: "Kullanıcı pasif — yanıt verilmez", variant: "neutral" };
+  if (entry.user.role === "SATIS") return { label: "Satış rolü — yanıt verilmez", variant: "neutral" };
+  return { label: "Aktif", variant: "success" };
+}
 
 type NotificationSettingData = {
   eventType: string;
@@ -92,14 +105,16 @@ function SubmitButton({
   label,
   pendingLabel,
   size,
+  variant,
 }: {
   label: string;
   pendingLabel: string;
   size?: "sm" | "default";
+  variant?: "ghost";
 }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" size={size} disabled={pending}>
+    <Button type="submit" size={size} variant={variant} disabled={pending}>
       {pending ? pendingLabel : label}
     </Button>
   );
@@ -134,6 +149,31 @@ function CompanyNameEditor({
       <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
         İptal
       </Button>
+    </form>
+  );
+}
+
+// Ends every session of the user on every device; they can log in again at once.
+function EndSessionsButton({ userId }: { userId: string }) {
+  const [state, action] = useActionState(endAllUserSessionsAction, initialState);
+
+  useEffect(() => {
+    if (state.success) {
+      toast.success("Kullanıcının tüm oturumları sonlandırıldı.");
+    } else if (state.error) {
+      toast.error(state.error);
+    }
+  }, [state]);
+
+  return (
+    <form action={action} className="inline">
+      <input type="hidden" name="userId" value={userId} />
+      <SubmitButton
+        label="Tüm oturumları sonlandır"
+        pendingLabel="Sonlandırılıyor..."
+        size="sm"
+        variant="ghost"
+      />
     </form>
   );
 }
@@ -221,6 +261,7 @@ function UserRowItem({ user, onChanged }: { user: UserRowData; onChanged: () => 
         </Badge>
       </td>
       <td className="p-2 text-right">
+        <EndSessionsButton userId={user.id} />
         <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
           Düzenle
         </Button>
@@ -279,12 +320,17 @@ function UsersSection({
 
 function WhatsAppNumberRow({
   entry,
+  users,
   onChanged,
 }: {
   entry: WhatsAppNumberData;
+  users: UserRowData[];
   onChanged: () => void;
 }) {
   const [state, action] = useActionState(removeWhatsAppNumberAction, initialState);
+  const [assignState, assignAction] = useActionState(assignWhatsAppNumberUserAction, initialState);
+  const status = whatsAppStatus(entry);
+  const candidates = linkableUsers(users);
 
   useEffect(() => {
     if (state.success) {
@@ -296,13 +342,46 @@ function WhatsAppNumberRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
+  useEffect(() => {
+    if (assignState.success) {
+      toast.success("Numara kullanıcıya atandı.");
+      onChanged();
+    } else if (assignState.error) {
+      toast.error(assignState.error);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignState]);
+
   return (
     <tr className="border-t">
       <td className="p-2 font-mono">{entry.phoneNumber}</td>
       <td className="p-2">
-        <Badge variant={entry.role === "FINANS" ? "neutral" : "outline"}>
-          {ROLE_LABELS[entry.role]}
-        </Badge>
+        {entry.user ? (
+          <span>
+            {entry.user.name} <span className="text-muted-foreground">({ROLE_LABELS[entry.user.role]})</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </td>
+      <td className="p-2">
+        <Badge variant={status.variant}>{status.label}</Badge>
+      </td>
+      <td className="p-2">
+        <form action={assignAction} className="flex items-center gap-1.5">
+          <input type="hidden" name="id" value={entry.id} />
+          <select name="userId" defaultValue="" className={selectClassName} required>
+            <option value="" disabled>
+              Kullanıcıya ata…
+            </option>
+            {candidates.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({ROLE_LABELS[u.role]})
+              </option>
+            ))}
+          </select>
+          <SubmitButton label="Ata" pendingLabel="Atanıyor..." size="sm" />
+        </form>
       </td>
       <td className="p-2 text-muted-foreground">
         {new Date(entry.createdAt).toLocaleDateString("tr-TR")}
@@ -319,9 +398,11 @@ function WhatsAppNumberRow({
 
 function AddWhatsAppNumberForm({
   companyId,
+  users,
   onAdded,
 }: {
   companyId: string;
+  users: UserRowData[];
   onAdded: () => void;
 }) {
   const [state, action] = useActionState(addWhatsAppNumberAction, initialState);
@@ -350,10 +431,13 @@ function AddWhatsAppNumberForm({
         className="h-8 max-w-[180px]"
         required
       />
-      <select name="role" defaultValue="FINANS" className={selectClassName}>
-        {WHATSAPP_ROLE_OPTIONS.map((r) => (
-          <option key={r} value={r}>
-            {ROLE_LABELS[r]}
+      <select name="userId" defaultValue="" className={selectClassName} required>
+        <option value="" disabled>
+          Kullanıcı seçin…
+        </option>
+        {linkableUsers(users).map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name} ({ROLE_LABELS[u.role]})
           </option>
         ))}
       </select>
@@ -365,21 +449,30 @@ function AddWhatsAppNumberForm({
 function WhatsAppSection({
   companyId,
   numbers,
+  users,
 }: {
   companyId: string;
   numbers: WhatsAppNumberData[];
+  users: UserRowData[];
 }) {
   const router = useRouter();
 
   return (
     <section className="space-y-3">
       <h2 className="text-base font-semibold">Telefon Numaraları</h2>
+      <p className="text-xs text-muted-foreground">
+        Her numara bir kullanıcıya bağlıdır; asistan yalnız bağlı kullanıcı aktif ve Satış rolünde
+        değilken yanıt verir. Kullanıcı pasifleştirilince erişim hemen kesilir; numara başka bir
+        kullanıcıya atanabilir.
+      </p>
       <div className="overflow-x-auto rounded border">
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/50">
             <tr>
               <th className="p-2 font-medium">Numara</th>
-              <th className="p-2 font-medium">Rol</th>
+              <th className="p-2 font-medium">Kullanıcı</th>
+              <th className="p-2 font-medium">Durum</th>
+              <th className="p-2 font-medium">Yeniden ata</th>
               <th className="p-2 font-medium">Eklenme</th>
               <th className="p-2 font-medium" />
             </tr>
@@ -387,18 +480,18 @@ function WhatsAppSection({
           <tbody>
             {numbers.length === 0 && (
               <tr>
-                <td colSpan={4} className="p-3 text-center text-muted-foreground">
+                <td colSpan={6} className="p-3 text-center text-muted-foreground">
                   Henüz numara yok.
                 </td>
               </tr>
             )}
             {numbers.map((n) => (
-              <WhatsAppNumberRow key={n.id} entry={n} onChanged={() => router.refresh()} />
+              <WhatsAppNumberRow key={n.id} entry={n} users={users} onChanged={() => router.refresh()} />
             ))}
           </tbody>
         </table>
       </div>
-      <AddWhatsAppNumberForm companyId={companyId} onAdded={() => router.refresh()} />
+      <AddWhatsAppNumberForm companyId={companyId} users={users} onAdded={() => router.refresh()} />
     </section>
   );
 }
@@ -554,7 +647,7 @@ export function CompanyDetailClient({
           onChanged={() => router.refresh()}
         />
 
-        <WhatsAppSection companyId={company.id} numbers={company.whatsAppNumbers} />
+        <WhatsAppSection companyId={company.id} numbers={company.whatsAppNumbers} users={company.users} />
 
         <NotificationSettingsSection
           companyId={company.id}

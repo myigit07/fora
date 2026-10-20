@@ -21,6 +21,7 @@
 
 import { roundEur } from "@/lib/contract/pricing";
 import { distributeByPriceRatio } from "@/lib/contract/distribute";
+import { UserError } from "@/lib/user-error";
 
 export const EUR = "EUR";
 
@@ -51,7 +52,7 @@ export const roundMoney = roundEur;
 
 function assertRate(rate: number, label: string): void {
   if (!Number.isFinite(rate) || rate <= 0) {
-    throw new Error(`Geçersiz kur (${label}): ${rate}`);
+    throw new UserError(`Geçersiz kur (${label}): ${rate}`);
   }
 }
 
@@ -113,10 +114,10 @@ export function contractEurTotal(prices: readonly number[], eurRate: number): nu
  */
 export function deriveManualRate(eurTotal: number, contractTotal: number): number {
   if (!Number.isFinite(contractTotal) || contractTotal <= 0) {
-    throw new Error("Kur türetmek için Satış Fiyatı toplamı pozitif olmalıdır.");
+    throw new UserError("Kur türetmek için Satış Fiyatı toplamı pozitif olmalıdır.");
   }
   if (!Number.isFinite(eurTotal) || eurTotal <= 0) {
-    throw new Error("EUR karşılığı pozitif olmalıdır.");
+    throw new UserError("EUR karşılığı pozitif olmalıdır.");
   }
   return eurTotal / contractTotal;
 }
@@ -171,7 +172,7 @@ function rateOf(currency: string, rate: number | null): number | null {
 }
 
 function positive(value: number | null | undefined, message: string): number {
-  if (value == null || !Number.isFinite(value) || value <= 0) throw new Error(message);
+  if (value == null || !Number.isFinite(value) || value <= 0) throw new UserError(message);
   return value;
 }
 
@@ -212,7 +213,7 @@ export function resolvePaymentAmounts(input: PaymentAmountsInput): PaymentAmount
     input.manualAmountEur == null &&
     !(contractIsEur && input.manualContractAmount != null)
   ) {
-    throw new Error("Merkez Bankası kuru alınamadı. Lütfen EUR karşılığını elle girin.");
+    throw new UserError("Merkez Bankası kuru alınamadı. Lütfen EUR karşılığını elle girin.");
   }
 
   // ── Sözleşme para birimi karşılığı (borçtan düşen) ─────────────────────────

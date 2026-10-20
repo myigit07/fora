@@ -20,6 +20,7 @@ import {
   type TcmbBulletin,
   type TcmbRateRow,
 } from "@/lib/tcmb-core";
+import { UserError } from "@/lib/user-error";
 
 export { TcmbCurrencyNotFoundError } from "@/lib/tcmb-core";
 
@@ -27,7 +28,7 @@ export const TCMB_TIMEOUT_MS = 5000;
 /** İstenen günden geriye en fazla kaç gün bakılır (uzun bayram tatilleri dahil). */
 export const TCMB_MAX_DAYS_BACK = 7;
 
-export class TcmbUnavailableError extends Error {
+export class TcmbUnavailableError extends UserError {
   constructor(message = "Merkez Bankası kuru alınamadı. Lütfen manuel kur girin.") {
     super(message);
     this.name = "TcmbUnavailableError";

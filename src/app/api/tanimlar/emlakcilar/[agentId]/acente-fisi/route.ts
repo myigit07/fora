@@ -1,5 +1,3 @@
-import path from "node:path";
-import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { contentDisposition } from "@/lib/http/content-disposition";
 import { renderToBuffer } from "@react-pdf/renderer";
@@ -15,25 +13,10 @@ import {
   parseCommissionPaymentFilters,
 } from "@/lib/commission-payment-list";
 import { saleOverdueAmount, saleOverdueContract } from "@/app/(app)/raporlar/aggregations";
-import {
-  AcenteFisiDocument,
-  type AcenteFisiSale,
-  type LogoImage,
-} from "@/lib/pdf/acente-fisi-document";
-
-async function loadLogo(logoUrl: string | null): Promise<LogoImage> {
-  const dataUriMatch = logoUrl?.match(/^data:image\/(png|jpeg);base64,(.+)$/);
-  if (dataUriMatch) {
-    const format = dataUriMatch[1] === "png" ? "png" : "jpg";
-    return { data: Buffer.from(dataUriMatch[2], "base64"), format };
-  }
-  try {
-    const data = await readFile(path.join(process.cwd(), "public", "fora-logo.png"));
-    return { data, format: "png" };
-  } catch {
-    return null;
-  }
-}
+import { AcenteFisiDocument, type AcenteFisiSale } from "@/lib/pdf/acente-fisi-document";
+import { loadCompanyLogo } from "@/lib/pdf/company-logo";
+import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
+import { auditDataAccess } from "@/lib/audit-access";
 
 export async function GET(
   req: Request,
@@ -100,10 +83,10 @@ export async function GET(
   const payments = filterCommissionPayments(allPayments, paymentFilters);
   const paymentFilterNote = describeCommissionPaymentFilters(paymentFilters, allPayments);
 
-  const logo = await loadLogo(agent.company.logoUrl);
+  const logo = await loadCompanyLogo(agent.company.logoUrl);
 
   await ensurePdfFontsReady();
-  const buffer = await renderToBuffer(
+  const buffer = await withPdfRenderSlot(() => renderToBuffer(
     AcenteFisiDocument({
       data: {
         company: { name: agent.company.name, logo },
@@ -136,7 +119,19 @@ export async function GET(
         generatedAt: new Date(),
       },
     })
-  );
+  ));
+  if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "AGENT",
+    kind: "acente-fisi",
+    format: "pdf",
+    entityId: agent.id,
+    entityName: agent.firmName || agent.name,
+    rowCount: fisiSales.length,
+    scope: { paymentRows: payments.length, paymentFilter: payments.length !== allPayments.length },
+  });
 
   const safeName = (agent.firmName || agent.name).replace(/[^\p{L}\p{N}_-]+/gu, "-");
   return new NextResponse(new Uint8Array(buffer), {

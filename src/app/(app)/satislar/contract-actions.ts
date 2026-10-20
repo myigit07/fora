@@ -16,6 +16,11 @@ import { validateCurrencyChange, type CurrencyChangeShape } from "@/lib/contract
 import { replaceContractBuyers } from "@/lib/contract/sync-customers";
 import { ownershipSharesError, ownershipSharesForWrite } from "@/lib/contract/ownership-split";
 import { CONTRACT_CANCELLED_ERROR, isContractCancelled } from "@/lib/contract/cancellation";
+import {
+  ActiveSaleConflictError,
+  activeSaleConflictMessage,
+  lockApartmentsForActiveSale,
+} from "@/lib/contract/apartment-availability";
 import { copyContractSalesReps, createContractSalesReps } from "@/lib/contract/sales-reps";
 import { formatMoney, isListPriceManual, formatRate, toEur } from "@/lib/money";
 import { getPaymentCurrencyOptions } from "@/lib/payments";
@@ -34,6 +39,8 @@ import {
   type DaireLineValues,
 } from "./contract-schema";
 import { z } from "zod";
+import { UserError } from "@/lib/user-error";
+import { actionErrorMessage } from "@/lib/action-error";
 
 // Build ContractCustomer create rows from the contract-level buyer list.
 // sortOrder = add order. Mülkiyet payı bilgi amaçlıdır; şema 2+ alıcıda toplamı
@@ -182,6 +189,10 @@ export async function createContract(input: ContractFormValues) {
     });
 
     const result = await prisma.$transaction(async (tx) => {
+      // Re-check availability under row locks: the check above ran outside this tx.
+      const taken = await lockApartmentsForActiveSale(tx, data.daires.map((d) => d.apartmentId));
+      if (taken) throw new ActiveSaleConflictError(taken);
+
       const { contractNumber } = await reserveContractNumber(tx, user.companyId, data.contractDate);
 
       const contract = await tx.contract.create({
@@ -314,7 +325,9 @@ export async function createContract(input: ContractFormValues) {
       contractNumber: result.contract.contractNumber,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    const conflict = activeSaleConflictMessage(e);
+    if (conflict) return { error: conflict };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:createContract") };
   }
 }
 
@@ -470,7 +483,7 @@ export async function getContractEditData(contractId: string): Promise<ContractE
       apartments,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:getContractEditData") };
   }
 }
 
@@ -538,7 +551,7 @@ export async function setContractBuyers(
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:setContractBuyers") };
   }
 }
 
@@ -613,6 +626,9 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
     const pd = plan.daires[0];
 
     const sale = await prisma.$transaction(async (tx) => {
+      const taken = await lockApartmentsForActiveSale(tx, [d.apartmentId]);
+      if (taken) throw new ActiveSaleConflictError(taken);
+
       const created = await tx.sale.create({
         data: {
           companyId: user.companyId,
@@ -675,7 +691,9 @@ export async function addApartmentToContract(contractId: string, input: DaireLin
 
     return { success: true as const, saleId: sale.id };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    const conflict = activeSaleConflictMessage(e);
+    if (conflict) return { error: conflict };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:addApartmentToContract") };
   }
 }
 
@@ -771,7 +789,7 @@ export async function removeApartmentFromContract(saleId: string) {
 
     return { success: true as const, newContractNumber: result.contractNumber };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:removeApartmentFromContract") };
   }
 }
 
@@ -802,7 +820,7 @@ export async function previewContractRate(input: {
       rateSource: r.rateSource,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Kur alınamadı." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:previewContractRate") };
   }
 }
 
@@ -892,7 +910,7 @@ export async function updateContractRate(
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:updateContractRate") };
   }
 }
 
@@ -1103,7 +1121,7 @@ export async function getContractCurrencyChangeContext(contractId: string) {
       deletions,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:getContractCurrencyChangeContext") };
   }
 }
 
@@ -1213,7 +1231,7 @@ export async function changeContractCurrency(contractId: string, input: ChangeCo
       ]);
       const total = collections.length + extraWorks.length + commissions.length;
       if (total > 0 && !d.confirmDeletion) {
-        throw new Error("Kayıtların silineceğini onaylayın.");
+        throw new UserError("Kayıtların silineceğini onaylayın.");
       }
       if (collections.length) {
         await tx.collection.deleteMany({ where: { id: { in: collections.map((c) => c.id) } } });
@@ -1361,7 +1379,7 @@ export async function changeContractCurrency(contractId: string, input: ChangeCo
       deletedCount: deleted.collections.length + deleted.extraWorks.length + deleted.commissions.length,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:changeContractCurrency") };
   }
 }
 
@@ -1463,6 +1481,6 @@ export async function cancelContract(contractId: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/contract-actions:cancelContract") };
   }
 }

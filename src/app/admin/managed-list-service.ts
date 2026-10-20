@@ -93,8 +93,8 @@ interface ManagedListModel {
   findMany(args: {
     where: { companyId: string };
     orderBy: Array<{ sortOrder: "asc" } | { name: "asc" }>;
-    select: { id: true; sortOrder: true };
-  }): Promise<Array<{ id: string; sortOrder: number }>>;
+    select: { id: true; sortOrder: true; name: true };
+  }): Promise<Array<{ id: string; sortOrder: number; name: string }>>;
 }
 
 function getModel(key: ManagedListModelKey): ManagedListModel {
@@ -245,7 +245,7 @@ export async function toggleManagedListItem(
 
 export async function reorderManagedListItem(
   key: ManagedListModelKey,
-  _config: ManagedListConfig,
+  config: ManagedListConfig,
   formData: FormData
 ): Promise<AdminActionState> {
   if (!(await hasAdminSession())) {
@@ -276,7 +276,7 @@ export async function reorderManagedListItem(
   const items = await model.findMany({
     where: { companyId },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true, sortOrder: true },
+    select: { id: true, sortOrder: true, name: true },
   });
   const index = items.findIndex((it) => it.id === parsed.data.id);
   if (index === -1) {
@@ -296,6 +296,17 @@ export async function reorderManagedListItem(
     const m = tx[key] as unknown as ManagedListModel;
     await m.update({ where: { id: current.id }, data: { sortOrder: neighbor.sortOrder } });
     await m.update({ where: { id: neighbor.id }, data: { sortOrder: current.sortOrder } });
+  });
+
+  await createAuditLog({
+    companyId,
+    action: "UPDATE",
+    entityType: config.auditEntityType,
+    entityId: current.id,
+    entityName: current.name,
+    oldValues: { sortOrder: current.sortOrder },
+    newValues: { sortOrder: neighbor.sortOrder },
+    metadata: { source: "admin_panel", reorder: parsed.data.direction },
   });
 
   return { success: true };

@@ -15,6 +15,8 @@ import {
   type ApartmentCardFormValues,
   type ApartmentNoteValues,
 } from "./schema";
+import { UserError } from "@/lib/user-error";
+import { actionErrorMessage } from "@/lib/action-error";
 
 // Loads an apartment (with its project for tenant checks) and enforces tenant
 // isolation — every action re-verifies the row belongs to the caller's company.
@@ -30,7 +32,7 @@ async function getOwnedApartment(id: string, companyId: string) {
 async function assertProjectOwnership(projectId: string, companyId: string) {
   const project = await prisma.project.findUnique({ where: { id: projectId } });
   if (!project || project.companyId !== companyId) {
-    throw new Error("Proje bulunamadı.");
+    throw new UserError("Proje bulunamadı.");
   }
 }
 
@@ -129,7 +131,7 @@ export async function createApartment(projectId: string, formData: FormData) {
 
     return { success: true as const, id: created.id };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:createApartment") };
   }
 }
 
@@ -201,7 +203,7 @@ export async function updateApartment(id: string, input: ApartmentFormValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:updateApartment") };
   }
 }
 
@@ -237,7 +239,7 @@ export async function deleteApartment(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:deleteApartment") };
   }
 }
 
@@ -306,7 +308,7 @@ export async function bulkCreateApartments(
 
     return { success: true as const, count: unitNos.length };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:bulkCreateApartments") };
   }
 }
 
@@ -382,7 +384,7 @@ export async function updateApartmentCard(id: string, input: ApartmentCardFormVa
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:updateApartmentCard") };
   }
 }
 
@@ -442,7 +444,7 @@ export async function uploadApartmentPlan(formData: FormData) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:uploadApartmentPlan") };
   }
 }
 
@@ -486,6 +488,6 @@ export async function addApartmentNote(apartmentId: string, input: ApartmentNote
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/daireler/actions:addApartmentNote") };
   }
 }

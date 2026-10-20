@@ -17,6 +17,8 @@ import "@fontsource/plus-jakarta-sans/800.css";
 import "./fonts.css";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { getCspNonce } from "@/lib/csp-nonce";
+import { ZodJitless } from "@/components/zod-jitless";
 
 export const metadata: Metadata = {
   title: "FORA",
@@ -37,7 +39,7 @@ export const metadata: Metadata = {
 // .legacy-theme scope'larıyla html.dark'tan bağımsız olarak eski görünümü korur.
 const themeScript = `(function(){try{var t=localStorage.getItem('fora-theme')||'light';var c=document.documentElement.classList;if(t==='dark')c.add('dark');else c.remove('dark');}catch(e){}})();`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -49,9 +51,10 @@ export default function RootLayout({
       className="font-sans"
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script nonce={await getCspNonce()} dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="antialiased">
+        <ZodJitless />
         {children}
         <Toaster richColors position="top-center" />
       </body>

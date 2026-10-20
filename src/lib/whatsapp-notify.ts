@@ -1,7 +1,9 @@
+import "server-only";
 import twilio from "twilio";
 import { prisma } from "@/lib/prisma";
 import type { NotificationEventType } from "@/generated/prisma/client";
 import { errorSummary, maskPhone } from "@/lib/log-safe";
+import { whatsAppNotificationRecipients } from "@/lib/whatsapp-access";
 
 /**
  * Sends a WhatsApp notification to every number authorized for the given
@@ -29,10 +31,8 @@ export async function sendWhatsAppNotification(
     });
     if (setting && !setting.enabled) return;
 
-    const recipients = await prisma.whatsAppAuthorization.findMany({
-      where: { companyId, role: { in: ["YONETICI", "FINANS"] } },
-      select: { phoneNumber: true },
-    });
+    // Only numbers whose linked user is active and currently FINANS/YONETICI.
+    const recipients = (await whatsAppNotificationRecipients(companyId)).map((phoneNumber) => ({ phoneNumber }));
     if (recipients.length === 0) return;
 
     const accountSid = process.env.TWILIO_ACCOUNT_SID;

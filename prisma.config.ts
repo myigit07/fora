@@ -7,7 +7,7 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
-    seed: "tsx prisma/seed.ts",
+    seed: "tsx --import ./scripts/server-only-shim.mjs prisma/seed.ts",
   },
   datasource: {
     url: process.env["DATABASE_URL"] ?? "postgresql://localhost:5432/mfp",

@@ -34,7 +34,12 @@ export default async function CompanyDetailPage({
         orderBy: { name: "asc" },
       },
       whatsAppAuthorizations: {
-        select: { id: true, phoneNumber: true, role: true, createdAt: true },
+        select: {
+          id: true,
+          phoneNumber: true,
+          createdAt: true,
+          user: { select: { id: true, name: true, role: true, isActive: true } },
+        },
         orderBy: { createdAt: "asc" },
       },
       notificationSettings: {
@@ -106,7 +111,7 @@ export default async function CompanyDetailPage({
         whatsAppNumbers: company.whatsAppAuthorizations.map((a) => ({
           id: a.id,
           phoneNumber: a.phoneNumber,
-          role: a.role,
+          user: a.user,
           createdAt: a.createdAt.toISOString(),
         })),
         notificationSettings: company.notificationSettings,

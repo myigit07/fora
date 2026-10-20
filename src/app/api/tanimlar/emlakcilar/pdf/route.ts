@@ -4,7 +4,9 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
 import { checkPermissionRoute } from "@/lib/guards";
 import { ensurePdfFontsReady } from "@/lib/pdf/fonts";
+import { withPdfRenderSlot } from "@/lib/pdf/render-slot";
 import { EmlakciListDocument } from "@/lib/pdf/emlakcilar-document";
+import { auditDataAccess } from "@/lib/audit-access";
 
 export async function GET() {
   const auth = await checkPermissionRoute("definitions.exportList");
@@ -25,7 +27,7 @@ export async function GET() {
   }
 
   await ensurePdfFontsReady();
-  const buffer = await renderToBuffer(
+  const buffer = await withPdfRenderSlot(() => renderToBuffer(
     EmlakciListDocument({
       data: {
         companyName: company.name,
@@ -33,7 +35,16 @@ export async function GET() {
         agents,
       },
     })
-  );
+  ));
+  if (buffer instanceof NextResponse) return buffer;
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "AGENT",
+    kind: "acente-listesi-pdf",
+    format: "pdf",
+    rowCount: agents.length,
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

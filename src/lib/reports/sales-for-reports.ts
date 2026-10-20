@@ -148,7 +148,8 @@ export async function loadSalesForReports(
   where: Prisma.SaleWhereInput = { status: "AKTIF" }
 ): Promise<SaleForReports[]> {
   const sales = await prisma.sale.findMany({
-    where: { companyId, ...where },
+    // Tenant scope can never be widened or overridden by the caller-supplied filter.
+    where: { AND: [{ companyId }, where] },
     select: SALE_SELECT,
     orderBy: { contractDate: "asc" },
   });

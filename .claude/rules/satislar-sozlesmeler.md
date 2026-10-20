@@ -91,7 +91,9 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   `generate-contract-button.tsx`.
 - `satislar/[id]/duzenle` (single-Sale edit: price/discounts/installments/apartment/features) is KEPT.
   It uses `sale-form.tsx` + `updateSale` (`satislar/actions.ts`; there is no `createSale`).
-  `updateSale` keeps the buyer list consistent via `reconcileContractPrimaryBuyer`. Entry point is the
+  `updateSale` keeps the buyer list consistent via `reconcileContractPrimaryBuyer`. On an ORTAK contract
+  it rejects per-sale installments and moving the daire to another project (price/commission and the
+  other per-daire fields stay editable — ORTAK per-daire figures are derived on read). Entry point is the
   SaleCard "Düzenle" button; save/cancel return to `/sozlesmeler/[contractId]`.
 - All links to a sale (Daire Kartı "Sözleşme Kartına Git", list, header search, Müşteri/Acente cards,
   dashboard, agent report) go to `/sozlesmeler/[contractId]`.
@@ -183,7 +185,9 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   `delete-commission-payment-dialog.tsx`) mirror collection edit/delete exactly: `payment.write`,
   company check + payment.saleId match, cancelled-contract lock, HARD delete, audit UPDATE / DELETE
   (create = COMMISSION_PAID), no salesChannel check; agentId and the sale's Komisyon /
-  commissionSource are never touched. UI gate = `canPay && sale.status === "AKTIF"`.
+  commissionSource are never touched. UI gate = `canPay && sale.status === "AKTIF"`. CREATE (both
+  `createCommissionPayment` from the Sözleşme Kartı and `createAgentCommissionPayment` from the Acente
+  Kartı) goes through `writeCommissionPayment`, which requires the sale to be AKTIF and `ACENTE_ILE`.
 - **SaleCard** = per-apartment body only (the accordion content):
   - Temel Bilgiler, `SaleFinancials` (= daire Fiyat Özeti, multi-daire only), ek işler, Daire Özellikleri editor
     (`sale-apartment-features.tsx`, from the `ApartmentFeatureOption` catalog), Masraf Kalemleri
@@ -265,6 +269,12 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
   - Steps 2–4 use `PricingGroup` boxes / daire cards instead.
 - **Reserved daireler:** REZERVE daireler are selectable ("· Rezerve" tag, non-blocking warning). The
   server rejects only SATILDI.
+- **One AKTIF sale per daire:** every path that creates a Sale or moves it to another apartment
+  (`createContract`, `addApartmentToContract`, Excel import, `updateSale`) calls
+  `lockApartmentsForActiveSale` (`src/lib/contract/apartment-availability.ts`) inside its transaction
+  (row lock + AKTIF-sale check) and maps conflicts via `activeSaleConflictMessage`; the partial unique
+  index is the DB backstop (P2002 → "Bu daire için zaten aktif bir satış var."). New write paths must
+  do the same.
 
 ## Pricing (single source `src/lib/contract/pricing.ts`, `npm run test:pricing`)
 - **Stored inputs:**
@@ -350,15 +360,21 @@ Update this file IN PLACE when behavior changes — no phase/date/"fixed bug" hi
 - **Columns:** Liste Fiyatı (Brüt) (legacy "Liste Fiyatı (EUR)" accepted), optional Liste Fiyatı (Net)
   (blank → ×0,85, filled → manual), Satış Fiyatı, optional Komisyon Tutarı (only with an Acente),
   "Acente Adı" (legacy "Emlakçı Adı" accepted).
-- `.xlsx` is checked by content signature; cells are sanitized (`excel/sanitize-cell.ts`).
+- `.xlsx` is read via `readXlsxSheetsSafely` (`src/lib/excel/safe-xlsx.ts`, see CLAUDE.md "Untrusted
+  bytes"): Satışlar ≤ `MAX_IMPORT_ROWS` (1000), Taksitler ≤ `MAX_IMPORT_INSTALLMENT_ROWS` (20 000);
+  cells are sanitized on export (`excel/sanitize-cell.ts`).
 - ⚠️ Known gap: the importer doesn't set `salesChannel`, so imported commission stays hidden by the
   ACENTE_ILE gate.
 
 ## Contract `.docx` generation
 - **Engine:** `src/lib/contract/fill.ts` (pure, no "use server"). Tag vocabulary + engine notes:
-  `docs/sozlesme-sablonu-etiketleri.md`.
+  `docs/sozlesme-sablonu-etiketleri.md`. `docxtemplater-image-module-free` pulls the abandoned
+  `xmldom` 0.1; `package.json` `overrides` swaps it for `@xmldom/xmldom` 0.8 LTS (same API; the
+  module only parses XML on its PowerPoint path). Don't drop the override.
 - **Generate actions:**
   - `generateContract(saleId, language)` / `generateBundledContract(…, contractId, language)`.
+    A client-sent `contractId` must be the caller company's, not cancelled, and every selected sale
+    must belong to it; a sale of any cancelled contract blocks generation (also without `contractId`).
   - Language is required on every generation (`components/contract-language-picker.tsx`,
     `parseContractLanguage` in `contract/language.ts`). It is not stored on the Contract.
   - Each run uploads the filled `.docx` to R2 and appends a `GeneratedContract` row (history kept) +

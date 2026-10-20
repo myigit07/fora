@@ -5,6 +5,7 @@ import { requirePermissionPage } from "@/lib/guards";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getPresignedDownloadUrl } from "@/lib/storage";
+import { sensitiveFileLink } from "@/lib/file-links";
 import { collectMissingContractFields } from "@/lib/contract/fill";
 import { customerIsBuyer } from "@/lib/customer-sales-where";
 import { MusteriKartiClient } from "./musteri-karti-client";
@@ -88,13 +89,14 @@ export default async function MusteriKartiPage({
   const [photoUrl, passportUrl, sales, topluTemplates, bundledContracts] =
     await Promise.all([
       safePresign(customer.photoKey),
-      // The passport link has its own key in the permission map — presign only through it.
-      can(user.role, "customer.passport.download")
-        ? safePresign(customer.passportPdfKey)
+      // The passport has its own permission key; it is never presigned here — the
+      // link goes through the audited /api/dosyalar route.
+      can(user.role, "customer.passport.download") && customer.passportPdfKey
+        ? Promise.resolve(sensitiveFileLink("pasaport", customer.id))
         : Promise.resolve(null),
       // Every sale this customer is a BUYER on — primary OR co-buyer (SaleCustomer).
       prisma.sale.findMany({
-        where: { companyId: user.companyId, ...customerIsBuyer(id) },
+        where: { ...customerIsBuyer(id), companyId: user.companyId },
         include: CONTRACT_SALE_INCLUDE,
         orderBy: [{ status: "asc" }, { contractDate: "asc" }],
       }),
@@ -108,7 +110,6 @@ export default async function MusteriKartiPage({
         orderBy: { generatedAt: "desc" },
         select: {
           id: true,
-          fileKey: true,
           fileName: true,
           generatedAt: true,
           generatedByName: true,
@@ -164,6 +165,7 @@ export default async function MusteriKartiPage({
     };
   });
 
+  const canDownloadContract = can(user.role, "contract.download");
   const bundledHistory = await Promise.all(
     bundledContracts.map(async (g) => ({
       id: g.id,
@@ -171,7 +173,7 @@ export default async function MusteriKartiPage({
       generatedAt: g.generatedAt.toISOString(),
       generatedByName: g.generatedByName,
       language: g.language,
-      downloadUrl: await safePresign(g.fileKey),
+      downloadUrl: canDownloadContract ? sensitiveFileLink("uretilen-sozlesme", g.id) : null,
     }))
   );
 

@@ -21,6 +21,7 @@ import {
   type AgentNoteValues,
   type AgentOfficeAddressValues,
 } from "./schema";
+import { actionErrorMessage } from "@/lib/action-error";
 
 // Loads an agent and enforces tenant isolation — every card action re-verifies
 // the row belongs to the caller's company (there is no automatic Prisma scoping).
@@ -73,7 +74,7 @@ export async function createAgent(input: AgentFormValues) {
       },
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:createAgent") };
   }
 }
 
@@ -119,7 +120,7 @@ export async function updateAgent(id: string, input: AgentFormValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:updateAgent") };
   }
 }
 
@@ -157,7 +158,7 @@ export async function deleteAgent(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:deleteAgent") };
   }
 }
 
@@ -211,7 +212,7 @@ export async function updateAgentCard(id: string, input: AgentCardValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:updateAgentCard") };
   }
 }
 
@@ -271,7 +272,7 @@ export async function uploadAgentSignatureCircular(formData: FormData) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:uploadAgentSignatureCircular") };
   }
 }
 
@@ -313,7 +314,7 @@ export async function removeAgentSignatureCircular(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:removeAgentSignatureCircular") };
   }
 }
 
@@ -357,7 +358,7 @@ export async function addAgentNote(agentId: string, input: AgentNoteValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:addAgentNote") };
   }
 }
 
@@ -422,7 +423,7 @@ export async function addAgentBankAccount(agentId: string, input: BankAccountVal
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:addAgentBankAccount") };
   }
 }
 
@@ -454,7 +455,7 @@ export async function deleteAgentBankAccount(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:deleteAgentBankAccount") };
   }
 }
 
@@ -506,7 +507,7 @@ export async function addAgentOfficeAddress(
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:addAgentOfficeAddress") };
   }
 }
 
@@ -538,6 +539,6 @@ export async function deleteAgentOfficeAddress(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/emlakcilar/actions:deleteAgentOfficeAddress") };
   }
 }

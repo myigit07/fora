@@ -1,37 +1,75 @@
+import "server-only";
 import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { prisma } from "@/lib/prisma";
 import { isValidAdminSecret } from "./admin-secret";
 
 // Cookie-based admin session. The /admin panel has no per-user identity — it is
-// gated solely by knowledge of ADMIN_SECRET. Previously the secret travelled in
-// the URL query string (?secret=…), which leaks it into server access logs,
-// browser history and Referer headers. Instead we exchange the secret ONCE (via
-// a POST login form) for a short-lived, signed, HttpOnly cookie and check that
-// cookie on every /admin route/action.
+// gated solely by knowledge of ADMIN_SECRET, exchanged ONCE (POST login form,
+// never the URL) for a signed HttpOnly cookie checked on every /admin
+// route/action.
 //
-// The cookie value is an HMAC of a constant marker keyed by ADMIN_SECRET, so it
-// cannot be forged without the secret and never contains the secret itself.
+// Token = base64url(JSON {v, iat, exp, jti}) + "." + base64url(HMAC-SHA256 of the
+// payload, keyed by ADMIN_SECRET). It never contains the secret. Every check
+// verifies the signature, the absolute exp (server-side, not just cookie
+// maxAge) and that the jti was not revoked by a logout (AdminSessionRevocation).
+// Rotating ADMIN_SECRET still invalidates every outstanding token.
 
-const ADMIN_COOKIE = "fora_admin_session";
-const SESSION_MARKER = "fora-admin-session-v1";
-const MAX_AGE_SECONDS = 60 * 60 * 8; // 8h, mirroring the app JWT maxAge.
+// __Host-: browser-enforced Secure + Path=/ + no Domain. Plain HTTP dev can't
+// set Secure cookies, so dev uses an unprefixed name.
+const IS_PROD = process.env.NODE_ENV === "production";
+const ADMIN_COOKIE = IS_PROD ? "__Host-fora_admin" : "fora_admin_session";
+export const ADMIN_SESSION_SECONDS = 60 * 60 * 8; // 8h, mirroring the app JWT maxAge.
 
-function expectedToken(): string | null {
-  const secret = process.env.ADMIN_SECRET;
-  if (!secret) return null;
-  return createHmac("sha256", secret).update(SESSION_MARKER).digest("hex");
+type AdminTokenPayload = { v: 1; iat: number; exp: number; jti: string };
+
+function sign(payloadB64: string, secret: string): string {
+  return createHmac("sha256", secret).update(payloadB64).digest("base64url");
 }
 
-function tokensMatch(provided: string | undefined, expected: string | null): boolean {
-  if (!expected || !provided || provided.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+/** Builds a signed token (exported for tests). Times are unix seconds. */
+export function createAdminToken(secret: string, now = Math.floor(Date.now() / 1000)) {
+  const payload: AdminTokenPayload = { v: 1, iat: now, exp: now + ADMIN_SESSION_SECONDS, jti: randomUUID() };
+  const payloadB64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return { token: `${payloadB64}.${sign(payloadB64, secret)}`, payload };
 }
 
-/** True if the current request carries a valid admin session cookie. */
-export async function hasAdminSession(): Promise<boolean> {
+/** Signature + exp check only (no revocation lookup). Null when invalid. */
+export function verifyAdminToken(
+  token: string | undefined,
+  secret: string | undefined,
+  now = Math.floor(Date.now() / 1000)
+): AdminTokenPayload | null {
+  if (!token || !secret) return null;
+  const [payloadB64, sig, extra] = token.split(".");
+  if (!payloadB64 || !sig || extra !== undefined) return null;
+  const expected = Buffer.from(sign(payloadB64, secret));
+  const provided = Buffer.from(sig);
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as AdminTokenPayload;
+    if (p.v !== 1 || typeof p.jti !== "string" || !Number.isInteger(p.iat) || !Number.isInteger(p.exp)) return null;
+    if (p.exp <= now || p.iat > now + 60 || p.exp - p.iat > ADMIN_SESSION_SECONDS) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+async function currentToken(): Promise<AdminTokenPayload | null> {
   const store = await cookies();
-  const value = store.get(ADMIN_COOKIE)?.value;
-  return tokensMatch(value, expectedToken());
+  const payload = verifyAdminToken(store.get(ADMIN_COOKIE)?.value, process.env.ADMIN_SECRET);
+  if (!payload) return null;
+  const revoked = await prisma.adminSessionRevocation.findUnique({
+    where: { jti: payload.jti },
+    select: { jti: true },
+  });
+  return revoked ? null : payload;
+}
+
+/** True if the current request carries a valid, unexpired, unrevoked admin session. */
+export async function hasAdminSession(): Promise<boolean> {
+  return (await currentToken()) !== null;
 }
 
 /**
@@ -39,31 +77,38 @@ export async function hasAdminSession(): Promise<boolean> {
  * Returns false (setting nothing) on an invalid secret.
  */
 export async function startAdminSession(providedSecret: string | null): Promise<boolean> {
-  if (!isValidAdminSecret(providedSecret)) return false;
-  const token = expectedToken();
-  if (!token) return false;
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret || !isValidAdminSecret(providedSecret)) return false;
+  const { token } = createAdminToken(secret);
   const store = await cookies();
   store.set(ADMIN_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    // Scoped to "/" (not "/admin") so it is also sent to the export route under
-    // /api/admin/logs/export. It is an HttpOnly HMAC token — harmless elsewhere.
+    secure: IS_PROD,
+    sameSite: "strict",
+    // "/" (not "/admin"): __Host- requires it, and the export route lives under
+    // /api/admin/logs/export.
     path: "/",
-    maxAge: MAX_AGE_SECONDS,
+    maxAge: ADMIN_SESSION_SECONDS,
   });
   return true;
 }
 
-/** Clear the admin session cookie (logout). */
+/** Logout: revoke the token server-side (replay-proof), then clear the cookie. */
 export async function endAdminSession(): Promise<void> {
+  const payload = await currentToken();
+  if (payload) {
+    await prisma.adminSessionRevocation.upsert({
+      where: { jti: payload.jti },
+      create: { jti: payload.jti, expiresAt: new Date(payload.exp * 1000) },
+      update: {},
+    });
+  }
+  await prisma.adminSessionRevocation.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   const store = await cookies();
   store.set(ADMIN_COOKIE, "", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    // Scoped to "/" (not "/admin") so it is also sent to the export route under
-    // /api/admin/logs/export. It is an HttpOnly HMAC token — harmless elsewhere.
+    secure: IS_PROD,
+    sameSite: "strict",
     path: "/",
     maxAge: 0,
   });

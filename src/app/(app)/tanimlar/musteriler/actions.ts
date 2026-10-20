@@ -36,6 +36,8 @@ import {
   type CustomerFormValues,
   type CustomerNoteValues,
 } from "./schema";
+import { actionErrorMessage } from "@/lib/action-error";
+import { UserError } from "@/lib/user-error";
 
 // Contract include shape (mirrors the single-sale generateContract include) so
 // each sale satisfies ContractSaleInput for the bundled fill engine.
@@ -76,6 +78,8 @@ const CONTRACT_SALE_INCLUDE = {
       // saleId null) — Contract.installments returns exactly those (empty for a
       // DAIRE_BAZLI contract), feeding the top-level {#taksitler} inside {#ortak_mi}.
       paymentEntryMode: true,
+      // Read-only lock: a cancelled contract's sale never gets a new document.
+      cancelledAt: true,
       // Word para etiketleri sözleşme biriminde ({para_birimi}).
       currency: true,
       installments: {
@@ -166,7 +170,7 @@ export async function createCustomer(input: CustomerFormValues) {
 
     return { success: true as const, id: customer.id };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:createCustomer") };
   }
 }
 
@@ -240,7 +244,7 @@ export async function updateCustomer(id: string, input: CustomerFormValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:updateCustomer") };
   }
 }
 
@@ -270,7 +274,9 @@ async function uploadCustomerFile(
   const result = await uploadFile({
     bytes,
     declaredType: file.type,
-    keyPrefix: `customers/${id}/${field}`,
+    // Company-scoped key. Objects uploaded under the old `customers/<id>/…` prefix stay
+    // where they are: reads always use the key stored on the row.
+    keyPrefix: `companies/${user.companyId}/customers/${id}/${field}`,
     constraints:
       field === "photo"
         ? { maxBytes: MAX_PHOTO_SIZE_BYTES, allowedTypes: IMAGE_ONLY_TYPES }
@@ -319,7 +325,7 @@ export async function uploadCustomerPhoto(formData: FormData) {
     const user = await requirePermission("customer.write");
     return await uploadCustomerFile(user, formData, "photo");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:uploadCustomerPhoto") };
   }
 }
 
@@ -328,7 +334,7 @@ export async function uploadCustomerPassportPdf(formData: FormData) {
     const user = await requirePermission("customer.write");
     return await uploadCustomerFile(user, formData, "passport");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:uploadCustomerPassportPdf") };
   }
 }
 
@@ -376,7 +382,7 @@ export async function removeCustomerPhoto(id: string) {
     const user = await requirePermission("customer.write");
     return await removeCustomerFile(user, id, "photo");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:removeCustomerPhoto") };
   }
 }
 
@@ -385,7 +391,7 @@ export async function removeCustomerPassportPdf(id: string) {
     const user = await requirePermission("customer.write");
     return await removeCustomerFile(user, id, "passport");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:removeCustomerPassportPdf") };
   }
 }
 
@@ -429,7 +435,7 @@ export async function addCustomerNote(customerId: string, input: CustomerNoteVal
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:addCustomerNote") };
   }
 }
 
@@ -466,13 +472,16 @@ export async function generateBundledContract(
       return { error: "Müşteri bulunamadı." };
     }
 
-    // Faz 5c: when invoked from a Sözleşme Kartı, a cancelled (read-only) contract
-    // cannot generate new documents.
+    // When invoked from a Sözleşme Kartı the client-sent contractId tags the
+    // history row, so it must be THIS company's contract (else a document could be
+    // attached to another tenant's / an unrelated contract's history) and not
+    // cancelled (read-only). Every selected sale must belong to it (checked below).
     if (contractId) {
       const parent = await prisma.contract.findFirst({
         where: { id: contractId, companyId: user.companyId },
         select: { cancelledAt: true },
       });
+      if (!parent) return { error: "Sözleşme bulunamadı." };
       if (isContractCancelled(parent)) return { error: CONTRACT_CANCELLED_ERROR };
     }
 
@@ -487,14 +496,22 @@ export async function generateBundledContract(
     const sales = await prisma.sale.findMany({
       where: {
         id: { in: uniqueIds },
-        companyId: user.companyId,
         ...customerIsBuyer(customerId),
+        companyId: user.companyId,
       },
       include: CONTRACT_SALE_INCLUDE,
       orderBy: { contractDate: "asc" },
     });
     if (sales.length !== uniqueIds.length) {
       return { error: "Seçilen satışların bazıları bu müşteriye ait değil." };
+    }
+    // Cancel is the single lock: no new document for any sale of a cancelled contract
+    // (the Müşteri Kartı flow passes no contractId, so the parent check above is not enough).
+    if (sales.some((s) => isContractCancelled(s.contract))) {
+      return { error: CONTRACT_CANCELLED_ERROR };
+    }
+    if (contractId && sales.some((s) => s.contractId !== contractId)) {
+      return { error: "Seçilen satışların tümü bu sözleşmeye ait olmalıdır." };
     }
     // v2: every included sale must carry its contract's buyer list. If any is empty
     // we stop rather than silently falling back to the primary buyer.
@@ -543,10 +560,12 @@ export async function generateBundledContract(
         agentChoice
       );
       filled = fillContractTemplate(templateBytes, data, planImages);
-    } catch {
+    } catch (e) {
       return {
         error:
-          "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
+          e instanceof UserError
+            ? e.message
+            : "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
       };
     }
 
@@ -623,6 +642,6 @@ export async function generateBundledContract(
       warnings: planWarnings,
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/musteriler/actions:generateBundledContract") };
   }
 }

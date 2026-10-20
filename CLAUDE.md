@@ -17,7 +17,7 @@ commissions. All UI text, labels, validation messages and commit messages are in
 npm run dev                # next dev --webpack (predev cleans; dev:turbo = Turbopack, avoid — worker fork-bomb)
 npm run build / start / lint   # lint = eslint . (ESLint 9 flat config)
 npm run db:migrate         # prisma migrate dev — read "Staging DB — safety rules" first
-npm run db:seed            # FORBIDDEN on the staging DB (prisma/seed.ts wipes every table)
+npm run db:seed            # FORBIDDEN on the staging DB (wipes every table); needs SEED_PASSWORD, refuses non-localhost DBs
 npm run db:studio
 npm run hooks:install      # install scripts/hooks/post-commit into .git/hooks
 npm run reconcile:reports  # read-only: SQL totals = Genel Bakış = report rows (to the cent)
@@ -26,6 +26,12 @@ npm run generate:favicon
 # Pure tsx + node:assert tests (non-zero exit on failure):
 npm run test:contract | test:pricing | test:money | test:payments | test:contract-rate | test:tcmb | test:dates | test:content-disposition | test:apartment-status | test:currency-change | test:ownership | test:phone | test:commission-payments
 npm run test:permissions | test:guard-coverage   # role × key matrix; every action/route/page guarded (see Roles)
+npm run test:login-hardening   # callbackUrl, client IP, password policy, login buckets (docs/architecture/auth.md)
+npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimension>, row caps, __proto__
+npm run test:pdf-limits        # image header checks, logo re-encode, render semaphore, report budget
+npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS), hourly limit
+npm run test:action-error      # client error text: UserError verbatim, else generic + reference code (log: code + errorSummary)
+npm run test:csp               # app CSP builder: nonce + strict-dynamic, no unsafe-inline scripts, R2 img hosts
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -47,14 +53,20 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
   guard (`requirePermission(key)`, see Roles) → zod `safeParse` (surface `parsed.error.issues[0]?.message`)
   → every Prisma query scoped by `user.companyId` → `prisma.$transaction` when >1 write must be
   atomic → `revalidatePath`. Return `{ error }` or `{ success: true, ... }` — never throw across the
-  boundary. `src/app/api/**/route.ts` only where raw HTTP is required (NextAuth, Twilio webhook,
+  boundary. **Never return `e.message`:** a deliberate user-facing message is a `UserError`
+  (`src/lib/user-error.ts`, pure — lib code like `money`/`contract-rate`/guards throws it); every
+  catch returns `actionErrorMessage(e, "<file>:<fn>")` (`src/lib/action-error.ts`): UserError text
+  verbatim, anything else → "Bir hata oluştu (kod: XXXXXX)…" + the same code logged with errorSummary. `src/app/api/**/route.ts` only where raw HTTP is required (NextAuth, Twilio webhook,
   Excel/PDF downloads, `/api/health`).
 - **Multi-tenancy is manual.** No automatic scoping layer: every query filters/verifies `companyId`;
   re-verify every client-supplied id (project/apartment/customer/agent/user) against the company
   (pattern: fetch by id, then `row.companyId !== user.companyId` → error).
 - **Auth** (details: `docs/architecture/auth.md`): use `getCurrentUser` (`src/lib/session.ts`) and
   the guards in `src/lib/guards.ts` — never `getServerSession` directly. `getCurrentUser` re-reads the
-  user from the DB on every call (null if missing/inactive → deactivation is immediate).
+  user from the DB on every call (null if missing/inactive → deactivation is immediate) and, in the
+  same query, enforces session revocation: 12 h absolute lifetime (`authTime`), `sessionVersion`
+  (password change / deactivation / admin "Tüm oturumları sonlandır" end every device) and the
+  per-device logout `sid` (`src/lib/session-policy.ts`).
   `requireUserPage()` / `requirePermissionPage()` only in pages, never in a `"use server"` action.
   Authoritative access control is per page/action/route (DB-verified role); middleware is
   defense-in-depth; **render-gating is not access control** — every action re-checks its permission
@@ -72,9 +84,16 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 - **Audit** (`createAuditLog`, `src/lib/audit-log.ts`) and **WhatsApp notify**
   (`sendWhatsAppNotification`) are best-effort and **never throw**; call them from mutating actions
   like `satislar/actions.ts` does (helpers: `toAuditJson`, `toAuditJsonWithCurrency`,
-  `getSaleAuditLabel`). Never put secrets (`passwordHash`) into `oldValues`/`newValues`.
+  `getSaleAuditLabel`). Never put secrets (`passwordHash`) into `oldValues`/`newValues`. Every
+  export/PDF route writes ONE `EXPORT` row and every sensitive-file open ONE `DOWNLOAD` row via
+  `auditDataAccess` (`src/lib/audit-access.ts`: kind, row count/scope, masked IP — never content,
+  free-text filters only as "set"); never audit page renders.
+  `audit_logs.ip_address` keeps the full IP for 12 months, then is masked in place
+  (`src/lib/audit-retention.ts`, run from `createAuditLog` at most once a day per process).
 - **Uploads** go to private Cloudflare R2 (`src/lib/storage/`): persist object keys, serve via
-  presigned URLs, validate by magic bytes (not declared MIME). Server Actions body limit is 12 MB
+  presigned URLs, validate by magic bytes (not declared MIME). Sensitive files (passport, generated /
+  signed contracts, imza sirküleri) are NEVER presigned on a page: link `sensitiveFileLink`
+  (`src/lib/file-links.ts`) → `api/dosyalar/[tur]/[id]` (permission + tenant check, audit, 60 s URL). Server Actions body limit is 12 MB
   (> 10 MB max upload). Details: `.claude/rules/storage.md`.
 
 ## Folder map (`src/`)
@@ -130,7 +149,8 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
 - **Calendar days are Europe/Istanbul** (`src/lib/date-range.ts`, `istanbulDateKey`). Never use
   `new Date("YYYY-MM-DD")` for filters or `getDate()`/`getFullYear()` for rate dates.
 - **Apartment status shown is derived** from active-sale existence (`deriveDisplayStatus`); only
-  MUSAIT/REZERVE are hand-set. REZERVE daireler remain sellable.
+  MUSAIT/REZERVE are hand-set. REZERVE daireler remain sellable. At most ONE AKTIF sale per apartment
+  (partial unique index + in-tx `lockApartmentsForActiveSale`; see `satislar-sozlesmeler.md`).
 - **Catalogs** (7, company-scoped) are never deleted, only deactivated; dropdowns use `withCurrent`.
   New companies get defaults from `src/lib/catalog-provisioning.ts`.
 - **Append-only history tables:** CustomerNote / ApartmentNote / AgentNote / ContractNote,
@@ -171,13 +191,17 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 - **Tests:** `npm run test:permissions` checks the map against a hand-written role × key fixture of
   the approved matrix; `npm run test:guard-coverage` fails if any server action / route handler / app
   page lacks its guard (admin uses `hasAdminSession`, public routes are listed) or if a hand-written
-  role comparison appears outside `permissions.ts`, `app/admin/**` and `lib/whatsapp-ai.ts`.
+  role comparison appears outside `permissions.ts`, `app/admin/**` and `lib/whatsapp-access.ts`.
 - **Temsilci pickers** list the company's active users (any role). Users are created only in `/admin`.
-- `WhatsAppAuthorization.role` is FINANS/YONETICI only (never SATIS) — a separate subsystem.
+- WhatsApp numbers (`WhatsAppAuthorization`) belong to a user of the same company; the bot serves a
+  number only while that user is active and NOT SATIS (status/role read live,
+  `src/lib/whatsapp-access.ts`) — deactivating the user cuts WhatsApp access at once.
 
 ## Deployment
 
-- **Railway**, Nixpacks, Node 20 (`NIXPACKS_NODE_VERSION`, `.node-version`/`.nvmrc`). Start:
+- **Railway**, Nixpacks. **Node 24 is pinned** everywhere: `engines.node` `24.x` (what Nixpacks reads;
+  `NIXPACKS_NODE_VERSION` is unset), `.nvmrc` and `.node-version` (24). Test scripts need Node 24
+  (`module.registerHooks` in `scripts/server-only-shim.mjs`). Start:
   `prisma migrate deploy && npm run start`. **Healthcheck must stay on `/api/health`**
   (`src/app/api/health/route.ts`, unauthenticated 200) — `/` redirects to `/login` (307) and the
   probe then kills the container (full 502 outage).
@@ -197,12 +221,19 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 - **`TZ=Europe/Istanbul`** is set on staging (dates are stored as Turkish local midnight). **It MUST
   be added to production before the next production release.**
 - **Env vars** (`.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `ADMIN_SECRET`,
-  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`, `WHATSAPP_AUTHORIZED_NUMBERS`
-  (legacy fallback), `ANTHROPIC_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`,
+  `ANTHROPIC_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, `TZ`.
-- Security headers + CSP in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS;
-  `script-src`/`style-src` `'unsafe-inline'` is a documented tradeoff for next-themes/Framer/Vanta/
-  tsParticles; `'unsafe-eval'` dev-only). Config: `railway.json`, `prisma.config.ts`.
+- Static security headers in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS,
+  Referrer-Policy, Permissions-Policy, `poweredByHeader: false`). **CSP is per request in
+  `src/proxy.ts`** (`src/lib/csp.ts`, `npm run test:csp`): nonce + `'strict-dynamic'` script-src (no
+  `'unsafe-inline'`; `'unsafe-eval'` dev-only), img-src `'self' data: blob:` + the R2 host. Every inline
+  `<script>` needs `nonce={await getCspNonce()}` (`src/lib/csp-nonce.ts`). style-src keeps
+  `'unsafe-inline'` (style attributes). Enforced (`CSP_MODE` in `proxy.ts`; set it to `report-only`
+  to trial a policy change on staging first), incl. `upgrade-insecure-requests`; there is no CSP in
+  `next.config.mjs`. A new external host (image, script, API) must be added in `csp.ts`. zod runs `jitless`
+  (`components/zod-jitless.tsx`) so it never probes `new Function`. Config: Railway service settings
+  (no `railway.json`), `prisma.config.ts`.
 - **One development machine** (holds `C:\MFP`); other computers connect via Chrome Remote Desktop.
   `C:\MFP-ESKI` is an old copy — never treat it as a live checkout. Commit/push only with the user's
   approval.
@@ -220,7 +251,7 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   migrated DB until then (drops/renames break it). Never edit or delete an applied migration folder.
 - **Write-mode scripts** in `scripts/` (`--apply` repairs, `seed-yigit.ts`, `f3-reseed-contracts.ts`)
   only with the user's explicit go-ahead; prefer dry-run.
-- **`Postgres-2YWH` is the PRODUCTION database** — never put its URL in a local `.env`, never touch it.
+- **`Postgres-EU-prod` is the PRODUCTION database** (staging: `Postgres-EU`) — never put its URL in a local `.env`, never touch it.
 
 ## Conventions
 
@@ -240,11 +271,30 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
 - **PDF routes** must `await ensurePdfFontsReady()` (`src/lib/pdf/fonts.ts`) before `renderToBuffer`:
   fontkit's process-wide glyph cache otherwise drops letters (S/G/F/N…) depending on render order.
   Never reset the font cache per render (not concurrency-safe). Check with `npm run test:pdf-text`.
+  Every render runs inside `withPdfRenderSlot` (`src/lib/pdf/render-slot.ts`, 2 concurrent, else 503);
+  the company logo comes only from `loadCompanyLogo` (`src/lib/pdf/company-logo.ts`); any other image is
+  header-checked with `imageSizeError` (`src/lib/image-size.ts`) BEFORE decode (png-js/sharp allocate
+  width × height × 4). Rendering blocks the event loop — keep `REPORT_PDF_LIMITS` budgets
+  (`npm run test:pdf-limits`).
+  Never set a RELATIVE `lineHeight` on a Page (or any ancestor of a `fixed` element): @react-pdf
+  4.5.1 re-resolves it per page, so `fixed` footers / `render` page numbers vanish and long documents
+  crash ("unsupported number") — put an absolute `lineHeight` on the text styles instead
+  (`TEXT_LH` in `report-pdf-document.tsx`). `test:pdf-text` renders > 12-page variants.
   Uppercase PDF text only via `trUp` (`src/lib/pdf/text.ts`, tr-TR) — never `textTransform: "uppercase"`
   (locale-less: "Fiyat" → "FIYAT" instead of "FİYAT").
 - **Untrusted bytes:** validate uploads by content signature (examples: logo in
-  `firma-ayarlari/actions.ts`, `.xlsx` in `ice-aktar/actions.ts`); sanitize Excel cells against
-  formula injection (`src/lib/excel/sanitize-cell.ts`).
+  `firma-ayarlari/actions.ts`); sanitize Excel cells against formula injection
+  (`src/lib/excel/sanitize-cell.ts`). Uploaded `.xlsx` is parsed ONLY via `readXlsxSheetsSafely`
+  (`src/lib/excel/safe-xlsx.ts`: zip signature, 50 MB decompressed cap, per-sheet row caps, killable
+  worker with timeout + heap limit, null-prototype rows) — never `XLSX.read` on the main thread.
+  A `.docx` template is checked with `docxZipError` (`src/lib/zip-safety.ts`: real inflated size
+  ≤ 50 MB, ≤ 1000 entries) on upload AND in `fillContractTemplate` before pizzip opens it.
+  `xlsx` is the official SheetJS 0.20.3 tarball vendored at `vendor/xlsx-0.20.3.tgz` (`file:` dependency,
+  same sha512 as cdn.sheetjs.com; builds never hit the CDN). Upgrade = replace the tgz + `npm install`.
+- **Secret-holding modules start with `import "server-only"`** (`prisma`, `storage/r2-client`, `auth`,
+  `session`, `admin-*`, `whatsapp-ai/notify/welcome`): a client import fails the build. tsx scripts
+  run with `--import ./scripts/server-only-shim.mjs` (already in every npm script and the Prisma seed)
+  — use it for any new script that reaches these modules.
 - **Server logs carry no personal data** (Railway logs live in the US): never pass phone numbers,
   e-mails, message bodies or raw error objects/messages to `console.*` — use `maskPhone` /
   `errorSummary` (name + code only) from `src/lib/log-safe.ts`.
@@ -276,6 +326,7 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   `prisma-schema`.
 - `docs/sozlesme-sablonu-etiketleri.md` — Word contract tag vocabulary + fill-engine notes.
 - `docs/architecture/auth.md` — NextAuth/rate-limit/proxy details.
+- `docs/architecture/accepted-risks.md` — security risks accepted on purpose (what / why / date / what would change it).
 - `docs/dev/staging-db-connect.md` — connecting the dev machine to the staging DB.
 - `docs/dev/domains.md` — domain layout (site vs app), Cloudflare DNS records, `info@` e-mail routing.
 - `docs/dev/claude-tooling.md` — codebase-memory hook, ECC reference rules.

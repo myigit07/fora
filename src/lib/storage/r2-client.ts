@@ -1,3 +1,4 @@
+import "server-only";
 import { S3Client } from "@aws-sdk/client-s3";
 
 // Cloudflare R2 is S3-compatible; we talk to it through the AWS S3 SDK.

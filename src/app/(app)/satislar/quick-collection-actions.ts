@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export type QuickCollectionSaleOption = {
   saleId: string;
@@ -21,7 +22,7 @@ export async function getActiveSalesForQuickCollection(): Promise<
   try {
     user = await requirePermission("payment.quickCollection");
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/quick-collection-actions:getActiveSalesForQuickCollection") };
   }
 
   const sales = await prisma.sale.findMany({

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { listRestoreScript } from "@/lib/list-filter-storage";
+import { getCspNonce } from "@/lib/csp-nonce";
 import { DairelerClient } from "./daireler-client";
 
 export const dynamic = "force-dynamic";
@@ -78,6 +79,7 @@ export default async function DairelerPage() {
     <>
       {/* Kayıtlı filtre varsa hydration'dan önce sonuçları gizle (iskelet göster). */}
       <script
+        nonce={await getCspNonce()}
         dangerouslySetInnerHTML={{ __html: listRestoreScript("daireler") }}
       />
       <DairelerClient

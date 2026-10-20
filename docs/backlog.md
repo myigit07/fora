@@ -9,20 +9,20 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
   production'a eklenir. Gerçek veriden önce SATIS rolünün geçici geniş erişimi gözden geçirilmeli.
 - **Twilio Sandbox yerine production WhatsApp numarası** (onaylı gönderici); webhook
   `https://app.forapp.online/api/whatsapp` (POST), `TWILIO_WHATSAPP_NUMBER` güncellenir.
-- **Gerçek veriden önce yedekleme:** Railway Pro (yönetilen yedekler) ya da Railway dışındaki bir
-  depolamaya zamanlanmış otomatik `pg_dump`. Yedekler geri yükleme ile doğrulanmalı (Hobby'de
-  Railway yedeği yok).
+- **Gerçek veriden önce yedekleme:** production için zamanlanmış yerel `pg_dump` kuruldu (her gün,
+  son 14 gün + son 8 pazar saklanır; yalnız yerel PC'de, Railway'e geçici proxy ile bağlanır).
+  Kalan riskler: tek makine, site dışı (off-site) kopya yok; geri yükleme yalnız `pg_restore --list`
+  ile doğrulandı, gerçek bir veritabanına geri yükleme testi yapılmadı (Hobby'de Railway yedeği yok).
 - **Railway'de servis bölgesi değiştirilince volume önce boş oluşturulabiliyor**; içeriğin sonradan
   kopyalanıp kopyalanmadığı doğrulanmadı. Bölge değişiminden önce volume içeriği yedeklenmeli.
-- **Eski kaynakların temizliği** (EU West taşıması birkaç gün sorunsuz çalıştıktan sonra; her silme
-  ayrı onayla):
-  - production: eski `Postgres-2YWH` servisi (sfo) ve volume'ü `postgres-volume-BdqE`
-  - staging: eski `Postgres` servisi (sfo) ve volume'ü `postgres-volume-avY3` (servisteki eski TCP
-    proxy de servisle birlikte gider)
-  - bağlı olmayan iki postgres volume'ü: `postgres-volume-A4r_` (production, sfo, 2026-09-15) ve
-    `postgres-volume` (staging, sfo, 2026-09-14)
-  - silinmiş olarak işaretlenen eski `fora-volume` instance'ları (sfo; production `85622ed3…`,
-    staging `4af8b104…`), hâlâ duruyorsa
+- **railway.json ayarları artık Railway servis ayarlarında (yapıldı):** builder, start komutu,
+  healthcheck ve restart politikası `fora` servisine (production + staging) girildi; `railway.json`
+  staging'den kaldırıldı, production'daki kopya bir sonraki master sürümüyle gider.
+- **Eski kaynakların temizliği** (her silme ayrı onayla). 2026-10-16'da silindi: eski staging
+  `Postgres` servisi ve volume'leri `postgres-volume-avY3`, `postgres-volume-A4r_`, `postgres-volume`
+  (Railway volume'leri 48 saat bekletip 2026-10-18'de kalıcı siler). Kalan:
+  - production: eski `Postgres-2YWH` servisi (sfo) ve volume'ü `postgres-volume-BdqE` — gece
+    yedeklerinin düzenli çalıştığı doğrulandıktan sonra, 2026-10-18 civarı silinecek
   - staging `Postgres-EU` üzerindeki yerel geliştirme TCP proxy'si (`405d3838…`, 2026-10-15):
     gerek kalmayınca kapatılmalı (yerel `.env` `DATABASE_URL` bu proxy'yi kullanıyor)
 - **Tanıtım sitesini indekslemeye açma** (`fora-site`, `SITE_INDEXABLE=true`): yalnızca yer tutucular
@@ -60,9 +60,18 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - **Sessiz `catch {}` R2 silmeleri `deleteFileBestEffort`'a geçmeli** (hata log'a özetle düşsün):
   `musteriler/actions.ts` (fotoğraf/pasaport değiştir-kaldır), `emlakcilar/actions.ts` (imza
   sirküleri değiştir-kaldır), `daireler/actions.ts` (plan değiştir, oluşturma geri alma).
-- **Server action'lar uygulama içindeki kullanıcıya ham `e.message` döndürüyor** (`{ error: e instanceof
-  Error ? e.message : … }` kalıbı, ör. `tanimlar/*/actions.ts`): Prisma/SDK ayrıntısı ekrana çıkabilir;
-  bilinen hatalar dışında genel mesaj + `errorSummary` log'u.
 - **Alıcı/sözleşme silme eklenirse R2 temizliği:** `GeneratedContract` / `SignedContractUpload` satırları
   cascade ile silinir ama `fileKey` nesneleri R2'de kalır; silme yolu önce anahtarları toplayıp DB
   silmesinden sonra `deleteFileBestEffort` ile silmeli.
+- **@react-pdf/renderer'ın pdfkit çatalı bakımsız** (`@react-pdf/pdfkit`): react-pdf 4.8.0 upstream
+  `pdfkit`e geçti. Yükseltme ayrıca değerlendirilecek — `test:pdf-text` + görsel karşılaştırma ve
+  `TEXT_LH` / font önbelleği (`ensurePdfFontsReady`) davranışı yeniden doğrulanmalı.
+- **R2 anahtarlarında şirket öneki eksik:** müşteri dosyaları `companies/<companyId>/…` altına taşındı;
+  daire planı (`apartments/…`), acente imza sirküleri (`agents/…`) ve üretilen sözleşmeler aynı
+  desene geçirilmeli (yalnız yeni yüklemeler; eski nesneler saklı anahtarla okunmaya devam eder).
+- **Prisma 8 ana sürüm yükseltmesi değerlendirmesi** (şu an 7.8): `npm audit --omit=dev`'te kalan
+  bulguların çoğu Prisma CLI zincirinden (`prisma`, `@prisma/config`, `@prisma/dev`, `hono`,
+  `@hono/node-server`, `valibot`, `mysql2`, `deepmerge-ts`, `fast-uri`) geliyor; yükseltme bunları da
+  kapatır. Kontrol listesi: sürüm notlarındaki kırıcı değişiklikler, `@prisma/adapter-pg` ve
+  `partialIndexes` önizleme özelliği, `prisma.config.ts`, üretilen istemci yolu (`src/generated/prisma`),
+  `prisma migrate deploy` başlangıç komutu; geçici DB'de tüm migration'lar + `reconcile:reports` + tüm `test:*`.

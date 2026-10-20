@@ -18,6 +18,10 @@ import {
   normalizeBankCode,
   type CompanyBankAccountValues,
 } from "@/lib/bank-account-schema";
+import { imageSizeError, LOGO_UPLOAD_LIMITS } from "@/lib/image-size";
+import { reencodeLogo } from "@/lib/logo-reencode";
+import { actionErrorMessage } from "@/lib/action-error";
+import { docxZipError } from "@/lib/zip-safety";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -129,7 +133,7 @@ export async function updateCompanyCard(input: CompanyCardValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:updateCompanyCard") };
   }
 }
 
@@ -195,7 +199,7 @@ export async function addCompanyBankAccount(input: CompanyBankAccountValues) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:addCompanyBankAccount") };
   }
 }
 
@@ -225,7 +229,7 @@ export async function deleteCompanyBankAccount(id: string) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:deleteCompanyBankAccount") };
   }
 }
 
@@ -254,7 +258,14 @@ export async function uploadCompanyLogo(formData: FormData) {
     if (!hasImageSignature(buffer, file.type)) {
       return { error: "Dosya içeriği belirtilen görsel türüyle eşleşmiyor." };
     }
-    const logoUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
+    // Declared dimensions are checked from the header BEFORE any decode, then the
+    // image is re-encoded server-side; only the re-encoded bytes are stored.
+    const sizeError = imageSizeError(buffer, LOGO_UPLOAD_LIMITS, "Logo");
+    if (sizeError) return { error: sizeError };
+    const mime = file.type as "image/png" | "image/jpeg";
+    const reencoded = await reencodeLogo(buffer, mime);
+    if (!reencoded.ok) return { error: reencoded.error };
+    const logoUrl = `data:${mime};base64,${reencoded.data.toString("base64")}`;
     await prisma.company.update({
       where: { id: user.companyId },
       data: { logoUrl },
@@ -271,12 +282,12 @@ export async function uploadCompanyLogo(formData: FormData) {
       action: "LOGO_UPLOADED",
       entityType: "COMPANY",
       entityId: user.companyId,
-      metadata: { fileSizeBytes: buffer.length, mimeType: file.type },
+      metadata: { fileSizeBytes: buffer.length, storedBytes: reencoded.data.length, mimeType: file.type },
     });
 
     return { success: true as const, logoUrl };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:uploadCompanyLogo") };
   }
 }
 
@@ -320,7 +331,12 @@ export async function uploadContractTemplate(formData: FormData) {
 
     const bytes = new Uint8Array(await file.arrayBuffer());
 
-    // Structural check before the R2 upload — reject non-Word zips early.
+    // Zip-bomb guard (real inflated size + entry count) BEFORE pizzip touches it,
+    // then the structural check — both before the R2 upload.
+    const zipError = docxZipError(bytes);
+    if (zipError) {
+      return { error: zipError };
+    }
     if (!isValidDocx(bytes)) {
       return { error: "Geçerli bir Word (.docx) şablonu yükleyin." };
     }
@@ -378,6 +394,6 @@ export async function uploadContractTemplate(formData: FormData) {
 
     return { success: true as const };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "tanimlar/firma-ayarlari/actions:uploadContractTemplate") };
   }
 }

@@ -6,6 +6,7 @@ import { fetchFilteredSales } from "@/lib/sale-filters";
 import { sanitizeRow } from "@/lib/excel/sanitize-cell";
 import { derivePricing, toPricingSource } from "@/lib/contract/pricing";
 import { toEur } from "@/lib/money";
+import { auditDataAccess, exportScope } from "@/lib/audit-access";
 
 // Oranlar Excel'de yüzde olarak (ör. 12,5) — 2 ondalığa yuvarlı.
 function toPercent(ratio: number): number {
@@ -71,6 +72,19 @@ export async function GET(req: NextRequest) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Satışlar");
   const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+
+  await auditDataAccess(user, {
+    action: "EXPORT",
+    entityType: "SALE",
+    kind: "satislar-excel",
+    format: "xlsx",
+    rowCount: rows.length,
+    scope: exportScope(
+      (k) => sp.get(k),
+      ["projectId", "agentId", "type", "from", "to", "unitNo", "showCancelled", "percentRange", "sozlesmeNo", "salesRep", "minTutar", "maxTutar"],
+      ["customer"]
+    ),
+  });
 
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

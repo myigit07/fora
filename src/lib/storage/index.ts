@@ -12,6 +12,7 @@ import {
   type UploadConstraints,
 } from "./validation";
 import { errorSummary } from "@/lib/log-safe";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export * from "./validation";
 
@@ -62,8 +63,8 @@ export async function uploadFile(params: {
     );
     return { ok: true, key, mimeType: validation.mimeType };
   } catch (e) {
-    console.error("R2 yükleme hatası:", errorSummary(e));
-    return { ok: false, error: "Dosya yüklenemedi." };
+    // Generic text + reference code; the log carries the same code + errorSummary.
+    return { ok: false, error: actionErrorMessage(e, "storage:uploadFile", "Dosya yüklenemedi") };
   }
 }
 

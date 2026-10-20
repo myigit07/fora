@@ -2,6 +2,7 @@ import { requirePermissionPage } from "@/lib/guards";
 import { can } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { listRestoreScript } from "@/lib/list-filter-storage";
+import { getCspNonce } from "@/lib/csp-nonce";
 import { SatislarClient } from "./satislar-client";
 import { loadSatislarPage, PAGE_SIZE } from "./list-data";
 
@@ -49,7 +50,7 @@ export default async function SatislarPage() {
   return (
     <>
       {/* Kayıtlı filtre varsa hydration'dan önce sonuçları gizle (iskelet göster). */}
-      <script dangerouslySetInnerHTML={{ __html: listRestoreScript("satislar") }} />
+      <script nonce={await getCspNonce()} dangerouslySetInnerHTML={{ __html: listRestoreScript("satislar") }} />
       <SatislarClient
         initial={initial}
         pageSize={PAGE_SIZE}

@@ -1,50 +1,27 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/audit-log";
 import { reserveContractNumber } from "@/lib/contract/contract-number";
 import {
+  ActiveSaleConflictError,
+  activeSaleConflictMessage,
+  lockApartmentsForActiveSale,
+} from "@/lib/contract/apartment-availability";
+import {
   MAX_IMPORT_FILE_BYTES,
+  MAX_IMPORT_INSTALLMENT_ROWS,
   MAX_IMPORT_ROWS,
   SATISLAR_SHEET,
   TAKSITLER_SHEET,
 } from "@/lib/excel/sale-import-columns";
 import { validateImportRows } from "./import-parser";
-
-// .xlsx is a zip archive — every real one starts with the ZIP local file
-// header signature "PK\x03\x04". Rejecting anything else before it reaches
-// XLSX.read() blocks disguised/malformed files from being parsed at all.
-const XLSX_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
-
-function hasXlsxSignature(buffer: ArrayBuffer): boolean {
-  if (buffer.byteLength < XLSX_SIGNATURE.length) return false;
-  const header = new Uint8Array(buffer, 0, XLSX_SIGNATURE.length);
-  return XLSX_SIGNATURE.every((byte, i) => header[i] === byte);
-}
-
-const XLSX_PARSE_TIMEOUT_MS = 15_000;
-
-// XLSX.read() is synchronous/CPU-bound, so Node's single-threaded event loop
-// can't preempt it mid-parse — this timeout can't kill in-flight work, but it
-// bounds how long a caller waits and turns a pathological parse (the known
-// SheetJS ReDoS class of issue) into a clear error instead of a silent hang.
-// The size cap and signature check above are the primary defenses; this is a
-// second layer on top of them.
-function parseWorkbookWithTimeout(buffer: ArrayBuffer): Promise<XLSX.WorkBook> {
-  return Promise.race([
-    Promise.resolve().then(() => XLSX.read(buffer, { type: "array", cellDates: true })),
-    new Promise<XLSX.WorkBook>((_, reject) =>
-      setTimeout(
-        () => reject(new Error("Dosya işlenirken zaman aşımına uğradı.")),
-        XLSX_PARSE_TIMEOUT_MS
-      )
-    ),
-  ]);
-}
+import { readXlsxSheetsSafely } from "@/lib/excel/safe-xlsx";
+import { UserError } from "@/lib/user-error";
+import { actionErrorMessage } from "@/lib/action-error";
 
 export async function importSales(formData: FormData) {
   try {
@@ -60,36 +37,18 @@ export async function importSales(formData: FormData) {
       return { error: "Dosya 5 MB'den küçük olmalıdır." };
     }
 
-    const buffer = await file.arrayBuffer();
-    if (!hasXlsxSignature(buffer)) {
-      return { error: "Geçersiz dosya formatı. Lütfen geçerli bir .xlsx dosyası yükleyin." };
-    }
-
-    let wb: XLSX.WorkBook;
-    try {
-      wb = await parseWorkbookWithTimeout(buffer);
-    } catch {
-      return { error: "Dosya okunamadı. Lütfen geçerli bir .xlsx dosyası yükleyin." };
-    }
-
-    const salesSheet = wb.Sheets[SATISLAR_SHEET];
-    const installmentsSheet = wb.Sheets[TAKSITLER_SHEET];
-    if (!salesSheet) {
+    // ZIP signature + decompressed-size cap + per-sheet row caps + isolated,
+    // time-boxed parsing all live in readXlsxSheetsSafely (src/lib/excel/safe-xlsx.ts).
+    const parsed = await readXlsxSheetsSafely(await file.arrayBuffer(), [
+      { name: SATISLAR_SHEET, maxRows: MAX_IMPORT_ROWS },
+      { name: TAKSITLER_SHEET, maxRows: MAX_IMPORT_INSTALLMENT_ROWS },
+    ]);
+    if (!parsed.ok) return { error: parsed.error };
+    const saleRawRows = parsed.sheets[SATISLAR_SHEET];
+    if (!saleRawRows) {
       return { error: `"${SATISLAR_SHEET}" sayfası bulunamadı.` };
     }
-
-    const saleRawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(salesSheet, {
-      defval: null,
-    });
-    if (saleRawRows.length > MAX_IMPORT_ROWS) {
-      return { error: `Tek seferde en fazla ${MAX_IMPORT_ROWS} satır içe aktarılabilir.` };
-    }
-
-    const installmentRawRows = installmentsSheet
-      ? XLSX.utils.sheet_to_json<Record<string, unknown>>(installmentsSheet, {
-          defval: null,
-        })
-      : [];
+    const installmentRawRows = parsed.sheets[TAKSITLER_SHEET] ?? [];
 
     const [projects, agents] = await Promise.all([
       prisma.project.findMany({
@@ -128,11 +87,14 @@ export async function importSales(formData: FormData) {
       if (row.errors.length > 0) continue;
       try {
         await prisma.$transaction(async (tx) => {
+          const taken = await lockApartmentsForActiveSale(tx, [row.apartmentId!]);
+          if (taken) throw new ActiveSaleConflictError(taken);
+
           const apartment = await tx.apartment.findUnique({
             where: { id: row.apartmentId! },
           });
           if (!apartment || apartment.status !== "MUSAIT") {
-            throw new Error("Daire artık müsait değil.");
+            throw new UserError("Daire artık müsait değil.");
           }
 
           const customer = await tx.customer.create({
@@ -199,7 +161,7 @@ export async function importSales(formData: FormData) {
       } catch (e) {
         skipped.push({
           rowIndex: row.rowIndex,
-          errors: [e instanceof Error ? e.message : "Bilinmeyen hata."],
+          errors: [activeSaleConflictMessage(e) ?? (actionErrorMessage(e, "satislar/ice-aktar/actions:importSales"))],
         });
       }
     }
@@ -231,6 +193,6 @@ export async function importSales(formData: FormData) {
       skipped: skipped.sort((a, b) => a.rowIndex - b.rowIndex),
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Beklenmeyen bir hata oluştu." };
+    return { error: actionErrorMessage(e, "satislar/ice-aktar/actions:importSales") };
   }
 }

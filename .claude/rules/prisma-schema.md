@@ -28,6 +28,10 @@ IN PLACE; no migration history.
 ## Invariants by model
 - **Sale**
   - Belongs to a Contract (`contractId`, SetNull, nullable for safety).
+  - At most ONE AKTIF Sale per apartment: partial unique index `sales_apartment_id_active_key`
+    (`@@unique([apartmentId], where: { status: "AKTIF" })`, preview feature `partialIndexes`). İPTAL
+    rows are unconstrained. The generated `SaleWhereUniqueInput` lists `apartmentId` — never
+    `findUnique` by it (it is unique only among AKTIF rows).
   - No buyer column and no rep columns (`customerId`, `salesRepId`, `salesManagerId` were dropped).
   - `companyAuthorityId` ("Firma Yetkilisi") must come from the company's `CompanySalesContact` pool.
   - Pricing columns: see `satislar-sozlesmeler.md`. Derived values are never columns.
@@ -84,5 +88,17 @@ IN PLACE; no migration history.
 - **AuditLog:** `companyId` / `userId` are nullable. `entityType` / `entityId` are loose (no FK). Never
   store secrets (`passwordHash`).
 - **NotificationSetting:** a missing row = enabled.
-- **WhatsAppAuthorization:** `role` is FINANS/YONETICI only.
+- **WhatsAppAuthorization:** `phoneNumber` unique (one owner at a time); `userId` → a user of the
+  same company (SetNull; NULL = not linked, never served). No role column — the bot reads the
+  linked user's `isActive`/`role` live (`src/lib/whatsapp-access.ts`).
+- **WhatsAppInboundMessage / WhatsAppDailyUsage:** webhook limits (`src/lib/whatsapp-limits.ts`):
+  processed Twilio `MessageSid`s (PK; pruned after 180 days) and a per-company AI question counter
+  keyed by Istanbul day string `YYYY-MM-DD` (Cascade on company delete).
+- **User.sessionVersion / UserSessionRevocation:** app session revocation
+  (`docs/architecture/auth.md`): `sessionVersion` is copied into the JWT at login (bump = end all
+  devices); `user_session_revocations` holds logged-out JWT `sid`s until `expiresAt`, pruned on
+  logout (Cascade on user delete).
+- **AdminSessionRevocation:** logged-out /admin token `jti`s (rejected until `expiresAt`, then
+  pruned on the next logout). Global, not company-scoped.
+- **AuditLog `entityType: ADMIN`:** /admin login/logout/export rows; `companyId` is null.
 - **TcmbRate:** a global (not company-scoped) bulletin cache with a `unit` column (JPY per 100).

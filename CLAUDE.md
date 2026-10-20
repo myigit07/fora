@@ -325,6 +325,7 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   `prisma-schema`.
 - `docs/sozlesme-sablonu-etiketleri.md` — Word contract tag vocabulary + fill-engine notes.
 - `docs/architecture/auth.md` — NextAuth/rate-limit/proxy details.
+- `docs/architecture/accepted-risks.md` — security risks accepted on purpose (what / why / date / what would change it).
 - `docs/dev/staging-db-connect.md` — connecting the dev machine to the staging DB.
 - `docs/dev/domains.md` — domain layout (site vs app), Cloudflare DNS records, `info@` e-mail routing.
 - `docs/dev/claude-tooling.md` — codebase-memory hook, ECC reference rules.

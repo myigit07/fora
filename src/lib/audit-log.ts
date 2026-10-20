@@ -4,6 +4,7 @@ import { saleBuyerDisplayName } from "@/lib/contract/buyer-names";
 import type { AuditAction, AuditEntityType, Role, Prisma } from "@/generated/prisma/client";
 import { errorSummary } from "@/lib/log-safe";
 import { clientIpFrom } from "@/lib/client-ip";
+import { maybeMaskExpiredAuditIps } from "@/lib/audit-retention";
 
 type AuditLogInput = {
   companyId?: string | null;
@@ -39,6 +40,8 @@ async function requestContext() {
  * (and reported to stderr for ops visibility) rather than propagated.
  */
 export async function createAuditLog(input: AuditLogInput): Promise<void> {
+  // Retention: masks IPs on rows older than 12 months, at most once a day (no-op otherwise).
+  maybeMaskExpiredAuditIps();
   try {
     const { ipAddress, userAgent } = await requestContext();
     await prisma.auditLog.create({

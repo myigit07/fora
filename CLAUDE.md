@@ -88,6 +88,8 @@ framer-motion, three/vanta/threejs-components, tsparticles, next-themes, nprogre
   export/PDF route writes ONE `EXPORT` row and every sensitive-file open ONE `DOWNLOAD` row via
   `auditDataAccess` (`src/lib/audit-access.ts`: kind, row count/scope, masked IP — never content,
   free-text filters only as "set"); never audit page renders.
+  `audit_logs.ip_address` keeps the full IP for 12 months, then is masked in place
+  (`src/lib/audit-retention.ts`, run from `createAuditLog` at most once a day per process).
 - **Uploads** go to private Cloudflare R2 (`src/lib/storage/`): persist object keys, serve via
   presigned URLs, validate by magic bytes (not declared MIME). Sensitive files (passport, generated /
   signed contracts, imza sirküleri) are NEVER presigned on a page: link `sensitiveFileLink`

@@ -96,7 +96,7 @@ export default async function MusteriKartiPage({
         : Promise.resolve(null),
       // Every sale this customer is a BUYER on — primary OR co-buyer (SaleCustomer).
       prisma.sale.findMany({
-        where: { companyId: user.companyId, ...customerIsBuyer(id) },
+        where: { ...customerIsBuyer(id), companyId: user.companyId },
         include: CONTRACT_SALE_INCLUDE,
         orderBy: [{ status: "asc" }, { contractDate: "asc" }],
       }),

@@ -493,8 +493,8 @@ export async function generateBundledContract(
     const sales = await prisma.sale.findMany({
       where: {
         id: { in: uniqueIds },
-        companyId: user.companyId,
         ...customerIsBuyer(customerId),
+        companyId: user.companyId,
       },
       include: CONTRACT_SALE_INCLUDE,
       orderBy: { contractDate: "asc" },

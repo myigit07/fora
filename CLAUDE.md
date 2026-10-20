@@ -284,6 +284,8 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   (`src/lib/excel/sanitize-cell.ts`). Uploaded `.xlsx` is parsed ONLY via `readXlsxSheetsSafely`
   (`src/lib/excel/safe-xlsx.ts`: zip signature, 50 MB decompressed cap, per-sheet row caps, killable
   worker with timeout + heap limit, null-prototype rows) — never `XLSX.read` on the main thread.
+  A `.docx` template is checked with `docxZipError` (`src/lib/zip-safety.ts`: real inflated size
+  ≤ 50 MB, ≤ 1000 entries) on upload AND in `fillContractTemplate` before pizzip opens it.
   `xlsx` is pinned to the official SheetJS tarball (cdn.sheetjs.com, not npm).
 - **Secret-holding modules start with `import "server-only"`** (`prisma`, `storage/r2-client`, `auth`,
   `session`, `admin-*`, `whatsapp-ai/notify/welcome`): a client import fails the build. tsx scripts

@@ -37,6 +37,7 @@ import {
   type CustomerNoteValues,
 } from "./schema";
 import { actionErrorMessage } from "@/lib/action-error";
+import { UserError } from "@/lib/user-error";
 
 // Contract include shape (mirrors the single-sale generateContract include) so
 // each sale satisfies ContractSaleInput for the bundled fill engine.
@@ -559,10 +560,12 @@ export async function generateBundledContract(
         agentChoice
       );
       filled = fillContractTemplate(templateBytes, data, planImages);
-    } catch {
+    } catch (e) {
       return {
         error:
-          "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
+          e instanceof UserError
+            ? e.message
+            : "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
       };
     }
 

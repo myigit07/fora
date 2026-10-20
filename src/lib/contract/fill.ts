@@ -18,6 +18,8 @@ import {
 } from "@/lib/labels";
 import { formatBuyerNameList } from "./buyer-names";
 import { formatPhoneForDisplay } from "@/lib/phone";
+import { docxZipError } from "@/lib/zip-safety";
+import { UserError } from "@/lib/user-error";
 
 // Re-exported so existing importers of the contract-fill module keep working.
 export { formatBuyerNameList };
@@ -776,6 +778,10 @@ export function fillContractTemplate(
   data: Record<string, unknown>,
   images?: Record<string, ContractImage>
 ): Uint8Array {
+  // A stored template passed the same check on upload; re-check anyway (older
+  // uploads predate it) before pizzip inflates anything.
+  const zipError = docxZipError(templateBytes);
+  if (zipError) throw new UserError(zipError);
   const map = images ?? {};
   const imageModule = new ImageModule({
     centered: true,

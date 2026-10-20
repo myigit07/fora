@@ -21,6 +21,7 @@ import {
 import { imageSizeError, LOGO_UPLOAD_LIMITS } from "@/lib/image-size";
 import { reencodeLogo } from "@/lib/logo-reencode";
 import { actionErrorMessage } from "@/lib/action-error";
+import { docxZipError } from "@/lib/zip-safety";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -330,7 +331,12 @@ export async function uploadContractTemplate(formData: FormData) {
 
     const bytes = new Uint8Array(await file.arrayBuffer());
 
-    // Structural check before the R2 upload — reject non-Word zips early.
+    // Zip-bomb guard (real inflated size + entry count) BEFORE pizzip touches it,
+    // then the structural check — both before the R2 upload.
+    const zipError = docxZipError(bytes);
+    if (zipError) {
+      return { error: zipError };
+    }
     if (!isValidDocx(bytes)) {
       return { error: "Geçerli bir Word (.docx) şablonu yükleyin." };
     }

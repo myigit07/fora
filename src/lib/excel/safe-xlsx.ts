@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads";
+import { zipCentralDirectoryCheck } from "@/lib/zip-safety";
 
 // Untrusted .xlsx parsing for the server-side importers. SheetJS parsing is
 // synchronous and CPU/memory bound, so it runs in a worker_threads worker that is
@@ -20,8 +21,6 @@ export type SafeReadResult =
   | { ok: false; error: string };
 
 const ZIP_LOCAL = 0x04034b50;
-const ZIP_CENTRAL = 0x02014b50;
-const ZIP_EOCD = 0x06054b50;
 
 export const XLSX_INVALID_ERROR = "Dosya okunamadı. Lütfen geçerli bir .xlsx dosyası yükleyin.";
 const TOO_BIG_ERROR = "Dosyanın açılmış içeriği izin verilen boyutu aşıyor (en fazla 50 MB).";
@@ -32,31 +31,15 @@ const TOO_BIG_ERROR = "Dosyanın açılmış içeriği izin verilen boyutu aşı
  * worker re-measures by actually inflating with an output cap.
  */
 export function precheckXlsxZip(buf: Uint8Array): string | null {
-  if (buf.length < 22) return XLSX_INVALID_ERROR;
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  if (view.getUint32(0, true) !== ZIP_LOCAL) {
+  if (buf.length >= 4 && new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(0, true) !== ZIP_LOCAL) {
     return "Geçersiz dosya formatı. Lütfen geçerli bir .xlsx dosyası yükleyin.";
   }
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--) {
-    if (view.getUint32(i, true) === ZIP_EOCD) { eocd = i; break; }
-  }
-  if (eocd < 0) return XLSX_INVALID_ERROR;
-  const entries = view.getUint16(eocd + 10, true);
-  const cdSize = view.getUint32(eocd + 12, true);
-  const cdOffset = view.getUint32(eocd + 16, true);
-  if (entries === 0xffff || cdOffset === 0xffffffff) return XLSX_INVALID_ERROR; // ZIP64: never a legit import
-  if (entries > MAX_XLSX_ZIP_ENTRIES) return XLSX_INVALID_ERROR;
-  if (cdOffset + cdSize > buf.length) return XLSX_INVALID_ERROR;
-  let p = cdOffset;
-  let declared = 0;
-  for (let n = 0; n < entries; n++) {
-    if (p + 46 > buf.length || view.getUint32(p, true) !== ZIP_CENTRAL) return XLSX_INVALID_ERROR;
-    declared += view.getUint32(p + 24, true);
-    if (declared > MAX_XLSX_DECOMPRESSED_BYTES) return TOO_BIG_ERROR;
-    p += 46 + view.getUint16(p + 28, true) + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
-  }
-  return null;
+  const problem = zipCentralDirectoryCheck(buf, {
+    maxBytes: MAX_XLSX_DECOMPRESSED_BYTES,
+    maxEntries: MAX_XLSX_ZIP_ENTRIES,
+  });
+  if (problem === "too_big") return TOO_BIG_ERROR;
+  return problem ? XLSX_INVALID_ERROR : null;
 }
 
 // Worker source (plain CommonJS, run with eval so no bundler path is involved;

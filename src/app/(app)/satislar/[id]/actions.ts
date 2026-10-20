@@ -50,6 +50,7 @@ import {
   type SaleApartmentFeaturesValues,
 } from "./schema";
 import { actionErrorMessage } from "@/lib/action-error";
+import { UserError } from "@/lib/user-error";
 
 async function getOwnedSale(saleId: string, companyId: string) {
   const sale = await prisma.sale.findUnique({
@@ -1139,10 +1140,12 @@ export async function generateContract(saleId: string, language: ContractLanguag
         imagePlanIds
       );
       filled = fillContractTemplate(templateBytes, data, planImages);
-    } catch {
+    } catch (e) {
       return {
         error:
-          "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
+          e instanceof UserError
+            ? e.message
+            : "Şablon doldurulurken bir hata oluştu. Şablondaki etiketlerin doğru yazıldığından emin olun.",
       };
     }
 

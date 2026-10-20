@@ -286,7 +286,8 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   worker with timeout + heap limit, null-prototype rows) — never `XLSX.read` on the main thread.
   A `.docx` template is checked with `docxZipError` (`src/lib/zip-safety.ts`: real inflated size
   ≤ 50 MB, ≤ 1000 entries) on upload AND in `fillContractTemplate` before pizzip opens it.
-  `xlsx` is pinned to the official SheetJS tarball (cdn.sheetjs.com, not npm).
+  `xlsx` is the official SheetJS 0.20.3 tarball vendored at `vendor/xlsx-0.20.3.tgz` (`file:` dependency,
+  same sha512 as cdn.sheetjs.com; builds never hit the CDN). Upgrade = replace the tgz + `npm install`.
 - **Secret-holding modules start with `import "server-only"`** (`prisma`, `storage/r2-client`, `auth`,
   `session`, `admin-*`, `whatsapp-ai/notify/welcome`): a client import fails the build. tsx scripts
   run with `--import ./scripts/server-only-shim.mjs` (already in every npm script and the Prisma seed)

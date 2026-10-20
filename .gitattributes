@@ -1,0 +1,2 @@
+# Vendored package tarballs are binary (never line-ending converted).
+*.tgz binary

@@ -31,6 +31,7 @@ npm run test:xlsx-safety       # untrusted .xlsx reader: bombs, forged <dimensio
 npm run test:pdf-limits        # image header checks, logo re-encode, render semaphore, report budget
 npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS), hourly limit
 npm run test:action-error      # client error text: UserError verbatim, else generic + reference code (log: code + errorSummary)
+npm run test:csp               # app CSP builder: nonce + strict-dynamic, no unsafe-inline scripts, R2 img hosts
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -220,9 +221,15 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`,
   `ANTHROPIC_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
   `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, `TZ`.
-- Security headers + CSP in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS;
-  `script-src`/`style-src` `'unsafe-inline'` is a documented tradeoff for next-themes/Framer/Vanta/
-  tsParticles; `'unsafe-eval'` dev-only). Config: Railway service settings (no `railway.json`), `prisma.config.ts`.
+- Static security headers in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS,
+  Referrer-Policy, Permissions-Policy, `poweredByHeader: false`). **CSP is per request in
+  `src/proxy.ts`** (`src/lib/csp.ts`, `npm run test:csp`): nonce + `'strict-dynamic'` script-src (no
+  `'unsafe-inline'`; `'unsafe-eval'` dev-only), img-src `'self' data: blob:` + the R2 host. Every inline
+  `<script>` needs `nonce={await getCspNonce()}` (`src/lib/csp-nonce.ts`). style-src keeps
+  `'unsafe-inline'` (style attributes). Rollout: `CSP_MODE` in `proxy.ts` is `report-only` next to the
+  legacy enforced CSP in `next.config.mjs` until a clean staging run. zod runs `jitless`
+  (`components/zod-jitless.tsx`) so it never probes `new Function`. Config: Railway service settings
+  (no `railway.json`), `prisma.config.ts`.
 - **One development machine** (holds `C:\MFP`); other computers connect via Chrome Remote Desktop.
   `C:\MFP-ESKI` is an old copy — never treat it as a live checkout. Commit/push only with the user's
   approval.

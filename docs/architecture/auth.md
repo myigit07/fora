@@ -58,6 +58,8 @@
   `src/lib/permissions.ts`, bkz. CLAUDE.md "Roles").
 - `/login` zaten girişli kullanıcıyı `app/login/page.tsx` içinde `getCurrentUser` ile yönlendirir
   (pasifleştirilmiş hesap null döner, döngü olmaz).
+- `proxy.ts` ayrıca her istekte nonce'lu CSP'yi üretir (`src/lib/csp.ts`; istek başlığına `x-nonce` +
+  CSP, yanıta CSP — `/admin*` ve açık yollar dahil her yanıtta).
 - `proxy.ts` (Next 16'da `middleware.ts`'in yeni adı): yalnız JWT-şekli kapısı (`getToken`, jose,
   edge): oturumsuz, oturum claim'leri eksik ya da mutlak ömrü dolmuş → `/login`; rolün açamayacağı sayfa (`pagePermissionFor` + `can`, JWT'deki rol)
   → `homeFor(role)` (SATIS → `/satislar`) — yalnız erken yönlendirme, asıl kontrol sayfadadır;

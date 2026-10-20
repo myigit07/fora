@@ -40,6 +40,7 @@
     "test:tcmb": "tsx scripts/test-tcmb.ts",
     "test:whatsapp-access": "tsx scripts/test-whatsapp-access.ts",
     "test:action-error": "tsx scripts/test-action-error.ts",
+    "test:csp": "tsx scripts/test-csp.ts",
     "test:xlsx-safety": "tsx scripts/test-xlsx-safety.ts"
   },
   "dependencies": {

@@ -1,9 +1,6 @@
-// 'unsafe-inline' on script-src/style-src is a documented tradeoff, not an
-// oversight: next-themes injects a small inline <script> pre-hydration to set
-// the theme class (avoiding a flash of the wrong theme), and several UI/
-// animation libs here (Tailwind's compiled output, Framer Motion, Vanta,
-// tsParticles) rely on inline styles. Tightening this to a per-request nonce
-// is a larger follow-up, not part of this pass.
+// LEGACY enforced CSP — kept only while the per-request nonce CSP built in
+// src/proxy.ts (src/lib/csp.ts) runs as Content-Security-Policy-Report-Only.
+// When that one is switched to enforce, delete this header.
 // React/Next dev mode needs eval() for HMR and source-mapped stack traces;
 // production bundles never do, so 'unsafe-eval' is dev-only.
 const isDev = process.env.NODE_ENV === "development";
@@ -20,8 +17,27 @@ const CSP = [
   "connect-src 'self'",
 ].join("; ");
 
+const PERMISSIONS_POLICY = [
+  "camera=()",
+  "microphone=()",
+  "geolocation=()",
+  "payment=()",
+  "usb=()",
+  "serial=()",
+  "bluetooth=()",
+  "hid=()",
+  "midi=()",
+  "magnetometer=()",
+  "gyroscope=()",
+  "accelerometer=()",
+  "display-capture=()",
+  "browsing-topics=()",
+].join(", ");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // No "X-Powered-By: Next.js" fingerprint.
+  poweredByHeader: false,
   // sharp is a native addon (loads a platform .node that in turn depends on
   // sibling libvips DLLs). It must be require()d straight from node_modules,
   // never bundled — bundling relocates/rewrites the load so the native binary
@@ -57,6 +73,8 @@ const nextConfig = {
             value: "max-age=63072000; includeSubDomains; preload",
           },
           { key: "Content-Security-Policy", value: CSP },
+          // Browser features the app never uses.
+          { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
           // The app must never be indexed (marketing site is a separate service).
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],

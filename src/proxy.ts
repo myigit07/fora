@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { validSessionClaims } from "@/lib/session-policy";
+import { buildCsp, createNonce, r2ImageSources, type CspMode } from "@/lib/csp";
 import { can, homeFor, pagePermissionFor } from "@/lib/permissions";
 
 // IMPORTANT: middleware/proxy runs in a constrained (Edge-bundled) runtime.
@@ -33,7 +34,35 @@ function isPublicPath(pathname: string) {
   );
 }
 
+// Nonce CSP (src/lib/csp.ts), built per request. Rollout: Report-Only first,
+// next to the old enforced policy in next.config.mjs; switch CSP_MODE to
+// "enforce" (and drop the static one) only after a clean staging run.
+const CSP_MODE = "report-only" as CspMode;
+const CSP_HEADER =
+  CSP_MODE === "enforce" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
+
 export async function proxy(req: NextRequest) {
+  const nonce = createNonce();
+  const csp = buildCsp({
+    nonce,
+    isDev: process.env.NODE_ENV === "development",
+    mode: CSP_MODE,
+    imgSources: r2ImageSources({ R2_ENDPOINT: process.env.R2_ENDPOINT, R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID }),
+  });
+  // Next reads the nonce from the REQUEST CSP header and nonces its own scripts;
+  // x-nonce is for our inline scripts (getCspNonce). Both are always overwritten,
+  // so a client cannot pick the nonce.
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set(CSP_HEADER.toLowerCase(), csp);
+  const pass = () => NextResponse.next({ request: { headers: requestHeaders } });
+
+  const res = await route(req, pass);
+  res.headers.set(CSP_HEADER, csp);
+  return res;
+}
+
+async function route(req: NextRequest, pass: () => NextResponse): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
 
   // /admin (page) and /api/admin (e.g. the logs export route) are a standalone
@@ -44,7 +73,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/admin/") ||
     pathname.startsWith("/api/admin/")
   ) {
-    return NextResponse.next();
+    return pass();
   }
 
   // Public paths pass through. Bouncing an already-logged-in user away from
@@ -52,7 +81,7 @@ export async function proxy(req: NextRequest) {
   // so a deactivated account stays on /login instead of looping) — NOT here,
   // because a DB call is not allowed in the middleware runtime.
   if (isPublicPath(pathname)) {
-    return NextResponse.next();
+    return pass();
   }
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
@@ -76,7 +105,7 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(new URL(homeFor(role), req.url));
   }
 
-  return NextResponse.next();
+  return pass();
 }
 
 export const config = {

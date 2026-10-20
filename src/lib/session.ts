@@ -1,3 +1,4 @@
+import "server-only";
 import { cookies, headers } from "next/headers";
 import { getToken, type JWT } from "next-auth/jwt";
 import { prisma } from "@/lib/prisma";

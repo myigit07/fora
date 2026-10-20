@@ -285,6 +285,10 @@ connection procedure: `docs/dev/staging-db-connect.md`). Normal UI writes are fi
   (`src/lib/excel/safe-xlsx.ts`: zip signature, 50 MB decompressed cap, per-sheet row caps, killable
   worker with timeout + heap limit, null-prototype rows) — never `XLSX.read` on the main thread.
   `xlsx` is pinned to the official SheetJS tarball (cdn.sheetjs.com, not npm).
+- **Secret-holding modules start with `import "server-only"`** (`prisma`, `storage/r2-client`, `auth`,
+  `session`, `admin-*`, `whatsapp-ai/notify/welcome`): a client import fails the build. tsx scripts
+  run with `--import ./scripts/server-only-shim.mjs` (already in every npm script and the Prisma seed)
+  — use it for any new script that reaches these modules.
 - **Server logs carry no personal data** (Railway logs live in the US): never pass phone numbers,
   e-mails, message bodies or raw error objects/messages to `console.*` — use `maskPhone` /
   `errorSummary` (name + code only) from `src/lib/log-safe.ts`.

@@ -1,3 +1,4 @@
+import "server-only";
 import { cookies } from "next/headers";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";

@@ -1,3 +1,4 @@
+import "server-only";
 import twilio from "twilio";
 import { prisma } from "@/lib/prisma";
 import type { NotificationEventType } from "@/generated/prisma/client";

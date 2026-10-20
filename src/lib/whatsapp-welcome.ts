@@ -1,3 +1,4 @@
+import "server-only";
 import twilio from "twilio";
 
 const WELCOME_MESSAGE =

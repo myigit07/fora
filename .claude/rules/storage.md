@@ -50,7 +50,8 @@ Update IN PLACE; no history.
     check that `word/document.xml` exists (pizzip). It is NOT in the defaults.
 
 ## Wired fields
-- `Customer.photoKey` / `passportPdfKey`.
+- `Customer.photoKey` / `passportPdfKey`: new uploads under `companies/<companyId>/customers/<id>/<field>/`;
+  older objects keep their `customers/<id>/…` key (reads always use the stored key — never rewrite).
 - `Apartment.planKey` (required on single-add create).
 - `Agent.signatureCircularKey`.
 - `ContractTemplate.fileKey`.

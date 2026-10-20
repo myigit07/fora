@@ -273,7 +273,9 @@ async function uploadCustomerFile(
   const result = await uploadFile({
     bytes,
     declaredType: file.type,
-    keyPrefix: `customers/${id}/${field}`,
+    // Company-scoped key. Objects uploaded under the old `customers/<id>/…` prefix stay
+    // where they are: reads always use the key stored on the row.
+    keyPrefix: `companies/${user.companyId}/customers/${id}/${field}`,
     constraints:
       field === "photo"
         ? { maxBytes: MAX_PHOTO_SIZE_BYTES, allowedTypes: IMAGE_ONLY_TYPES }

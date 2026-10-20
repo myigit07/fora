@@ -199,8 +199,9 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 
 ## Deployment
 
-- **Railway**, Nixpacks. Builds run **Node 24**: `NIXPACKS_NODE_VERSION` is unset and Nixpacks resolves
-  `engines.node` (`>=20.19.0`) to the newest major — `.node-version`/`.nvmrc` (20) do not pin it. Start:
+- **Railway**, Nixpacks. **Node 24 is pinned** everywhere: `engines.node` `24.x` (what Nixpacks reads;
+  `NIXPACKS_NODE_VERSION` is unset), `.nvmrc` and `.node-version` (24). Test scripts need Node 24
+  (`module.registerHooks` in `scripts/server-only-shim.mjs`). Start:
   `prisma migrate deploy && npm run start`. **Healthcheck must stay on `/api/health`**
   (`src/app/api/health/route.ts`, unauthenticated 200) — `/` redirects to `/login` (307) and the
   probe then kills the container (full 502 outage).

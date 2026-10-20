@@ -16,7 +16,8 @@ Update IN PLACE; no history.
 ## API (`index.ts`)
 - `uploadFile({bytes, declaredType?, keyPrefix?, constraints?})` → validates, `PutObject`, returns
   the object KEY. Persist keys, never URLs. `constraints` `{maxBytes?, allowedTypes?}` tighten limits
-  per field.
+  per field. An R2 failure returns "Dosya yüklenemedi (kod: XXXXXX). Sorun devam ederse bu kodu
+  iletin." (`actionErrorMessage` with a lead text; the log has the same code + errorSummary).
 - `getPresignedDownloadUrl(key, expiresInSeconds = 3600)`: the bucket stays PRIVATE.
   Presign only on guarded pages, and only NON-sensitive files (floor plan, contract templates,
   customer photo shown inline as an avatar — auditing every render would be noise).

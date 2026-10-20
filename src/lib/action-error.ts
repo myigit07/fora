@@ -16,18 +16,22 @@ function errorRef(): string {
   return ref;
 }
 
-/** The generic text for an unexpected error, for a given reference code. */
-export function unexpectedErrorMessage(ref: string): string {
-  return `Bir hata oluştu (kod: ${ref}). Sorun devam ederse bu kodu iletin.`;
+/**
+ * The text for an unexpected error with its reference code. `lead` may name what
+ * failed in user terms (e.g. "Dosya yüklenemedi") — never internals.
+ */
+export function unexpectedErrorMessage(ref: string, lead = "Bir hata oluştu"): string {
+  return `${lead} (kod: ${ref}). Sorun devam ederse bu kodu iletin.`;
 }
 
 /**
  * The message to return as `{ error }` from a catch. `scope` names the
- * action/area in the server log (never personal data).
+ * action/area in the server log (never personal data); `lead` optionally names
+ * the failed operation for the user (default "Bir hata oluştu").
  */
-export function actionErrorMessage(e: unknown, scope: string): string {
+export function actionErrorMessage(e: unknown, scope: string, lead?: string): string {
   if (e instanceof UserError) return e.message;
   const ref = errorRef();
   console.error(`[${scope}] beklenmeyen hata (kod: ${ref})`, errorSummary(e));
-  return unexpectedErrorMessage(ref);
+  return unexpectedErrorMessage(ref, lead);
 }

@@ -62,6 +62,17 @@ test("beklenmeyen hata: genel mesaj + kod; log aynı kod + yalnız name/code", (
   assert.ok(!result.includes("ECONNREFUSED"));
 });
 
+test("anlamlı başlık + kod (ör. R2 yükleme hatası)", () => {
+  const { result, logged } = captureConsoleError(() =>
+    actionErrorMessage(new Error("PutObject failed for customers/x"), "storage:uploadFile", "Dosya yüklenemedi")
+  );
+  const m = result.match(/^Dosya yüklenemedi \(kod: ([A-HJ-NP-Z2-9]{6})\)\. Sorun devam ederse bu kodu iletin\.$/);
+  assert.ok(m, result);
+  assert.ok(JSON.stringify(logged[0]).includes(`kod: ${m[1]}`));
+  assert.ok(!JSON.stringify(logged[0]).includes("customers/x"));
+  assert.equal(actionErrorMessage(new UserError("Geçersiz dosya türü."), "t", "Dosya yüklenemedi"), "Geçersiz dosya türü.");
+});
+
 test("Error olmayan değerler de genel mesaja düşer", () => {
   const { result } = captureConsoleError(() => actionErrorMessage("boom", "t"));
   assert.match(result, /^Bir hata oluştu \(kod: /);

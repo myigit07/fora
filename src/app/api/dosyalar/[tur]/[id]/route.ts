@@ -103,7 +103,7 @@ export async function GET(
   try {
     url = await getPresignedDownloadUrl(file.key, FILE_URL_SECONDS);
   } catch (e) {
-    return new NextResponse(actionErrorMessage(e, `api/dosyalar:${tur}`), {
+    return new NextResponse(actionErrorMessage(e, `api/dosyalar:${tur}`, "Dosya açılamadı"), {
       status: 503,
       headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" },
     });

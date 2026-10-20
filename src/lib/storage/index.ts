@@ -64,7 +64,7 @@ export async function uploadFile(params: {
     return { ok: true, key, mimeType: validation.mimeType };
   } catch (e) {
     // Generic text + reference code; the log carries the same code + errorSummary.
-    return { ok: false, error: actionErrorMessage(e, "storage:uploadFile") };
+    return { ok: false, error: actionErrorMessage(e, "storage:uploadFile", "Dosya yüklenemedi") };
   }
 }
 

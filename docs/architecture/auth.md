@@ -31,11 +31,15 @@
 - Sabit `DUMMY_PASSWORD_HASH` bcrypt süresini eşitler → login e-posta keşfine kullanılamaz.
   bcrypt maliyeti `BCRYPT_COST` = 12 (`src/lib/password-policy`); daha düşük maliyetli eski hash'ler
   bir sonraki başarılı girişte 12'ye yükseltilir.
-- **İstemci IP'si** `src/lib/client-ip.ts`: `X-Forwarded-For`'un EN SAĞDAKİ değeri, yoksa
-  `X-Real-IP`. Önde yalnız Railway edge var (Cloudflare kayıtları DNS only); edge istemcinin
-  gönderdiği bu başlıkları değiştirir (staging'de ölçüldü: sahte değer uygulamaya ulaşmıyor). Railway
-  önüne proxy (ör. Cloudflare turuncu bulut) konursa bu fonksiyon o proxy'nin başlığına
-  (`CF-Connecting-IP`) geçirilmeli. Audit `ipAddress` da buradan gelir.
+- **İstemci IP'si** `src/lib/client-ip.ts` (tek kaynak: login/admin limitleri, audit `ipAddress`,
+  audit metadata). Eş = `X-Forwarded-For`'un EN SAĞDAKİ değeri, yoksa `X-Real-IP` — Railway edge
+  istemcinin gönderdiği bu başlıkları değiştirir (staging'de ölçüldü), yani bu Railway'in gördüğü
+  TCP eşidir. **Eş Cloudflare'in yayımlanmış aralığındaysa** (turuncu bulut) geçerli
+  `CF-Connecting-IP` istemci IP'sidir; değilse (DNS only, ya da Cloudflare'i atlayıp doğrudan
+  Railway'e gelen istek) `CF-Connecting-IP` yok sayılır ve eş kullanılır. Böylece proxy açılıp
+  kapanınca ayar gerekmez ve gri bulutta istemcinin uydurduğu `CF-Connecting-IP` işe yaramaz.
+  Aralık listesi dosyada sabittir (cloudflare.com/ips); eksik kalan yeni bir aralık yalnız o
+  edge'den gelenlerin Cloudflare IP'siyle kovalanması demektir, sahte başlığa güven değil.
 - **Login rate-limit** `src/lib/login-limits.ts` (yalnız başarısız denemeler sayılır, DB/bcrypt/audit
   işinden ÖNCE kontrol edilir): IP başına 30 / 15 dk; e-posta+IP başına 5 / 15 dk (başarılı giriş
   sıfırlar; üçüncü kişi kurbanı başka IP'den kilitleyemez); e-posta başına (tüm IP'ler) 50 / 60 dk.

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import { safeCallbackUrl } from "../src/lib/safe-redirect";
-import { clientIpFrom } from "../src/lib/client-ip";
+import { clientIpFrom, isCloudflareIp } from "../src/lib/client-ip";
 import { BCRYPT_COST, MIN_PASSWORD_LENGTH, passwordPolicyError } from "../src/lib/password-policy";
 import {
   adminLoginLimits,
@@ -58,6 +58,28 @@ test("istemci IP: X-Forwarded-For'un en sağdaki değeri, yoksa X-Real-IP", () =
   assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": " , ", "x-real-ip": "149.34.216.10" })), "149.34.216.10");
   assert.equal(clientIpFrom(headersOf({ "x-real-ip": "149.34.216.10" })), "149.34.216.10");
   assert.equal(clientIpFrom(headersOf({})), null);
+});
+
+test("istemci IP: CF-Connecting-IP yalnız eş (en sağdaki XFF) Cloudflare aralığındaysa", () => {
+  // proxied (orange): peer is a Cloudflare edge → CF-Connecting-IP is the client
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "162.158.1.20", "cf-connecting-ip": "149.34.216.10" })), "149.34.216.10");
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "6.6.6.6, 172.70.1.1", "cf-connecting-ip": "2a02:e0:1::5" })), "2a02:e0:1::5");
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "2a06:98c1::7", "cf-connecting-ip": "149.34.216.10" })), "149.34.216.10");
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "::ffff:104.16.0.9", "cf-connecting-ip": "149.34.216.10" })), "149.34.216.10");
+  // proxied but header missing/garbage → the peer (never an unparsed value)
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "162.158.1.20" })), "162.158.1.20");
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "162.158.1.20", "cf-connecting-ip": "not-an-ip" })), "162.158.1.20");
+  // DNS only (grey): a client-sent CF-Connecting-IP is ignored
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "149.34.216.10", "cf-connecting-ip": "1.2.3.4" })), "149.34.216.10");
+  assert.equal(clientIpFrom(headersOf({ "x-real-ip": "149.34.216.10", "cf-connecting-ip": "1.2.3.4" })), "149.34.216.10");
+  assert.equal(clientIpFrom(headersOf({ "cf-connecting-ip": "1.2.3.4" })), null);
+  // a spoofed Cloudflare IP left of the peer does not count
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "162.158.1.20, 149.34.216.10", "cf-connecting-ip": "1.2.3.4" })), "149.34.216.10");
+  // range edges
+  assert.equal(isCloudflareIp("104.23.255.255"), true);
+  assert.equal(isCloudflareIp("104.32.0.0"), false);
+  assert.equal(isCloudflareIp("2606:4701::1"), false);
+  assert.equal(isCloudflareIp("x"), false);
 });
 
 test("şifre politikası: uzunluk, yaygın şifre, çeşitlilik, e-posta/ad", () => {

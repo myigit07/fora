@@ -33,13 +33,16 @@ export function isCloudflareIp(ip: string): boolean {
   return cloudflare.check(v, isIP(v) === 6 ? "ipv6" : "ipv4");
 }
 
-// Railway's HTTP edge REPLACES any client-sent X-Forwarded-For / X-Real-IP (verified
-// on staging: spoofed values never reached the app), so the RIGHT-most entry is the
-// TCP peer Railway saw (right-most also stays correct if the edge ever appended).
+// Measured on staging (header probe vs. Railway's HTTP-log srcIp): Railway's edge
+// DISCARDS client-sent X-Forwarded-For / X-Real-IP and writes the connection it saw
+// (= srcIp) into X-Real-IP and as the LEFT-most X-Forwarded-For entry; an internal
+// Railway hop then APPENDS its own, changing public IP on the right
+// ("client, railway-hop"). So the peer Railway saw is X-Real-IP, else the left-most
+// X-Forwarded-For entry — never the right-most one.
 //
 // Two deployment states, both handled without a switch:
 // - DNS only (grey cloud): the peer IS the client. A client-sent CF-Connecting-IP
-//   reaches the app untouched (no Cloudflare to strip it), so it must NOT be trusted.
+//   reaches the app untouched (measured: no one strips it), so it must NOT be trusted.
 // - Proxied (orange cloud): the peer is a Cloudflare edge; Cloudflare overwrites
 //   CF-Connecting-IP with the real client, so it is authoritative.
 // CF-Connecting-IP is therefore trusted ONLY when the peer is inside Cloudflare's
@@ -47,13 +50,8 @@ export function isCloudflareIp(ip: string): boolean {
 // sets the header itself on everything it forwards (incl. Worker subrequests). A
 // client bypassing Cloudflare to hit Railway directly is its own peer → header ignored.
 export function clientIpFrom(h: HeaderGetter): string | null {
-  const forwardedFor = h.get("x-forwarded-for");
-  const last = forwardedFor
-    ?.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .pop();
-  const peer = last || h.get("x-real-ip")?.trim() || null;
+  const firstForwarded = h.get("x-forwarded-for")?.split(",")[0];
+  const peer = normalizeIp(h.get("x-real-ip")) ?? normalizeIp(firstForwarded);
   if (peer && isCloudflareIp(peer)) {
     const cf = normalizeIp(h.get("cf-connecting-ip"));
     if (cf) return cf;

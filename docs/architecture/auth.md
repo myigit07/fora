@@ -32,9 +32,11 @@
   bcrypt maliyeti `BCRYPT_COST` = 12 (`src/lib/password-policy`); daha düşük maliyetli eski hash'ler
   bir sonraki başarılı girişte 12'ye yükseltilir.
 - **İstemci IP'si** `src/lib/client-ip.ts` (tek kaynak: login/admin limitleri, audit `ipAddress`,
-  audit metadata). Eş = `X-Forwarded-For`'un EN SAĞDAKİ değeri, yoksa `X-Real-IP` — Railway edge
-  istemcinin gönderdiği bu başlıkları değiştirir (staging'de ölçüldü), yani bu Railway'in gördüğü
-  TCP eşidir. **Eş Cloudflare'in yayımlanmış aralığındaysa** (turuncu bulut) geçerli
+  audit metadata). Railway'in yapısı (staging'de başlık sondası + Railway HTTP log `srcIp` ile
+  ölçüldü): edge istemcinin gönderdiği `X-Forwarded-For` / `X-Real-IP`'yi atar, gördüğü bağlantıyı
+  `X-Real-IP`'ye ve XFF'nin EN SOLUNA yazar; ardından Railway'in iç hop'u kendi (değişen, genel)
+  IP'sini SAĞA ekler: `istemci, railway-hop`. Bu yüzden eş = geçerli `X-Real-IP`, yoksa XFF'nin en
+  soldaki değeri — en sağdaki asla. **Eş Cloudflare'in yayımlanmış aralığındaysa** (turuncu bulut) geçerli
   `CF-Connecting-IP` istemci IP'sidir; değilse (DNS only, ya da Cloudflare'i atlayıp doğrudan
   Railway'e gelen istek) `CF-Connecting-IP` yok sayılır ve eş kullanılır. Böylece proxy açılıp
   kapanınca ayar gerekmez ve gri bulutta istemcinin uydurduğu `CF-Connecting-IP` işe yaramaz.

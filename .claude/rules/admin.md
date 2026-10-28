@@ -54,7 +54,8 @@ Update IN PLACE; no history.
   - The seven catalogs.
 - `/admin/users/new?companyId=…`: reachable only from a company's Kullanıcılar section. The company
   is locked; a missing or unknown id redirects to `/admin`.
-- `/admin/logs`: global audit viewer + Excel export.
+- `/admin/logs`: global audit viewer + Excel export — the ONLY surface that shows audit IPs
+  (`ip_address` column + "IP Adresi" in the export; rows older than 12 months show the masked value).
 - There is no public `/setup`. On an empty DB the owner bootstraps the first company + user here.
 
 ## Catalogs (company-scoped, add / activate-deactivate / reorder, NEVER deleted)

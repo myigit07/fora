@@ -31,6 +31,8 @@ export async function GET(req: NextRequest) {
   const logs = await prisma.auditLog.findMany({
     where,
     include: { user: { select: { name: true } } },
+    // IP is admin-panel only (src/lib/audit-visibility.ts) — never in this export.
+    omit: { ipAddress: true, userAgent: true },
     orderBy: { createdAt: "desc" },
     take: MAX_EXPORT_ROWS,
   });

@@ -163,3 +163,6 @@ Update IN PLACE; no history.
   export (`api/log-kayitlari/disa-aktar`, same key).
 - Rendering/filters: `audit-log-display.ts` / `audit-log-filters.ts`; the date filter uses
   `toLocalDateParam`.
+- **No IP here, for any role:** the list action and the export `omit` `ipAddress`, and the list
+  drops `metadata.ip` (`withoutIp`, `src/lib/audit-visibility.ts`) before returning. Audit IPs are
+  shown only in `/admin/logs` (column + admin Excel).

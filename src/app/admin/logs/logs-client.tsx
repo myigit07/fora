@@ -204,12 +204,13 @@ export function LogsClient({ companies }: { companies: CompanyOption[] }) {
                 <TableHead>Varlık</TableHead>
                 <TableHead>Özet</TableHead>
                 <TableHead>İşlem Detayı</TableHead>
+                <TableHead>IP</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center text-muted-foreground">
                     {isPending ? "Yükleniyor..." : "Kayıt bulunamadı."}
                   </TableCell>
                 </TableRow>
@@ -234,21 +235,17 @@ export function LogsClient({ companies }: { companies: CompanyOption[] }) {
                     <TableCell className="whitespace-normal text-muted-foreground">
                       {describeAuditRow(row)}
                     </TableCell>
+                    <TableCell className="font-mono text-xs">{row.ipAddress ?? "—"}</TableCell>
                   </TableRow>
                   {expandedId === row.id && (
                     <TableRow>
-                      <TableCell colSpan={7}>
+                      <TableCell colSpan={8}>
                         <div className="space-y-3 rounded bg-muted/30 p-3">
                           <AuditLogChanges
                             oldValues={row.oldValues}
                             newValues={row.newValues}
                             metadata={row.metadata}
                           />
-                          {row.ipAddress && (
-                            <p className="text-xs text-muted-foreground">
-                              IP: {row.ipAddress}
-                            </p>
-                          )}
                         </div>
                       </TableCell>
                     </TableRow>

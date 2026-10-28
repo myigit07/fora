@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/guards";
 import { buildAuditLogWhere } from "@/lib/audit-log-filters";
 import { AUDIT_ACTION_LABELS } from "@/lib/labels";
 import { actionErrorMessage } from "@/lib/action-error";
+import { withoutIp } from "@/lib/audit-visibility";
 
 const PAGE_SIZE = 50;
 
@@ -60,6 +61,7 @@ export async function fetchCompanyAuditLogs(
       prisma.auditLog.findMany({
         where,
         include: { user: { select: { name: true } } },
+        omit: { ipAddress: true, userAgent: true },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
@@ -80,7 +82,9 @@ export async function fetchCompanyAuditLogs(
         entityName: r.entityName,
         oldValues: r.oldValues,
         newValues: r.newValues,
-        metadata: r.metadata,
+        // No IP reaches the in-app viewer (admin panel only): ipAddress is not
+        // returned and the masked metadata.ip is dropped.
+        metadata: withoutIp(r.metadata),
       })),
       total,
       page,

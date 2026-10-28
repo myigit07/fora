@@ -12,6 +12,7 @@
 // anahtarı haritada yoksa tsc zaten yakalar (PermissionKey tipi).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { withoutIp } from "../src/lib/audit-visibility";
 import { join, relative, sep } from "node:path";
 
 const ROOT = join(__dirname, "..", "src");
@@ -192,6 +193,26 @@ test("hassas dosyalar yalnız /api/dosyalar üzerinden (yetki + audit) açılıy
   }
   assert.ok(src.includes("checkPermissionRoute(kind.permission)"));
   assert.ok(src.includes('action: "DOWNLOAD"'));
+});
+
+test("audit IP'si yalnız admin panelinde: uygulama içi log ekranı ve dışa aktarımı IP taşımaz", () => {
+  const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+  const list = read("app/(app)/log-kayitlari/actions.ts");
+  const exp = read("app/api/log-kayitlari/disa-aktar/route.ts");
+  for (const [name, src] of [["log-kayitlari/actions.ts", list], ["log-kayitlari/disa-aktar", exp]] as const) {
+    assert.ok(/omit:\s*\{\s*ipAddress:\s*true/.test(src), `${name}: ipAddress omit edilmeli`);
+    const code = src.replace(/\/\/[^\n]*/g, "").replace(/omit:\s*\{[^}]*\}/g, "");
+    assert.ok(!/\bipAddress\b/.test(code), `${name}: ipAddress okunmamalı`);
+  }
+  assert.ok(/metadata:\s*withoutIp\(r\.metadata\)/.test(list), "liste metadata.ip'yi ayıklamalı");
+  // the in-app client never renders an IP
+  assert.ok(!/ipAddress|\bIP\b/.test(read("app/(app)/log-kayitlari/log-kayitlari-client.tsx")));
+  // admin surfaces DO show it
+  assert.ok(read("app/admin/logs/logs-client.tsx").includes("row.ipAddress"));
+  assert.ok(read("app/api/admin/logs/export/route.ts").includes('"IP Adresi": l.ipAddress'));
+  assert.deepEqual(withoutIp({ kind: "x", ip: "1.2.3.x", rowCount: 2 }), { kind: "x", rowCount: 2 });
+  assert.equal(withoutIp(null), null);
+  assert.deepEqual(withoutIp(["ip"]), ["ip"]);
 });
 
 console.log(`\n${passed} test geçti.`);

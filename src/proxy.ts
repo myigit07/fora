@@ -25,6 +25,8 @@ function isPublicPath(pathname: string) {
     // path `/` redirects unauthenticated traffic, so it can't serve as the
     // healthcheck target.
     pathname === "/api/health" ||
+    // TEMPORARY staging header probe (404 unless staging + token) — remove with the route.
+    pathname === "/api/debug-headers" ||
     // Crawlers fetch robots.txt without a session; it must answer 200
     // (Disallow: /, src/app/robots.ts) instead of redirecting to /login.
     pathname === "/robots.txt" ||

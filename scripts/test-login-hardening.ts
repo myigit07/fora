@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import { safeCallbackUrl } from "../src/lib/safe-redirect";
-import { clientIpFrom } from "../src/lib/client-ip";
+import { clientIpFrom, isCloudflareIp } from "../src/lib/client-ip";
 import { BCRYPT_COST, MIN_PASSWORD_LENGTH, passwordPolicyError } from "../src/lib/password-policy";
 import {
   adminLoginLimits,
@@ -52,12 +52,48 @@ test("callbackUrl: yalnız tek '/' ile başlayan site içi yol kabul edilir", ()
   }
 });
 
-test("istemci IP: X-Forwarded-For'un en sağdaki değeri, yoksa X-Real-IP", () => {
-  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "149.34.216.10" })), "149.34.216.10");
-  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "203.0.113.7, 149.34.216.10" })), "149.34.216.10");
-  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": " , ", "x-real-ip": "149.34.216.10" })), "149.34.216.10");
-  assert.equal(clientIpFrom(headersOf({ "x-real-ip": "149.34.216.10" })), "149.34.216.10");
+// Headers as the app receives them behind Railway (measured): X-Real-IP = client =
+// left-most X-Forwarded-For; Railway appends its own, changing internal hop on the right.
+test("istemci IP: Railway yapısı — X-Real-IP, yoksa en soldaki X-Forwarded-For; sağdaki Railway hop'u değil", () => {
+  for (const hop of ["212.102.36.194", "89.222.123.193", "152.233.13.165"]) {
+    assert.equal(clientIpFrom(headersOf({ "x-real-ip": "149.34.216.22", "x-forwarded-for": `149.34.216.22, ${hop}` })), "149.34.216.22", hop);
+  }
+  // X-Real-IP missing or invalid → left-most X-Forwarded-For
+  assert.equal(clientIpFrom(headersOf({ "x-forwarded-for": "149.34.216.22, 212.102.36.194" })), "149.34.216.22");
+  assert.equal(clientIpFrom(headersOf({ "x-real-ip": "garbage", "x-forwarded-for": " 149.34.216.22 , 212.102.36.194" })), "149.34.216.22");
+  assert.equal(clientIpFrom(headersOf({ "x-real-ip": "2a02:e0:1::5", "x-forwarded-for": "2a02:e0:1::5, 212.102.36.194" })), "2a02:e0:1::5");
+  // nothing usable → null (never an unparsed value)
   assert.equal(clientIpFrom(headersOf({})), null);
+  assert.equal(clientIpFrom(headersOf({ "x-real-ip": "x", "x-forwarded-for": "not-an-ip, 212.102.36.194" })), null);
+});
+
+test("istemci IP: sahte başlıklar (gri bulut) — Railway XFF/X-Real-IP'yi ezer, CF-Connecting-IP yok sayılır", () => {
+  // client sent XFF=1.2.3.4, X-Real-IP=5.6.7.8, CF-Connecting-IP=9.9.9.9; the app receives (measured):
+  const seen = { "x-real-ip": "149.34.216.22", "x-forwarded-for": "149.34.216.22, 152.233.13.165", "cf-connecting-ip": "9.9.9.9" };
+  assert.equal(clientIpFrom(headersOf(seen)), "149.34.216.22");
+  // a forged Cloudflare-looking CF header is still ignored while the peer is not Cloudflare
+  assert.equal(clientIpFrom(headersOf({ ...seen, "cf-connecting-ip": "162.158.1.20" })), "149.34.216.22");
+});
+
+test("istemci IP: turuncu bulut — eş Cloudflare aralığındaysa CF-Connecting-IP", () => {
+  const viaCf = (peer: string, cf?: string) =>
+    headersOf({ "x-real-ip": peer, "x-forwarded-for": `${peer}, 212.102.36.194`, ...(cf ? { "cf-connecting-ip": cf } : {}) });
+  assert.equal(clientIpFrom(viaCf("162.158.1.20", "149.34.216.22")), "149.34.216.22");
+  assert.equal(clientIpFrom(viaCf("172.70.1.1", "2a02:e0:1::5")), "2a02:e0:1::5");
+  assert.equal(clientIpFrom(viaCf("2a06:98c1::7", "149.34.216.22")), "149.34.216.22");
+  assert.equal(clientIpFrom(viaCf("::ffff:104.16.0.9", "149.34.216.22")), "149.34.216.22");
+  // CF header missing or garbage → the peer (Cloudflare's IP), never an unparsed value
+  assert.equal(clientIpFrom(viaCf("162.158.1.20")), "162.158.1.20");
+  assert.equal(clientIpFrom(viaCf("162.158.1.20", "not-an-ip")), "162.158.1.20");
+  // bypassing Cloudflare (direct to Railway): the peer is the client itself → CF header ignored
+  assert.equal(clientIpFrom(viaCf("149.34.216.22", "1.2.3.4")), "149.34.216.22");
+  // a Railway hop that happened to be in Cloudflare's range on the RIGHT does not count
+  assert.equal(clientIpFrom(headersOf({ "x-real-ip": "149.34.216.22", "x-forwarded-for": "149.34.216.22, 162.158.1.20", "cf-connecting-ip": "1.2.3.4" })), "149.34.216.22");
+  // range edges
+  assert.equal(isCloudflareIp("104.23.255.255"), true);
+  assert.equal(isCloudflareIp("104.32.0.0"), false);
+  assert.equal(isCloudflareIp("2606:4701::1"), false);
+  assert.equal(isCloudflareIp("x"), false);
 });
 
 test("şifre politikası: uzunluk, yaygın şifre, çeşitlilik, e-posta/ad", () => {

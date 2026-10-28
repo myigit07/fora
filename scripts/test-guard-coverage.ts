@@ -58,7 +58,6 @@ const ADMIN_SESSION_FREE = new Set(["app/admin/actions.ts#loginAdminAction", "ap
 // Oturumsuz public uçlar (proxy.ts isPublicPath ile aynı küme).
 const PUBLIC_ROUTES = new Set([
   "app/api/health/route.ts#GET", // Railway healthcheck
-  "app/api/debug-headers/route.ts#GET", // GEÇİCİ başlık sondası (yalnız staging + token)
   "app/api/whatsapp/route.ts#POST", // Twilio webhook — X-Twilio-Signature ile doğrulanır
 ]);
 const PUBLIC_ROUTE_FILES = new Set(["app/api/auth/[...nextauth]/route.ts"]); // NextAuth handler'ı

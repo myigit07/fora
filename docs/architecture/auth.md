@@ -36,10 +36,13 @@
   ölçüldü): edge istemcinin gönderdiği `X-Forwarded-For` / `X-Real-IP`'yi atar, gördüğü bağlantıyı
   `X-Real-IP`'ye ve XFF'nin EN SOLUNA yazar; ardından Railway'in iç hop'u kendi (değişen, genel)
   IP'sini SAĞA ekler: `istemci, railway-hop`. Bu yüzden eş = geçerli `X-Real-IP`, yoksa XFF'nin en
-  soldaki değeri — en sağdaki asla. **Eş Cloudflare'in yayımlanmış aralığındaysa** (turuncu bulut) geçerli
-  `CF-Connecting-IP` istemci IP'sidir; değilse (DNS only, ya da Cloudflare'i atlayıp doğrudan
-  Railway'e gelen istek) `CF-Connecting-IP` yok sayılır ve eş kullanılır. Böylece proxy açılıp
-  kapanınca ayar gerekmez ve gri bulutta istemcinin uydurduğu `CF-Connecting-IP` işe yaramaz.
+  soldaki değeri — en sağdaki asla. **Turuncu bulutta (app.forapp.online, production'da ölçüldü)
+  Railway edge Cloudflare'i tanıyıp gerçek ziyaretçiyi kendisi çözer:** HTTP log `srcIp` ve
+  `X-Real-IP` ziyaretçidir, Cloudflare edge'i değil — yani eş zaten gerçek istemcidir ve aşağıdaki
+  kapı bugün devreye girmez. Yedek kapı: **eş Cloudflare'in yayımlanmış aralığındaysa** geçerli
+  `CF-Connecting-IP` istemci IP'sidir (Railway bir gün edge'i eş olarak verirse); değilse (DNS only,
+  ya da Cloudflare'i atlayıp doğrudan Railway'e gelen istek) `CF-Connecting-IP` yok sayılır ve eş
+  kullanılır. Gri bulutta istemcinin uydurduğu `CF-Connecting-IP` işe yaramaz (ölçüldü).
   Aralık listesi dosyada sabittir (cloudflare.com/ips); eksik kalan yeni bir aralık yalnız o
   edge'den gelenlerin Cloudflare IP'siyle kovalanması demektir, sahte başlığa güven değil.
 - **Login rate-limit** `src/lib/login-limits.ts` (yalnız başarısız denemeler sayılır, DB/bcrypt/audit

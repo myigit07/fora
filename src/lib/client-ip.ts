@@ -40,12 +40,16 @@ export function isCloudflareIp(ip: string): boolean {
 // ("client, railway-hop"). So the peer Railway saw is X-Real-IP, else the left-most
 // X-Forwarded-For entry — never the right-most one.
 //
-// Two deployment states, both handled without a switch:
+// Both Cloudflare states, measured in production:
 // - DNS only (grey cloud): the peer IS the client. A client-sent CF-Connecting-IP
 //   reaches the app untouched (measured: no one strips it), so it must NOT be trusted.
-// - Proxied (orange cloud): the peer is a Cloudflare edge; Cloudflare overwrites
-//   CF-Connecting-IP with the real client, so it is authoritative.
-// CF-Connecting-IP is therefore trusted ONLY when the peer is inside Cloudflare's
+// - Proxied (orange cloud, app.forapp.online): Railway's edge recognizes Cloudflare and
+//   ALREADY resolves the real client — its HTTP-log srcIp and X-Real-IP are the
+//   visitor, not a Cloudflare edge. So the peer is the real client and the gate below
+//   does not fire today.
+// The CF-Connecting-IP gate stays as a fallback in case Railway ever hands us the
+// Cloudflare edge as the peer: Cloudflare overwrites that header with the real
+// client, so it is trusted ONLY when the peer is inside Cloudflare's
 // ranges. Spoofing it would require connecting from a Cloudflare IP, and Cloudflare
 // sets the header itself on everything it forwards (incl. Worker subrequests). A
 // client bypassing Cloudflare to hit Railway directly is its own peer → header ignored.

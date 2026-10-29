@@ -32,6 +32,7 @@ npm run test:pdf-limits        # image header checks, logo re-encode, render sem
 npm run test:whatsapp-access   # WhatsApp number ↔ user access rules (active, same company, not SATIS), hourly limit
 npm run test:action-error      # client error text: UserError verbatim, else generic + reference code (log: code + errorSummary)
 npm run test:csp               # app CSP builder: nonce + strict-dynamic, no unsafe-inline scripts, R2 img hosts
+npm run test:origin-auth       # Cloudflare origin lockdown: secret on/off, header compare, /api/health exempt
 npm run test:pdf-text     # renders the 5 PDF types, asserts text via pdftotext (needs pdftotext on PATH)
 ```
 
@@ -218,12 +219,18 @@ Never write a role comparison by hand (`role === "FINANS"`, `["SATIS"].includes(
 - **The app must never be indexable:** `src/app/robots.ts` (`Disallow: /`), `X-Robots-Tag: noindex,
   nofollow` on every response (`next.config.mjs`), `robots` meta in the root layout; `/robots.txt` is a
   public path in `src/proxy.ts`. Never remove any of the three.
-- **`TZ=Europe/Istanbul`** is set on staging (dates are stored as Turkish local midnight). **It MUST
-  be added to production before the next production release.**
+- **`TZ=Europe/Istanbul`** is set on staging and production (dates are stored as Turkish local
+  midnight) — never remove it.
 - **Env vars** (`.env.example`): `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `ADMIN_SECRET`,
   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`,
   `ANTHROPIC_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, `TZ`.
+  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, `TZ`, optional `ORIGIN_AUTH_SECRET`.
+- **Origin lockdown** (`src/lib/origin-auth.ts`, `npm run test:origin-auth`): app.forapp.online is behind
+  the Cloudflare proxy. When `ORIGIN_AUTH_SECRET` is set, `src/proxy.ts` answers 403 to any request
+  without `X-Origin-Auth: <secret>` (added by a Cloudflare Transform Rule) — i.e. traffic that hit
+  Railway directly. Unset/blank = OFF. `/api/health` is always exempt (Railway's deploy healthcheck
+  doesn't come through Cloudflare); `_next/static` etc. are outside the proxy matcher (public build
+  files). Enable order: Cloudflare rule FIRST, then the Railway variable — the reverse 403s everything.
 - Static security headers in `next.config.mjs` (`X-Frame-Options: DENY`, `nosniff`, HSTS,
   Referrer-Policy, Permissions-Policy, `poweredByHeader: false`). **CSP is per request in
   `src/proxy.ts`** (`src/lib/csp.ts`, `npm run test:csp`): nonce + `'strict-dynamic'` script-src (no

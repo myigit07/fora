@@ -41,6 +41,7 @@
     "test:whatsapp-access": "tsx --import ./scripts/server-only-shim.mjs scripts/test-whatsapp-access.ts",
     "test:action-error": "tsx --import ./scripts/server-only-shim.mjs scripts/test-action-error.ts",
     "test:csp": "tsx --import ./scripts/server-only-shim.mjs scripts/test-csp.ts",
+    "test:origin-auth": "tsx --import ./scripts/server-only-shim.mjs scripts/test-origin-auth.ts",
     "test:xlsx-safety": "tsx --import ./scripts/server-only-shim.mjs scripts/test-xlsx-safety.ts"
   },
   "dependencies": {

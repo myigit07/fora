@@ -4,6 +4,7 @@ import { getToken } from "next-auth/jwt";
 import { validSessionClaims } from "@/lib/session-policy";
 import { buildCsp, createNonce, r2ImageSources, type CspMode } from "@/lib/csp";
 import { can, homeFor, pagePermissionFor } from "@/lib/permissions";
+import { ORIGIN_AUTH_HEADER, isOriginAuthExempt, originAuthOk, originAuthSecret } from "@/lib/origin-auth";
 
 // IMPORTANT: middleware/proxy runs in a constrained (Edge-bundled) runtime.
 // Never import Prisma (or anything pulling in native modules / import.meta.url)
@@ -42,6 +43,22 @@ const CSP_HEADER =
   CSP_MODE === "enforce" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
 
 export async function proxy(req: NextRequest) {
+  // Origin lockdown (src/lib/origin-auth.ts): when ORIGIN_AUTH_SECRET is set, a
+  // request without Cloudflare's secret header reached Railway directly → 403
+  // before any other work. Unset = disabled. /api/health is exempt (Railway's
+  // deploy healthcheck does not come through Cloudflare).
+  const originSecret = originAuthSecret(process.env.ORIGIN_AUTH_SECRET);
+  if (
+    originSecret &&
+    !isOriginAuthExempt(req.nextUrl.pathname) &&
+    !(await originAuthOk(originSecret, req.headers.get(ORIGIN_AUTH_HEADER)))
+  ) {
+    return new NextResponse("Forbidden", {
+      status: 403,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+
   const nonce = createNonce();
   const csp = buildCsp({
     nonce,
@@ -53,6 +70,7 @@ export async function proxy(req: NextRequest) {
   // x-nonce is for our inline scripts (getCspNonce). Both are always overwritten,
   // so a client cannot pick the nonce.
   const requestHeaders = new Headers(req.headers);
+  requestHeaders.delete(ORIGIN_AUTH_HEADER); // the secret never reaches the app
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set(CSP_HEADER.toLowerCase(), csp);
   const pass = () => NextResponse.next({ request: { headers: requestHeaders } });

@@ -504,9 +504,10 @@ html:has(.legacy-theme) {
   --sidebar-ring: #3b7bf6;
 }
 
-/* Genel Bakış — sıcak nötr ton (yalnızca dashboard sarmalayıcısı altında).
-   Saf gri yerine hafif sıcak zemin/kenarlık; aksan (--primary) değişmez. */
-.dashboard-warm {
+/* Genel Bakış — sıcak nötr ton (yalnızca açık temada, dashboard sarmalayıcısı altında).
+   Saf gri yerine hafif sıcak zemin/kenarlık; aksan (--primary) değişmez. Koyu temada
+   diğer sayfalarla aynı nötr tokenlar geçerlidir. */
+html:not(.dark) .dashboard-warm {
   --background: #faf8f4;
   --foreground: #1d1a16;
   --card: #fffdf9;
@@ -515,16 +516,6 @@ html:has(.legacy-theme) {
   --muted-foreground: #857c70;
   --border: #e7e1d7;
   --input: #e7e1d7;
-}
-.dark .dashboard-warm {
-  --background: #12100d;
-  --foreground: #f2eee8;
-  --card: #1a1713;
-  --card-foreground: #f2eee8;
-  --muted: #221e19;
-  --muted-foreground: #a89f93;
-  --border: #2e2922;
-  --input: #2e2922;
 }
 
 @layer base {

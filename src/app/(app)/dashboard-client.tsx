@@ -249,7 +249,7 @@ export function DashboardClient({
               <TableRow>
                 <TableHead>Proje</TableHead>
                 <TableHead>Satış Adedi</TableHead>
-                <TableHead>Toplam Gelir</TableHead>
+                <TableHead>Toplam Satış Fiyatı</TableHead>
                 <TableHead>Tahsilat %</TableHead>
                 <TableHead>Kalan</TableHead>
               </TableRow>

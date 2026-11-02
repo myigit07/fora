@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { uploadFile, deleteFile, deleteFileBestEffort } from "@/lib/storage";
+import { uploadFile, deleteFileBestEffort } from "@/lib/storage";
 import { normalizePhoneInput, resolvePhoneForWrite } from "@/lib/phone-validation";
 import {
   bankAccountSchema,
@@ -248,13 +248,7 @@ export async function uploadAgentSignatureCircular(formData: FormData) {
       data: { signatureCircularKey: result.key },
     });
 
-    if (previousKey) {
-      try {
-        await deleteFile(previousKey);
-      } catch {
-        // ignore — orphaned object, not a user-facing failure
-      }
-    }
+    await deleteFileBestEffort(previousKey, "imza sirküleri");
 
     revalidatePath(`/tanimlar/emlakcilar/${id}`);
 
@@ -287,11 +281,8 @@ export async function removeAgentSignatureCircular(id: string) {
       return { success: true as const };
     }
 
-    try {
-      await deleteFile(agent.signatureCircularKey);
-    } catch {
-      // ignore — still clear the reference so the UI reflects removal
-    }
+    // Best-effort — still clear the reference so the UI reflects removal.
+    await deleteFileBestEffort(agent.signatureCircularKey, "imza sirküleri");
 
     await prisma.agent.update({
       where: { id },

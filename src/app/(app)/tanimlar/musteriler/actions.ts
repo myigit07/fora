@@ -7,7 +7,7 @@ import { requirePermission } from "@/lib/guards";
 import { createAuditLog } from "@/lib/audit-log";
 import {
   uploadFile,
-  deleteFile,
+  deleteFileBestEffort,
   getFileBytes,
   MAX_PHOTO_SIZE_BYTES,
   IMAGE_ONLY_TYPES,
@@ -295,13 +295,7 @@ async function uploadCustomerFile(
 
   // Best-effort cleanup of the replaced object — a stale orphan must never block
   // the successful upload that already persisted.
-  if (previousKey) {
-    try {
-      await deleteFile(previousKey);
-    } catch {
-      // ignore — orphaned object, not a user-facing failure
-    }
-  }
+  await deleteFileBestEffort(previousKey, field === "photo" ? "müşteri fotoğrafı" : "pasaport");
 
   revalidatePath(`/tanimlar/musteriler/${id}`);
 
@@ -349,11 +343,8 @@ async function removeCustomerFile(user: GuardedUser, id: string, field: "photo" 
     return { success: true as const };
   }
 
-  try {
-    await deleteFile(key);
-  } catch {
-    // ignore — still clear the reference so the UI reflects removal
-  }
+  // Best-effort — still clear the reference so the UI reflects removal.
+  await deleteFileBestEffort(key, field === "photo" ? "müşteri fotoğrafı" : "pasaport");
 
   await prisma.customer.update({
     where: { id },

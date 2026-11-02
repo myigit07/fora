@@ -27,10 +27,6 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - Staging'de iptal edilmiş sözleşmede ve başka firmanın sözleşmesinde para birimi değiştirme reddi
   gerçek kayıtla denenmeli (birim testi `test:currency-change` var; uçtan uca deneme yapılmadı).
 - reconcile:reports referansı (staging): 911.458,24 / 341.352,36 / kur farkı 196,26 / 570.302,14 (test kayıtları 2026-0001..0006 dahil).
-- **"Toplam Gelir" → "Toplam Satış Fiyatı" adlandırması, kalan yerler.** Genel Bakış özet kartı
-  değişti; kalan: `app/(app)/dashboard-client.tsx` "Proje Bazlı Özet" tablo başlığı ve varsa rapor
-  etiketleri (`grep -rn "Toplam Gelir" src`). Yalnız etiket — `totalRevenueEur` ve hesabı aynı
-  kalır. Kapsamı önce kullanıcıyla teyit edin.
 - **Claude araç dosyalarını repodan çıkarma.** Hedef: deploy edilen repoda Claude'a ait dosya
   olmasın; skill'ler global `~/.claude/skills`'te. Bugün `.claude/skills/**` (~165 ECC dosyası) ve
   `.claude/settings.local.json` İZLENİYOR ve production'a gidiyor. **Muaf (repoda kalır):** `CLAUDE.md` ve `.claude/rules/*.md` (proje bağlam kuralları).
@@ -47,12 +43,6 @@ Tamamlanan maddeyi silin; geçmiş tutmayın.
 - **Global `<main>`'den `overflow-y-auto` kaldırma** (sticky'yi uygulama genelinde düzeltir) — ayrı
   karar.
 - Komisyon ödemesi toplamı Komisyon tutarını aşabiliyor (Kalan eksiye düşüyor); Sözleşme Kartı ve Acente Kartı'nda engellemeyen bir uyarı eklenmeli.
-- İzlenmeyen `brag-output*/` klasörleri (`.git/info/exclude` ile git'ten gizli) `npm run lint`'e
-  giriyor (`render.cjs` hata veriyor); `eslint.config.mjs` `globalIgnores`'a eklenmeli ya da
-  klasörler silinmeli.
-- **Sessiz `catch {}` R2 silmeleri `deleteFileBestEffort`'a geçmeli** (hata log'a özetle düşsün):
-  `musteriler/actions.ts` (fotoğraf/pasaport değiştir-kaldır), `emlakcilar/actions.ts` (imza
-  sirküleri değiştir-kaldır), `daireler/actions.ts` (plan değiştir, oluşturma geri alma).
 - **Alıcı/sözleşme silme eklenirse R2 temizliği:** `GeneratedContract` / `SignedContractUpload` satırları
   cascade ile silinir ama `fileKey` nesneleri R2'de kalır; silme yolu önce anahtarları toplayıp DB
   silmesinden sonra `deleteFileBestEffort` ile silmeli.

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/guards";
 import { createAuditLog, toAuditJson } from "@/lib/audit-log";
-import { uploadFile, deleteFile, deleteFileBestEffort } from "@/lib/storage";
+import { uploadFile, deleteFileBestEffort } from "@/lib/storage";
 import {
   apartmentSchema,
   bulkApartmentSchema,
@@ -108,11 +108,7 @@ export async function createApartment(projectId: string, formData: FormData) {
       });
     } catch (e) {
       // Roll back the orphaned plan object — best-effort, never masks the error.
-      try {
-        await deleteFile(uploaded.key);
-      } catch {
-        // ignore — orphaned object, not user-facing
-      }
+      await deleteFileBestEffort(uploaded.key, "daire planı");
       throw e;
     }
     revalidatePath("/tanimlar/daireler");
@@ -420,13 +416,7 @@ export async function uploadApartmentPlan(formData: FormData) {
       data: { planKey: result.key },
     });
 
-    if (previousKey) {
-      try {
-        await deleteFile(previousKey);
-      } catch {
-        // ignore — orphaned object, not a user-facing failure
-      }
-    }
+    await deleteFileBestEffort(previousKey, "daire planı");
 
     revalidatePath(`/tanimlar/daireler/${id}`);
 

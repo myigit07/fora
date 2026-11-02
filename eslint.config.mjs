@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     // otherwise pull in unrelated tooling scripts and ECC skill scaffolding.
     ".claude/**",
     "scripts/**",
+    // Untracked /brag launch-video output (excluded via .git/info/exclude).
+    "brag-output*/**",
   ]),
 ]);
 
